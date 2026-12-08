@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -11,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ReactiveConnectionManagerTest {
 
     private final RecordingManager manager = new RecordingManager();
-    private final ReactiveConnection existing = new ReactiveConnection() {};
+    private final ReactiveConnection existing = new StubConnection();
 
     @Test
     void explicitConnectionRemainsCallerOwned() {
@@ -52,6 +53,38 @@ class ReactiveConnectionManagerTest {
     }
 
     @Test
+    void nullWorkIsRejectedBeforeAcquisition() {
+        assertThrows(NullPointerException.class, () -> manager.execute(existing, null));
+        assertThrows(NullPointerException.class, () -> manager.execute(null, null));
+        assertThrows(NullPointerException.class, () -> manager.executeCancellable(existing, null));
+        assertThrows(NullPointerException.class, () -> manager.executeCancellable(null, null));
+        assertEquals(0, manager.acquired);
+        assertEquals(0, manager.released);
+    }
+
+    @Test
+    void customManagerCanReleaseAfterSynchronousWorkFailure() {
+        var failure = new IllegalStateException("query failed");
+        var result = manager.execute(null, c -> { throw failure; });
+
+        var observed = new AtomicReference<Throwable>();
+        result.whenComplete((value, error) -> observed.set(error));
+        assertSame(failure, observed.get());
+        assertEquals(1, manager.acquired);
+        assertEquals(1, manager.released);
+    }
+
+    @Test
+    void cancellingTheResultDoesNotSkipCustomManagerCleanup() {
+        var pending = new CompletableFuture<Void>();
+        var result = manager.execute(null, c -> pending).toCompletableFuture();
+        assertTrue(result.cancel(false));
+        assertEquals(0, manager.released);
+        pending.complete(null);
+        assertEquals(1, manager.released);
+    }
+
+    @Test
     void nestedWorkReusesTheOuterConnection() {
         var result = manager.execute(null, outer -> manager.execute(outer, inner -> {
             assertSame(outer, inner);
@@ -64,7 +97,7 @@ class ReactiveConnectionManagerTest {
 
     private static final class RecordingManager implements ReactiveConnectionManager {
 
-        final ReactiveConnection connection = new ReactiveConnection() {};
+        final ReactiveConnection connection = new StubConnection();
         int acquired;
         int released;
 

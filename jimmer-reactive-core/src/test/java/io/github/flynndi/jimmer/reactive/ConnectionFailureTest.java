@@ -6,16 +6,45 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ConnectionFailureTest {
 
-    private final ReactiveConnection connection = new ReactiveConnection() {};
+    private final ReactiveConnection connection = new StubConnection();
     private final IllegalStateException failure = new IllegalStateException("failed");
     private final List<ReactiveConnection> releases = new ArrayList<>();
     private final CompletableFuture<Void> released = new CompletableFuture<>();
+
+    @Test
+    void completionCallbacksSeeTheOriginalFailureOnEveryEntryPoint() {
+        released.complete(null);
+        var manager = manager();
+        var failed = CompletableFuture.failedFuture(failure);
+        for (var result : List.of(
+                manager.execute(c -> failed),
+                manager.execute(null, c -> failed),
+                manager.execute(connection, c -> failed),
+                manager.executeCancellable(null, (c, cancelled) -> failed),
+                manager.executeCancellable(connection, (c, cancelled) -> failed)
+        )) {
+            var observed = new AtomicReference<Throwable>();
+            result.whenComplete((value, error) -> observed.set(error));
+            assertSame(failure, observed.get());
+            assertSame(failure, result.handle((value, error) -> error).toCompletableFuture().resultNow());
+        }
+    }
+
+    @Test
+    void factoryRejectsNullWorkBeforeBorrowing() {
+        var manager = ReactiveConnectionManager.of(() -> fail("Unexpected acquisition"), this::release);
+        assertThrows(NullPointerException.class, () -> manager.execute(null));
+        assertThrows(NullPointerException.class, () -> manager.execute(null, null));
+        assertThrows(NullPointerException.class, () -> manager.executeCancellable(null, null));
+        assertTrue(releases.isEmpty());
+    }
 
     @Test
     void acquisitionThrowsBeforeReturningAStage() {

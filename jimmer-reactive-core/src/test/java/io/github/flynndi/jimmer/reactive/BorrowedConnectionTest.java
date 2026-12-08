@@ -13,7 +13,7 @@ class BorrowedConnectionTest {
     @Test
     void waitsForAcquisitionWorkAndReleaseInOrder() {
         var events = new ArrayList<String>();
-        var connection = new ReactiveConnection() {};
+        var connection = new StubConnection();
         var acquired = new CompletableFuture<ReactiveConnection>();
         var work = new CompletableFuture<String>();
         var released = new CompletableFuture<Void>();
@@ -55,7 +55,7 @@ class BorrowedConnectionTest {
     void overlappingOperationsReleaseTheirOwnConnections() {
         var released = new ArrayList<ReactiveConnection>();
         var manager = ReactiveConnectionManager.of(
-                () -> CompletableFuture.completedFuture(new ReactiveConnection() {}),
+                () -> CompletableFuture.completedFuture(new StubConnection()),
                 connection -> {
                     released.add(connection);
                     return CompletableFuture.completedFuture(null);

@@ -236,18 +236,30 @@ public interface ReactiveConnectionManager {
     <R> CompletionStage<R> execute(
         Function<ReactiveConnection, CompletionStage<R>> work
     );
+
+    <R> CompletionStage<R> executeCancellable(
+        @Nullable ReactiveConnection existing,
+        BiFunction<ReactiveConnection, BooleanSupplier, CompletionStage<R>> work
+    );
 }
 
 public interface ReactiveConnection {
-    CompletionStage<ReactiveResultSet> select(String sql, List<Object> args);
-    CompletionStage<Integer> update(String sql, List<Object> args);
+    CompletionStage<ReactiveResultSet> select(String sql, List<@Nullable Object> args);
     boolean isTransactionActive();
 }
 ```
 
-`ReactiveConnectionManager` 负责连接的借用与归还。`ReactiveConnection` 在当前连接上执行 `select`、`update` 并报告事务状态。`ReactiveExecutor` 使用已取得的连接，负责参数解包、执行观测和异常转换，不另取连接。按结果类型选择执行通道，`INSERT … RETURNING id` 走返回行的 `select`，只需要影响行数时走 `update`。
+`ReactiveConnectionManager` 负责借还连接。`ReactiveConnection` 在当前连接上执行查询并报告事务状态。[ReactiveExecutor.DEFAULT](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveExecutor.java) 直接使用传入的连接，将 `DbLiteral.DbNull` 转为 Java null，保留原参数列表及 `DbValue`。驱动同步抛错也通过 Stage 报告。需要记录 SQL 和完成状态时可包装执行器。
 
-[默认连接管理器](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnectionManager.java) 将获取和工作回调同步抛出的异常也交给返回的 Stage 报告。获取失败时不执行工作、不归还连接。借到连接后，工作失败要等唯一一次归还完成再向调用方报告。显式传入的连接始终由调用方管理。
+[ReactiveResultSet](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveResultSet.java) 提供按驱动顺序排列的只读行列表。列索引从 0 开始，SQL NULL 读为 Java null。`INSERT … RETURNING id` 也走返回行的 `select`，仅返回影响行数的 `update` 留给 W03。
+
+[默认连接管理器](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnectionManager.java) 在借用前检查 `work`，传入 null 时同步抛出 `NullPointerException`。获取或工作回调抛出的异常通过返回的 Stage 报告。默认入口剥离 `CompletionException` 包装，使 `whenComplete` 和 `handle` 在两种连接来源下都能观察到原始异常。获取失败时不执行工作、不归还连接。借到连接后，工作失败要等唯一一次归还完成再向调用方报告。显式传入的连接始终由调用方管理。
+
+自定义管理器通过单参数 `execute(work)` 实现借还逻辑。调用默认的双参数入口时，Core 会保护传给管理器的工作回调，并隔离调用方取消与内部清理。直接调用自定义实现的单参数方法时，由该实现负责这些保证。内置 `of(...)` 的所有入口均只创建一层隔离。
+
+工作成功而归还失败时，调用方收到归还异常。两者都失败时，保留工作异常为主因，将归还异常附到其 `getSuppressed()`。两个阶段报告同一异常实例时跳过自抑制。
+
+取消只针对最外层操作。调用 `executeCancellable(existing, (connection, cancelled) -> …)` 时，每次安排后续 SQL 前检查 `cancelled.getAsBoolean()`。取消返回的 Future 会立即通知调用方，内部继续等待已提交的驱动工作，完成后归还连接。获取期间取消时，迟到的连接直接归还。内部步骤应保留驱动的真实完成信号，避免单独取消子 Future 导致外层误判工作已结束。驱动能否中断 SQL 需另行验证。
 
 一次命令只获取一次连接，所有子步骤显式传递它。框架事务中的另一个顶层命令可通过连接管理器再次获取同一条连接。事务内读操作和锁定查询使用事务连接，禁止切到只读副本。连接管理器必须覆盖同步抛错、异步失败、取消和释放失败。回调返回时，异步工作可能刚刚开始，连接要保留到整条链结束。
 
