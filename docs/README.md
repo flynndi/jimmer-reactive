@@ -188,7 +188,7 @@ Hibernate Reactive 继承 ORM 的查询计划，把可能触发数据库访问�
 
 根查询的 `exists()` 忽略外层排序，保留影响行数的 JOIN、子查询内部排序与分页，并由方言限制为一行。
 
-以下示例使用测试模型 [Book](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/model/Book.java) 和应用提供的 Vert.x PostgreSQL 连接池。当前内存行适配器通过 JDK 动态代理复用 Reader，支持 `int`、`long`、`String` 和 SQL NULL。T06 后按 [T07–T08](TASKS.md#t--postgresql-类型) 迁移到包私有的静态适配基类。需要二次查询的 Fetcher 在借连接前即被拒绝。
+以下示例使用测试模型 [Book](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/model/Book.java) 和应用提供的 Vert.x PostgreSQL 连接池。当前内存行适配器通过 JDK 动态代理复用 Reader，支持 `int`、`long`、`String` 和 SQL NULL。T06 后按 [T07–T08](TASKS.md#t--postgresql-类型) 迁移到包私有的静态适配基类。支持的关联加载范围见[下节](#fetcher-和-save-command)。
 
 ```java
 ReactiveSqlClient reactiveClient = ReactiveSqlClient.newBuilder()
@@ -208,16 +208,32 @@ CompletionStage<List<Book>> result = reactiveClient
 ```
 
 1. [QueryPlan.prepare](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/QueryPlan.java) 与 JDBC 共用 `ConfigurableRootQueryImpl.prepareSql`，按原顺序处理虚拟谓词、全局过滤、JOIN 分析和渲染。当前只接受可配置根查询，准备时不借连接。计划保留 SQL、参数与位置、选择列、Tuple 构造器、执行目的与锁定信息。[查询准备](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/ConfigurableRootQueryImpl.java#L492)
-2. 由连接管理器取得连接。执行器完成异步 I/O 后，Reader 从内存读取结果。对 `limit(0)` 直接返回空列表。首版用 `hasPostFetchColumns()` 判断是否需要额外查询，超出支持范围时在发出 SQL 前明确报错。[选择与映射](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/Selectors.java#L61) · [后续加载判断](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/FetcherUtil.java#L60)
+2. 由连接管理器取得连接。执行器完成异步 I/O 后，Reader 从内存读取结果。对 `limit(0)` 直接返回空列表。[AssociationFetch](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationFetch.java) 在借连接前识别待加载的字段，并拒绝暂未支持的关联形态。[选择与映射](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/Selectors.java#L61) · [后续加载判断](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/FetcherUtil.java#L60)
 3. 完整对象图加载完毕后再转换 DTO、构造最终结果并释放作用域。`CompletionStage<List<R>>` 会物化整批结果。按需拉取的大结果集需单独设计游标、背压与取消协议。
 
 PostgreSQL 使用 `$1`、`$2` 等占位符。Jimmer 0.12.6 的 `variablePositions` 受 SQL 格式化配置影响，查询计划通过 `SqlBuilder.withVariablePositions` 独立开启记录，Vert.x 模块的 [ParameterMarkers](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/ParameterMarkers.java) 负责定位绑定符。显式传入 Driver 时，由 `Driver.appendQueryPlaceholder` 生成每个参数标记。位置指向整个参数片段的末尾，按原 SQL 的相邻偏移区间逆向定位绑定符，保留 `?::jsonb` 的类型后缀。全局替换问号会误改字符串、注释或 JSON 运算符。响应式 PG 方言还要隔离 JDBC 专用的 `PGobject`，在无 PG JDBC 的类路径中验证 JSONB 和未知类型的读取路径。数组绑定还涉及 JDBC 的 `createArrayOf()`，应单独覆盖空值、数组、JSONB、UUID、时间类型及生成主键。[SqlBuilder](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/SqlBuilder.java#L66) · [DefaultExecutor](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/DefaultExecutor.java#L23) · [Vert.x PostgreSQL Client](https://vertx.io/docs/vertx-pg-client/java/)
 
 ### Fetcher 和 Save Command
 
-**Fetcher** 的主查询读完后，`Selectors` 还会调用 `FetcherUtil.fetch()`。建议共享关联 ID 收集、去重、分批和回填规则。调度器每次取出一个批次，等异步查询完成后回填并追加递归任务，队列清空后再解析草稿。事务内的批次按顺序执行。[FetcherTask](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/FetcherTask.java#L65)
+**当前支持单个 Fetcher 投影下的一项批量关联**，包括通过外键加载多对一、通过反向外键加载一对多，以及指定有限深度的递归子集合。字段过滤器可设置排序，全局过滤器仍由 Jimmer 应用。多项关联同时加载、任意嵌套、无限递归、自定义递归策略、分组分页、仅选外键 ID 时的字段过滤和字段级 `where` 暂不支持。
 
-`FetcherContext` 和 `Internal` 依赖线程局部状态。同步回调返回时会解析或释放草稿，直接返回一个尚未完成的 Future 会过早结束作用域。应把任务队列、连接和草稿归属于一次执行，在同步映射片段中短暂恢复必要上下文，并在成功、失败和取消路径完成清理。[FetcherContext](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/FetcherContext.java#L20) · [Internal](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-core/src/main/java/org/babyfish/jimmer/runtime/Internal.java#L132)
+以[两层树的 PostgreSQL 对照测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresTreeParityTest.java)为例，客户端的 `EntityManager` 已包含 `TreeNode.class`。
+
+```java
+var node = TreeNodeTable.$;
+var tree = TreeNodeFetcher.$.name().recursiveChildNodes(cfg ->
+    cfg.batch(2).depth(2).filter(args -> args.orderBy(args.getTable().id()))
+);
+CompletionStage<List<TreeNode>> roots = client.createQuery(node)
+    .where(node.parent(JoinType.LEFT).isNull())
+    .select(node.fetch(tree))
+    .execute();
+```
+
+1. [QueryExecution](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/impl/QueryExecution.java) 为一次执行借一条连接，或复用调用方的连接。先查根行，再根据父 ID `[1]` 和 `[2, 9]` 分两层查询。每批在上一批结束后才发出。
+2. [AssociationQueries](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationQueries.java) 为单父查询使用等值条件，多父查询额外选择父 ID 供分组。加载器生成的 PostgreSQL 多 ID 条件逐个绑定参数。业务查询或全局过滤器中的 `id.in(...)` 仍可能生成 `= any(?)`，对应的 `TypedList` 数组绑定留到 T04。
+3. [AssociationLoader](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/impl/AssociationLoader.java) 按首遇顺序去重并保留每个根行位置。异步等待时只保留不可变对象、ID 和索引。每层回填在独立的同步草稿上下文中解析完成，整棵树组装后再转换 DTO。已查且无结果的集合为空，达到深度上限后未查的集合保持未加载。
+4. 批次失败后停止派发。取消时等已提交的驱动调用结束，跳过返回行的映射与后续批次，再归还借用的连接。调用方传入的连接仍由调用方管理。
 
 **Save Command** 的每一步都可能依赖上一条 SQL 的结果。例如保存一本带新书店的书，必须先拿到书店 ID，才能写入图书外键。建议共享 `prepareSave → saveSelf → finishSave` 的保存决策，异步调度前置关联、按 ID 或 Key 预查、自身写入、主键回填、后置关联和结果生成。批量写入、乐观锁、关联解除、保存点和异常调查分别验证。直接 UPDATE 开启事务触发器时也可能需要先后读取旧行和新行。[Saver](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/Saver.java#L228) · [Operator](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/Operator.java#L2499) · [MutableUpdateImpl](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/MutableUpdateImpl.java#L674)
 

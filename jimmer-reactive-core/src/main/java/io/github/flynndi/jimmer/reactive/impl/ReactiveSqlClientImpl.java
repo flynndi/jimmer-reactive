@@ -40,8 +40,8 @@ final class ReactiveSqlClientImpl implements ReactiveSqlClient {
     ) {
         Objects.requireNonNull(connection, "connection");
         Objects.requireNonNull(work, "work");
-        return execution.manager().execute(connection, c -> {
-            var scope = new QueryExecution.Binding(c);
+        return execution.manager().executeCancellable(connection, (c, cancelled) -> {
+            var scope = new QueryExecution.Binding(c, cancelled);
             var bound = new QueryExecution(execution.client(), execution.manager(), execution.executor(), scope);
             try {
                 return work.apply(new ReactiveSqlClientImpl(bound)).whenComplete((value, error) -> scope.close());

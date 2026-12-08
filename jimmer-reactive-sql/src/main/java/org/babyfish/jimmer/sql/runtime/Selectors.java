@@ -294,16 +294,11 @@ public class Selectors {
         }
     }
 
-    /** Reads a materialized result without fetching associations or acquiring a connection. */
-    @SuppressWarnings("unchecked")
-    public static <R> List<R> readRows(
-            JSqlClientImplementor sqlClient, QueryPlan<R> plan, ResultSet rows
+    /** Materializes entities without applying DTO converters to incomplete graphs. */
+    public static List<?> readRawRows(
+            JSqlClientImplementor sqlClient, QueryPlan<?> plan, ResultSet rows
     ) throws SQLException {
-        List<R> results = readRows(sqlClient, plan.selections(), plan.tupleCreator(), () -> rows);
-        if (FetcherUtil.hasFetchColumns(sqlClient, plan.selections())) {
-            results.replaceAll(row -> (R) FetcherUtil.convert(plan.selections(), plan.tupleCreator(), row));
-        }
-        return results;
+        return readRows(sqlClient, plan.selections(), plan.tupleCreator(), () -> rows);
     }
 
     @FunctionalInterface
