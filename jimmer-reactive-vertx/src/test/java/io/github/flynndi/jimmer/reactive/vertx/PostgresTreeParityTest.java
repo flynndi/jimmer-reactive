@@ -2,7 +2,7 @@ package io.github.flynndi.jimmer.reactive.vertx;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.vertx.pgclient.spi.PgDriver;
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.sql.JSqlClient;
@@ -45,7 +45,7 @@ class PostgresTreeParityTest extends PostgresTestSupport {
         await(pool.query(INSERT).execute());
         List<ReactiveConnection> connections = new ArrayList<>();
         List<List<Object>> parameters = new ArrayList<>();
-        var client = ReactiveSqlClient.newBuilder()
+        var client = ReactiveJSqlClient.newBuilder()
                 .setEntityManager(new EntityManager(TreeNode.class))
                 .setDialect(new PostgresDialect())
                 .setConnectionManager(VertxReactiveConnection.manager(pool, PgDriver.INSTANCE))

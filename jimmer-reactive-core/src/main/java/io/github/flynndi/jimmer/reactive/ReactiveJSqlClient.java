@@ -1,6 +1,6 @@
 package io.github.flynndi.jimmer.reactive;
 
-import io.github.flynndi.jimmer.reactive.impl.ReactiveClientBuilder;
+import io.github.flynndi.jimmer.reactive.impl.ReactiveJSqlClientBuilder;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.dialect.Dialect;
@@ -11,10 +11,10 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 
 /** Entry point for queries whose terminal operations return completion stages. */
-public interface ReactiveSqlClient {
+public interface ReactiveJSqlClient {
 
     static Builder newBuilder() {
-        return new ReactiveClientBuilder();
+        return new ReactiveJSqlClientBuilder();
     }
 
     <T extends TableProxy<?>> ReactiveMutableRootQuery<T> createQuery(T table);
@@ -25,7 +25,7 @@ public interface ReactiveSqlClient {
      * The caller retains ownership of both the transaction and the connection.
      */
     <R> CompletionStage<R> withConnection(
-            ReactiveConnection connection, Function<ReactiveSqlClient, CompletionStage<R>> work
+            ReactiveConnection connection, Function<ReactiveJSqlClient, CompletionStage<R>> work
     );
 
     interface Builder {
@@ -34,6 +34,6 @@ public interface ReactiveSqlClient {
         Builder setDialect(Dialect dialect);
         Builder setEntityManager(EntityManager entityManager);
         Builder addFilters(Filter<?>... filters);
-        ReactiveSqlClient build();
+        ReactiveJSqlClient build();
     }
 }

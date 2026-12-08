@@ -1,16 +1,17 @@
 # Jimmer Reactive 开发任务与 Review 清单
 
-[架构与事务设计](README.md) · [连接与驱动](#连接与驱动) · [基础查询](#基础查询) · [关联加载](#关联加载) · [级联保存](#级联保存) · [扩展覆盖](#扩展覆盖) · [独立 Quarkus 扩展](#独立-quarkus-扩展) · [验收方法](#验收方法)
+[架构与事务设计](README.md) · [连接与驱动](#连接与驱动) · [基础查询](#基础查询) · [关联加载](#关联加载) · [级联保存](#级联保存) · [扩展覆盖](#扩展覆盖) · [Kotlin 兼容](#kotlin-兼容) · [独立 Quarkus 扩展](#独立-quarkus-扩展) · [验收方法](#验收方法)
 
 **先做 C01，单独 review。** 前三次分别看连接归属、异步完成时机、失败时如何归还连接。随后核对释放失败和取消，再接 Vert.x。每个复选框对应一份能独立编译、能跑针对性测试的改动。勾选表示代码和验收证据都已 review。
 
 | 里程碑 | 最后核对的行为 |
 | --- | --- |
 | C → V | 向真实 PostgreSQL 发出带参数的查询。调用方传入的连接仍可继续使用 |
-| Q → R | 从 `ReactiveSqlClient` 查到 APT 生成的 Book，SQL、参数和已加载字段与 JDBC 一致 |
+| Q → R | 从 `ReactiveJSqlClient` 查到 APT 生成的 Book，SQL、参数和已加载字段与 JDBC 一致 |
 | F | 用原生 Fetcher 读两层树，三条 SQL 用同一连接，结果互不串扰 |
 | S | 先取到书店主键再保存图书。第二条失败时，能分别证明回滚、严格拒绝和部分提交 |
 | A / P / T / W / D | 逐项扩展已有路径，每项都有自己的 JDBC 对照 |
+| KT | 分开验证 Kotlin 调用 Java API、KSP 模型与 `ReactiveKSqlClient` 的挂起执行 |
 | K | 在独立扩展验证惰性订阅、声明式事务、资源释放和 Native Image |
 
 ## 如何控制每次 Review 的大小
@@ -92,7 +93,7 @@
 - [x] **R05 拦住隐式二次查询**（30 + 50 = 80 行）\
   对接 `FetcherUtil.hasPostFetchColumns()`。普通字段投影能通过，需要额外加载的关联先明确拒绝，驱动调用次数为 0。F 阶段逐项放开。
 - [x] **R06 公开最短查询链**（80 + 50 = 130 行）\
-  Core 新增 `ReactiveSqlClient.createQuery`、`ReactiveMutableRootQuery.where/select` 和 `ReactiveConfigurableRootQuery.execute`。先只支持单个 Selection，返回 `CompletionStage<List<R>>`，内部持有的 JDBC 对象不对外暴露。
+  Core 新增 `ReactiveJSqlClient.createQuery`、`ReactiveMutableRootQuery.where/select` 和 `ReactiveConfigurableRootQuery.execute`。先只支持单个 Selection，返回 `CompletionStage<List<R>>`，内部持有的 JDBC 对象不对外暴露。
 - [x] **R07 增加排序与限制**（50 + 50 = 100 行）\
   转发 `orderBy`、`limit`、`offset`，验证从同一已选查询派生两个不同限制时互不改写，`limit(0)` 通过公开 API 短路。
 - [x] **R08 独立实现根查询 exists**（35 + 45 = 80 行）\
@@ -297,6 +298,33 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 - [ ] **D06 交付事务内变更事件**（45 + 60 = 105 行）\
   只放开已验证的单表 UPDATE。对齐 JDBC 的事件数量、顺序和回调异常传播，区分事务内事件与提交成功通知。
 
+## Kotlin 兼容
+
+[设计与目标 API](README.md#kotlin-兼容计划) 分三步验收。KT01–KT03 可与 S 阶段并行，只加消费端测试。KT04 起在 S14 后推进，先验证纯 Kotlin 查询再公开协程入口。KT 与独立 Quarkus 扩展的 K 编号互不依赖。
+
+- [ ] **KT01 用 Kotlin 调用 Java 客户端**（30 + 55 = 85 行）\
+  使用 APT 生成的 Java Book 和 `BookTable.$`，在 Kotlin 消费端调用 `ReactiveJSqlClient`。断言返回类型为 `CompletionStage<List<Long>>`，并以可控连接验证查询结果。此项只覆盖 Java 互操作。
+- [ ] **KT02 检查 KSP 消费端依赖**（45 + 45 = 90 行）\
+  在独立测试模块通过版本目录配置 Kotlin、KSP 和同版本 Jimmer 处理器。排除 `jimmer-sql-kotlin` 传递引入的官方 Java SQL。检查编译、运行类路径和 `JSqlClient.class` 来源，确保只有本项目的 SQL 实现。
+- [ ] **KT03 编译纯 Kotlin 模型**（20 + 75 = 95 行）\
+  只用 KSP 生成含 `id`、`name`、可空 `subtitle` 的 Book。编译属性表达式、Draft 和 Fetcher，验证显式赋值为 null 与未选字段的加载状态不同。此模块不能借用 KT01 的 Java 表类。
+- [ ] **KT04 用实体元数据准备查询**（65 + 55 = 120 行）\
+  通过 `Book::class` 和 `ImmutableType` 准备带条件的单列查询，断言 SQL、绑定值和投影。评估官方 Kotlin 表达式可复用范围，记录需要适配的接口。不能依赖 APT 表类、反射访问 Kotlin `internal` 实现或调用同步终结方法。
+- [ ] **KT05 接通协程查询**（65 + 55 = 120 行）\
+  在可选的 `jimmer-reactive-kotlin` 中用 `ReactiveKSqlClient.executeQuery` 执行 KT04 的计划。复用 Core 的异步执行链，通过 `await()` 等待结果。验证挂起、恢复和异常传播，Core 与 Vert.x 不新增协程依赖。
+- [ ] **KT06 验证 Kotlin 类型边界**（25 + 65 = 90 行）\
+  编译可空列查询并检查返回类型为 `List<String?>`。添加编译反例，拒绝将其赋给 `List<String>`，也不能从 DSL 取得同步查询或传入 JDBC 连接。
+- [ ] **KT07 对照纯 Kotlin 关联排序**（45 + 75 = 120 行）\
+  复用 F10 数据，使用 KSP TreeNode 在 PostgreSQL 上查两层子集合，指定与默认顺序不同的字段排序。检查每层顺序、三条 SQL、同一连接和末层加载状态，覆盖没有 Java `TreeNodeTableEx` 的路径。
+- [ ] **KT08 验证协程取消**（30 + 70 = 100 行）\
+  在 F12 的首批关联查询挂起时取消协程，确认取消信号到达 Core，停止下一批，等待在途 SQL 结束后再归还自借连接，且只归还一次。
+- [ ] **KT09 验证外部事务与挂起恢复**（35 + 75 = 110 行）\
+  在 Vert.x 外部事务传入的连接上挂起并恢复查询。验证恢复后仍使用原连接，适配层不提交、回滚或关闭它，调用方可继续执行 SQL 并决定回滚。
+- [ ] **KT10 按 ID 查询**（35 + 55 = 90 行）\
+  依赖 A13。为 `findById(Book::class, id)` 提供可空挂起返回值，对照 Java 入口验证缺失实体和根、关联过滤语义。
+- [ ] **KT11 保存单个实体**（35 + 65 = 100 行）\
+  依赖 W17。为 `save(entity)` 提供挂起入口，在调用方事务中对照 Java 保存结果、生成主键与回滚后的可见性。
+
 ## 独立 Quarkus 扩展
 
 以下任务只在未来的 **`quarkus-jimmer-reactive`** 中实施，沿用[架构文档中的 4.0.1 验证基线](README.md#quarkus-事务原型)。按阶段 6 排期，最小接入依赖 R10 和 S14。现有 `quarkus-jimmer` 继续负责 JDBC。本仓库无需引入 Quarkus、CDI 或 Mutiny。
@@ -376,4 +404,4 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 > 挂起书店 INSERT 时只发一条 SQL，返回 ID 42 后图书 INSERT 的外键为 42，连接相同。\
 > 附本次测试命令和结果，说明哪些用例使用替身、哪些跑了 PostgreSQL、哪些跳过。
 
-**评审边界**　仅有编译通过、H2 兼容模式通过或 PostgreSQL 用例被跳过，都不能勾选对应的真库验收项。若实际工作需要新的独立行为，先补一条有测试的小任务。MySQL、R2DBC、Kotlin 协程和流式背压仍留待单独定范围。
+**评审边界**　仅有编译通过、H2 兼容模式通过或 PostgreSQL 用例被跳过，都不能勾选对应的真库验收项。若实际工作需要新的独立行为，先补一条有测试的小任务。MySQL、R2DBC 和流式背压（包括 Kotlin `Flow`）仍留待单独定范围。

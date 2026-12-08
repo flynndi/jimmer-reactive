@@ -9,48 +9,48 @@ import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
 
 import java.util.Objects;
 
-public final class ReactiveClientBuilder implements ReactiveSqlClient.Builder {
+public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Builder {
 
     private final JSqlClient.Builder delegate = QueryClients.newBuilder();
     private ReactiveConnectionManager manager;
     private ReactiveExecutor executor = ReactiveExecutor.DEFAULT;
 
     @Override
-    public ReactiveClientBuilder setConnectionManager(ReactiveConnectionManager manager) {
+    public ReactiveJSqlClientBuilder setConnectionManager(ReactiveConnectionManager manager) {
         this.manager = Objects.requireNonNull(manager, "manager");
         return this;
     }
 
     @Override
-    public ReactiveClientBuilder setExecutor(ReactiveExecutor executor) {
+    public ReactiveJSqlClientBuilder setExecutor(ReactiveExecutor executor) {
         this.executor = Objects.requireNonNull(executor, "executor");
         return this;
     }
 
     @Override
-    public ReactiveClientBuilder setDialect(Dialect dialect) {
+    public ReactiveJSqlClientBuilder setDialect(Dialect dialect) {
         delegate.setDialect(dialect);
         return this;
     }
 
     @Override
-    public ReactiveClientBuilder setEntityManager(EntityManager entityManager) {
+    public ReactiveJSqlClientBuilder setEntityManager(EntityManager entityManager) {
         delegate.setEntityManager(entityManager);
         return this;
     }
 
     @Override
-    public ReactiveClientBuilder addFilters(Filter<?>... filters) {
+    public ReactiveJSqlClientBuilder addFilters(Filter<?>... filters) {
         delegate.addFilters(filters);
         return this;
     }
 
     @Override
-    public ReactiveSqlClient build() {
+    public ReactiveJSqlClient build() {
         if (manager == null) {
             throw new IllegalStateException("A reactive connection manager is required");
         }
         var client = (JSqlClientImplementor) delegate.build();
-        return new ReactiveSqlClientImpl(new QueryExecution(client, manager, executor, null));
+        return new ReactiveJSqlClientImpl(new QueryExecution(client, manager, executor, null));
     }
 }

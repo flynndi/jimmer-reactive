@@ -19,7 +19,7 @@ class BoundClientTest extends PostgresTestSupport {
     @Test
     void callerRetainsTheOnlyConnectionAndControlsRollback() throws Exception {
         var seen = new ArrayList<ReactiveConnection>();
-        var client = ReactiveSqlClient.newBuilder()
+        var client = ReactiveJSqlClient.newBuilder()
                 .setDialect(new PostgresDialect())
                 .setEntityManager(new EntityManager(Book.class))
                 .setConnectionManager(VertxReactiveConnection.manager(pool, PgDriver.INSTANCE))

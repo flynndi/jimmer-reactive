@@ -15,7 +15,7 @@ class ReactiveQueryTest implements ReactiveConnection {
 
     private int acquired;
     private final BookTable book = BookTable.$;
-    private final ReactiveSqlClient client = ReactiveSqlClient.newBuilder()
+    private final ReactiveJSqlClient client = ReactiveJSqlClient.newBuilder()
             .setConnectionManager(ReactiveConnectionManager.of(
                     () -> { acquired++; return completedFuture(this); }, c -> completedFuture(null)))
             .setEntityManager(new EntityManager(Book.class))

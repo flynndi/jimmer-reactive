@@ -1,6 +1,6 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
 import org.babyfish.jimmer.sql.Entity;
 import org.babyfish.jimmer.sql.ast.Selection;
@@ -51,13 +51,13 @@ class ReactiveQueryCompilationTest {
 
     private void compile(String statement, String... expectedErrors) throws Exception {
         String source = """
-                import io.github.flynndi.jimmer.reactive.ReactiveSqlClient;
+                import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
                 import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
                 import java.util.List;
                 import java.util.concurrent.CompletionStage;
 
                 class Consumer {
-                    void run(ReactiveSqlClient client, java.sql.Connection connection) {
+                    void run(ReactiveJSqlClient client, java.sql.Connection connection) {
                         var book = BookTable.$;
                         var root = client.createQuery(book).where(book.name().eq("Jimmer"));
                         var query = root.select(book.id());
@@ -71,7 +71,7 @@ class ReactiveQueryCompilationTest {
         try (var files = compiler.getStandardFileManager(diagnostics, null, null)) {
             // The Gradle worker's java.class.path may contain only its bootstrap jar.
             files.setLocationFromPaths(StandardLocation.CLASS_PATH, List.of(
-                    location(BookTable.class), location(ReactiveSqlClient.class),
+                    location(BookTable.class), location(ReactiveJSqlClient.class),
                     location(Selection.class), location(Entity.class)
             ));
             var task = compiler.getTask(null, files, diagnostics,

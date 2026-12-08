@@ -2,9 +2,9 @@
 
 2026 年 12 月 7 日 · 设计基线 · Jimmer 0.12.6 / Quarkus 4.0.1
 
-**独立的 `ReactiveSqlClient` 是响应式 API 的基础。** JDBC 继续使用 `JSqlClient`。两个 Client 共用一份 SQL 实现，各自的公开查询链、命令和回调只提供对应的执行方式。框架提供连接池和事务边界。本文区分已确定的设计与已验证的原型，生产实现和模块发布尚未完成。
+**独立的 `ReactiveJSqlClient` 是 Java 响应式 API 的基础。** JDBC 继续使用 `JSqlClient`。两个 Client 共用一份 SQL 实现，各自的公开查询链、命令和回调只提供对应的执行方式。框架提供连接池和事务边界。本文区分已确定的设计与已验证的原型，生产实现和模块发布尚未完成。
 
-[设计决策](#设计决策) · [模块与发布](#模块与发布) · [独立客户端与执行边界](#独立客户端与执行边界) · [查询与保存](#查询与保存) · [事务契约](#事务契约) · [Quarkus 接入](#quarkus-接入) · [实验记录](#实验记录) · [实施与验收](#实施与验收)
+[设计决策](#设计决策) · [模块与发布](#模块与发布) · [Kotlin 兼容计划](#kotlin-兼容计划) · [独立客户端与执行边界](#独立客户端与执行边界) · [查询与保存](#查询与保存) · [事务契约](#事务契约) · [Quarkus 接入](#quarkus-接入) · [实验记录](#实验记录) · [实施与验收](#实施与验收)
 
 开发从 [任务与 Review 清单](TASKS.md) 开始。每项列出预计变更行数、改动范围和可验证的结果。
 
@@ -13,7 +13,7 @@
 | 事项 | 采用的方案 | 实现约束 |
 | --- | --- | --- |
 | 上游复用 | 复制 `jimmer-sql`，保留 `org.babyfish.jimmer.sql` 和原有 JDBC 行为，沿用官方 `jimmer-core`、APT 和 KSP | 应用运行时只加载一份 SQL 实现，以生成代码兼容性测试约束升级 |
-| API | `ReactiveSqlClient` 与 `JSqlClient` 相互独立，响应式执行由 `ReactiveExecutor` 负责 | 从入口到终结方法均保持类型隔离。保留上游 JDBC 契约，不向其增加 `*Async` 方法或响应式 SPI |
+| API | `ReactiveJSqlClient` 与 `JSqlClient` 相互独立，响应式执行由 `ReactiveExecutor` 负责 | 从入口到终结方法均保持类型隔离。保留上游 JDBC 契约，不向其增加 `*Async` 方法或响应式 SPI |
 | 执行与驱动 | 核心返回 JDK `CompletionStage`，首个驱动适配器为 `jimmer-reactive-vertx` | PostgreSQL 优先。核心不依赖 Vert.x、Mutiny、Reactor、Quarkus 或 Spring |
 | 事务 | 框架控制事务边界。写入是否要求事务沿用 Jimmer 配置 | 一次操作复用同一连接，级联保存不自动开启事务 |
 | 框架集成 | 现有 `quarkus-jimmer` 继续负责 JDBC。独立的 `quarkus-jimmer-reactive` 负责 CDI、事务和返回惰性 `Uni` 的 `MutinySqlClient` | 两条扩展依赖路径分别验收。首版暂不承诺两个扩展可以同时安装 |
@@ -25,7 +25,7 @@
 
 ### 模块边界和命名
 
-[Gradle 配置](../settings.gradle.kts) 保留三个主模块。[根项目](../build.gradle.kts) 统一设置 `io.github.flynndi` 和 `0.1-preview`，只做聚合。外部依赖与 Kotlin 插件版本由 [libs.versions.toml](../gradle/libs.versions.toml) 管理。已迁入 JDBC 源码与测试，Core 和 Vert.x 已接通单连接预编译查询及连接池借还。[ReactiveSqlClient](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveSqlClient.java) 已支持单投影根查询、全局过滤、排序、分页和存在性判断。
+[Gradle 配置](../settings.gradle.kts) 保留三个主模块。[根项目](../build.gradle.kts) 统一设置 `io.github.flynndi` 和 `0.1-preview`，只做聚合。外部依赖与 Kotlin 插件版本由 [libs.versions.toml](../gradle/libs.versions.toml) 管理。已迁入 JDBC 源码与测试，Core 和 Vert.x 已接通单连接预编译查询及连接池借还。[ReactiveJSqlClient](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveJSqlClient.java) 已支持单投影根查询、全局过滤、排序、分页和存在性判断。
 
 迁移基线取自本地 Jimmer 的 `7f8aec13a`，另从 `540f1cfbd` 引入 `MariaDbDialect` 和对应测试。迁入时的生产 Java、Kotlin 源码已与官方 0.12.6 源码包逐文件核对。ANTLR 解析器在构建时生成。
 
@@ -73,7 +73,7 @@ flowchart BT
 
 ### 两个 Client 如何共存
 
-同一应用可以用本项目的一份 SQL 实现构建两个 Client。例如，存量批处理继续注入 `JSqlClient`，事件循环上的请求只注入 `ReactiveSqlClient`。两个入口使用相同的 `BookTable`、`BookFetcher` 和 DTO，各自绑定自己的连接管理器。禁止在事件循环上回退到 JDBC。一次业务事务选定一条执行路径，JDBC 的 Narayana JTA 事务和 Vert.x 本地事务没有共同的原子提交保证。
+同一应用可以用本项目的一份 SQL 实现构建两个 Client。例如，存量批处理继续注入 `JSqlClient`，事件循环上的请求只注入 `ReactiveJSqlClient`。两个入口使用相同的 `BookTable`、`BookFetcher` 和 DTO，各自绑定自己的连接管理器。禁止在事件循环上回退到 JDBC。一次业务事务选定一条执行路径，JDBC 的 Narayana JTA 事务和 Vert.x 本地事务没有共同的原子提交保证。
 
 这种用法与同时安装两个 Quarkus 扩展有不同的前提。现有扩展依赖官方 SQL 包，响应式扩展将依赖本项目的 SQL 包。若以后支持同时安装，必须先统一到一份 SQL 实现，验证现有扩展的二进制兼容性、构建期增强、Bean 选择和事务路由。首版构建时发现重复 SQL 类应直接报错，列出两条依赖路径。
 
@@ -81,7 +81,7 @@ flowchart BT
 
 官方 APT 生成的 Table、Fetcher 引用固定包下的 `AbstractTypedTable`、`AbstractTypedFetcher` 和 `FetcherImpl`。KSP 也引用 SQL 类型，`jimmer-sql-kotlin` 还会传递引入官方 `jimmer-sql`。整体改包会改变 JVM 类型身份，已有生成类无法直接传给新接口。[APT 类型引用](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-apt/src/main/java/org/babyfish/jimmer/apt/immutable/generator/Constants.java#L214) · [KSP 类型引用](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-ksp/src/main/kotlin/org/babyfish/jimmer/ksp/immutable/generator/Constants.kt#L180) · [Kotlin 模块依赖](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql-kotlin/build.gradle.kts#L10)
 
-改 Maven 坐标只改变依赖解析，无法改变 JVM 类名。Gradle 消费方可使用模块替换或 capability 冲突规则，Maven 消费方需排除传递引入的官方 `org.babyfish.jimmer:jimmer-sql`，尤其要检查 Kotlin 依赖链。CI 检查最终运行时类路径中的重复类，并用官方 APT、KSP 生成的 Java 和 Kotlin 模型编译、执行查询。
+改 Maven 坐标只改变依赖解析，无法改变 JVM 类名。Gradle 消费方可使用模块替换或 capability 冲突规则，Maven 消费方需排除传递引入的官方 `org.babyfish.jimmer:jimmer-sql`，尤其要检查 Kotlin 依赖链。现有测试检查 APT 生成模型和 SQL 类路径唯一性。KSP 消费端和纯 Kotlin 查询的验收见下文。
 
 整体改包可以隔离两套 SQL 类，但现有生成类仍绑定原包，随之要处理两套 Table、Fetcher 和处理器的兼容问题。若将来必须保留官方 SQL JAR，可改为直接依赖它，在自有包中实现执行层。实验已验证公开 `stream(Connection)` 能复用单 SQL 查询，后续加载和保存仍需另外解决。
 
@@ -102,7 +102,7 @@ dependencies {
 
 在没有 Databind 和 PG JDBC 驱动的环境里也能准备普通查询。[QueryClients](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/impl/QueryClients.java) 通过 `setJsonCodec` 显式传入延迟编解码器，允许 [BinLogParser](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/event/binlog/impl/BinLogParser.java) 在初始化时登记 `withCustomizations`。首次真正编解码时再应用这些定制，缺依赖时提示如何补齐。内部客户端的 JDBC `ConnectionManager` 和 `Executor` 拒绝同步执行，显式传入 JDBC 连接也不能开启流式查询。保留原 JDBC 构建器的默认行为。
 
-Kotlin 实体模块启用 KSP 插件，并使用以下依赖。官方 Kotlin 扩展提供生成代码需要的 `org.babyfish.jimmer.sql.kt` 类型。排除其传递引入的官方 Java SQL 实现，其他依赖路径也应做同样检查。
+以下是计划验证的 Kotlin 实体模块配置，需要启用 KSP 插件。官方 Kotlin 扩展提供生成代码需要的 `org.babyfish.jimmer.sql.kt` 类型。排除其传递引入的官方 Java SQL 实现，其他依赖路径也应做同样检查。
 
 ```kotlin
 dependencies {
@@ -114,7 +114,30 @@ dependencies {
 }
 ```
 
-复用生成的模型不会改变 `JSqlClient` 或 `KSqlClient` 的同步执行语义。独立的 `ReactiveSqlClient` 及其查询和命令接口仍需实现。
+### Kotlin 兼容计划
+
+响应式客户端采用 `Reactive` 加上游接口名的命名方式。Java 和 Kotlin 共用查询计划、行映射、关联加载和连接管理。两个入口都只暴露响应式操作，保留上游 `JSqlClient`、`KSqlClient` 的 JDBC 语义。
+
+| 使用方式 | 入口与执行结果 | 当前状态 |
+| --- | --- | --- |
+| Java，或 Kotlin 调用 Java API | `ReactiveJSqlClient`，查询返回 `CompletionStage<List<R>>` | Java APT 已验证。Kotlin 调用同一 Java 模型待验收 |
+| Kotlin 原生 DSL | `ReactiveKSqlClient`，通过 `suspend` 返回 `List<R>` | 计划由可选模块 `jimmer-reactive-kotlin` 提供 |
+
+**先验证模型，再接查询。** 当前 [Java 入口](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveJSqlClient.java) 的 `createQuery` 要求 `TableProxy`。Java APT 生成 `BookTable.$`，KSP 则为 Kotlin 表和属性类型生成扩展。即使 Kotlin 能调用 Java 入口、KSP 能生成 Draft 和 Fetcher，也要分别验证纯 Kotlin 实体的查询与关联排序。[AssociationQueryOrder](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationQueryOrder.java) 使用的 `TableProxies.fluent` 会查找 Java 的 `TableEx` 类。
+
+**查询与保存接口稳定后再接协程。** 先用 `Book::class` 和实体元数据验证最小查询，评估官方 Kotlin 表达式和 Fetcher 的复用范围。上游 `KMutableRootQueryImpl` 是 `internal`，`KTypedRootQueryImpl.execute` 委托同步 Java 查询。适配层只负责构建受限 DSL、转换表达式和挂起等待响应式结果，不向业务代码暴露可执行的 JDBC 查询。协程依赖留在可选模块，Core 和 Vert.x 不引入协程或框架依赖。
+
+目标调用方式如下，具体签名以 [KT 任务](TASKS.md#kotlin-兼容) 的编译测试为准。
+
+```kotlin
+suspend fun names(client: ReactiveKSqlClient): List<String> =
+    client.executeQuery(Book::class) {
+        where(table.name eq "Jimmer")
+        select(table.name)
+    }
+```
+
+事务仍由框架或调用方控制。挂起恢复后须沿用绑定连接，取消时停止后续批次，等待在途 SQL 结束后再归还自借连接。流式 `Flow` 需单独设计游标生命周期和背压。
 
 ### 上游维护成本
 
@@ -128,7 +151,7 @@ dependencies {
 
 ### 为什么在 Client 层区分执行方式
 
-调用者注入 `ReactiveSqlClient` 后，沿着 `createQuery → where → select → limit → execute` 得到 `CompletionStage<List<R>>`。同一条链不提供同步 `execute()`、JDBC `stream(Connection)` 或同步 `findById()`。这样，纯响应式应用无需等到运行时才发现缺少 JDBC 数据源，同时使用两种客户端的应用也能在编译期拦住这条链上的 JDBC 误调用。
+调用者注入 `ReactiveJSqlClient` 后，沿着 `createQuery → where → select → limit → execute` 得到 `CompletionStage<List<R>>`。同一条链不提供同步 `execute()`、JDBC `stream(Connection)` 或同步 `findById()`。这样，纯响应式应用无需等到运行时才发现缺少 JDBC 数据源，同时使用两种客户端的应用也能在编译期拦住这条链上的 JDBC 误调用。
 
 这项保证覆盖响应式 API 暴露的类型。业务代码自行注入 JDBC Client、在回调中访问阻塞服务或调用 `join()`，仍会阻塞事件循环。实现层须保证没有隐式 JDBC 回退，尤其要审查关联加载、过滤器、自定义转换和异常处理。
 
@@ -191,7 +214,7 @@ Hibernate Reactive 继承 ORM 的查询计划，把可能触发数据库访问�
 以下示例使用测试模型 [Book](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/model/Book.java) 和应用提供的 Vert.x PostgreSQL 连接池。当前内存行适配器通过 JDK 动态代理复用 Reader，支持 `int`、`long`、`String` 和 SQL NULL。T06 后按 [T07–T08](TASKS.md#t--postgresql-类型) 迁移到包私有的静态适配基类。支持的关联加载范围见[下节](#fetcher-和-save-command)。
 
 ```java
-ReactiveSqlClient reactiveClient = ReactiveSqlClient.newBuilder()
+ReactiveJSqlClient reactiveClient = ReactiveJSqlClient.newBuilder()
     .setDialect(new PostgresDialect())
     .setEntityManager(new EntityManager(Book.class))
     .setConnectionManager(VertxReactiveConnection.manager(pool, PgDriver.INSTANCE))
@@ -361,7 +384,7 @@ Future<ReactiveResultSet> result = pool.withTransaction(raw ->
 
 ### MutinySqlClient 的订阅语义
 
-`jimmer-reactive-core` 的 `ReactiveSqlClient` 返回 JDK `CompletionStage`。独立扩展 `quarkus-jimmer-reactive` 在它之上提供 `MutinySqlClient`，复用同一执行器和连接管理器。在每个终结方法里把创建 Stage 的动作交给 Supplier，业务代码无需手工转换。以下均为目标 API。
+`jimmer-reactive-core` 的 `ReactiveJSqlClient` 返回 JDK `CompletionStage`。独立扩展 `quarkus-jimmer-reactive` 在它之上提供 `MutinySqlClient`，复用同一执行器和连接管理器。在每个终结方法里把创建 Stage 的动作交给 Supplier，业务代码无需手工转换。以下均为目标 API。
 
 ```java
 // 扩展内部的适配方法
@@ -457,7 +480,7 @@ Java 21、Quarkus 4.0.1、Jimmer 0.12.6、Vert.x 5.2.3、Mutiny 3.3.1、H2 2.5.2
 | 阶段 | 工作范围 | 通过条件 |
 | --- | --- | --- |
 | 1. 导入上游 | 记录 0.12.6 基线，保留包名、JDBC 实现、许可证和测试 | 跑通上游回归测试。核对官方 APT/KSP 生成的类型和运行时依赖树，确保只有一份 SQL 实现 |
-| 2. 基础查询 | 从 `ReactiveSqlClient` 接入两层查询接口、执行器、连接契约和 Vert.x PostgreSQL | 验证链式调用的返回类型和同步入口隔离。在真实 PostgreSQL 对比 SQL、参数顺序、结果和已加载字段，覆盖全局过滤、空结果、显式连接和失败释放 |
+| 2. 基础查询 | 从 `ReactiveJSqlClient` 接入两层查询接口、执行器、连接契约和 Vert.x PostgreSQL | 验证链式调用的返回类型和同步入口隔离。在真实 PostgreSQL 对比 SQL、参数顺序、结果和已加载字段，覆盖全局过滤、空结果、显式连接和失败释放 |
 | 3. 最小 Fetcher | 验证多对一、一对多、递归分批和草稿回填 | `batch(2).depth(2)` 依次查根节点、父 ID 为 1 的子节点、父 ID 为 2 和 9 的子节点，共三条 SQL。交错请求的草稿和队列相互隔离 |
 | 4. 最小 Save Command | 先插入书店，回填生成的 ID，再写入图书 | 核对外键、返回对象和影响行数。图书写入失败时验证外层事务整体回滚，另测无事务时的严格检查及自动提交行为 |
 | 5. 扩展覆盖 | 补齐分页、DTO、Tuple、合并查询、直接 DML、批量保存、Upsert、乐观锁和触发器 | 对比 JDBC 的 SQL 条数、参数、对象图、未加载字段、异常与返回值。补测数组、JSONB、时间类型和数据库错误恢复 |
@@ -465,4 +488,4 @@ Java 21、Quarkus 4.0.1、Jimmer 0.12.6、Vert.x 5.2.3、Mutiny 3.3.1、H2 2.5.2
 
 第 2 阶段加入编译测试。正例将 `where(…).select(…).limit(…).execute()` 赋给 `CompletionStage<List<Book>>`，将根查询的 `exists()` 赋给 `CompletionStage<Boolean>`。反例要求把结果直接赋给 `List<Book>`、传入 `java.sql.Connection`、经 `reselect` 回调取回同步查询等代码编译失败。每新增一类查询或命令，同步补充边界测试。
 
-第 3 阶段参照 [RecursiveTest.testFindTwoLevel](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/test/java/org/babyfish/jimmer/sql/fetcher/RecursiveTest.java#L23)。第 3、4 阶段通过后再扩大公开 API。MySQL、Kotlin 协程 API 和 R2DBC 适配器按后续需求分别评估。
+第 3 阶段参照 [RecursiveTest.testFindTwoLevel](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/test/java/org/babyfish/jimmer/sql/fetcher/RecursiveTest.java#L23)。第 3、4 阶段通过后再扩大公开 API。[Kotlin 兼容计划](#kotlin-兼容计划) 先验证 KSP 消费端，再按 Java API 的完成情况接入协程。MySQL 和 R2DBC 适配器按后续需求分别评估。

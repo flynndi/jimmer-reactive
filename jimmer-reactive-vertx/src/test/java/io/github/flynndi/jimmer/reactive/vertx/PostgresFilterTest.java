@@ -1,7 +1,7 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.model.*;
 import io.vertx.pgclient.PgException;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
@@ -24,7 +24,7 @@ class PostgresFilterTest extends PostgresTestSupport {
         await(pool.query("insert into pg_temp.book values (1), (2), (3)").execute());
         var sql = new ArrayList<String>();
         var bindings = new ArrayList<List<Object>>();
-        var client = ReactiveSqlClient.newBuilder()
+        var client = ReactiveJSqlClient.newBuilder()
                 .setEntityManager(new EntityManager(Book.class))
                 .setDialect(new PostgresDialect())
                 .setConnectionManager(VertxReactiveConnection.manager(pool))

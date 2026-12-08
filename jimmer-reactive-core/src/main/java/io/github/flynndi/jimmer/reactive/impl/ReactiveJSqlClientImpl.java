@@ -16,11 +16,11 @@ import java.util.Objects;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 
-final class ReactiveSqlClientImpl implements ReactiveSqlClient {
+final class ReactiveJSqlClientImpl implements ReactiveJSqlClient {
 
     private final QueryExecution execution;
 
-    ReactiveSqlClientImpl(QueryExecution execution) {
+    ReactiveJSqlClientImpl(QueryExecution execution) {
         this.execution = execution;
     }
 
@@ -36,7 +36,7 @@ final class ReactiveSqlClientImpl implements ReactiveSqlClient {
 
     @Override
     public <R> CompletionStage<R> withConnection(
-            ReactiveConnection connection, Function<ReactiveSqlClient, CompletionStage<R>> work
+            ReactiveConnection connection, Function<ReactiveJSqlClient, CompletionStage<R>> work
     ) {
         Objects.requireNonNull(connection, "connection");
         Objects.requireNonNull(work, "work");
@@ -44,7 +44,7 @@ final class ReactiveSqlClientImpl implements ReactiveSqlClient {
             var scope = new QueryExecution.Binding(c, cancelled);
             var bound = new QueryExecution(execution.client(), execution.manager(), execution.executor(), scope);
             try {
-                return work.apply(new ReactiveSqlClientImpl(bound)).whenComplete((value, error) -> scope.close());
+                return work.apply(new ReactiveJSqlClientImpl(bound)).whenComplete((value, error) -> scope.close());
             } catch (RuntimeException | Error failure) {
                 scope.close();
                 throw failure;

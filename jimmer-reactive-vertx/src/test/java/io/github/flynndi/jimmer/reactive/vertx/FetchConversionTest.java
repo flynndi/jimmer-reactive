@@ -1,7 +1,7 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
-import io.github.flynndi.jimmer.reactive.ReactiveSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.model.*;
 import org.babyfish.jimmer.sql.ast.impl.table.FetcherSelectionImpl;
 import org.babyfish.jimmer.sql.model.TreeNode;
@@ -22,7 +22,7 @@ class FetchConversionTest {
     @Test
     void runsTheConverterOnceAfterLoadingTheBook() {
         var connection = new PendingTreeConnection();
-        var client = ReactiveSqlClient.newBuilder()
+        var client = ReactiveJSqlClient.newBuilder()
                 .setEntityManager(new EntityManager(Shelf.class, Book.class))
                 .setConnectionManager(ReactiveConnectionManager.of(
                         () -> completedFuture(connection), c -> completedFuture(null)))

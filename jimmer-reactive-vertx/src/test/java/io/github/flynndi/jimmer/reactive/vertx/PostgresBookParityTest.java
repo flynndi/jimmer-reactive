@@ -1,7 +1,7 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.model.*;
 import io.vertx.pgclient.spi.PgDriver;
 import org.babyfish.jimmer.ImmutableObjects;
@@ -41,7 +41,7 @@ class PostgresBookParityTest extends PostgresTestSupport {
         await(pool.query(CREATE).execute());
         await(pool.query(INSERT).execute());
         List<String> trace = new ArrayList<>();
-        var client = ReactiveSqlClient.newBuilder()
+        var client = ReactiveJSqlClient.newBuilder()
                 .setEntityManager(new EntityManager(Book.class))
                 .setDialect(new PostgresDialect())
                 .setConnectionManager(VertxReactiveConnection.manager(pool, PgDriver.INSTANCE))
