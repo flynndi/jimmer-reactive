@@ -25,7 +25,7 @@
 
 ### 模块边界和命名
 
-[Gradle 配置](../settings.gradle.kts) 保留三个主模块。[根项目](../build.gradle.kts) 统一设置 `io.github.flynndi` 和 `0.1-preview`，只做聚合。外部依赖与 Kotlin 插件版本由 [libs.versions.toml](../gradle/libs.versions.toml) 管理。当前已迁入 JDBC 源码与测试。Core 支持复用外部连接，也可通过 `ReactiveConnectionManager.of(acquire, release)` 委托应用异步借还连接。Vert.x 驱动适配尚待实现。
+[Gradle 配置](../settings.gradle.kts) 保留三个主模块。[根项目](../build.gradle.kts) 统一设置 `io.github.flynndi` 和 `0.1-preview`，只做聚合。外部依赖与 Kotlin 插件版本由 [libs.versions.toml](../gradle/libs.versions.toml) 管理。已迁入 JDBC 源码与测试，Core 和 Vert.x 已接通单连接预编译查询及连接池借还。响应式 ORM 查询入口仍待实现。
 
 迁移基线取自本地 Jimmer 的 `7f8aec13a`，另从 `540f1cfbd` 引入 `MariaDbDialect` 和对应测试。迁入时的生产 Java、Kotlin 源码已与官方 0.12.6 源码包逐文件核对。ANTLR 解析器在构建时生成。
 
@@ -264,6 +264,31 @@ public interface ReactiveConnection {
 一次命令只获取一次连接，所有子步骤显式传递它。框架事务中的另一个顶层命令可通过连接管理器再次获取同一条连接。事务内读操作和锁定查询使用事务连接，禁止切到只读副本。连接管理器必须覆盖同步抛错、异步失败、取消和释放失败。回调返回时，异步工作可能刚刚开始，连接要保留到整条链结束。
 
 若需要统一的编程式事务入口，可另设可选的 `ReactiveTxConnectionManager` 扩展 `ReactiveConnectionManager`，向框架委托事务边界和传播行为。首版原生 Vert.x 用户可直接使用 [Pool.withTransaction](https://quarkus.io/guides/reactive-sql-clients#transactions)，通过限定在回调内的 Client 绑定 `conn`，避免污染共享单例。
+
+### Vert.x 连接适配
+
+[VertxReactiveConnection](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 使用应用提供的 `Pool` 或 `SqlConnection`。生产依赖只需通用 Vert.x SQL Client，具体驱动由应用选择。本项目仅在测试中引入 `vertx-pg-client`，见 [PostgreSQL 真库测试](TASKS.md#postgresql-真库测试)。
+
+```java
+ReactiveConnectionManager manager = VertxReactiveConnection.manager(pool);
+CompletionStage<ReactiveResultSet> result = manager.execute(c ->
+        ReactiveExecutor.DEFAULT.select(c, "select $1::integer", List.of(42))
+);
+```
+
+连接管理器通过 `pool.getConnection()` 借用连接，等工作完成后调用该连接的 `close()`。应用负责关闭池。传入 `new VertxReactiveConnection(existing)` 时，管理器不借还连接。两条路径都在具体连接上执行 `preparedQuery`。
+
+外层使用 `pool.withTransaction` 时，将回调连接传给管理器，并把完整工作链转回 Vert.x Future。回调成功时由 Vert.x 提交，失败时由 Vert.x 回滚。
+
+```java
+Future<ReactiveResultSet> result = pool.withTransaction(raw ->
+        Future.fromCompletionStage(manager.execute(new VertxReactiveConnection(raw), c ->
+                ReactiveExecutor.DEFAULT.select(c, "select $1::integer", List.of(42))
+        ))
+);
+```
+
+`isTransactionActive()` 每次读取 `SqlConnection.transaction()`，只反映由 Vert.x API 管理的事务。直接执行 SQL `BEGIN` 不会建立这个标记，最终提交或回滚结果要在事务结束后验证。[事务测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/VertxTransactionTest.java) 在容量为 1 的池中用临时表验证事务内读回、回滚和提交。
 
 ### 写操作何时要求事务
 

@@ -47,13 +47,13 @@
 
 接 C06。沿用 [版本目录](../gradle/libs.versions.toml) 中的 Vert.x 版本。此处只验证驱动和连接归属，ORM 查询留给 Q、R。
 
-- [ ] **V01 建立真库测试入口**（10 + 75 = 85 行）\
+- [x] **V01 建立真库测试入口**（10 + 75 = 85 行）\
   Vert.x 只在 `testImplementation` 引入版本目录已有的 `libs.vertx.pg.client`。从测试环境读取连接信息，独立测试库运行 `select 1` 并关闭池。未配置时显示跳过，显式要求真库验证时缺配置应失败。
-- [ ] **V02 绑定外部 SqlConnection**（60 + 50 = 110 行）\
+- [x] **V02 绑定外部 SqlConnection**（60 + 50 = 110 行）\
   包装调用者的 `SqlConnection`，用 `conn.preparedQuery` 绑定 `$1`。验证数字、字符串和传入 `Tuple` 的 Java null，含明确类型的空参数能往返。原连接仍可继续使用。R04 接入 Jimmer 的空值包装。
-- [ ] **V03 让连接池负责借还**（45 + 55 = 100 行）\
+- [x] **V03 让连接池负责借还**（45 + 55 = 100 行）\
   把池的获取、释放接到 C02。池大小设为 1，依次执行一次错误 SQL 和一次成功查询，后者应在测试超时前取得连接。
-- [ ] **V04 识别外部活动事务**（35 + 65 = 100 行）\
+- [x] **V04 识别外部活动事务**（35 + 65 = 100 行）\
   验证 `pool.withTransaction` 内外的 `isTransactionActive()`。在回调内复用传入连接并返回完整 Stage，由调用方回滚，事务外查不到写入的探针行。
 
 ## 基础查询
@@ -339,6 +339,31 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 ./gradlew :jimmer-reactive-sql:test --tests '*IdentityTest' --tests '*PagingTest'
 ./gradlew build
 ```
+
+### PostgreSQL 真库测试
+
+设置 `JIMMER_TEST_PG_URI` 指向独立测试库，密码可通过 `JIMMER_TEST_PG_PASSWORD` 单独提供。无 URI 时普通构建跳过真库用例，指定 `-PrequirePostgres` 时缺少 URI 会失败。连接信息有效时，每次均重新执行测试。
+
+在项目根目录运行以下命令可用 Docker 创建一次性测试库。端口仅绑定本机，退出子 Shell 时删除容器。
+
+```sh
+(
+  set -e
+  export POSTGRES_PASSWORD="$(openssl rand -hex 20)"
+  pg=$(docker run -d --rm -p 127.0.0.1::5432 --tmpfs /var/lib/postgresql/data \
+      -e POSTGRES_PASSWORD -e POSTGRES_USER=jr_test -e POSTGRES_DB=jr_test postgres:17-alpine)
+  trap 'docker rm -f "$pg" >/dev/null' EXIT
+  for i in $(seq 1 30); do
+    docker exec "$pg" pg_isready -q -h 127.0.0.1 -U jr_test -d jr_test && break
+    sleep 1
+  done
+  export JIMMER_TEST_PG_URI="postgresql://jr_test@$(docker port "$pg" 5432/tcp)/jr_test"
+  export JIMMER_TEST_PG_PASSWORD="$POSTGRES_PASSWORD"
+  ./gradlew :jimmer-reactive-vertx:test -PrequirePostgres
+)
+```
+
+### Review 记录
 
 **每次交给 reviewer 的内容**可以短到四行。以下用 S10 举例，数据为预期值，实际执行后填写。
 
