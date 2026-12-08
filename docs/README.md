@@ -100,7 +100,7 @@ dependencies {
 
 核心模块通过 `api` 提供 `jackson-annotations`，供生成的 Draft 编译使用。应用创建原有 `JSqlClient` 时，默认 JSON 编解码器还需要 Jackson 2 或 3 的 Databind，通常由框架提供。模型生成和查询执行是两个独立环节。[生成代码回归测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/GeneratedModelTest.java) 覆盖 Draft、Table、Fetcher 和 SQL 类路径唯一性。
 
-Q07 的目标是在没有 Databind 和 JDBC 驱动的环境里准备普通查询。响应式内部构建器通过 `setJsonCodec` 显式传入延迟编解码器，允许 [BinLogParser](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/event/binlog/impl/BinLogParser.java) 在初始化时登记 `withCustomizations`。首次真正编解码时再应用这些定制，缺依赖时提示如何补齐。保留原 JDBC 构建器的默认行为。
+在没有 Databind 和 PG JDBC 驱动的环境里也能准备普通查询。[QueryClients](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/impl/QueryClients.java) 通过 `setJsonCodec` 显式传入延迟编解码器，允许 [BinLogParser](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/event/binlog/impl/BinLogParser.java) 在初始化时登记 `withCustomizations`。首次真正编解码时再应用这些定制，缺依赖时提示如何补齐。内部客户端的 JDBC `ConnectionManager` 和 `Executor` 拒绝同步执行，显式传入 JDBC 连接也不能开启流式查询。保留原 JDBC 构建器的默认行为。
 
 Kotlin 实体模块启用 KSP 插件，并使用以下依赖。官方 Kotlin 扩展提供生成代码需要的 `org.babyfish.jimmer.sql.kt` 类型。排除其传递引入的官方 Java SQL 实现，其他依赖路径也应做同样检查。
 
@@ -197,11 +197,11 @@ CompletionStage<List<Book>> result = reactiveClient
     .execute();
 ```
 
-1. 从 `ConfigurableRootQueryImpl.preExecute()` 提取共享查询准备逻辑，按原顺序执行虚拟谓词、全局过滤、JOIN 分析和渲染。查询计划携带 SQL、参数、选择列、Tuple 构造器、执行目的与锁定信息。[查询准备](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/ConfigurableRootQueryImpl.java#L492)
+1. [QueryPlan.prepare](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/QueryPlan.java) 与 JDBC 共用 `ConfigurableRootQueryImpl.prepareSql`，按原顺序处理虚拟谓词、全局过滤、JOIN 分析和渲染。当前只接受可配置根查询，准备时不借连接。计划保留 SQL、参数与位置、选择列、Tuple 构造器、执行目的与锁定信息。[查询准备](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/ConfigurableRootQueryImpl.java#L492)
 2. 由连接管理器取得连接。执行器完成异步 I/O 后，Reader 从内存读取结果。对 `limit(0)` 直接返回空列表。首版用 `hasPostFetchColumns()` 判断是否需要额外查询，超出支持范围时在发出 SQL 前明确报错。[选择与映射](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/Selectors.java#L61) · [后续加载判断](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/FetcherUtil.java#L60)
 3. 完整对象图加载完毕后再转换 DTO、构造最终结果并释放作用域。`CompletionStage<List<R>>` 会物化整批结果。按需拉取的大结果集需单独设计游标、背压与取消协议。
 
-PostgreSQL 使用 `$1`、`$2` 等占位符。Jimmer 0.12.6 的 `variablePositions` 受 SQL 格式化配置影响，Q04–Q06 要在渲染时显式记录位置。位置指向整个参数片段的末尾，按原 SQL 的相邻偏移区间逆向定位绑定符，保留 `?::jsonb` 的类型后缀。全局替换问号会误改字符串、注释或 JSON 运算符。响应式 PG 方言还要隔离 JDBC 专用的 `PGobject`，在无 PG JDBC 的类路径中验证 JSONB 和未知类型的读取路径。数组绑定还涉及 JDBC 的 `createArrayOf()`，应单独覆盖空值、数组、JSONB、UUID、时间类型及生成主键。[SqlBuilder](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/SqlBuilder.java#L66) · [DefaultExecutor](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/DefaultExecutor.java#L23) · [Vert.x PostgreSQL Client](https://vertx.io/docs/vertx-pg-client/java/)
+PostgreSQL 使用 `$1`、`$2` 等占位符。Jimmer 0.12.6 的 `variablePositions` 受 SQL 格式化配置影响，查询计划通过 `SqlBuilder.withVariablePositions` 独立开启记录，Vert.x 模块的 [PostgresParameterMarkers](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/PostgresParameterMarkers.java) 负责转换。位置指向整个参数片段的末尾，按原 SQL 的相邻偏移区间逆向定位绑定符，保留 `?::jsonb` 的类型后缀。全局替换问号会误改字符串、注释或 JSON 运算符。响应式 PG 方言还要隔离 JDBC 专用的 `PGobject`，在无 PG JDBC 的类路径中验证 JSONB 和未知类型的读取路径。数组绑定还涉及 JDBC 的 `createArrayOf()`，应单独覆盖空值、数组、JSONB、UUID、时间类型及生成主键。[SqlBuilder](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/SqlBuilder.java#L66) · [DefaultExecutor](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/DefaultExecutor.java#L23) · [Vert.x PostgreSQL Client](https://vertx.io/docs/vertx-pg-client/java/)
 
 ### Fetcher 和 Save Command
 

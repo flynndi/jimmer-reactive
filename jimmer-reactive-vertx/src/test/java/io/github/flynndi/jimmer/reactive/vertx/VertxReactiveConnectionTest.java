@@ -34,6 +34,17 @@ class VertxReactiveConnectionTest extends PostgresTestSupport {
     }
 
     @Test
+    void postgresDistinguishesJsonOperatorFromParameters() throws Exception {
+        String first = "select '{\"name\":\"?\"}'::jsonb ? ?::text";
+        String second = first + ", /* ? */ ?::integer";
+        String sql = PostgresParameterMarkers.render(second, List.of(first.length(), second.length()), 2);
+        var manager = VertxReactiveConnection.manager(pool);
+        var rows = await(manager.execute(c -> c.select(sql, List.of("name", 42)))).rows();
+        assertEquals(true, rows.getFirst().get(0));
+        assertEquals(42, rows.getFirst().get(1));
+    }
+
+    @Test
     void preservesRowOrderAndEmptyResults() throws Exception {
         var raw = await(pool.getConnection());
         try {

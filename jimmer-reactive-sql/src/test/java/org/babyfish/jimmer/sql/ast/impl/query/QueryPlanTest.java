@@ -1,0 +1,192 @@
+package org.babyfish.jimmer.sql.ast.impl.query;
+
+import org.babyfish.jimmer.sql.ast.Selection;
+import org.babyfish.jimmer.sql.ast.impl.AstContext;
+import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder.ScopeType;
+import org.babyfish.jimmer.sql.ast.query.ConfigurableRootQuery;
+import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
+import org.babyfish.jimmer.sql.common.AbstractQueryTest;
+import org.babyfish.jimmer.sql.dialect.DefaultDialect;
+import org.babyfish.jimmer.sql.dialect.OracleDialect;
+import org.babyfish.jimmer.sql.filter.Filter;
+import org.babyfish.jimmer.sql.filter.FilterArgs;
+import org.babyfish.jimmer.sql.model.BookProps;
+import org.babyfish.jimmer.sql.model.BookStoreTable;
+import org.babyfish.jimmer.sql.model.BookTable;
+import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
+import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.SqlBuilder;
+import org.babyfish.jimmer.sql.runtime.SqlFormatter;
+import org.babyfish.jimmer.sql.runtime.TupleMapper;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+public class QueryPlanTest extends AbstractQueryTest {
+
+    private static final String SQL =
+            "select tb_1_.NAME, tb_2_.NAME from BOOK tb_1_ " +
+            "inner join BOOK_STORE tb_2_ on tb_1_.STORE_ID = tb_2_.ID " +
+            "where tb_1_.NAME = ? and tb_1_.EDITION = ?";
+
+    private static final String TITLE = "Learning GraphQL";
+
+    private ConfigurableRootQuery<BookTable, Tuple2<String, String>> query() {
+        BookTable book = BookTable.$;
+        return getSqlClient(builder -> builder.addFilters(new Filter<BookProps>() {
+            @Override
+            public void filter(FilterArgs<BookProps> args) {
+                args.where(args.getTable().edition().eq(1));
+            }
+        })).createQuery(book)
+                .where(book.name().eq(TITLE))
+                .select(book.name(), book.store().name());
+    }
+
+    @Test
+    public void jdbcBaseline() {
+        executeAndExpect(query(), ctx -> {
+            ctx.sql(SQL).variables(TITLE, 1);
+            ctx.rows(List.of(new Tuple2<>(TITLE, "O'REILLY")));
+        });
+    }
+
+    @Test
+    public void prepareWithoutConnection() {
+        var query = (ConfigurableRootQueryImpl<?, ?>) query();
+        var client = query.getMutableQuery().getSqlClient();
+        var result = query.prepareSql(new SqlBuilder(new AstContext(client)));
+        assertEquals(SQL, result.get_1());
+        assertEquals(List.of(TITLE, 1), result.get_2());
+        assertNull(result.get_3());
+    }
+
+    @Test
+    public void repeatedPreparationPreservesFiltersAndMetadata() {
+        var query = query();
+        var plan = QueryPlan.prepare(query);
+        assertEquals(SQL, plan.sql());
+        assertEquals(List.of(TITLE, 1), plan.variables());
+        assertEquals(((TypedQueryImplementor) query).getSelections(), plan.selections());
+        assertNull(plan.tupleCreator());
+        assertSame(ExecutionPurpose.QUERY, plan.purpose());
+        assertNull(plan.forUpdate());
+        assertEquals(plan, QueryPlan.prepare(query));
+        assertThrows(UnsupportedOperationException.class, plan.selections()::clear);
+        assertThrows(UnsupportedOperationException.class, plan.variablePositions()::clear);
+
+        var locked = QueryPlan.prepare(query.forUpdate());
+        assertEquals(new ForUpdate(null, null), locked.forUpdate());
+        assertTrue(locked.sql().endsWith(" for update"));
+    }
+
+    @Test
+    public void snapshotsNullableBindings() {
+        var variables = new ArrayList<>();
+        variables.add(null);
+        var plan = new QueryPlan<>("select ?", variables, List.of(8), List.of(BookTable.$.id()),
+                null, ExecutionPurpose.QUERY, null);
+        variables.clear();
+        assertNull(plan.variables().get(0));
+        assertThrows(UnsupportedOperationException.class, plan.variables()::clear);
+    }
+
+    @Test
+    public void preservesCustomTupleCreator() {
+        var book = BookTable.$;
+        var mapper = new TupleMapper<String>() {
+            @Override
+            public List<Selection<?>> getSelections() {
+                return List.of(book.name(), book.edition());
+            }
+
+            @Override
+            public String createTuple(Object[] args) {
+                return args[0] + " #" + args[1];
+            }
+        };
+        var plan = QueryPlan.prepare(getSqlClient().createQuery(book).select(mapper));
+        assertSame(mapper, plan.tupleCreator());
+    }
+
+    @Test
+    public void onlyRecordsBindingsAndIncludesDialectSuffixes() {
+        var client = getSqlClient(b -> b.setDialect(new DefaultDialect() {
+            @Override
+            public String jdbcParameter(Class<?> sqlType) {
+                return sqlType == String.class ? "?::jsonb" : "?";
+            }
+        }));
+        var ctx = new AstContext((JSqlClientImplementor) client);
+        var builder = SqlBuilder.withVariablePositions(ctx);
+        builder.sql("select '?', doc ? 'key', ").variable("{}").sql(" /* ? */, ").variable(7).sql(" -- ?");
+        var result = builder.build();
+        String first = "select '?', doc ? 'key', ?::jsonb";
+        String second = first + " /* ? */, ?";
+        assertEquals(second + " -- ?", result.get_1());
+        assertEquals(List.of("{}", 7), result.get_2());
+        assertEquals(List.of(first.length(), second.length()), result.get_3());
+    }
+
+    @Test
+    public void simpleFormatterKeepsJdbcSql() {
+        var plan = QueryPlan.prepare(query());
+        assertEquals(SQL, plan.sql());
+        assertEquals(List.of(SQL.indexOf('?') + 1, SQL.length()), plan.variablePositions());
+    }
+
+    @Test
+    public void nestedPaginationKeepsBindingOrder() {
+        var client = getSqlClient();
+        var book = BookTable.$;
+        var store = BookStoreTable.$;
+        var ids = client.createSubQuery(store)
+                .where(store.name().eq("MANNING"))
+                .select(store.id())
+                .limit(3, 4);
+        var plan = QueryPlan.prepare(client.createQuery(book)
+                .where(book.edition().eq(2), book.store().id().in(ids), book.name().eq(TITLE))
+                .select(book.id())
+                .limit(5, 6));
+        assertEquals(List.of(2, "MANNING", 3, 4L, TITLE, 5, 6L), plan.variables());
+        assertPositions(plan);
+    }
+
+    @Test
+    public void paginationPrefixShiftsOriginalBindings() {
+        var client = getSqlClient(b -> b.setDialect(new OracleDialect()));
+        var book = BookTable.$;
+        var plan = QueryPlan.prepare(client.createQuery(book)
+                .where(book.name().eq(TITLE)).select(book.id()).limit(3, 4));
+        assertEquals(List.of(TITLE, 7L, 4L), plan.variables());
+        assertPositions(plan);
+    }
+
+    // These fixtures contain no literal question marks.
+    private static void assertPositions(QueryPlan<?> plan) {
+        List<Integer> ends = new ArrayList<>();
+        for (int i = 0; i < plan.sql().length(); i++) {
+            if (plan.sql().charAt(i) == '?') {
+                ends.add(i + 1);
+            }
+        }
+        assertEquals(plan.variables().size(), ends.size());
+        assertEquals(ends, plan.variablePositions(), plan.sql());
+    }
+
+    @Test
+    public void temporaryFragmentIncludesParentIndentation() {
+        for (var formatter : List.of(SqlFormatter.SIMPLE, SqlFormatter.PRETTY)) {
+            var client = getSqlClient(b -> b.setSqlFormatter(formatter));
+            var builder = SqlBuilder.withVariablePositions(new AstContext((JSqlClientImplementor) client));
+            builder.enter(ScopeType.SELECT);
+            builder.appendTempBuilder(builder.createTempBuilder().variable(7)).leave();
+            var result = builder.build();
+            assertEquals(List.of(7), result.get_2());
+            assertEquals(List.of(result.get_1().indexOf('?') + 1), result.get_3());
+        }
+    }
+}

@@ -1,3 +1,4 @@
+// Jimmer Reactive: Track parameter ends independently of SQL formatting, including nested builders.
 package org.babyfish.jimmer.sql.runtime;
 
 import org.babyfish.jimmer.lang.Ref;
@@ -52,10 +53,15 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
     private boolean aborted;
 
     public SqlBuilder(AstContext ctx) {
-        this(ctx, false);
+        this(ctx, false, ctx.getSqlClient().getSqlFormatter().isPretty());
     }
 
-    private SqlBuilder(AstContext ctx, boolean temporary) {
+    /** Record exclusive end offsets of bound fragments without changing the formatter. */
+    public static SqlBuilder withVariablePositions(AstContext ctx) {
+        return new SqlBuilder(ctx, false, true);
+    }
+
+    private SqlBuilder(AstContext ctx, boolean temporary, boolean recordPositions) {
         this.ctx = ctx;
         this.temporary = temporary;
         this.scopeManager = new ScopeManager();
@@ -63,11 +69,7 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
         this.rollbackTo = null;
         nonNullVariableOnly = false;
         this.formatter = ctx.getSqlClient().getSqlFormatter();
-        if (ctx.getSqlClient().getSqlFormatter().isPretty()) {
-            this.variablePositions = new ArrayList<>();
-        } else {
-            this.variablePositions = null;
-        }
+        this.variablePositions = recordPositions ? new ArrayList<>() : null;
     }
 
     private SqlBuilder(SqlBuilder parent, boolean isAbortingSupported, boolean nonNullVariableOnly) {
@@ -88,11 +90,7 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
         this.nonNullVariableOnly = nonNullVariableOnly;
         this.formatter = ctx.getSqlClient().getSqlFormatter();
         this.queryRenderContext = parent.queryRenderContext;
-        if (ctx.getSqlClient().getSqlFormatter().isPretty()) {
-            this.variablePositions = new ArrayList<>();
-        } else {
-            this.variablePositions = null;
-        }
+        this.variablePositions = parent.variablePositions != null ? new ArrayList<>() : null;
         for (SqlBuilder p = parent; p != null; p = p.parent) {
             p.childBuilderCount++;
         }
@@ -537,7 +535,7 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
     }
 
     public SqlBuilder createTempBuilder() {
-        SqlBuilder builder = new SqlBuilder(ctx, true);
+        SqlBuilder builder = new SqlBuilder(ctx, true, variablePositions != null);
         builder.queryRenderContext = queryRenderContext;
         return builder;
     }
@@ -558,12 +556,13 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
             throw new IllegalArgumentException("tempBuilder cannot be current sql builder");
         }
         Tuple3<String, List<Object>, List<Integer>> tuple = tempBuilder.build();
-        int len = builder.length();
         sql(tuple.get_1());
         variables.addAll(tuple.get_2());
         if (variablePositions != null) {
+            // sql() can insert indentation before the temporary fragment.
+            int base = builder.length() - tuple.get_1().length();
             for (Integer position : tuple.get_3()) {
-                variablePositions.add(len + position);
+                variablePositions.add(base + position);
             }
         }
         return this;

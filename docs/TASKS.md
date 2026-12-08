@@ -62,19 +62,19 @@
 
 可与 V 并行。入口见 [ConfigurableRootQueryImpl](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/ConfigurableRootQueryImpl.java) 和 [SqlBuilder](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/runtime/SqlBuilder.java)。Q01–Q05 只改 SQL，Q06 由 Vert.x 处理参数标记，Q07 在 Core 验证无数据源的构建路径。
 
-- [ ] **Q01 固定 JDBC 查询基准**（0 + 70 = 70 行）\
+- [x] **Q01 固定 JDBC 查询基准**（0 + 70 = 70 行）\
   在 SQL 测试中选一个同时含过滤、关联和绑定参数的查询，记录 SQL、参数顺序和选择列。优先复用原断言，只补缺失场景。
-- [ ] **Q02 提取查询准备步骤**（60 + 45 = 105 行）\
+- [x] **Q02 提取查询准备步骤**（60 + 45 = 105 行）\
   从 `preExecute` 抽出两条路径可复用的准备逻辑，保留虚拟谓词、全局过滤、JOIN 分析、渲染顺序。Q01 结果不变，单独准备不获取连接。
-- [ ] **Q03 输出只读查询计划**（60 + 45 = 105 行）\
+- [x] **Q03 输出只读查询计划**（60 + 45 = 105 行）\
   SQL 提供窄入口返回 SQL、参数、selections、tupleCreator、purpose 和锁信息。检查空参数值可保留，重复准备不会叠加过滤条件。
-- [ ] **Q04 记录真正的绑定位置**（45 + 55 = 100 行）\
+- [x] **Q04 记录真正的绑定位置**（45 + 55 = 100 行）\
   在 `SqlBuilder` 中支持按需收集参数位置，独立于格式化开关。字符串、注释和 JSON 运算符中的 `?` 原样保留，默认 JDBC 文本不变。
-- [ ] **Q05 合并子查询和分页参数**（40 + 60 = 100 行）\
+- [x] **Q05 合并子查询和分页参数**（40 + 60 = 100 行）\
   核对嵌套 builder 拼接后的偏移以及方言追加的 limit、offset。用内外层都有绑定值的例子证明位置数与参数数一致。
-- [ ] **Q06 生成 PostgreSQL 参数标记**（45 + 60 = 105 行）\
+- [x] **Q06 生成 PostgreSQL 参数标记**（45 + 60 = 105 行）\
   `SqlBuilder` 和 `BatchSqlBuilder` 记录参数末尾偏移。参照 [jdbcParamIndex](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/runtime/PrettySqlAppender.java)，在原 SQL 的 `[prevEnd, end)` 逆向找 `?`，只替换该字符。验证 `?::jsonb` 变为 `$1::jsonb`、两位数编号和字面量。位置缺失、乱序或区间无标记时拒绝执行。
-- [ ] **Q07 在无数据源环境构建查询**（60 + 60 = 120 行）\
+- [x] **Q07 在无数据源环境构建查询**（60 + 60 = 120 行）\
   Core 在 `JSqlClient.newBuilder()` 构建前用 `setJsonCodec` 注入延迟实现，先保存 `BinLogParser` 的 `withCustomizations`，实际编解码时再解析并应用。在 Vert.x 消费端复用现有 Book，隔离 JVM 排除两代 Databind 和 PG JDBC，不配数据源也能准备查询，真正请求 JSON 编解码时才提示缺依赖。禁止先触发 `JsonCodec.jsonCodec()` 的静态初始化再捕获错误。
 
 ### R · 第一条公开的响应式查询

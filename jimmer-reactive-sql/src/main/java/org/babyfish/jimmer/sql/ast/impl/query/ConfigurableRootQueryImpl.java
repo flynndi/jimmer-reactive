@@ -1,3 +1,4 @@
+// Jimmer Reactive: Share SQL preparation between JDBC execution and connection-free query plans.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
 import org.babyfish.jimmer.Slice;
@@ -493,8 +494,11 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
             JSqlClientImplementor sqlClient,
             QueryRenderMode mode
     ) {
-        AstContext astContext = new AstContext(sqlClient, mode);
-        SqlBuilder builder = new SqlBuilder(astContext);
+        return prepareSql(new SqlBuilder(new AstContext(sqlClient, mode)));
+    }
+
+    Tuple3<String, List<Object>, List<Integer>> prepareSql(SqlBuilder builder) {
+        AstContext astContext = builder.getAstContext();
         QueryAnalyzer analyzer = new QueryAnalyzer(astContext, this);
         if (!getMutableQuery().isFrozen()) {
             applyVirtualPredicates(astContext);

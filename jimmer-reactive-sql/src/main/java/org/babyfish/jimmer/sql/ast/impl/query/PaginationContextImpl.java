@@ -1,3 +1,4 @@
+// Jimmer Reactive: Shift binding offsets when a dialect wraps the original SQL.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
 import org.babyfish.jimmer.sql.ast.tuple.Tuple3;
@@ -73,10 +74,13 @@ public class PaginationContextImpl implements PaginationContext {
         if (originApplied) {
             throw new IllegalStateException("origin() can only be called once");
         }
+        int base = builder.length();
         builder.append(originSql);
         variables.addAll(originVariables);
         if (variablePositions != null) {
-            variablePositions.addAll(originVariablePositions);
+            for (int position : originVariablePositions) {
+                variablePositions.add(base + position);
+            }
         }
         originApplied = true;
         return this;
