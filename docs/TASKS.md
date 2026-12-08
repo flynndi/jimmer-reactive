@@ -34,7 +34,7 @@
   Core 定义最小 `ReactiveConnection` 与 `ReactiveConnectionManager.execute(existing, work)`，用 `@Nullable` 标记 `existing`，补测试用 JUnit。Core、Vert.x 统一使用 `jimmer-core` 已公开的 `org.jspecify.annotations.Nullable`。传入连接 A，回调收到同一个 A，获取和释放均为 0 次。
 - [x] **C02 借来的连接等工作结束再归还**（45 + 55 = 100 行）\
   Core 为无传入连接的分支接入借用和异步释放函数。依次放行工作、释放两个 Future，验证工作未完时不释放，释放未完时对外结果仍未完成。
-- [ ] **C03 异常时只归还一次**（35 + 65 = 100 行）\
+- [x] **C03 异常时只归还一次**（35 + 65 = 100 行）\
   覆盖获取失败、回调直接抛错、返回失败 Stage。获取失败释放 0 次，其余各 1 次，原始异常可追溯。
 - [ ] **C04 释放失败保留主因**（25 + 45 = 70 行）\
   工作成功而释放失败时对外报告释放异常。两者都失败时保留工作异常为主因，并可找到释放异常。

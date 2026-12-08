@@ -42,6 +42,16 @@ class ReactiveConnectionManagerTest {
     }
 
     @Test
+    void thrownWorkDoesNotReleaseExplicitConnection() {
+        var failure = new IllegalStateException("query failed");
+        var result = manager.execute(existing, connection -> { throw failure; });
+
+        assertSame(failure, result.toCompletableFuture().exceptionNow());
+        assertEquals(0, manager.acquired);
+        assertEquals(0, manager.released);
+    }
+
+    @Test
     void nestedWorkReusesTheOuterConnection() {
         var result = manager.execute(null, outer -> manager.execute(outer, inner -> {
             assertSame(outer, inner);

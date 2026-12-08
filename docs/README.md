@@ -228,12 +228,10 @@ Jimmer 的 `JSqlClient.transaction()` 文档约定，使用 IoC 容器时封装�
 
 ```java
 public interface ReactiveConnectionManager {
-    default <R> CompletionStage<R> execute(
+    <R> CompletionStage<R> execute(
         @Nullable ReactiveConnection existing,
         Function<ReactiveConnection, CompletionStage<R>> work
-    ) {
-        return existing != null ? work.apply(existing) : execute(work);
-    }
+    );
 
     <R> CompletionStage<R> execute(
         Function<ReactiveConnection, CompletionStage<R>> work
@@ -248,6 +246,8 @@ public interface ReactiveConnection {
 ```
 
 `ReactiveConnectionManager` 负责连接的借用与归还。`ReactiveConnection` 在当前连接上执行 `select`、`update` 并报告事务状态。`ReactiveExecutor` 使用已取得的连接，负责参数解包、执行观测和异常转换，不另取连接。按结果类型选择执行通道，`INSERT … RETURNING id` 走返回行的 `select`，只需要影响行数时走 `update`。
+
+[默认连接管理器](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnectionManager.java) 将获取和工作回调同步抛出的异常也交给返回的 Stage 报告。获取失败时不执行工作、不归还连接。借到连接后，工作失败要等唯一一次归还完成再向调用方报告。显式传入的连接始终由调用方管理。
 
 一次命令只获取一次连接，所有子步骤显式传递它。框架事务中的另一个顶层命令可通过连接管理器再次获取同一条连接。事务内读操作和锁定查询使用事务连接，禁止切到只读副本。连接管理器必须覆盖同步抛错、异步失败、取消和释放失败。回调返回时，异步工作可能刚刚开始，连接要保留到整条链结束。
 

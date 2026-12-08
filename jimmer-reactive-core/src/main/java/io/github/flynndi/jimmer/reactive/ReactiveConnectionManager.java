@@ -12,13 +12,14 @@ public interface ReactiveConnectionManager {
 
     /**
      * Uses the caller's connection as-is. Only a null connection delegates
-     * to the manager for acquisition and release.
+     * to the manager for acquisition and release. A synchronous exception
+     * from the work callback is reported through the returned stage.
      */
     default <R> CompletionStage<R> execute(
             @Nullable ReactiveConnection existing,
             Function<ReactiveConnection, CompletionStage<R>> work
     ) {
-        return existing != null ? work.apply(existing) : execute(work);
+        return existing != null ? invoke(() -> work.apply(existing)) : execute(work);
     }
 
     /**
@@ -40,9 +41,9 @@ public interface ReactiveConnectionManager {
             @Override
             public <R> CompletionStage<R> execute(Function<ReactiveConnection, CompletionStage<R>> work) {
                 Objects.requireNonNull(work, "work");
-                return acquire.get().thenCompose(connection -> {
-                    // Capture synchronous callback failures in the same stage as async failures.
-                    CompletionStage<R> result = CompletableFuture.completedFuture(connection).thenCompose(work);
+                return invoke(acquire).thenCompose(connection -> {
+                    Objects.requireNonNull(connection, "Acquisition returned no connection");
+                    CompletionStage<R> result = invoke(() -> work.apply(connection));
                     // Release on either outcome, then forward the completed work stage.
                     return result.handle((value, error) ->
                             release.apply(connection).thenCompose(ignored -> result)
@@ -50,5 +51,13 @@ public interface ReactiveConnectionManager {
                 });
             }
         };
+    }
+
+    private static <T> CompletionStage<T> invoke(Supplier<? extends CompletionStage<T>> callback) {
+        try {
+            return Objects.requireNonNull(callback.get(), "Callback returned no stage");
+        } catch (Throwable failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
     }
 }
