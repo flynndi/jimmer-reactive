@@ -1,8 +1,10 @@
+// Jimmer Reactive: Share reader construction and row materialization with in-memory results.
 package org.babyfish.jimmer.sql.runtime;
 
 import org.babyfish.jimmer.runtime.DraftContext;
 import org.babyfish.jimmer.runtime.Internal;
 import org.babyfish.jimmer.sql.ast.Selection;
+import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherUtil;
 import org.jetbrains.annotations.Nullable;
 
@@ -70,13 +72,7 @@ public class Selectors {
                         null,
                         (stmt, args) -> {
                             applyJdbcOptions(stmt, effectiveJdbcOptions);
-                            Reader<?> reader = Readers.createReader(sqlClient, selections, tupleCreator);
-                            return Internal.usingSqlDraftContext(draftCtx -> {
-                                Reader.Context ctx = new Reader.Context(draftCtx, sqlClient);
-                                try (ResultSet resultSet = stmt.executeQuery()) {
-                                    return readAll(resultSet, reader, ctx);
-                                }
-                            });
+                            return readRows(sqlClient, selections, tupleCreator, stmt::executeQuery);
                         }
                 )
         );
@@ -296,6 +292,38 @@ public class Selectors {
         } finally {
             Cursors.setCurrentCursorId(oldCursorId);
         }
+    }
+
+    /** Reads a materialized result without fetching associations or acquiring a connection. */
+    @SuppressWarnings("unchecked")
+    public static <R> List<R> readRows(
+            JSqlClientImplementor sqlClient, QueryPlan<R> plan, ResultSet rows
+    ) throws SQLException {
+        List<R> results = readRows(sqlClient, plan.selections(), plan.tupleCreator(), () -> rows);
+        if (FetcherUtil.hasFetchColumns(sqlClient, plan.selections())) {
+            results.replaceAll(row -> (R) FetcherUtil.convert(plan.selections(), plan.tupleCreator(), row));
+        }
+        return results;
+    }
+
+    @FunctionalInterface
+    private interface ResultSetSource {
+        ResultSet open() throws SQLException;
+    }
+
+    private static <R> List<R> readRows(
+            JSqlClientImplementor sqlClient,
+            List<Selection<?>> selections,
+            TupleCreator<?> tupleCreator,
+            ResultSetSource source
+    ) throws SQLException {
+        Reader<?> reader = Readers.createReader(sqlClient, selections, tupleCreator);
+        return Internal.usingSqlDraftContext(draftCtx -> {
+            Reader.Context ctx = new Reader.Context(draftCtx, sqlClient);
+            try (ResultSet resultSet = source.open()) {
+                return readAll(resultSet, reader, ctx);
+            }
+        });
     }
 
     @SuppressWarnings("unchecked")

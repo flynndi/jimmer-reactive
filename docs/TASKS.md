@@ -81,29 +81,29 @@
 
 接 C06、V04、Q07。先用 [现有 Book](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/model/Book.java) 的 `long id` 和 `String name`。对照 [Selectors](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/runtime/Selectors.java) 复用 Reader。隔离测试中，任何 JDBC 取连接动作都直接失败。
 
-- [ ] **R01 只读内存行**（50 + 45 = 95 行）\
+- [x] **R01 只读内存行**（50 + 45 = 95 行）\
   Core 将通用内存行适配到 Reader，支持 `getInt`、`getLong`、`getString`、列索引和 `wasNull`。验证 0 与 NULL 可区分，R08 的 `select(1)` 经 `IntReader` 读为 Integer。其余读取明确拒绝。
-- [ ] **R02 复用标量 Reader**（55 + 55 = 110 行）\
+- [x] **R02 复用标量 Reader**（55 + 55 = 110 行）\
   SQL 抽出 `Readers.createReader` 和逐行读取的同步片段供 Core 调用。两行连续读取时列号复位，空行集返回空列表，原 JDBC 测试通过。
-- [ ] **R03 读取单实体投影**（40 + 65 = 105 行）\
+- [x] **R03 读取单实体投影**（40 + 65 = 105 行）\
   在 Vert.x 测试中用现有 Book 验证 Core 的 `ObjectReader` 映射。仅选 id 时 name 未加载，加选 name 后可以读取。结果对外可见时已经解析成不可变对象。
-- [ ] **R04 接通内部查询执行器**（65 + 45 = 110 行）\
+- [x] **R04 接通内部查询执行器**（65 + 45 = 110 行）\
   串起计划、借用、执行和映射。执行器在绑定前只将 `DbLiteral.DbNull` 转成 Java null，原计划保留类型，避免提前解包 `DbValue` 跳过转换。验证参数位置、映射失败释放及 `limit(0)` 零借用。
-- [ ] **R05 拦住隐式二次查询**（30 + 50 = 80 行）\
+- [x] **R05 拦住隐式二次查询**（30 + 50 = 80 行）\
   对接 `FetcherUtil.hasPostFetchColumns()`。普通字段投影能通过，需要额外加载的关联先明确拒绝，驱动调用次数为 0。F 阶段逐项放开。
-- [ ] **R06 公开最短查询链**（80 + 50 = 130 行）\
+- [x] **R06 公开最短查询链**（80 + 50 = 130 行）\
   Core 新增 `ReactiveSqlClient.createQuery`、`ReactiveMutableRootQuery.where/select` 和 `ReactiveConfigurableRootQuery.execute`。先只支持单个 Selection，返回 `CompletionStage<List<R>>`，内部持有的 JDBC 对象不对外暴露。
-- [ ] **R07 增加排序与限制**（50 + 50 = 100 行）\
+- [x] **R07 增加排序与限制**（50 + 50 = 100 行）\
   转发 `orderBy`、`limit`、`offset`，验证从同一已选查询派生两个不同限制时互不改写，`limit(0)` 通过公开 API 短路。
-- [ ] **R08 独立实现根查询 exists**（35 + 45 = 80 行）\
+- [x] **R08 独立实现根查询 exists**（35 + 45 = 80 行）\
   复用 `select(1).limit(1)` 构造，返回 `CompletionStage<Boolean>`。空表为 false，有多行时最多读一行，子查询的 `exists()` 仍能作为谓词。
-- [ ] **R09 编译期检查阻塞入口**（0 + 100 = 100 行）\
+- [x] **R09 编译期检查阻塞入口**（0 + 100 = 100 行）\
   在 Vert.x 消费端用 JDK 编译器分别编译正反例。列表 Stage 和布尔 Stage 编译通过，直接赋给 List、传入 JDBC Connection、调用同步 stream 均因目标 API 不匹配失败。
-- [ ] **R10 绑定调用者的连接**（40 + 55 = 95 行）\
+- [x] **R10 绑定调用者的连接**（40 + 55 = 95 行）\
   Core 为一次回调创建绑定连接的 Client 视图。原 Client 保持不变，绑定视图连续执行两条查询走同一连接，调用方仍可继续使用和结束事务。
-- [ ] **R11 在 PostgreSQL 比对 Book 查询**（25 + 95 = 120 行）\
+- [x] **R11 在 PostgreSQL 比对 Book 查询**（25 + 95 = 120 行）\
   相同数据分别跑 JDBC 和响应式 Book 查询，只归一化占位符，比较字符串绑定、空结果、字段加载状态和参数顺序。JDBC 驱动仅在独立对照进程或测试套件可见，响应式进程断言找不到 `org.postgresql.util.PGobject`。
-- [ ] **R12 验证全局过滤和失败路径**（35 + 60 = 95 行）\
+- [x] **R12 验证全局过滤和失败路径**（35 + 60 = 95 行）\
   让响应式构建入口使用已有过滤配置。真库验证过滤只生效一次，失败后池可重用。此时再核对应用的运行时依赖只有一份 SQL 实现。
 
 ## 关联加载
@@ -238,6 +238,10 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
   为 Vert.x PG 提供不依赖 `PGobject` 的方言或 JSON 适配，覆盖 JSON 基础类型、双向转换、`jsonReader` 与 `unknownReader` 回退。在无 PG JDBC 的运行时验证对象往返、SQL NULL、JSON null 和问号运算符，不得抛 `NoClassDefFoundError`。
 - [ ] **T06 标量转换**（40 + 55 = 95 行）\
   接入一组已有 `ScalarProvider` 的双向转换。核对只转换一次，并让转换失败保留属性信息。
+- [ ] **T07 生成静态 ResultSet 适配基类**（55 + 35 = 90 行，生成源码另计）\
+  T01–T06 确定所需 getter 和重载后，在 Core 生成包私有的抽象 `ResultSet` 基类。按 JDK 21 接口生成默认拒绝实现，保留明确的方法签名。生成只在构建期进行，不在运行时创建代理。最迟在 K15 前完成 T07 和 T08。
+- [ ] **T08 替换内存行的动态代理**（60 + 55 = 115 行）\
+  `MemoryResultSet` 继承基类，直接覆盖游标、按索引读取及 `wasNull` 等已支持的方法，移除 `InvocationHandler`。复跑 R01–R03 和 T01–T06，覆盖 NULL、列索引、参数化读取与不支持的重载。用大结果集对比吞吐和分配量，区分代理分发引入的装箱与驱动自身的对象值。
 
 ### W · 保存能力
 
@@ -326,7 +330,7 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 - [ ] **K14 检查资源冲突**（35 + 60 = 95 行）\
   增加第二个资源策略的启动测试，要求明确选中兼容实现或报告歧义。不能静默跳过清理，也不据此宣称已兼容 Hibernate Reactive。
 - [ ] **K15 Native Image 冒烟验证**（50 + 65 = 115 行）\
-  用单一测试应用构建原生可执行文件，跑一次生成模型查询和一次保存回滚。分别记录构建与运行结果，缺失的反射或代理注册按实际失败另拆。
+  接 T08。用单一测试应用构建原生可执行文件，确认内存读行无需注册 `ResultSet` 动态代理，跑一次生成模型查询和一次保存回滚。分别记录构建与运行结果，缺失的反射或代理注册按实际失败另拆。
 
 ## 验收方法
 

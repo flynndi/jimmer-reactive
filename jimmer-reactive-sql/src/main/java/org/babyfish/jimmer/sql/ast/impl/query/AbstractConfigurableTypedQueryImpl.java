@@ -1,3 +1,4 @@
+// Jimmer Reactive: Ignore root ordering consistently during join analysis and rendering.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -87,7 +88,8 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
             if (idOnlySelection != null) {
                 mutableQuery.accept(visitor, Collections.singletonList(idOnlySelection), false);
             } else {
-                mutableQuery.accept(visitor, data.oldSelections, data.withoutSortingAndPaging);
+                mutableQuery.accept(visitor, data.oldSelections,
+                        data.withoutSortingAndPaging || astContext.isRootSortingIgnored());
                 for (Selection<?> selection : data.selections) {
                     acceptSelection(selection, visitor);
                 }
@@ -396,7 +398,8 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
         builder.leave();
         mutableQuery.renderTo(
                 builder,
-                data.withoutSortingAndPaging || builder.getAstContext().isQueryWithoutSortingAndPaging(),
+                data.withoutSortingAndPaging || builder.getAstContext().isQueryWithoutSortingAndPaging() ||
+                        builder.getAstContext().isRootSortingIgnored(),
                 data.reverseSorting
         );
     }

@@ -25,7 +25,7 @@
 
 ### 模块边界和命名
 
-[Gradle 配置](../settings.gradle.kts) 保留三个主模块。[根项目](../build.gradle.kts) 统一设置 `io.github.flynndi` 和 `0.1-preview`，只做聚合。外部依赖与 Kotlin 插件版本由 [libs.versions.toml](../gradle/libs.versions.toml) 管理。已迁入 JDBC 源码与测试，Core 和 Vert.x 已接通单连接预编译查询及连接池借还。响应式 ORM 查询入口仍待实现。
+[Gradle 配置](../settings.gradle.kts) 保留三个主模块。[根项目](../build.gradle.kts) 统一设置 `io.github.flynndi` 和 `0.1-preview`，只做聚合。外部依赖与 Kotlin 插件版本由 [libs.versions.toml](../gradle/libs.versions.toml) 管理。已迁入 JDBC 源码与测试，Core 和 Vert.x 已接通单连接预编译查询及连接池借还。[ReactiveSqlClient](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveSqlClient.java) 已支持单投影根查询、全局过滤、排序、分页和存在性判断。
 
 迁移基线取自本地 Jimmer 的 `7f8aec13a`，另从 `540f1cfbd` 引入 `MariaDbDialect` 和对应测试。迁入时的生产 Java、Kotlin 源码已与官方 0.12.6 源码包逐文件核对。ANTLR 解析器在构建时生成。
 
@@ -140,8 +140,8 @@ dependencies {
 
 | 首批接口 | 内部复用 | 对外约束 |
 | --- | --- | --- |
-| `ReactiveMutableRootQuery<T>` | 委托原有查询构建器处理 `where`、`orderBy`、`groupBy` 等 | 链式方法返回响应式类型。`select` 转入 `ReactiveConfigurableRootQuery`，`exists()` 返回 `CompletionStage<Boolean>` |
-| `ReactiveConfigurableRootQuery<T, R>` | 复用投影、分页参数、排序和锁配置 | `limit`、`offset`、`distinct` 等返回新的响应式包装。终结方法交给响应式执行器，`reselect` 的回调也使用响应式类型 |
+| `ReactiveMutableRootQuery<T>` | 委托原有查询构建器处理 `where` 和 `orderBy` | 链式方法返回响应式类型。`select` 转入 `ReactiveConfigurableRootQuery`，`exists()` 返回 `CompletionStage<Boolean>` |
+| `ReactiveConfigurableRootQuery<R>` | 复用单个投影和分页参数 | `limit`、`offset` 返回新查询，`execute()` 返回 `CompletionStage<List<R>>` |
 | `ReactiveEntitySaveCommand<E>` | 复用保存模式、关联策略、Key 和事务检查配置 | 保留命令配置链，`execute()` 串联异步预查、写入、回填和结果构造 |
 
 [RootSelectable](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/query/selectable/RootSelectable.java#L12) 声明了 10 个 `select` 重载，覆盖单列、2 至 9 列和 `TupleMapper`，另有 `selectCount()`。这些重载只需保持泛型和包装返回值，全部共用查询准备与执行逻辑。
@@ -186,14 +186,24 @@ Hibernate Reactive 继承 ORM 的查询计划，把可能触发数据库访问�
 
 两种 Client 共享实体、Draft、DTO、Table、Expression、Predicate、Selection、Fetcher 和元数据。方言规则、ScalarProvider 转换、SaveMode、保存结果和 SQL 渲染也尽量共用。与 JDBC 连接、参数类型或结果集绑定的逻辑隔离到适配器。响应式接口按用例逐步增加，内部组合现有查询与命令实现，避免复制整套 AST。
 
-Java 的同步 `execute()` 已有具体返回类型，不能单靠返回值重载。独立的响应式查询接口可以继续使用 `execute()`，并返回 `CompletionStage`。以下为目标 API。
+根查询的 `exists()` 忽略外层排序，保留影响行数的 JOIN、子查询内部排序与分页，并由方言限制为一行。
+
+以下示例使用测试模型 [Book](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/model/Book.java) 和应用提供的 Vert.x PostgreSQL 连接池。当前内存行适配器通过 JDK 动态代理复用 Reader，支持 `int`、`long`、`String` 和 SQL NULL。T06 后按 [T07–T08](TASKS.md#t--postgresql-类型) 迁移到包私有的静态适配基类。需要二次查询的 Fetcher 在借连接前即被拒绝。
 
 ```java
+ReactiveSqlClient reactiveClient = ReactiveSqlClient.newBuilder()
+    .setDialect(new PostgresDialect())
+    .setEntityManager(new EntityManager(Book.class))
+    .setConnectionManager(VertxReactiveConnection.manager(pool, PgDriver.INSTANCE))
+    .build();
+
 BookTable book = BookTable.$;
 CompletionStage<List<Book>> result = reactiveClient
     .createQuery(book)
     .where(book.name().like("Java"))
-    .select(book.fetch(BookFetcher.$.name().price()))
+    .orderBy(book.id().asc())
+    .select(book.fetch(BookFetcher.$.name()))
+    .limit(20)
     .execute();
 ```
 
@@ -201,7 +211,7 @@ CompletionStage<List<Book>> result = reactiveClient
 2. 由连接管理器取得连接。执行器完成异步 I/O 后，Reader 从内存读取结果。对 `limit(0)` 直接返回空列表。首版用 `hasPostFetchColumns()` 判断是否需要额外查询，超出支持范围时在发出 SQL 前明确报错。[选择与映射](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/Selectors.java#L61) · [后续加载判断](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/FetcherUtil.java#L60)
 3. 完整对象图加载完毕后再转换 DTO、构造最终结果并释放作用域。`CompletionStage<List<R>>` 会物化整批结果。按需拉取的大结果集需单独设计游标、背压与取消协议。
 
-PostgreSQL 使用 `$1`、`$2` 等占位符。Jimmer 0.12.6 的 `variablePositions` 受 SQL 格式化配置影响，查询计划通过 `SqlBuilder.withVariablePositions` 独立开启记录，Vert.x 模块的 [PostgresParameterMarkers](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/PostgresParameterMarkers.java) 负责转换。位置指向整个参数片段的末尾，按原 SQL 的相邻偏移区间逆向定位绑定符，保留 `?::jsonb` 的类型后缀。全局替换问号会误改字符串、注释或 JSON 运算符。响应式 PG 方言还要隔离 JDBC 专用的 `PGobject`，在无 PG JDBC 的类路径中验证 JSONB 和未知类型的读取路径。数组绑定还涉及 JDBC 的 `createArrayOf()`，应单独覆盖空值、数组、JSONB、UUID、时间类型及生成主键。[SqlBuilder](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/SqlBuilder.java#L66) · [DefaultExecutor](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/DefaultExecutor.java#L23) · [Vert.x PostgreSQL Client](https://vertx.io/docs/vertx-pg-client/java/)
+PostgreSQL 使用 `$1`、`$2` 等占位符。Jimmer 0.12.6 的 `variablePositions` 受 SQL 格式化配置影响，查询计划通过 `SqlBuilder.withVariablePositions` 独立开启记录，Vert.x 模块的 [ParameterMarkers](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/ParameterMarkers.java) 负责定位绑定符。显式传入 Driver 时，由 `Driver.appendQueryPlaceholder` 生成每个参数标记。位置指向整个参数片段的末尾，按原 SQL 的相邻偏移区间逆向定位绑定符，保留 `?::jsonb` 的类型后缀。全局替换问号会误改字符串、注释或 JSON 运算符。响应式 PG 方言还要隔离 JDBC 专用的 `PGobject`，在无 PG JDBC 的类路径中验证 JSONB 和未知类型的读取路径。数组绑定还涉及 JDBC 的 `createArrayOf()`，应单独覆盖空值、数组、JSONB、UUID、时间类型及生成主键。[SqlBuilder](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/SqlBuilder.java#L66) · [DefaultExecutor](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/DefaultExecutor.java#L23) · [Vert.x PostgreSQL Client](https://vertx.io/docs/vertx-pg-client/java/)
 
 ### Fetcher 和 Save Command
 
@@ -245,6 +255,9 @@ public interface ReactiveConnectionManager {
 
 public interface ReactiveConnection {
     CompletionStage<ReactiveResultSet> select(String sql, List<@Nullable Object> args);
+    default String renderSql(String sql, List<Integer> variablePositions, int parameterCount) {
+        return sql;
+    }
     boolean isTransactionActive();
 }
 ```
@@ -270,19 +283,32 @@ public interface ReactiveConnection {
 [VertxReactiveConnection](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 使用应用提供的 `Pool` 或 `SqlConnection`。生产依赖只需通用 Vert.x SQL Client，具体驱动由应用选择。本项目仅在测试中引入 `vertx-pg-client`，见 [PostgreSQL 真库测试](TASKS.md#postgresql-真库测试)。
 
 ```java
-ReactiveConnectionManager manager = VertxReactiveConnection.manager(pool);
+ReactiveConnectionManager manager = VertxReactiveConnection.manager(pool, PgDriver.INSTANCE);
 CompletionStage<ReactiveResultSet> result = manager.execute(c ->
         ReactiveExecutor.DEFAULT.select(c, "select $1::integer", List.of(42))
 );
 ```
 
-连接管理器通过 `pool.getConnection()` 借用连接，等工作完成后调用该连接的 `close()`。应用负责关闭池。传入 `new VertxReactiveConnection(existing)` 时，管理器不借还连接。两条路径都在具体连接上执行 `preparedQuery`。
+应用可通过 `io.vertx.pgclient.spi.PgDriver.INSTANCE` 显式指定驱动，池借用和调用方传入的连接分别配置。显式配置时不读取数据库产品名。旧的单参数入口仍兼容 PostgreSQL，元数据缺失或产品名不匹配时保留 `?`。隐藏元数据的 PostgreSQL 包装器应显式传入驱动。
 
-外层使用 `pool.withTransaction` 时，将回调连接传给管理器，并把完整工作链转回 Vert.x Future。回调成功时由 Vert.x 提交，失败时由 Vert.x 回滚。
+连接管理器通过 `pool.getConnection()` 借用连接，等工作完成后调用该连接的 `close()`。应用负责关闭池。传入 `new VertxReactiveConnection(existing, PgDriver.INSTANCE)` 时，管理器不借还连接。两条路径都在具体连接上执行 `preparedQuery`。
+
+[withConnection](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/BoundClientTest.java) 只在回调返回的 Stage 存续期间绑定调用方连接。回调完成后，派生查询不能继续用这条连接，原 Client 仍按配置从池中借还。外层使用 `pool.withTransaction` 时，由 Vert.x 提交或回滚。
+
+```java
+Future<List<Book>> books = pool.withTransaction(raw ->
+    Future.fromCompletionStage(reactiveClient.withConnection(
+        new VertxReactiveConnection(raw, PgDriver.INSTANCE),
+        bound -> bound.createQuery(book).select(book.fetch(BookFetcher.$.name())).execute()
+    ))
+);
+```
+
+也可以直接使用底层连接管理器。
 
 ```java
 Future<ReactiveResultSet> result = pool.withTransaction(raw ->
-        Future.fromCompletionStage(manager.execute(new VertxReactiveConnection(raw), c ->
+        Future.fromCompletionStage(manager.execute(new VertxReactiveConnection(raw, PgDriver.INSTANCE), c ->
                 ReactiveExecutor.DEFAULT.select(c, "select $1::integer", List.of(42))
         ))
 );

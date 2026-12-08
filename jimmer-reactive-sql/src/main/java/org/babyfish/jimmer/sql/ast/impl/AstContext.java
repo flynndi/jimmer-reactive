@@ -1,3 +1,4 @@
+// Jimmer Reactive: Scope ORDER BY suppression to the outer query.
 package org.babyfish.jimmer.sql.ast.impl;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -223,6 +224,11 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
             }
         }
         return false;
+    }
+
+    public boolean isRootSortingIgnored() {
+        return queryRenderMode == QueryRenderMode.WITHOUT_ROOT_SORTING &&
+                statementFrame != null && statementFrame.parent == null;
     }
 
     public boolean isQueryWithoutSortingAndPaging() {

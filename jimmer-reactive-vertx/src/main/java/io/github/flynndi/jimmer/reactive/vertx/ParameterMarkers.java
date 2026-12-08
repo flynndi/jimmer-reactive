@@ -5,15 +5,18 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 import java.util.Objects;
 
-final class PostgresParameterMarkers {
+@FunctionalInterface
+interface ParameterMarkers {
 
-    private PostgresParameterMarkers() {}
+    ParameterMarkers POSTGRES = (sql, index) -> sql.append('$').append(index + 1);
+
+    void append(StringBuilder sql, int index);
 
     /**
      * Positions are exclusive ends of parameter fragments in the original SQL.
      * A fragment can include a dialect suffix such as {@code ?::jsonb}.
      */
-    static String render(String sql, @Nullable List<Integer> positions, int parameterCount) {
+    default String render(String sql, @Nullable List<Integer> positions, int parameterCount) {
         Objects.requireNonNull(sql, "sql");
         if (parameterCount == 0 && (positions == null || positions.isEmpty())) {
             return sql;
@@ -34,7 +37,8 @@ final class PostgresParameterMarkers {
             if (marker < start) {
                 throw new IllegalArgumentException("Missing marker for parameter " + number);
             }
-            result.append(sql, start, marker).append('$').append(number);
+            result.append(sql, start, marker);
+            append(result, number - 1);
             result.append(sql, marker + 1, end);
             start = end;
         }

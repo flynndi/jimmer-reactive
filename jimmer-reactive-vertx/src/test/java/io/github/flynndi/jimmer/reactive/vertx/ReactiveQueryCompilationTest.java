@@ -1,0 +1,94 @@
+package io.github.flynndi.jimmer.reactive.vertx;
+
+import io.github.flynndi.jimmer.reactive.ReactiveSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
+import org.babyfish.jimmer.sql.Entity;
+import org.babyfish.jimmer.sql.ast.Selection;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.tools.Diagnostic;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaFileObject;
+import javax.tools.StandardLocation;
+import javax.tools.ToolProvider;
+import java.net.URISyntaxException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ReactiveQueryCompilationTest {
+
+    @TempDir
+    Path directory;
+
+    @Test
+    void returnsListStage() throws Exception {
+        compile("CompletionStage<List<Long>> ids = query.execute();");
+    }
+
+    @Test
+    void returnsBooleanStage() throws Exception {
+        compile("CompletionStage<Boolean> exists = root.exists();");
+    }
+
+    @Test
+    void rejectsSynchronousList() throws Exception {
+        compile("List<Long> ids = query.execute();", "compiler.err.prob.found.req");
+    }
+
+    @Test
+    void rejectsJdbcConnection() throws Exception {
+        compile("query.execute(connection);", "compiler.err.cant.apply.symbol");
+    }
+
+    @Test
+    void rejectsBlockingStream() throws Exception {
+        compile("query.stream();", "compiler.err.cant.resolve.location.args");
+    }
+
+    private void compile(String statement, String... expectedErrors) throws Exception {
+        String source = """
+                import io.github.flynndi.jimmer.reactive.ReactiveSqlClient;
+                import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
+                import java.util.List;
+                import java.util.concurrent.CompletionStage;
+
+                class Consumer {
+                    void run(ReactiveSqlClient client, java.sql.Connection connection) {
+                        var book = BookTable.$;
+                        var root = client.createQuery(book).where(book.name().eq("Jimmer"));
+                        var query = root.select(book.id());
+                        %s
+                    }
+                }
+                """.formatted(statement);
+        var file = Files.writeString(directory.resolve("Consumer.java"), source);
+        var compiler = ToolProvider.getSystemJavaCompiler();
+        var diagnostics = new DiagnosticCollector<JavaFileObject>();
+        try (var files = compiler.getStandardFileManager(diagnostics, null, null)) {
+            // The Gradle worker's java.class.path may contain only its bootstrap jar.
+            files.setLocationFromPaths(StandardLocation.CLASS_PATH, List.of(
+                    location(BookTable.class), location(ReactiveSqlClient.class),
+                    location(Selection.class), location(Entity.class)
+            ));
+            var task = compiler.getTask(null, files, diagnostics,
+                    List.of("-proc:none", "--release", "21", "-d", directory.toString()),
+                    null, files.getJavaFileObjects(file));
+            assertEquals(expectedErrors.length == 0, task.call(), () -> diagnostics.getDiagnostics().toString());
+        }
+        var errors = diagnostics.getDiagnostics().stream()
+                .filter(d -> d.getKind() == Diagnostic.Kind.ERROR).toList();
+        assertEquals(List.of(expectedErrors), errors.stream().map(Diagnostic::getCode).toList(), errors::toString);
+        for (var error : errors) {
+            assertTrue(error.getPosition() >= source.indexOf(statement) &&
+                    error.getPosition() < source.indexOf(statement) + statement.length(), error::toString);
+        }
+    }
+
+    private static Path location(Class<?> type) throws URISyntaxException {
+        return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
+    }
+}

@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import org.babyfish.jimmer.sql.JoinType;
+import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder.ScopeType;
@@ -187,6 +189,20 @@ public class QueryPlanTest extends AbstractQueryTest {
             var result = builder.build();
             assertEquals(List.of(7), result.get_2());
             assertEquals(List.of(result.get_1().indexOf('?') + 1), result.get_3());
+        }
+    }
+
+    @Test
+    public void existenceKeepsOnlyJoinsThatAffectWhichRowsExist() {
+        var book = BookTable.$;
+        for (var join : List.of(JoinType.LEFT, JoinType.INNER)) {
+            var probe = getSqlClient().createQuery(book).orderBy(book.store(join).name())
+                    .select(Expression.constant(1)).limit(1);
+            var plan = QueryPlan.prepare(probe, QueryRenderMode.WITHOUT_ROOT_SORTING);
+            String storeJoin = join == JoinType.INNER ?
+                    " inner join BOOK_STORE tb_2_ on tb_1_.STORE_ID = tb_2_.ID" : "";
+            assertEquals("select 1 from BOOK tb_1_" + storeJoin + " limit ?", plan.sql());
+            assertEquals(List.of(1), plan.variables());
         }
     }
 }

@@ -13,5 +13,10 @@ public interface ReactiveConnection {
 
     CompletionStage<ReactiveResultSet> select(String sql, List<@Nullable Object> args);
 
+    /** Translate bind markers for this driver before the executor observes the statement. */
+    default String renderSql(String sql, List<Integer> variablePositions, int parameterCount) {
+        return sql;
+    }
+
     boolean isTransactionActive();
 }

@@ -32,12 +32,25 @@ public record QueryPlan<R>(
         selections = List.copyOf(selections);
     }
 
-    public static <R> QueryPlan<R> prepare(ConfigurableRootQuery<?, R> query) {
-        if (!(query instanceof ConfigurableRootQueryImpl<?, ?> impl)) {
-            throw new IllegalArgumentException("Expected a Jimmer configurable root query");
+    public static boolean isLimitZero(ConfigurableRootQuery<?, ?> query) {
+        return implementation(query).getData().limit == 0;
+    }
+
+    private static ConfigurableRootQueryImpl<?, ?> implementation(ConfigurableRootQuery<?, ?> query) {
+        if (query instanceof ConfigurableRootQueryImpl<?, ?> impl) {
+            return impl;
         }
+        throw new IllegalArgumentException("Expected a Jimmer configurable root query");
+    }
+
+    public static <R> QueryPlan<R> prepare(ConfigurableRootQuery<?, R> query) {
+        return prepare(query, QueryRenderMode.NORMAL);
+    }
+
+    public static <R> QueryPlan<R> prepare(ConfigurableRootQuery<?, R> query, QueryRenderMode mode) {
+        var impl = implementation(query);
         var root = impl.getMutableQuery();
-        var result = impl.prepareSql(SqlBuilder.withVariablePositions(new AstContext(root.getSqlClient())));
+        var result = impl.prepareSql(SqlBuilder.withVariablePositions(new AstContext(root.getSqlClient(), mode)));
         return new QueryPlan<>(
                 result.get_1(), result.get_2(), result.get_3(),
                 impl.getSelections(), impl.getTupleCreator(), root.getPurpose(), impl.getForUpdate()
