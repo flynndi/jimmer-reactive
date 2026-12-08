@@ -25,7 +25,7 @@
 
 ### 模块边界和命名
 
-[Gradle 配置](../settings.gradle.kts) 保留三个主模块。[根项目](../build.gradle.kts) 统一设置 `io.github.flynndi` 和 `0.1-preview`，只做聚合。外部依赖与 Kotlin 插件版本由 [libs.versions.toml](../gradle/libs.versions.toml) 管理。当前已迁入 JDBC 源码与测试，两个响应式模块只配置了依赖，尚未实现响应式 API。
+[Gradle 配置](../settings.gradle.kts) 保留三个主模块。[根项目](../build.gradle.kts) 统一设置 `io.github.flynndi` 和 `0.1-preview`，只做聚合。外部依赖与 Kotlin 插件版本由 [libs.versions.toml](../gradle/libs.versions.toml) 管理。当前已迁入 JDBC 源码与测试。Core 支持复用外部连接，也可通过 `ReactiveConnectionManager.of(acquire, release)` 委托应用异步借还连接。Vert.x 驱动适配尚待实现。
 
 迁移基线取自本地 Jimmer 的 `7f8aec13a`，另从 `540f1cfbd` 引入 `MariaDbDialect` 和对应测试。迁入时的生产 Java、Kotlin 源码已与官方 0.12.6 源码包逐文件核对。ANTLR 解析器在构建时生成。
 
@@ -228,8 +228,14 @@ Jimmer 的 `JSqlClient.transaction()` 文档约定，使用 IoC 容器时封装�
 
 ```java
 public interface ReactiveConnectionManager {
-    <R> CompletionStage<R> execute(
+    default <R> CompletionStage<R> execute(
         @Nullable ReactiveConnection existing,
+        Function<ReactiveConnection, CompletionStage<R>> work
+    ) {
+        return existing != null ? work.apply(existing) : execute(work);
+    }
+
+    <R> CompletionStage<R> execute(
         Function<ReactiveConnection, CompletionStage<R>> work
     );
 }
