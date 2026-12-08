@@ -1,0 +1,26 @@
+export org.babyfish.jimmer.sql.model.embedded.Machine
+    -> package org.babyfish.jimmer.sql.model.embedded.dto
+
+MachineView {
+    #allScalars
+}
+
+MachineViewFor539 {
+    id
+    hosts
+    location
+}
+
+specification MachineSpecification {
+    flat(location) {
+        host
+        port
+    }
+}
+
+specification MachineSpecification2 {
+    location {
+        host
+        port
+    }
+}

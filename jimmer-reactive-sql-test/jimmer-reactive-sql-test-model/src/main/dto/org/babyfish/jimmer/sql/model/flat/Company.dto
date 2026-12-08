@@ -1,0 +1,41 @@
+CompanyView {
+    #allScalars
+    flat(street) {
+        #allScalars
+        -id
+        flat(city) {
+            #allScalars
+            -id
+            flat(province) {
+                #allScalars
+                -id
+                flat(country) {
+                    #allScalars
+                    -id
+                }
+            }
+        }
+    }
+    tag: Int
+    tag2: Double
+}
+
+MixedCompanyView {
+    #allScalars
+    flat(street) {
+        #allScalars
+        -id
+        flat(city) {
+            #allScalars
+            -id
+            province {
+                #allScalars
+                -id
+                country {
+                    #allScalars
+                    -id
+                }
+            }
+        }
+    }
+}

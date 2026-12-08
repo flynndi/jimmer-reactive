@@ -1,0 +1,52 @@
+[versions]
+antlr = "4.13.0"
+caffeine = "2.9.1"
+h2 = "2.4.240"
+jackson2 = "2.15.2"
+jackson3 = "3.0.3"
+jacksonAnnotations = "2.21"
+javaxValidation = "2.0.1.Final"
+jetbrainsAnnotations = "24.0.0"
+jimmer = "0.12.6"
+junit = "5.13.4"
+kotlin = "2.1.20"
+lombok = "1.18.38"
+mysql = "8.0.29"
+postgresql = "42.3.6"
+slf4j = "2.0.13"
+sqlite = "3.47.0.0"
+sqlserver = "12.4.2.jre11"
+vertx = "5.2.3"
+
+[libraries]
+antlr-runtime = { module = "org.antlr:antlr4-runtime", version.ref = "antlr" }
+antlr-tool = { module = "org.antlr:antlr4", version.ref = "antlr" }
+caffeine = { module = "com.github.ben-manes.caffeine:caffeine", version.ref = "caffeine" }
+h2 = { module = "com.h2database:h2", version.ref = "h2" }
+jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jacksonAnnotations" }
+jackson2-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson2" }
+jackson2-datatype-jsr310 = { module = "com.fasterxml.jackson.datatype:jackson-datatype-jsr310", version.ref = "jackson2" }
+jackson3-databind = { module = "tools.jackson.core:jackson-databind", version.ref = "jackson3" }
+jackson3-module-kotlin = { module = "tools.jackson.module:jackson-module-kotlin", version.ref = "jackson3" }
+javax-validation-api = { module = "javax.validation:validation-api", version.ref = "javaxValidation" }
+jetbrains-annotations = { module = "org.jetbrains:annotations", version.ref = "jetbrainsAnnotations" }
+jimmer-apt = { module = "org.babyfish.jimmer:jimmer-apt", version.ref = "jimmer" }
+jimmer-core = { module = "org.babyfish.jimmer:jimmer-core", version.ref = "jimmer" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
+lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }
+mysql-connector-java = { module = "mysql:mysql-connector-java", version.ref = "mysql" }
+postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
+slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
+sqlite = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
+sqlserver = { module = "com.microsoft.sqlserver:mssql-jdbc", version.ref = "sqlserver" }
+vertx-pg-client = { module = "io.vertx:vertx-pg-client", version.ref = "vertx" }
+vertx-sql-client = { module = "io.vertx:vertx-sql-client", version.ref = "vertx" }
+
+[bundles]
+jackson = ["jackson-annotations", "jackson3-databind", "jackson2-databind"]
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

@@ -1,0 +1,35 @@
+export org.babyfish.jimmer.sql.model.filter.User
+    -> package org.babyfish.jimmer.sql.model.dto
+
+import testpkg.configurations.FileRecursionStrategy
+
+UserView {
+    #allScalars
+    files {
+        #allScalars
+        childFiles*
+    }
+}
+
+UserView2 {
+
+    #allScalars
+
+    !where(parentId is null)
+    files {
+
+        #allScalars
+
+        !recursion(FileRecursionStrategy)
+        !orderBy(name asc)
+        childFiles*
+    }
+}
+
+UserInput {
+    #allScalars
+    tag1: Int = -7
+    tag2: String = "Hello"
+    tag3: List<String>
+    tag4: String?
+}

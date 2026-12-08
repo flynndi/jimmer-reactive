@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="GradleMigrationSettings" migrationVersion="1" />
+  <component name="GradleSettings">
+    <option name="linkedExternalProjectsSettings">
+      <GradleProjectSettings>
+        <option name="distributionType" value="LOCAL" />
+        <option name="externalProjectPath" value="$PROJECT_DIR$" />
+        <option name="modules">
+          <set>
+            <option value="$PROJECT_DIR$" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-core" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-sql" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-vertx" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-sql-test" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-sql-test/jimmer-reactive-sql-test-model" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-sql-test/jimmer-reactive-sql-test-model-base" />
+          </set>
+        </option>
+        <option name="myGradleHome" value="/opt/homebrew/opt/gradle/libexec" />
+      </GradleProjectSettings>
+    </option>
+  </component>
+</project>
