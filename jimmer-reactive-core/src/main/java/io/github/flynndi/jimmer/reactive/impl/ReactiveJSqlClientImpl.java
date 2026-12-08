@@ -35,6 +35,11 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClient {
     }
 
     @Override
+    public <E> ReactiveEntitySaveCommand<E> saveCommand(E entity) {
+        return new ReactiveEntitySaveCommandImpl<>(execution, entity, execution.client().saveCommand(entity));
+    }
+
+    @Override
     public <R> CompletionStage<R> withConnection(
             ReactiveConnection connection, Function<ReactiveJSqlClient, CompletionStage<R>> work
     ) {

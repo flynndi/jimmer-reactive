@@ -1,3 +1,4 @@
+// Jimmer Reactive: Allow insert plans to record parameter ends even for compact SQL.
 package org.babyfish.jimmer.sql.ast.impl.render;
 
 import org.babyfish.jimmer.impl.util.Classes;
@@ -36,12 +37,17 @@ public class BatchSqlBuilder extends AbstractSqlBuilder<BatchSqlBuilder> {
             JSqlClientImplementor sqlClient,
             boolean recordPosition
     ) {
+        this(sqlClient, recordPosition && sqlClient.getSqlFormatter().isPretty() ? new ArrayList<>() : null);
+    }
+
+    /** Record exclusive end offsets of bound fragments independently of SQL formatting. */
+    public static BatchSqlBuilder withVariablePositions(JSqlClientImplementor sqlClient) {
+        return new BatchSqlBuilder(sqlClient, new ArrayList<>());
+    }
+
+    private BatchSqlBuilder(JSqlClientImplementor sqlClient, List<Integer> variablePositions) {
         this.sqlClient = sqlClient;
-        if (recordPosition && sqlClient.getSqlFormatter().isPretty()) {
-            this.variablePositions = new ArrayList<>();
-        } else {
-            this.variablePositions = null;
-        }
+        this.variablePositions = variablePositions;
     }
 
     @Override

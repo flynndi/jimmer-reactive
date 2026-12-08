@@ -144,33 +144,33 @@
 
 [共享 BookStore](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-model/src/main/java/org/babyfish/jimmer/sql/model/BookStore.java) 用 `UUIDIdGenerator` 在 Java 侧生成主键。这里用独立的 identity 模型，强制第二条 SQL 等待数据库返回第一条的结果。第一条路径限定单行 `INSERT_ONLY`，新书店走显式 `APPEND`。
 
-- [ ] **S01 建立两表夹具**（0 + 95 = 95 行）\
+- [x] **S01 建立两表夹具**（0 + 95 = 95 行）\
   Vert.x 测试包增加 identity 书店、带非空书店外键的图书和隔离 DDL。图书加唯一约束供失败测试使用。原有 APT Book 样例保持不变。
-- [ ] **S02 解析保存配置**（45 + 45 = 90 行）\
+- [x] **S02 解析保存配置**（45 + 45 = 90 行）\
   SQL 从包内保存选项提取只读配置。验证 Client 的 `mutationTransactionRequired` 默认 false，命令 `setTransactionRequired` 显式 true 或 false 都优先。
-- [ ] **S03 检查当前事务**（45 + 55 = 100 行）\
+- [x] **S03 检查当前事务**（45 + 55 = 100 行）\
   Core 在写入前读取绑定连接状态。要求事务但没有活动事务时写入次数为 0，已有事务即使关闭强制检查也沿用原连接。
-- [ ] **S04 确定插入列**（50 + 50 = 100 行）\
+- [x] **S04 确定插入列**（50 + 50 = 100 行）\
   SQL 从 `Shape`、`PropertyGetter` 提取列和取值顺序。对照未设置的 identity 列、未加载字段和显式 NULL。后者保留绑定位置，沿用 R04 在驱动边界转成 null。
-- [ ] **S05 渲染单行插入**（60 + 55 = 115 行）\
+- [x] **S05 渲染单行插入**（60 + 55 = 115 行）\
   SQL 复用 `BatchSqlBuilder` 对单行的渲染决策，对齐 PostgreSQL `INSERT … RETURNING id`。另核对参数位置，避免漏掉与查询不同的 builder 路径。
-- [ ] **S06 读取数据库生成的 ID**（40 + 55 = 95 行）\
+- [x] **S06 读取数据库生成的 ID**（40 + 55 = 95 行）\
   `INSERT … RETURNING id` 经 `ReactiveExecutor` 调用当前连接的 `select` 行通道。真库插入单条书店，必须恰好返回一个有效主键，零行、多行、空主键用替身验证失败。
-- [ ] **S07 生成单表保存结果**（45 + 55 = 100 行）\
+- [x] **S07 生成单表保存结果**（45 + 55 = 100 行）\
   同步回填 ID 并组装 `SimpleSaveResult`。原对象未被修改，修改后的对象含 ID，书店影响 1 行，未选字段不触发回查。
-- [ ] **S08 公开单条保存命令**（65 + 55 = 120 行）\
+- [x] **S08 公开单条保存命令**（65 + 55 = 120 行）\
   Core 公开 `saveCommand(entity)` 和显式 `save(entity, mode, associatedMode)`，共用 S03 检查并返回 Stage。只允许已验证的插入形状，其他模式在首写前拒绝。补同步返回值编译反例。无模式重载见 W17。
-- [ ] **S09 区分已有和新建的书店**（45 + 55 = 100 行）\
+- [x] **S09 区分已有和新建的书店**（45 + 55 = 100 行）\
   只提取前置多对一决策。ID-only 书店直接给外键，完整新书店先安排插入。遇到不支持的后置关联时两表均不写。
-- [ ] **S10 按主键依赖串行写入**（50 + 65 = 115 行）\
+- [x] **S10 按主键依赖串行写入**（50 + 65 = 115 行）\
   让图书插入等待书店 ID，放开 S09 支持的关联。挂起书店返回值时只有一条 SQL，完成后图书参数含该 ID，两条 SQL 使用同一连接。
-- [ ] **S11 合并级联结果**（30 + 60 = 90 行）\
+- [x] **S11 合并级联结果**（30 + 60 = 90 行）\
   真库保存一本带新书店的书。返回对象含两个新 ID，外键等于书店 ID，两表各影响 1 行，总计 2 行，无额外 SELECT。
-- [ ] **S12 证明外层事务整体回滚**（0 + 75 = 75 行）\
+- [x] **S12 证明外层事务整体回滚**（0 + 75 = 75 行）\
   在 `pool.withTransaction` 中制造第二条唯一键冲突，让失败传到最外层。事务结束后用独立连接按本次业务键查询，两表新增均为 0。
-- [ ] **S13 证明无事务时可能部分提交**（0 + 65 = 65 行）\
+- [x] **S13 证明无事务时可能部分提交**（0 + 65 = 65 行）\
   使用相同失败数据，关闭强制事务检查。独立连接能读到新增书店，图书新增为 0。另断言严格模式在第一条写入前失败，书店也未新增。
-- [ ] **S14 证明提交由调用方决定**（0 + 65 = 65 行）\
+- [x] **S14 证明提交由调用方决定**（0 + 65 = 65 行）\
   在外部事务中依次保存、查询、主动抛错。事务内能读到新图书，外部回滚后查不到。即使命令显式设为 false，也不能逃离该事务。
 
 ## 扩展覆盖
@@ -367,6 +367,8 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 ```sh
 ./gradlew :jimmer-reactive-core:test
 ./gradlew :jimmer-reactive-vertx:test
+./gradlew :jimmer-reactive-sql:test --tests '*Insert*Test'
+./gradlew :jimmer-reactive-vertx:test --tests '*Insert*Test' --tests '*ReactiveQueryCompilationTest'
 ./gradlew :jimmer-reactive-sql:test --tests '*RecursiveTest.testFindTwoLevel'
 ./gradlew :jimmer-reactive-sql:test --tests '*IdentityTest' --tests '*PagingTest'
 ./gradlew build
@@ -374,7 +376,7 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 
 ### PostgreSQL 真库测试
 
-设置 `JIMMER_TEST_PG_URI` 指向独立测试库，密码可通过 `JIMMER_TEST_PG_PASSWORD` 单独提供。无 URI 时普通构建跳过真库用例，指定 `-PrequirePostgres` 时缺少 URI 会失败。连接信息有效时，每次均重新执行测试。
+设置 `JIMMER_TEST_PG_URI` 指向独立测试库，密码可通过 `JIMMER_TEST_PG_PASSWORD` 单独提供。无 URI 时普通构建跳过真库用例，指定 `-PrequirePostgres` 时缺少 URI 会失败。连接信息有效时，每次均重新执行测试。S 阶段用例要求测试账号能创建 schema。每例建立随机命名的独立 schema，保留一条观察连接检查写入结果，结束后清理本例的 schema。
 
 在项目根目录运行以下命令可用 Docker 创建一次性测试库。端口仅绑定本机，退出子 Shell 时删除容器。
 
@@ -397,11 +399,9 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 
 ### Review 记录
 
-**每次交给 reviewer 的内容**可以短到四行。以下用 S10 举例，数据为预期值，实际执行后填写。
+**S10 · 图书写入等待书店主键**　前置 S09。执行链见 [ReactiveEntitySaveCommandImpl](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveEntitySaveCommandImpl.java)，时序见 [InsertCascadeTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/InsertCascadeTest.java)。
 
-> S10 · 图书写入等待书店主键。前置 S09。\
-> 预计 115 行，实际新增、删除、测试行数待填。\
-> 挂起书店 INSERT 时只发一条 SQL，返回 ID 42 后图书 INSERT 的外键为 42，连接相同。\
-> 附本次测试命令和结果，说明哪些用例使用替身、哪些跑了 PostgreSQL、哪些跳过。
+- 可控连接挂起书店插入时只有一条 SQL。返回 ID 91 后图书参数为 `["child", 91]`，第二次返回 ID 23。全程借还各一次。父 ID 缺失或取消时不再插入图书。
+- PostgreSQL 17 使用上面的 `-PrequirePostgres` 命令验证。[PostgresSaveTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTest.java) 的 3 个用例和 [PostgresSaveTransactionTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTransactionTest.java) 的 4 个用例全部通过，无跳过。真库夹具从 101 和 501 分别分配书店与图书 ID，另持独立连接检查提交结果。
 
 **评审边界**　仅有编译通过、H2 兼容模式通过或 PostgreSQL 用例被跳过，都不能勾选对应的真库验收项。若实际工作需要新的独立行为，先补一条有测试的小任务。MySQL、R2DBC 和流式背压（包括 Kotlin `Flow`）仍留待单独定范围。

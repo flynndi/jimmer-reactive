@@ -1,6 +1,9 @@
 package io.github.flynndi.jimmer.reactive;
 
 import io.github.flynndi.jimmer.reactive.impl.ReactiveJSqlClientBuilder;
+import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.dialect.Dialect;
@@ -21,6 +24,13 @@ public interface ReactiveJSqlClient {
 
     MutableSubQuery createSubQuery(TableProxy<?> table);
 
+    <E> ReactiveEntitySaveCommand<E> saveCommand(E entity);
+
+    /** Inserts on one connection. For atomic cascades supply an active transaction. */
+    default <E> CompletionStage<SimpleSaveResult<E>> save(E entity, SaveMode mode, AssociatedSaveMode associatedMode) {
+        return saveCommand(entity).setMode(mode).setAssociatedModeAll(associatedMode).execute();
+    }
+
     /** The callback's client uses the supplied connection until its stage settles.
      * The caller retains ownership of both the transaction and the connection.
      */
@@ -33,6 +43,10 @@ public interface ReactiveJSqlClient {
         Builder setExecutor(ReactiveExecutor executor);
         Builder setDialect(Dialect dialect);
         Builder setEntityManager(EntityManager entityManager);
+
+        /** Require an active transaction before writing. Defaults to false. */
+        Builder setMutationTransactionRequired(boolean required);
+
         Builder addFilters(Filter<?>... filters);
         ReactiveJSqlClient build();
     }

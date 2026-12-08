@@ -1,0 +1,64 @@
+package io.github.flynndi.jimmer.reactive.vertx;
+
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import org.babyfish.jimmer.ImmutableObjects;
+import org.junit.jupiter.api.Test;
+
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PostgresSaveTest extends PostgresSaveSupport {
+
+    @Test
+    void insertsOneStoreWithoutRereadingUnloadedColumns() throws Exception {
+        Store original = StoreDraft.$.produce(d -> d.setName("first"));
+        var result = await(client(false).save(original, INSERT_ONLY, APPEND));
+
+        assertSame(original, result.getOriginalEntity());
+        assertFalse(ImmutableObjects.isLoaded(original, StoreProps.ID));
+        Store saved = result.getModifiedEntity();
+        assertEquals(101L, saved.id());
+        assertEquals("first", saved.name());
+        assertFalse(ImmutableObjects.isLoaded(saved, StoreProps.WEBSITE));
+        assertFalse(ImmutableObjects.isLoaded(saved, StoreProps.BOOKS));
+        assertEquals(1, result.getAffectedRowCount(Store.class));
+        assertEquals(1, result.getTotalAffectedRowCount());
+        assertEquals(1, statements.size());
+        var rows = await(observer.query("select website from store where id = 101").execute());
+        assertEquals("omitted", rows.iterator().next().getString(0));
+    }
+
+    @Test
+    void explicitNullOverridesTheDatabaseDefault() throws Exception {
+        Store original = StoreDraft.$.produce(d -> d.setName("second").setWebsite(null));
+        var saved = await(client(false).save(original, INSERT_ONLY, APPEND)).getModifiedEntity();
+        assertTrue(ImmutableObjects.isLoaded(saved, StoreProps.WEBSITE));
+        assertNull(saved.website());
+        var rows = await(observer.query("select website from store where id = 101").execute());
+        assertNull(rows.iterator().next().getString(0));
+    }
+
+    @Test
+    void cascadesBothGeneratedIdsWithoutAnExtraSelect() throws Exception {
+        var original = book("new book");
+        var result = await(client(false).save(original, INSERT_ONLY, APPEND));
+
+        assertSame(original, result.getOriginalEntity());
+        assertFalse(ImmutableObjects.isLoaded(original, StoreBookProps.ID));
+        assertFalse(ImmutableObjects.isLoaded(original.store(), StoreProps.ID));
+        var saved = result.getModifiedEntity();
+        assertEquals(101L, saved.store().id());
+        assertEquals("new store", saved.store().name());
+        assertEquals(501L, saved.id());
+        assertEquals(1, result.getAffectedRowCount(Store.class));
+        assertEquals(1, result.getAffectedRowCount(StoreBook.class));
+        assertEquals(2, result.getTotalAffectedRowCount());
+        assertEquals(2, statements.size());
+        var rows = await(observer.query("select id, store_id from store_book where name = 'new book'").execute());
+        assertEquals(1, rows.size());
+        var row = rows.iterator().next();
+        assertEquals(saved.id(), row.getLong(0));
+        assertEquals(saved.store().id(), row.getLong(1));
+    }
+}

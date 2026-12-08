@@ -40,6 +40,12 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     }
 
     @Override
+    public ReactiveJSqlClientBuilder setMutationTransactionRequired(boolean required) {
+        delegate.setMutationTransactionRequired(required);
+        return this;
+    }
+
+    @Override
     public ReactiveJSqlClientBuilder addFilters(Filter<?>... filters) {
         delegate.addFilters(filters);
         return this;

@@ -1,0 +1,73 @@
+package org.babyfish.jimmer.sql.ast.impl.mutation;
+
+import org.babyfish.jimmer.impl.util.Classes;
+import org.babyfish.jimmer.meta.ImmutableProp;
+import org.babyfish.jimmer.runtime.ImmutableSpi;
+import org.babyfish.jimmer.sql.ast.impl.value.PropertyGetter;
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.meta.SingleColumn;
+import org.babyfish.jimmer.sql.meta.impl.IdentityIdGenerator;
+import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/** Loaded, single-column values for an identity insert, in Jimmer's column order. */
+record InsertColumns(List<PropertyGetter> getters, int pendingIndex) {
+
+    private static final Set<Class<?>> SCALARS = Set.of(String.class, Long.class, Integer.class);
+
+    static InsertColumns of(JSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending) {
+        var type = entity.__type();
+        var id = type.getIdProp();
+        if (!(client.getDialect() instanceof PostgresDialect) ||
+                Classes.boxTypeOf(id.getReturnClass()) != Long.class || client.getScalarProvider(id) != null ||
+                entity.__isLoaded(id.getId()) || type.getVersionProp() != null ||
+                type.getLogicalDeletedInfo() != null || type.getInheritanceInfo() != null ||
+                !type.getMappedIds().isEmpty() ||
+                !(client.getGeneratorContext().getIdGenerator(type) instanceof IdentityIdGenerator)) {
+            throw new UnsupportedOperationException("Expected a PostgreSQL long identity insert for " + type);
+        }
+        // Shape.of(entity) omits a reference whose target has no ID yet. Reserve that column
+        // before executing the parent insert, so unsupported child shapes fail before either write.
+        var columns = new ArrayList<PropertyGetter>();
+        int pendingIndex = -1;
+        for (var getter : Shape.fullOf(client, type.getJavaClass()).getGetters()) {
+            var prop = getter.prop();
+            if (!entity.__isLoaded(prop.getId())) {
+                if (getter.metadata().hasDefaultValue()) {
+                    throw new UnsupportedOperationException("Automatic defaults are not supported for " + prop);
+                }
+                continue;
+            }
+            var value = getter.metadata().getValueProp();
+            if (!prop.isColumnDefinition() || !(prop.getStorage(client.getMetadataStrategy()) instanceof SingleColumn) ||
+                    !SCALARS.contains(Classes.boxTypeOf(value.getReturnClass())) || client.getScalarProvider(value) != null) {
+                throw new UnsupportedOperationException("Unsupported insert property " + prop);
+            }
+            if (getter.metadata().isForeignKey()) {
+                if (Classes.boxTypeOf(value.getReturnClass()) != Long.class) {
+                    throw new UnsupportedOperationException("Expected a long foreign key for " + prop);
+                }
+                var target = (ImmutableSpi) entity.__get(prop.getId());
+                boolean unresolved = target != null && !target.__isLoaded(value.getId());
+                if (unresolved != (prop == pending)) {
+                    throw new IllegalArgumentException("Unexpected foreign key state for " + prop);
+                }
+                if (unresolved) {
+                    pendingIndex = columns.size();
+                }
+            }
+            columns.add(getter);
+        }
+        if (pending != null && pendingIndex == -1) {
+            throw new IllegalArgumentException("No pending foreign key for " + pending);
+        }
+        if (columns.isEmpty()) {
+            throw new UnsupportedOperationException("No loaded columns to insert for " + type);
+        }
+        return new InsertColumns(List.copyOf(columns), pendingIndex);
+    }
+}

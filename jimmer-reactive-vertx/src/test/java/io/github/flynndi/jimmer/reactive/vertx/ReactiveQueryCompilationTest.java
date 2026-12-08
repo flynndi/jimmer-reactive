@@ -49,15 +49,27 @@ class ReactiveQueryCompilationTest {
         compile("query.stream();", "compiler.err.cant.resolve.location.args");
     }
 
+    @Test
+    void saveReturnsOnlyAStage() throws Exception {
+        compile("CompletionStage<SimpleSaveResult<Book>> result = client.save(entity, INSERT_ONLY, APPEND);");
+        compile("SimpleSaveResult<Book> result = client.saveCommand(entity).setMode(INSERT_ONLY).execute();",
+                "compiler.err.prob.found.req");
+        compile("client.saveCommand(entity).execute(connection);", "compiler.err.cant.apply.symbol");
+    }
+
     private void compile(String statement, String... expectedErrors) throws Exception {
         String source = """
                 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+                import io.github.flynndi.jimmer.reactive.vertx.model.Book;
                 import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
+                import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
+                import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+                import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
                 import java.util.List;
                 import java.util.concurrent.CompletionStage;
 
                 class Consumer {
-                    void run(ReactiveJSqlClient client, java.sql.Connection connection) {
+                    void run(ReactiveJSqlClient client, Book entity, java.sql.Connection connection) {
                         var book = BookTable.$;
                         var root = client.createQuery(book).where(book.name().eq("Jimmer"));
                         var query = root.select(book.id());

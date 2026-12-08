@@ -3,7 +3,6 @@ package io.github.flynndi.jimmer.reactive.impl;
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryRenderMode;
 import org.babyfish.jimmer.sql.ast.query.ConfigurableRootQuery;
@@ -13,10 +12,10 @@ import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 record QueryExecution(
         JSqlClientImplementor client,
@@ -61,15 +60,13 @@ record QueryExecution(
             var plan = QueryPlan.prepare(query, mode);
             var fetch = AssociationFetch.describe(client, plan.selections());
             var queries = fetch != null ? AssociationQueries.forField(client, fetch.field()) : null;
-            return manager.executeCancellable(existing, (connection, queryCancelled) -> {
-                BooleanSupplier cancelled = binding == null ? queryCancelled :
-                        () -> queryCancelled.getAsBoolean() || binding.cancelled.getAsBoolean();
-                var root = select(connection, plan, cancelled);
+            return onConnection(existing, statements -> {
+                var root = statements.select(plan);
                 if (fetch == null) {
                     return root.thenApply(rows -> QueryRows.read(client, plan, rows));
                 }
                 var loader = new AssociationLoader(fetch, queries, batch ->
-                        select(connection, batch, cancelled).thenApply(rows -> QueryRows.raw(client, batch, rows)));
+                        statements.select(batch).thenApply(rows -> QueryRows.raw(client, batch, rows)));
                 return root.thenCompose(rows -> loader.load(QueryRows.raw(client, plan, rows)))
                         .thenApply(loaded -> QueryRows.finish(plan, loaded));
             });
@@ -78,19 +75,13 @@ record QueryExecution(
         }
     }
 
-    private CompletionStage<ReactiveResultSet> select(
-            ReactiveConnection connection, QueryPlan<?> plan, BooleanSupplier cancelled
+    <R> CompletionStage<R> onConnection(
+            @Nullable ReactiveConnection existing, Function<StatementExecution, CompletionStage<R>> work
     ) {
-        if (cancelled.getAsBoolean()) {
-            throw new CancellationException();
-        }
-        String sql = connection.renderSql(plan.sql(), plan.variablePositions(), plan.variables().size());
-        // Drain the driver's stage before release, but do not read or attach cancelled rows.
-        return executor.select(connection, sql, plan.variables()).thenApply(rows -> {
-            if (cancelled.getAsBoolean()) {
-                throw new CancellationException();
-            }
-            return rows;
+        return manager.executeCancellable(existing, (connection, cancelled) -> {
+            BooleanSupplier signal = binding == null ? cancelled :
+                    () -> cancelled.getAsBoolean() || binding.cancelled.getAsBoolean();
+            return work.apply(new StatementExecution(connection, executor, signal));
         });
     }
 }

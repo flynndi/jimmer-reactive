@@ -1,0 +1,53 @@
+package io.github.flynndi.jimmer.reactive.impl;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import org.babyfish.jimmer.sql.ast.impl.mutation.InsertPlan;
+import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
+import org.babyfish.jimmer.sql.exception.ExecutionException;
+
+import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
+
+/** All statements of one operation share the same connection and cancellation signal. */
+record StatementExecution(ReactiveConnection connection, ReactiveExecutor executor, BooleanSupplier cancelled) {
+
+    void checkTransaction(boolean required) {
+        if (required && !connection.isTransactionActive()) {
+            throw new IllegalStateException("Saving requires an active transaction on the current connection");
+        }
+    }
+
+    CompletionStage<ReactiveResultSet> select(QueryPlan<?> plan) {
+        return select(plan.sql(), plan.variablePositions(), plan.variables());
+    }
+
+    CompletionStage<Long> insert(InsertPlan plan) {
+        return select(plan.sql(), plan.variablePositions(), plan.variables()).thenApply(result -> {
+            var rows = result.rows();
+            if (rows.size() != 1 || !(rows.getFirst().get(0) instanceof Long id)) {
+                throw new ExecutionException("INSERT ... RETURNING must return exactly one non-null bigint ID");
+            }
+            return id;
+        });
+    }
+
+    private CompletionStage<ReactiveResultSet> select(String sql, List<Integer> positions, List<Object> variables) {
+        checkCancelled();
+        String rendered = connection.renderSql(sql, positions, variables.size());
+        // Drain the driver's stage before release, but do not map cancelled rows or schedule more SQL.
+        return executor.select(connection, rendered, variables).thenApply(rows -> {
+            checkCancelled();
+            return rows;
+        });
+    }
+
+    private void checkCancelled() {
+        if (cancelled.getAsBoolean()) {
+            throw new CancellationException();
+        }
+    }
+}

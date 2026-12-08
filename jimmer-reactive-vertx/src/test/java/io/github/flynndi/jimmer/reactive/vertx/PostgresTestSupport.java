@@ -32,11 +32,15 @@ abstract class PostgresTestSupport {
         if (password != null) {
             options.setPassword(password);
         }
+        var poolOptions = new PoolOptions().setMaxSize(1);
+        configurePool(options, poolOptions);
         pool = PgBuilder.pool()
                 .connectingTo(options)
-                .with(new PoolOptions().setMaxSize(1))
+                .with(poolOptions)
                 .build();
     }
+
+    void configurePool(PgConnectOptions options, PoolOptions poolOptions) {}
 
     @AfterEach
     void closePool() throws Exception {
