@@ -29,7 +29,8 @@ class IdQueryTest {
     void cancellationBeforeTheRootReplySkipsTheParentLookup() {
         var connection = new PendingTreeConnection();
         var fetcher = TreeNodeFetcher.$.parent(TreeNodeFetcher.$.name());
-        var result = PendingTreeConnection.client(connection).findById(fetcher, 11L).toCompletableFuture();
+        var entities = PendingTreeConnection.client(connection).getEntities();
+        var result = entities.findById(fetcher, 11L).toCompletableFuture();
         assertTrue(result.cancel(false));
         assertEquals(0, connection.releases);
         connection.reply(PendingTreeConnection.row(11L, 2L));
@@ -40,7 +41,7 @@ class IdQueryTest {
     @Test
     void emptyLookupStillChecksTheConnectionScope() {
         var client = PendingTreeConnection.client();
-        var bound = client.withConnection(new PendingTreeConnection(), boundClient -> completedFuture(boundClient))
+        var bound = client.withConnection(new PendingTreeConnection(), boundClient -> completedFuture(boundClient.getEntities()))
                 .toCompletableFuture().resultNow();
         assertInstanceOf(IllegalStateException.class,
                 bound.findByIds(TreeNode.class, List.of()).toCompletableFuture().exceptionNow());

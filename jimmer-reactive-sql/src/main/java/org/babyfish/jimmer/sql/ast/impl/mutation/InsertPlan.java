@@ -6,7 +6,7 @@ import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -27,11 +27,11 @@ public final class InsertPlan {
         this.pendingIndex = pendingIndex;
     }
 
-    public static InsertPlan prepare(JSqlClientImplementor client, ImmutableSpi entity) {
+    public static InsertPlan prepare(ReactiveJSqlClientImplementor client, ImmutableSpi entity) {
         return prepare(client, entity, null);
     }
 
-    public static InsertPlan prepare(JSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending) {
+    public static InsertPlan prepare(ReactiveJSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending) {
         var columns = InsertColumns.of(client, entity, pending);
         var strategy = client.getMetadataStrategy();
         var type = entity.__type();

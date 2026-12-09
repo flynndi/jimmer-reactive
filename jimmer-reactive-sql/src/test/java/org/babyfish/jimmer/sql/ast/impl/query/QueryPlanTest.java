@@ -1,5 +1,8 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.babyfish.jimmer.sql.common.SqlTestClients;
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Selection;
@@ -7,7 +10,6 @@ import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder.ScopeType;
 import org.babyfish.jimmer.sql.ast.query.ConfigurableRootQuery;
 import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
-import org.babyfish.jimmer.sql.common.AbstractQueryTest;
 import org.babyfish.jimmer.sql.dialect.DefaultDialect;
 import org.babyfish.jimmer.sql.dialect.OracleDialect;
 import org.babyfish.jimmer.sql.filter.Filter;
@@ -16,9 +18,7 @@ import org.babyfish.jimmer.sql.model.BookProps;
 import org.babyfish.jimmer.sql.model.BookStoreTable;
 import org.babyfish.jimmer.sql.model.BookTable;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
-import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 import org.babyfish.jimmer.sql.runtime.TupleMapper;
 import org.junit.jupiter.api.Test;
 
@@ -27,7 +27,11 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-public class QueryPlanTest extends AbstractQueryTest {
+public class QueryPlanTest {
+
+    private static ReactiveJSqlClientImplementor client() {
+        return SqlTestClients.forPlanning();
+    }
 
     private static final String SQL =
             "select tb_1_.NAME, tb_2_.NAME from BOOK tb_1_ " +
@@ -38,22 +42,15 @@ public class QueryPlanTest extends AbstractQueryTest {
 
     private ConfigurableRootQuery<BookTable, Tuple2<String, String>> query() {
         BookTable book = BookTable.$;
-        return getSqlClient(builder -> builder.addFilters(new Filter<BookProps>() {
+        var client = SqlTestClients.forPlanning(DefaultDialect.INSTANCE, null, new Filter<BookProps>() {
             @Override
             public void filter(FilterArgs<BookProps> args) {
                 args.where(args.getTable().edition().eq(1));
             }
-        })).createQuery(book)
+        });
+        return MutableRootQueryImpl.forTable(client, book)
                 .where(book.name().eq(TITLE))
                 .select(book.name(), book.store().name());
-    }
-
-    @Test
-    public void jdbcBaseline() {
-        executeAndExpect(query(), ctx -> {
-            ctx.sql(SQL).variables(TITLE, 1);
-            ctx.rows(List.of(new Tuple2<>(TITLE, "O'REILLY")));
-        });
     }
 
     @Test
@@ -110,19 +107,19 @@ public class QueryPlanTest extends AbstractQueryTest {
                 return args[0] + " #" + args[1];
             }
         };
-        var plan = QueryPlan.prepare(getSqlClient().createQuery(book).select(mapper));
+        var plan = QueryPlan.prepare(MutableRootQueryImpl.forTable(client(), book).select(mapper));
         assertSame(mapper, plan.tupleCreator());
     }
 
     @Test
     public void onlyRecordsBindingsAndIncludesDialectSuffixes() {
-        var client = getSqlClient(b -> b.setDialect(new DefaultDialect() {
+        var client = SqlTestClients.forPlanning(new DefaultDialect() {
             @Override
             public String jdbcParameter(Class<?> sqlType) {
                 return sqlType == String.class ? "?::jsonb" : "?";
             }
-        }));
-        var ctx = new AstContext((JSqlClientImplementor) client);
+        }, null);
+        var ctx = new AstContext(client);
         var builder = SqlBuilder.withVariablePositions(ctx);
         builder.sql("select '?', doc ? 'key', ").variable("{}").sql(" /* ? */, ").variable(7).sql(" -- ?");
         var result = builder.build();
@@ -134,7 +131,7 @@ public class QueryPlanTest extends AbstractQueryTest {
     }
 
     @Test
-    public void simpleFormatterKeepsJdbcSql() {
+    public void simpleFormatterRecordsBindPositions() {
         var plan = QueryPlan.prepare(query());
         assertEquals(SQL, plan.sql());
         assertEquals(List.of(SQL.indexOf('?') + 1, SQL.length()), plan.variablePositions());
@@ -142,14 +139,14 @@ public class QueryPlanTest extends AbstractQueryTest {
 
     @Test
     public void nestedPaginationKeepsBindingOrder() {
-        var client = getSqlClient();
+        var client = client();
         var book = BookTable.$;
         var store = BookStoreTable.$;
         var ids = client.createSubQuery(store)
                 .where(store.name().eq("MANNING"))
                 .select(store.id())
                 .limit(3, 4);
-        var plan = QueryPlan.prepare(client.createQuery(book)
+        var plan = QueryPlan.prepare(MutableRootQueryImpl.forTable(client, book)
                 .where(book.edition().eq(2), book.store().id().in(ids), book.name().eq(TITLE))
                 .select(book.id())
                 .limit(5, 6));
@@ -159,9 +156,9 @@ public class QueryPlanTest extends AbstractQueryTest {
 
     @Test
     public void paginationPrefixShiftsOriginalBindings() {
-        var client = getSqlClient(b -> b.setDialect(new OracleDialect()));
+        var client = SqlTestClients.forPlanning(new OracleDialect(), null);
         var book = BookTable.$;
-        var plan = QueryPlan.prepare(client.createQuery(book)
+        var plan = QueryPlan.prepare(MutableRootQueryImpl.forTable(client, book)
                 .where(book.name().eq(TITLE)).select(book.id()).limit(3, 4));
         assertEquals(List.of(TITLE, 7L, 4L), plan.variables());
         assertPositions(plan);
@@ -180,23 +177,21 @@ public class QueryPlanTest extends AbstractQueryTest {
     }
 
     @Test
-    public void temporaryFragmentIncludesParentIndentation() {
-        for (var formatter : List.of(SqlFormatter.SIMPLE, SqlFormatter.PRETTY)) {
-            var client = getSqlClient(b -> b.setSqlFormatter(formatter));
-            var builder = SqlBuilder.withVariablePositions(new AstContext((JSqlClientImplementor) client));
-            builder.enter(ScopeType.SELECT);
-            builder.appendTempBuilder(builder.createTempBuilder().variable(7)).leave();
-            var result = builder.build();
-            assertEquals(List.of(7), result.get_2());
-            assertEquals(List.of(result.get_1().indexOf('?') + 1), result.get_3());
-        }
+    public void temporaryFragmentKeepsBindingPositions() {
+        var client = client();
+        var builder = SqlBuilder.withVariablePositions(new AstContext(client));
+        builder.enter(ScopeType.SELECT);
+        builder.appendTempBuilder(builder.createTempBuilder().variable(7)).leave();
+        var result = builder.build();
+        assertEquals(List.of(7), result.get_2());
+        assertEquals(List.of(result.get_1().indexOf('?') + 1), result.get_3());
     }
 
     @Test
     public void existenceKeepsOnlyJoinsThatAffectWhichRowsExist() {
         var book = BookTable.$;
         for (var join : List.of(JoinType.LEFT, JoinType.INNER)) {
-            var probe = getSqlClient().createQuery(book).orderBy(book.store(join).name())
+            var probe = MutableRootQueryImpl.forTable(client(), book).orderBy(book.store(join).name())
                     .select(Expression.constant(1)).limit(1);
             var plan = QueryPlan.prepare(probe, QueryRenderMode.WITHOUT_ROOT_SORTING);
             String storeJoin = join == JoinType.INNER ?

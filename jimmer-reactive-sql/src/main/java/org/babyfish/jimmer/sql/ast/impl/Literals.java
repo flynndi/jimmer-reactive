@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -6,7 +7,7 @@ import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
 import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.jetbrains.annotations.NotNull;
 
@@ -100,7 +101,7 @@ public class Literals {
     }
 
     @SuppressWarnings("unchecked")
-    public static Collection<?> convert(Collection<?> literals, Expression<?> expression, JSqlClientImplementor sqlClient) {
+    public static Collection<?> convert(Collection<?> literals, Expression<?> expression, ReactiveJSqlClientImplementor sqlClient) {
         if (literals == null || literals.isEmpty()) {
             return literals;
         }
@@ -231,7 +232,7 @@ public class Literals {
             }
         }
 
-        private Object finalValue(JSqlClientImplementor sqlClient) {
+        private Object finalValue(ReactiveJSqlClientImplementor sqlClient) {
             if (matchedProp != null) {
                 ScalarProvider<Object, Object> scalarProvider = sqlClient.getScalarProvider(matchedProp);
                 if (scalarProvider != null) {

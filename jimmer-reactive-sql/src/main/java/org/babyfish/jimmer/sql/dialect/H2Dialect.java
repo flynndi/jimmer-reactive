@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the standard JSON representation in SQL metadata.
 package org.babyfish.jimmer.sql.dialect;
 
 import org.babyfish.jimmer.impl.util.Classes;
@@ -6,7 +7,6 @@ import org.babyfish.jimmer.sql.ast.impl.query.ForUpdate;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
-import org.h2.value.ValueJson;
 import org.jetbrains.annotations.Nullable;
 
 import java.math.BigDecimal;
@@ -123,23 +123,6 @@ public class H2Dialect extends DefaultDialect {
     @Override
     public String getSelectIdFromSequenceSql(String sequenceName) {
         return "select nextval('" + sequenceName + "')";
-    }
-
-    @Nullable
-    @Override
-    public Object jsonToBaseValue(@Nullable String json) throws SQLException {
-        return json == null ? null : ValueJson.fromJson(json);
-    }
-
-    @Override
-    public String transCacheOperatorTableDDL() {
-        return "create table JIMMER_TRANS_CACHE_OPERATOR(" +
-                "ID identity not null primary key," +
-                "IMMUTABLE_TYPE varchar," +
-                "IMMUTABLE_PROP varchar," +
-                "CACHE_KEY varchar not null," +
-                "REASON varchar" +
-                ")";
     }
 
     @Override

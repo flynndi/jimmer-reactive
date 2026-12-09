@@ -1,3 +1,4 @@
+// Jimmer Reactive: Keep PostgreSQL SQL rendering independent of JDBC driver types.
 package org.babyfish.jimmer.sql.dialect;
 
 import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
@@ -7,9 +8,7 @@ import org.babyfish.jimmer.sql.ast.impl.query.ForUpdate;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
 import org.babyfish.jimmer.sql.collection.TypedList;
-import org.babyfish.jimmer.sql.runtime.Reader;
 import org.jetbrains.annotations.Nullable;
-import org.postgresql.util.PGobject;
 
 import java.math.BigDecimal;
 import java.sql.*;
@@ -23,18 +22,6 @@ public class PostgresDialect extends DefaultDialect {
     public InsertFromSelectRenderer getInsertFromSelectRenderer() {
         return InsertFromSelectRenderers.POSTGRES;
     }
-
-    private static final Reader<PGobject> PG_OBJECT_READER = new Reader<PGobject>() {
-        @Override
-        public PGobject read(ResultSet rs, Context ctx) throws SQLException {
-            return rs.getObject(ctx.col(), PGobject.class);
-        }
-
-        @Override
-        public void skip(Context ctx) {
-            ctx.col();
-        }
-    };
 
     @Override
     public UpdateJoin getUpdateJoin() {
@@ -54,32 +41,6 @@ public class PostgresDialect extends DefaultDialect {
     @Override
     public String getOverrideIdentityIdSql() {
         return "overriding system value";
-    }
-
-    @Override
-    public Class<?> getJsonBaseType() {
-        return PGobject.class;
-    }
-
-    @Override
-    public Object jsonToBaseValue(@Nullable String json) throws SQLException {
-        PGobject pgobject = new PGobject();
-        pgobject.setType("jsonb");
-        pgobject.setValue(json);
-        return pgobject;
-    }
-
-    @Override
-    public @Nullable String baseValueToJson(@Nullable Object baseValue) throws SQLException {
-        return baseValue == null ? null : ((PGobject) baseValue).getValue();
-    }
-
-    @Override
-    public Reader<?> unknownReader(Class<?> sqlType) {
-        if (sqlType == PGobject.class) {
-            return PG_OBJECT_READER;
-        }
-        return null;
     }
 
     @Override
@@ -214,21 +175,6 @@ public class PostgresDialect extends DefaultDialect {
             return (T[]) array.getArray();
         }
         return null;
-    }
-
-    public Reader<String> jsonReader() {
-        return new Reader<String>() {
-            @Override
-            public String read(ResultSet rs, Context ctx) throws SQLException {
-                PGobject pgObject = rs.getObject(ctx.col(), PGobject.class);
-                return pgObject == null ? null : pgObject.getValue();
-            }
-
-            @Override
-            public void skip(Context ctx) {
-                ctx.col();
-            }
-        };
     }
 
     @Override
@@ -410,17 +356,6 @@ public class PostgresDialect extends DefaultDialect {
         } else {
             ctx.sql(" do nothing");
         }
-    }
-
-    @Override
-    public String transCacheOperatorTableDDL() {
-        return "create table JIMMER_TRANS_CACHE_OPERATOR(\n" +
-                "\tID bigint generated always as identity,\n" +
-                "\tIMMUTABLE_TYPE text,\n" +
-                "\tIMMUTABLE_PROP text,\n" +
-                "\tCACHE_KEY text not null,\n" +
-                "\tREASON text\n" +
-                ")";
     }
 
     @Override

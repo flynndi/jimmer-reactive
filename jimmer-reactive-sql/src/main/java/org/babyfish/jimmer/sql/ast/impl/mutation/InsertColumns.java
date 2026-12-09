@@ -7,7 +7,7 @@ import org.babyfish.jimmer.sql.ast.impl.value.PropertyGetter;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
 import org.babyfish.jimmer.sql.meta.impl.IdentityIdGenerator;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -19,7 +19,7 @@ record InsertColumns(List<PropertyGetter> getters, int pendingIndex) {
 
     private static final Set<Class<?>> SCALARS = Set.of(String.class, Long.class, Integer.class);
 
-    static InsertColumns of(JSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending) {
+    static InsertColumns of(ReactiveJSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending) {
         var type = entity.__type();
         var id = type.getIdProp();
         if (!(client.getDialect() instanceof PostgresDialect) ||

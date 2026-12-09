@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.mutation;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -6,7 +7,7 @@ import org.babyfish.jimmer.meta.KeyMatcher;
 import org.babyfish.jimmer.meta.MappedId;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ast.impl.value.PropertyGetter;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
@@ -34,12 +35,12 @@ class Shape {
         this.hash = getters.hashCode();
     }
 
-    public static Shape of(JSqlClientImplementor sqlClient, ImmutableSpi spi, Predicate<ImmutableProp> propFilter) {
+    public static Shape of(ReactiveJSqlClientImplementor sqlClient, ImmutableSpi spi, Predicate<ImmutableProp> propFilter) {
         return of(sqlClient, spi.__type(), spi, propFilter);
     }
 
     public static Shape of(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             ImmutableType type,
             ImmutableSpi spi,
             Predicate<ImmutableProp> propFilter
@@ -50,7 +51,7 @@ class Shape {
         );
     }
 
-    public static Shape fullOf(JSqlClientImplementor sqlClient, Class<?> type) {
+    public static Shape fullOf(ReactiveJSqlClientImplementor sqlClient, Class<?> type) {
         ImmutableType immutableType = ImmutableType.get(type);
         return new Shape(
                 immutableType,
@@ -58,7 +59,7 @@ class Shape {
         );
     }
 
-    Shape withId(JSqlClientImplementor sqlClient) {
+    Shape withId(ReactiveJSqlClientImplementor sqlClient) {
         if (!getIdGetters().isEmpty()) {
             return this;
         }

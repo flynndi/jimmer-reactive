@@ -1,7 +1,8 @@
 package org.babyfish.jimmer.sql.ast.impl.mutation;
 
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.babyfish.jimmer.sql.common.SqlTestClients;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
-import org.babyfish.jimmer.sql.JSqlClient;
 import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.model.wild.Task;
@@ -10,8 +11,6 @@ import org.babyfish.jimmer.sql.model.wild.TaskProps;
 import org.babyfish.jimmer.sql.model.wild.Worker;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
-import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -20,16 +19,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class InsertPlanTest {
 
-    private static JSqlClientImplementor client(PostgresDialect dialect, SqlFormatter formatter) {
-        return (JSqlClientImplementor) JSqlClient.newBuilder()
-                .setEntityManager(new EntityManager(Task.class, Worker.class))
-                .setDialect(dialect).setSqlFormatter(formatter).build();
+    private static ReactiveJSqlClientImplementor client(PostgresDialect dialect) {
+        return SqlTestClients.forPlanning(dialect, new EntityManager(Task.class, Worker.class));
     }
 
-    private final JSqlClientImplementor client = client(new PostgresDialect(), SqlFormatter.SIMPLE);
+    private final ReactiveJSqlClientImplementor client = client(new PostgresDialect());
 
     @Test
-    void compactInsertRecordsEveryParameterWithoutChangingJdbcDefaults() {
+    void compactInsertRecordsTypedNullAndParameterPositions() {
         var task = TaskDraft.$.produce(d -> d.setTaskName("task").setOwner(null));
         var plan = InsertPlan.prepare(client, (ImmutableSpi) task);
         assertEquals("insert into TASK(NAME, OWNER_ID) values(?, ?) returning ID", plan.sql());
@@ -49,7 +46,7 @@ class InsertPlanTest {
             }
         };
         var task = TaskDraft.$.produce(d -> d.setTaskName("task").applyOwner(w -> w.setName("New")));
-        var plan = InsertPlan.prepare(client(dialect, SqlFormatter.SIMPLE), (ImmutableSpi) task, TaskProps.OWNER.unwrap())
+        var plan = InsertPlan.prepare(client(dialect), (ImmutableSpi) task, TaskProps.OWNER.unwrap())
                 .withForeignKey(42L);
         assertEquals("/* dialect */ insert into TASK(NAME, OWNER_ID) values(?, ?) returning ID", plan.sql());
         assertEquals(List.of("task", 42L), plan.variables());
@@ -64,7 +61,7 @@ class InsertPlanTest {
             }
         };
         var task = TaskDraft.$.produce(d -> d.setTaskName("task").setOwnerId(42L));
-        var plan = InsertPlan.prepare(client(dialect, SqlFormatter.PRETTY), (ImmutableSpi) task);
+        var plan = InsertPlan.prepare(client(dialect), (ImmutableSpi) task);
         assertEquals(List.of("task", 42L), plan.variables());
         assertTrue(plan.sql().substring(0, plan.variablePositions().get(0)).endsWith("?::text"));
         assertTrue(plan.sql().substring(0, plan.variablePositions().get(1)).endsWith("?::bigint"));

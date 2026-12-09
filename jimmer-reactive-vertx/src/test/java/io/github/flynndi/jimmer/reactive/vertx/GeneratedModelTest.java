@@ -4,7 +4,7 @@ import io.github.flynndi.jimmer.reactive.vertx.model.Book;
 import io.github.flynndi.jimmer.reactive.vertx.model.BookDraft;
 import io.github.flynndi.jimmer.reactive.vertx.model.BookFetcher;
 import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
-import org.babyfish.jimmer.sql.JSqlClient;
+import org.babyfish.jimmer.sql.ast.table.spi.AbstractTypedTable;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -16,9 +16,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class GeneratedModelTest {
 
     @Test
-    void generatedTypesUseOneSqlImplementation() throws IOException {
-        var resources = Book.class.getClassLoader().getResources(
-                JSqlClient.class.getName().replace('.', '/') + ".class"
+    void generatedModelBuildsAnEntityAndFetcherAgainstOneSqlLibrary() throws IOException {
+        var loader = Book.class.getClassLoader();
+        var resources = loader.getResources(
+                AbstractTypedTable.class.getName().replace('.', '/') + ".class"
         );
         assertEquals(1, Collections.list(resources).size());
 

@@ -1,3 +1,4 @@
+// Jimmer Reactive: Keep filter event data independent of a JDBC connection.
 package org.babyfish.jimmer.sql.event;
 
 import org.babyfish.jimmer.meta.EmbeddedLevel;
@@ -8,7 +9,6 @@ import org.babyfish.jimmer.meta.TypedProp;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.sql.Connection;
 import java.util.Objects;
 
 public class AssociationEvent implements DatabaseEvent {
@@ -21,14 +21,11 @@ public class AssociationEvent implements DatabaseEvent {
 
     private final Object attachedTargetId;
 
-    private final Connection con;
-
     private final Object reason;
 
     public AssociationEvent(
             ImmutableProp prop,
             Object sourceId,
-            Connection con,
             Object reason
     ) {
         validateConstructorArgs(prop, sourceId);
@@ -36,7 +33,6 @@ public class AssociationEvent implements DatabaseEvent {
         this.sourceId = sourceId;
         this.detachedTargetId = null;
         this.attachedTargetId = null;
-        this.con = con;
         this.reason = reason;
     }
 
@@ -45,7 +41,6 @@ public class AssociationEvent implements DatabaseEvent {
             Object sourceId,
             Object detachedTargetId,
             Object attachedTargetId,
-            Connection con,
             Object reason
     ) {
         validateConstructorArgs(prop, sourceId);
@@ -96,7 +91,6 @@ public class AssociationEvent implements DatabaseEvent {
         this.sourceId = sourceId;
         this.detachedTargetId = detachedTargetId;
         this.attachedTargetId = attachedTargetId;
-        this.con = con;
         this.reason = reason;
     }
 
@@ -157,11 +151,6 @@ public class AssociationEvent implements DatabaseEvent {
     @Override
     public boolean isChanged(TypedProp<?, ?> prop) {
         return isChanged(prop.unwrap());
-    }
-
-    @Nullable
-    public Connection getConnection() {
-        return this.con;
     }
 
     @Nullable

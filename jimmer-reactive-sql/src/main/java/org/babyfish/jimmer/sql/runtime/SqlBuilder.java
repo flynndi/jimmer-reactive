@@ -97,7 +97,7 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
     }
 
     @Override
-    public JSqlClientImplementor sqlClient() {
+    public ReactiveJSqlClientImplementor sqlClient() {
         return ctx.getSqlClient();
     }
 

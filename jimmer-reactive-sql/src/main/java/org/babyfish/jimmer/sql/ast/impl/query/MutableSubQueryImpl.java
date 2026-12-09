@@ -1,3 +1,4 @@
+// Jimmer Reactive: Match parent statements through the shared AST.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
 import org.babyfish.jimmer.lang.OldChain;
@@ -6,7 +7,6 @@ import org.babyfish.jimmer.sql.ast.*;
 import org.babyfish.jimmer.sql.ast.impl.AbstractMutableStatementImpl;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.impl.ExistsPredicate;
-import org.babyfish.jimmer.sql.ast.impl.mutation.MutationQuerySupport;
 import org.babyfish.jimmer.sql.ast.impl.table.StatementContext;
 import org.babyfish.jimmer.sql.ast.query.ConfigurableSubQuery;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
@@ -16,7 +16,7 @@ import org.babyfish.jimmer.sql.ast.tuple.*;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.impl.FilterManager;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
 import java.time.temporal.Temporal;
 import java.util.Arrays;
@@ -51,14 +51,14 @@ public class MutableSubQueryImpl
     }
 
     public MutableSubQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             ImmutableType immutableType
     ) {
         super(sqlClient, immutableType);
     }
 
     public MutableSubQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             TableProxy<?> table
     ) {
         super(sqlClient, table);
@@ -472,7 +472,7 @@ public class MutableSubQueryImpl
         if (this.parent == null) {
             this.parent = parent;
             ctx = parent.getContext();
-        } else if (!MutationQuerySupport.isCompatibleParent(this.parent, parent)) {
+        } else if (!this.parent.isCompatibleParent(parent)) {
             throw new IllegalStateException(
                     "The sub query cannot be added to parent query \"" +
                             parent +

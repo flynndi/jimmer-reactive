@@ -1,10 +1,11 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.value;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
 import org.babyfish.jimmer.sql.ast.impl.ExpressionImplementor;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.jetbrains.annotations.Nullable;
 
@@ -13,7 +14,7 @@ public class NonColumnDefinitionValueGetter extends AbstractValueGetter {
     private final ExpressionImplementor<?> expression;
 
     NonColumnDefinitionValueGetter(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             ExpressionImplementor<?> expression
     ) {
         super(sqlClient, expression);

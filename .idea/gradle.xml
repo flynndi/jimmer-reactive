@@ -9,7 +9,6 @@
         <option name="modules">
           <set>
             <option value="$PROJECT_DIR$" />
-            <option value="$PROJECT_DIR$/jimmer-reactive-core" />
             <option value="$PROJECT_DIR$/jimmer-reactive-sql" />
             <option value="$PROJECT_DIR$/jimmer-reactive-vertx" />
             <option value="$PROJECT_DIR$/jimmer-reactive-sql-test" />

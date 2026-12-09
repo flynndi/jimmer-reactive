@@ -1,0 +1,48 @@
+package org.babyfish.jimmer.sql.runtime;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import org.babyfish.jimmer.meta.ImmutableProp;
+import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
+import org.babyfish.jimmer.sql.ast.table.AssociationTable;
+import org.babyfish.jimmer.sql.ast.table.TableEx;
+import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.babyfish.jimmer.sql.fetcher.DtoMetadata;
+import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
+import org.babyfish.jimmer.sql.filter.Filters;
+import org.babyfish.jimmer.sql.meta.GeneratorContext;
+import org.babyfish.jimmer.sql.meta.MetadataStrategy;
+
+import java.time.ZoneId;
+
+/**
+ * Internal client contract for Jimmer's query AST, SQL rendering and row readers.
+ * Connection ownership and statement submission belong to the reactive execution layer.
+ */
+public interface ReactiveJSqlClientImplementor extends ReactiveJSqlClient {
+    <SE, ST extends TableEx<SE>, TE, TT extends TableEx<TE>>
+    MutableSubQuery createAssociationSubQuery(AssociationTable<SE, ST, TE, TT> table);
+    boolean isReverseSortOptimizationEnabled();
+    int getOffsetOptimizingThreshold();
+    Dialect getDialect();
+    EntityManager getEntityManager();
+    MetadataStrategy getMetadataStrategy();
+    GeneratorContext getGeneratorContext();
+    SqlFormatter getSqlFormatter();
+    ZoneId getZoneId();
+    Filters getFilters();
+    ReferenceFetchType getDefaultReferenceFetchType();
+    int getMaxJoinFetchDepth();
+    int getDefaultBatchSize();
+    int getDefaultListBatchSize();
+    boolean isInListPaddingEnabled();
+    boolean isExpandedInListPaddingEnabled();
+    boolean isMutationTransactionRequired();
+    String getMicroServiceName();
+    <T, S> ScalarProvider<T, S> getScalarProvider(Class<T> type);
+    <T, S> ScalarProvider<T, S> getScalarProvider(ImmutableProp prop);
+    Reader<?> getReader(Class<?> type);
+    Reader<?> getReader(ImmutableType type);
+    Reader<?> getReader(ImmutableProp prop);
+    Reader<?> getViewReader(DtoMetadata<?, ?> metadata);
+}

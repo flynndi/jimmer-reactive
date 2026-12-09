@@ -11,7 +11,7 @@ import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
 import org.babyfish.jimmer.sql.collection.TypedList;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
 import java.util.*;
 
@@ -139,7 +139,7 @@ public class ComparisonPredicates {
         }
         if (expression instanceof TupleExpressionImplementor<?>) {
             TupleExpressionImplementor<?> tei = (TupleExpressionImplementor<?>) expression;
-            JSqlClientImplementor sqlClient = builder.sqlClient();
+            ReactiveJSqlClientImplementor sqlClient = builder.sqlClient();
             Dialect dialect = sqlClient.getDialect();
             if (tei.size() > 1 && !(
                     expressions.size() == 1 ? dialect.isTupleComparisonSupported() : dialect.isTupleSupported()
@@ -260,7 +260,7 @@ public class ComparisonPredicates {
             builder.sql(negative ? "1 = 1" : "1 = 0");
             return;
         }
-        JSqlClientImplementor sqlClient = builder.sqlClient();
+        ReactiveJSqlClientImplementor sqlClient = builder.sqlClient();
         Dialect dialect = sqlClient.getDialect();
         if (getters.size() > 1 && !(
                 values.size() == 1 ? dialect.isTupleComparisonSupported() : dialect.isTupleSupported()

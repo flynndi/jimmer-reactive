@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
 import org.babyfish.jimmer.sql.ast.Expression;
@@ -19,7 +20,7 @@ import org.babyfish.jimmer.sql.ast.table.spi.BaseTableFactory;
 import org.babyfish.jimmer.sql.ast.table.spi.BaseTableSelectionLayout;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
@@ -28,7 +29,7 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
 
     private static final ConfigurableBaseQueryImpl<?>[] EMPTY_QUERIES = new ConfigurableBaseQueryImpl[0];
 
-    final JSqlClientImplementor sqlClient;
+    final ReactiveJSqlClientImplementor sqlClient;
 
     private final String operator;
 
@@ -92,7 +93,7 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
 
     @SuppressWarnings("unchecked")
     private MergedBaseQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             String operator,
             TypedBaseQuery<T>[] queries,
             RecursiveBaseQueryCreator<T>[] recursiveBaseQueryCreators
@@ -267,7 +268,7 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
     }
 
     @Override
-    public JSqlClientImplementor getSqlClient() {
+    public ReactiveJSqlClientImplementor getSqlClient() {
         return sqlClient;
     }
 

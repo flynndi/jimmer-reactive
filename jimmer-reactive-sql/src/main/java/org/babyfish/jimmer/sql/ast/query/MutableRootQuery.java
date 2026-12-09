@@ -1,21 +1,20 @@
+// Jimmer Reactive: Keep query construction and rendering independent of JDBC execution.
 package org.babyfish.jimmer.sql.ast.query;
 
 import org.babyfish.jimmer.Specification;
 import org.babyfish.jimmer.lang.OldChain;
 import org.babyfish.jimmer.sql.ast.Expression;
-import org.babyfish.jimmer.sql.ast.JdbcConfigurable;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.TypeMatchMode;
 import org.babyfish.jimmer.sql.ast.query.selectable.RootSelectable;
 import org.babyfish.jimmer.sql.ast.query.specification.JSpecification;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 
-import java.sql.Connection;
 import java.util.List;
 import java.util.function.Supplier;
 
 public interface MutableRootQuery<T extends TableLike<?>>
-        extends MutableQuery, RootSelectable<T>, JdbcConfigurable<MutableRootQuery<T>> {
+        extends MutableQuery, RootSelectable<T> {
 
     @OldChain
     MutableRootQuery<T> typeMatchMode(TypeMatchMode mode);
@@ -150,10 +149,4 @@ public interface MutableRootQuery<T extends TableLike<?>>
 
     @Override
     MutableRootQuery<T> having(Predicate... predicates);
-
-    default boolean exists() {
-        return exists(null);
-    }
-
-    boolean exists(Connection con);
 }

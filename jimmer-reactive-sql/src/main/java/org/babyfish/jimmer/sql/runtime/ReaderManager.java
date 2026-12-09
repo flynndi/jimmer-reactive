@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.runtime;
 
 import org.babyfish.jimmer.DraftConsumerUncheckedException;
@@ -37,7 +38,7 @@ public class ReaderManager {
 
     private static final Map<Class<?>, Reader<?>> SIMPLE_LIST_READER_MAP;
 
-    private final JSqlClientImplementor sqlClient;
+    private final ReactiveJSqlClientImplementor sqlClient;
 
     private final TypeCache<Reader<?>> typeReaderCache =
             new TypeCache<>(this::createTypeReader, true);
@@ -52,7 +53,7 @@ public class ReaderManager {
         }
     };
 
-    public ReaderManager(JSqlClientImplementor sqlClient) {
+    public ReaderManager(ReactiveJSqlClientImplementor sqlClient) {
         this.sqlClient = sqlClient;
     }
 

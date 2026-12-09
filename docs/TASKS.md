@@ -2,15 +2,15 @@
 
 [架构与事务设计](README.md) · [连接与驱动](#连接与驱动) · [基础查询](#基础查询) · [关联加载](#关联加载) · [级联保存](#级联保存) · [扩展覆盖](#扩展覆盖) · [Kotlin 兼容](#kotlin-兼容) · [独立 Quarkus 扩展](#独立-quarkus-扩展) · [验收方法](#验收方法)
 
-**先做 C01，单独 review。** 前三次分别看连接归属、异步完成时机、失败时如何归还连接。随后核对释放失败和取消，再接 Vert.x。每个复选框对应一份能独立编译、能跑针对性测试的改动。勾选表示代码和验收证据都已 review。
+本清单保留各阶段的实现顺序和 review 记录。新增能力沿用[纯响应式运行时与命名约束](README.md#命名与源码边界)。每个复选框对应一份能独立编译、能跑针对性测试的改动。勾选表示代码和验收证据都已 review。
 
 | 里程碑 | 最后核对的行为 |
 | --- | --- |
 | C → V | 向真实 PostgreSQL 发出带参数的查询。调用方传入的连接仍可继续使用 |
-| Q → R | 从 `ReactiveJSqlClient` 查到 APT 生成的 Book，SQL、参数和已加载字段与 JDBC 一致 |
+| Q → R | 从 `ReactiveJSqlClient` 查到 APT 生成的 Book，断言实际 SQL、参数及对象的已加载字段 |
 | F | 用原生 Fetcher 读两层树，三条 SQL 用同一连接，结果互不串扰 |
 | S | 先取到书店主键再保存图书。第二条失败时，能分别证明回滚、严格拒绝和部分提交 |
-| A / P / T / W / D | 逐项扩展已有路径，每项都有自己的 JDBC 对照 |
+| A / P / T / W / D | 逐项扩展已有路径，用固定输入验证查询结果、影响行数和失败后的数据库状态 |
 | KT | 分开验证 Kotlin 调用 Java API、KSP 模型与 `ReactiveKSqlClient` 的挂起执行 |
 | K | 在独立扩展验证惰性订阅、声明式事务、资源释放和 Native Image |
 
@@ -18,23 +18,23 @@
 
 - 括号内是**实现与构建配置 + 测试与夹具 = 预计总变更行数**。新增和删除都计入，含手写 SQL、测试模型、快照及新文件。生成源码、构建产物不计入。这里只给预算，实际以本次 diff 为准。
 - 你熟悉上游 Jimmer 和 Quarkus，所以按一次要推演的行为划分。普通实现尽量控制在 80–140 行，机械重载最多 180 行。涉及连接归还、草稿解析、写入顺序或回滚时，每次只追一条状态变化，尽量在 120 行内。
-- 一项超过 180 行，或需要同时判断两种独立行为，就在动手前拆成 `a/b`。例如 Q02 可先提取原方法并跑 JDBC 回归，再暴露只读计划并测试。移动大段代码也计入，避免夹带格式化。前三次 review 后按实际反馈调整预算。
+- 一项超过 180 行，或需要同时判断两种独立行为，就在动手前拆成 `a/b`。例如 Q02 可先提取原方法并跑查询计划测试，再暴露只读计划并测试。移动大段代码也计入，避免夹带格式化。前三次 review 后按实际反馈调整预算。
 - 同节默认从上往下做，节首注明跨节前置条件。中间步骤先用内部类型和可控的 Future 测试，接通后再公开能力。未支持的路径在发 SQL 前明确拒绝，禁止退回 JDBC、`join()`、`get()` 或用线程池包同步调用。
 
-**已完成的基线**包括迁入 `jimmer-reactive-sql`、保留上游包名、统一 JDK 21、版本目录和测试模型分层。`jimmer-reactive-sql-test` 继续放共享模型，实际测试跟随被测模块。已有 APT 消费测试和临时原型可供参考，真库验收仍需执行。
+**已完成的基线**包括迁入 `jimmer-reactive-sql`、保留上游包名、统一 JDK 21、版本目录和测试模型分层。`jimmer-reactive-sql-test` 继续放共享模型，实际测试跟随被测模块。本轮覆盖 Java APT、响应式 API 与真实 PostgreSQL。Kotlin/KSP 的验证保留在后续 KT 阶段。
 
-下文 **SQL** 指 [jimmer-reactive-sql](../jimmer-reactive-sql)，**Core** 指 [jimmer-reactive-core](../jimmer-reactive-core)，**Vert.x** 指 [jimmer-reactive-vertx](../jimmer-reactive-vertx)。SQL 只提供与驱动无关的准备和映射能力，Core 依赖 SQL，Vert.x 依赖 Core。框架依赖留在独立扩展。
+下文的 **SQL 模块** 即 [jimmer-reactive-sql](../jimmer-reactive-sql)，包含 Java 响应式客户端、连接契约、ORM 规则和 SQL 准备代码。它依赖官方 `jimmer-core`。**Vert.x 模块** 即 [jimmer-reactive-vertx](../jimmer-reactive-vertx)，依赖 SQL 模块并对接 Vert.x SQL Client。Java 包与生成模型所需签名保持稳定。
 
 ## 连接与驱动
 
 ### C · 一次操作的连接归属
 
-从 [连接契约](README.md#谁负责获取和释放连接) 开始。Core 只引入 JDK 类型和已有 SQL 类型。用测试替身记录获取、工作完成、释放三个事件，测试自己决定 Future 的完成顺序。
+从 [连接契约](README.md#谁负责获取和释放连接) 开始。连接契约使用 JDK 异步类型及项目的连接与行接口。用测试替身记录获取、工作完成、释放三个事件，测试自己决定 Future 的完成顺序。
 
 - [x] **C01 显式连接归调用方**（40 + 60 = 100 行）\
-  Core 定义最小 `ReactiveConnection` 与 `ReactiveConnectionManager.execute(existing, work)`，用 `@Nullable` 标记 `existing`，补测试用 JUnit。Core、Vert.x 统一使用 `jimmer-core` 已公开的 `org.jspecify.annotations.Nullable`。传入连接 A，回调收到同一个 A，获取和释放均为 0 次。
+  客户端定义最小 `ReactiveConnection` 与 `ReactiveConnectionManager.execute(existing, work)`，用 `@Nullable` 标记 `existing`，补测试用 JUnit。SQL 与 Vert.x 模块统一使用 `jimmer-core` 已公开的 `org.jspecify.annotations.Nullable`。传入连接 A，回调收到同一个 A，获取和释放均为 0 次。
 - [x] **C02 借来的连接等工作结束再归还**（45 + 55 = 100 行）\
-  Core 为无传入连接的分支接入借用和异步释放函数。依次放行工作、释放两个 Future，验证工作未完时不释放，释放未完时对外结果仍未完成。
+  客户端为无传入连接的分支接入借用和异步释放函数。依次放行工作、释放两个 Future，验证工作未完时不释放，释放未完时对外结果仍未完成。
 - [x] **C03 异常时只归还一次**（35 + 65 = 100 行）\
   覆盖获取失败、回调直接抛错、返回失败 Stage。获取失败释放 0 次，其余各 1 次，原始异常可追溯。
 - [x] **C04 释放失败保留主因**（25 + 45 = 70 行）\
@@ -42,7 +42,7 @@
 - [x] **C05 取消后等待在途操作结束**（40 + 65 = 105 行）\
   定义本次操作可观测的取消信号，停止安排下一步。模拟首条 SQL 仍在执行，确认不会提前归还连接，待驱动完成后只归还一次。驱动是否真正中断另作实测。
 - [x] **C06 固定最小查询执行契约**（50 + 50 = 100 行）\
-  Core 在 `ReactiveConnection` 定义返回行的 `select` 和事务状态。`ReactiveExecutor` 使用已有连接，负责参数解包、执行观测和异常转换。替身核对连接、SQL、参数顺序和空行集，禁止二次借用。影响行数通道见 W03。
+  客户端在 `ReactiveConnection` 定义返回行的 `select` 和事务状态。`ReactiveExecutor` 使用已有连接，负责参数解包、执行观测和异常转换。替身核对连接、SQL、参数顺序和空行集，禁止二次借用。影响行数通道见 W03。
 
 ### V · 用真实 PostgreSQL 检查连接契约
 
@@ -61,39 +61,39 @@
 
 ### Q · 只准备 SQL，不访问数据库
 
-可与 V 并行。入口见 [ConfigurableRootQueryImpl](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/ConfigurableRootQueryImpl.java) 和 [SqlBuilder](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/runtime/SqlBuilder.java)。Q01–Q05 只改 SQL，Q06 由 Vert.x 处理参数标记，Q07 在 Core 验证无数据源的构建路径。
+可与 V 并行。入口见 [ConfigurableRootQueryImpl](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/ConfigurableRootQueryImpl.java) 和 [SqlBuilder](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/runtime/SqlBuilder.java)。Q01–Q05 只改 SQL，Q06 由 Vert.x 处理参数标记，Q07 在 SQL 模块验证无数据源的构建路径。
 
-- [x] **Q01 固定 JDBC 查询基准**（0 + 70 = 70 行）\
-  在 SQL 测试中选一个同时含过滤、关联和绑定参数的查询，记录 SQL、参数顺序和选择列。优先复用原断言，只补缺失场景。
+- [x] **Q01 固定查询计划的预期输出**（0 + 70 = 70 行）\
+  在查询计划测试中给出模型、谓词和 Fetcher，断言 SQL、参数顺序和选择列。[QueryPlanTest](../jimmer-reactive-sql/src/test/java/org/babyfish/jimmer/sql/ast/impl/query/QueryPlanTest.java)
 - [x] **Q02 提取查询准备步骤**（60 + 45 = 105 行）\
-  从 `preExecute` 抽出两条路径可复用的准备逻辑，保留虚拟谓词、全局过滤、JOIN 分析、渲染顺序。Q01 结果不变，单独准备不获取连接。
+  将查询准备提取为独立步骤，保留虚拟谓词、全局过滤、JOIN 分析、渲染顺序。Q01 结果不变，单独准备不获取连接。
 - [x] **Q03 输出只读查询计划**（60 + 45 = 105 行）\
   SQL 提供窄入口返回 SQL、参数、selections、tupleCreator、purpose 和锁信息。检查空参数值可保留，重复准备不会叠加过滤条件。
 - [x] **Q04 记录真正的绑定位置**（45 + 55 = 100 行）\
-  在 `SqlBuilder` 中支持按需收集参数位置，独立于格式化开关。字符串、注释和 JSON 运算符中的 `?` 原样保留，默认 JDBC 文本不变。
+  在 `SqlBuilder` 中支持按需收集参数位置，独立于格式化开关。字符串、注释和 JSON 运算符中的 `?` 原样保留，并用字符串内的问号验证占位位置。
 - [x] **Q05 合并子查询和分页参数**（40 + 60 = 100 行）\
   核对嵌套 builder 拼接后的偏移以及方言追加的 limit、offset。用内外层都有绑定值的例子证明位置数与参数数一致。
 - [x] **Q06 生成 PostgreSQL 参数标记**（45 + 60 = 105 行）\
   `SqlBuilder` 和 `BatchSqlBuilder` 记录参数末尾偏移。参照 [jdbcParamIndex](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/runtime/PrettySqlAppender.java)，在原 SQL 的 `[prevEnd, end)` 逆向找 `?`，只替换该字符。验证 `?::jsonb` 变为 `$1::jsonb`、两位数编号和字面量。位置缺失、乱序或区间无标记时拒绝执行。
 - [x] **Q07 在无数据源环境构建查询**（60 + 60 = 120 行）\
-  Core 在 `JSqlClient.newBuilder()` 构建前用 `setJsonCodec` 注入延迟实现，先保存 `BinLogParser` 的 `withCustomizations`，实际编解码时再解析并应用。在 Vert.x 消费端复用现有 Book，隔离 JVM 排除两代 Databind 和 PG JDBC，不配数据源也能准备查询，真正请求 JSON 编解码时才提示缺依赖。禁止先触发 `JsonCodec.jsonCodec()` 的静态初始化再捕获错误。
+  响应式 Builder 创建实现公开与内部契约的 `ReactiveJSqlClientImpl`，首次实际编解码 JSON 时才解析 Databind。在 Vert.x 消费端复用现有 Book，测试运行类路径排除两代 Databind 和 PG JDBC，不配数据源也能准备查询，真正请求 JSON 编解码时才提示缺依赖。禁止先触发 `JsonCodec.jsonCodec()` 的静态初始化再捕获错误。
 
 ### R · 第一条公开的响应式查询
 
-接 C06、V04、Q07。先用 [现有 Book](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/model/Book.java) 的 `long id` 和 `String name`。对照 [Selectors](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/runtime/Selectors.java) 复用 Reader。隔离测试中，任何 JDBC 取连接动作都直接失败。
+接 C06、V04、Q07。用 [Book](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/model/Book.java) 的 `long id` 和 `String name` 验证列投影与关联以外的最短查询链。
 
 - [x] **R01 只读内存行**（50 + 45 = 95 行）\
-  Core 将通用内存行适配到 Reader，支持 `getInt`、`getLong`、`getString`、列索引和 `wasNull`。验证 0 与 NULL 可区分，R08 的 `select(1)` 经 `IntReader` 读为 Integer。其余读取明确拒绝。
+  客户端将通用内存行适配到 Reader，支持 `getInt`、`getLong`、`getString`、列索引和 `wasNull`。验证 0 与 NULL 可区分，R08 的 `select(1)` 经 `IntReader` 读为 Integer。其余读取明确拒绝。
 - [x] **R02 复用标量 Reader**（55 + 55 = 110 行）\
-  SQL 抽出 `Readers.createReader` 和逐行读取的同步片段供 Core 调用。两行连续读取时列号复位，空行集返回空列表，原 JDBC 测试通过。
+  SQL 抽出 `Readers.createReader` 和逐行读取的同步片段供客户端调用。两行连续读取时列号复位，空行集返回空列表，空值与零值可以区分。
 - [x] **R03 读取单实体投影**（40 + 65 = 105 行）\
-  在 Vert.x 测试中用现有 Book 验证 Core 的 `ObjectReader` 映射。仅选 id 时 name 未加载，加选 name 后可以读取。结果对外可见时已经解析成不可变对象。
+  在 Vert.x 测试中用现有 Book 验证 客户端的 `ObjectReader` 映射。仅选 id 时 name 未加载，加选 name 后可以读取。结果对外可见时已经解析成不可变对象。
 - [x] **R04 接通内部查询执行器**（65 + 45 = 110 行）\
   串起计划、借用、执行和映射。执行器在绑定前只将 `DbLiteral.DbNull` 转成 Java null，原计划保留类型，避免提前解包 `DbValue` 跳过转换。验证参数位置、映射失败释放及 `limit(0)` 零借用。
 - [x] **R05 拦住隐式二次查询**（30 + 50 = 80 行）\
   对接 `FetcherUtil.hasPostFetchColumns()`。普通字段投影能通过，需要额外加载的关联先明确拒绝，驱动调用次数为 0。F 阶段逐项放开。
 - [x] **R06 公开最短查询链**（80 + 50 = 130 行）\
-  Core 新增 `ReactiveJSqlClient.createQuery`、`ReactiveMutableRootQuery.where/select` 和 `ReactiveConfigurableRootQuery.execute`。先只支持单个 Selection，返回 `CompletionStage<List<R>>`，内部持有的 JDBC 对象不对外暴露。
+  客户端新增 `ReactiveJSqlClient.createQuery`、`ReactiveMutableRootQuery.where/select` 和 `ReactiveConfigurableRootQuery.execute`。先只支持单个 Selection，返回 `CompletionStage<List<R>>`，查询通过响应式运行时准备，在响应式连接上执行。
 - [x] **R07 增加排序与限制**（50 + 50 = 100 行）\
   转发 `orderBy`、`limit`、`offset`，验证从同一已选查询派生两个不同限制时互不改写，`limit(0)` 通过公开 API 短路。
 - [x] **R08 独立实现根查询 exists**（35 + 45 = 80 行）\
@@ -101,30 +101,30 @@
 - [x] **R09 编译期检查阻塞入口**（0 + 100 = 100 行）\
   在 Vert.x 消费端用 JDK 编译器分别编译正反例。列表 Stage 和布尔 Stage 编译通过，直接赋给 List、传入 JDBC Connection、调用同步 stream 均因目标 API 不匹配失败。
 - [x] **R10 绑定调用者的连接**（40 + 55 = 95 行）\
-  Core 为一次回调创建绑定连接的 Client 视图。原 Client 保持不变，绑定视图连续执行两条查询走同一连接，调用方仍可继续使用和结束事务。
-- [x] **R11 在 PostgreSQL 比对 Book 查询**（25 + 95 = 120 行）\
-  相同数据分别跑 JDBC 和响应式 Book 查询，只归一化占位符，比较字符串绑定、空结果、字段加载状态和参数顺序。JDBC 驱动仅在独立对照进程或测试套件可见，响应式进程断言找不到 `org.postgresql.util.PGobject`。
+  客户端为一次回调创建绑定连接的 `ReactiveJSqlClientImpl`，复用根客户端的元数据、过滤器和执行器。原 Client 保持不变，绑定视图连续执行两条查询走同一连接，调用方仍可继续使用和结束事务。
+- [x] **R11 在 PostgreSQL 验证 Book 查询**（25 + 95 = 120 行）\
+  从 `ReactiveJSqlClient` 在真实 PostgreSQL 上查询 Book，断言 SQL、字符串绑定、空结果、字段加载状态和参数顺序。用转义的百分号、下划线通配符区分字面量与模式匹配。[PostgresBookQueryTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresBookQueryTest.java)
 - [x] **R12 验证全局过滤和失败路径**（35 + 60 = 95 行）\
   让响应式构建入口使用已有过滤配置。真库验证过滤只生效一次，失败后池可重用。此时再核对应用的运行时依赖只有一份 SQL 实现。
 
 ## 关联加载
 
-接 R12。对照 [FetcherTask](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/FetcherTask.java)、[AbstractDataLoader](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/loader/AbstractDataLoader.java) 和 [RecursiveTest.testFindTwoLevel](../jimmer-reactive-sql/src/test/java/org/babyfish/jimmer/sql/fetcher/RecursiveTest.java)。复用共享模型 [TreeNode](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-model/src/main/java/org/babyfish/jimmer/sql/model/TreeNode.java)，同一张表可以验证两个关联方向。
+接 R12。用 [TreeNode](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-model/src/main/java/org/babyfish/jimmer/sql/model/TreeNode.java) 生成固定的数据树，验证从子到父和从父到子两种方向。[父引用](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresParentFetchTest.java) · [递归子集合](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresTreeFetchTest.java)
 
 **最需要追的状态是根行、待查 ID 和已加载结果。** 全部归一次执行所有。异步间隙保留普通数据和索引，只在同步片段内进入 `Internal.produceList` 等草稿作用域。不能让 `FetcherContext.using` 的同步回调带着未完成的 Future 返回。
 
 - [x] **F01 识别单层多对一**（35 + 50 = 85 行）\
   SQL 提取单个 Fetcher 投影的加载描述，区分已读外键、真正需要子查询的字段和纯转换器。未接通的描述仍由 R05 拦截。
 - [x] **F02 收集父节点 ID**（40 + 55 = 95 行）\
-  Core 按 `FetcherTask.add` 的语义收集外键并保留根行索引。输入 `[2, null, 2, 9]` 只查 `[2, 9]`，两个引用 2 的位置都保留。
+  客户端按 `FetcherTask.add` 的语义收集外键并保留根行索引。输入 `[2, null, 2, 9]` 只查 `[2, 9]`，两个引用 2 的位置都保留。
 - [x] **F03 准备单批父节点查询**（55 + 50 = 105 行）\
-  对照 `queryTargets` 生成按 ID 查询的计划，用根查询的连接执行。所有外键为空时无第二条 SQL，过滤后的父行缺失行为与 JDBC 一致。
+  为待加载的父 ID 生成关联查询计划，用根查询的连接执行。所有外键为空时无第二条 SQL，被过滤的父行使引用成为已加载的 null。
 - [x] **F04 回填多对一**（45 + 65 = 110 行）\
   父节点 Stage 完成后同步回填根行，放开此类投影。挂起子查询时根结果仍未完成，完成后两个共享外键的节点都能读到父节点名称。
 - [x] **F05 串行分批**（45 + 55 = 100 行）\
-  Core 按 batch 大小依次发出查询。5 个 ID、batch 为 2 时分成 2、2、1，同一连接最多一条在途 SQL，第二批失败后第三批不发出。
+  客户端按 batch 大小依次发出查询。5 个 ID、batch 为 2 时分成 2、2、1，同一连接最多一条在途 SQL，第二批失败后第三批不发出。
 - [x] **F06 准备一对多查询**（45 + 55 = 100 行）\
-  对照 `querySourceTargetPairs` 分开处理单父和多父。单父用等值条件，多父保留父 ID 列供分组，子节点按 ID 排序。
+  分别处理单父和多父。单父用等值条件，多父保留父 ID 列供分组，子节点按 ID 排序。
 - [x] **F07 回填一对多**（45 + 60 = 105 行）\
   按父 ID 分组，恢复原根行顺序，放开单层集合投影。无子节点时得到已加载的空列表，未选择的关联仍未加载。
 - [x] **F08 增加递归深度**（50 + 60 = 110 行）\
@@ -132,7 +132,7 @@
 - [x] **F09 传递字段过滤器**（35 + 60 = 95 行）\
   只接入示例所需的字段排序，复用已有 AST。检查每一层都按子节点 ID 排序，外层排序不泄漏到子查询。
 - [x] **F10 在真库复跑两层树**（5 + 90 = 95 行）\
-  Vert.x 仅在测试依赖中引入共享模型，运行 `recursiveChildNodes`，配置 `batch(2).depth(2)` 和按 ID 排序。依次查根、父 ID `[1]`、父 ID `[2, 9]`，合计三条 SQL，同一连接。对照 JDBC 树形结果和末层加载状态。
+  Vert.x 仅在测试依赖中引入共享模型，运行 `recursiveChildNodes`，配置 `batch(2).depth(2)` 和按 ID 排序。依次查根、父 ID `[1]`、父 ID `[2, 9]`，合计三条 SQL，同一连接。断言两层节点的 ID、兄弟顺序与名称，并检查末层子集合未加载。
 - [x] **F11 交错完成两个请求**（0 + 80 = 80 行）\
   同一线程交替推进两个独立查询，后发的先结束，其中一条失败。另一条仍返回自己的树，失败方无残留任务，两个租约各归还一次。
 - [x] **F12 在批次之间取消**（25 + 60 = 85 行）\
@@ -140,7 +140,7 @@
 
 ## 级联保存
 
-接 F12。对照 [Saver](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/Saver.java)、[Operator](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/Operator.java) 和 [IdentityTest](../jimmer-reactive-sql/src/test/java/org/babyfish/jimmer/sql/mutation/IdentityTest.java)。`Saver.prepareSave` 已含前置关联保存，`finishSave` 可能再次取数。只提取纯决策，所有数据库访问交给异步执行器。
+接 F12。通过 [级联保存用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/InsertCascadeTest.java) 验证生成主键、写入顺序与回填。SQL 模块提供纯决策，数据库访问由响应式执行器承担。
 
 [共享 BookStore](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-model/src/main/java/org/babyfish/jimmer/sql/model/BookStore.java) 用 `UUIDIdGenerator` 在 Java 侧生成主键。这里用独立的 identity 模型，强制第二条 SQL 等待数据库返回第一条的结果。第一条路径限定单行 `INSERT_ONLY`，新书店走显式 `APPEND`。
 
@@ -149,7 +149,7 @@
 - [x] **S02 解析保存配置**（45 + 45 = 90 行）\
   SQL 从包内保存选项提取只读配置。验证 Client 的 `mutationTransactionRequired` 默认 false，命令 `setTransactionRequired` 显式 true 或 false 都优先。
 - [x] **S03 检查当前事务**（45 + 55 = 100 行）\
-  Core 在写入前读取绑定连接状态。要求事务但没有活动事务时写入次数为 0，已有事务即使关闭强制检查也沿用原连接。
+  客户端在写入前读取绑定连接状态。要求事务但没有活动事务时写入次数为 0，已有事务即使关闭强制检查也沿用原连接。
 - [x] **S04 确定插入列**（50 + 50 = 100 行）\
   SQL 从 `Shape`、`PropertyGetter` 提取列和取值顺序。对照未设置的 identity 列、未加载字段和显式 NULL。后者保留绑定位置，沿用 R04 在驱动边界转成 null。
 - [x] **S05 渲染单行插入**（60 + 55 = 115 行）\
@@ -159,7 +159,7 @@
 - [x] **S07 生成单表保存结果**（45 + 55 = 100 行）\
   同步回填 ID 并组装 `SimpleSaveResult`。原对象未被修改，修改后的对象含 ID，书店影响 1 行，未选字段不触发回查。
 - [x] **S08 公开单条保存命令**（65 + 55 = 120 行）\
-  Core 公开 `saveCommand(entity)` 和显式 `save(entity, mode, associatedMode)`，共用 S03 检查并返回 Stage。只允许已验证的插入形状，其他模式在首写前拒绝。补同步返回值编译反例。无模式重载见 W17。
+  客户端公开 `saveCommand(entity)` 和显式 `save(entity, mode, associatedMode)`，共用 S03 检查并返回 Stage。只允许已验证的插入形状，其他模式在首写前拒绝。补同步返回值编译反例。无模式重载见 W17。
 - [x] **S09 区分已有和新建的书店**（45 + 55 = 100 行）\
   只提取前置多对一决策。ID-only 书店直接给外键，完整新书店先安排插入。遇到不支持的后置关联时两表均不写。
 - [x] **S10 按主键依赖串行写入**（50 + 65 = 115 行）\
@@ -175,7 +175,7 @@
 
 ## 扩展覆盖
 
-S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序。每项只承诺列出的场景，未覆盖的上游变体继续保留显式限制。先看一条最小成功用例，再看最可能破坏 JDBC 语义的反例。
+S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序。每项只承诺列出的场景，未覆盖的上游变体继续保留显式限制。先看一条最小成功用例，再看查询或写入边界上的反例。
 
 ### A · 查询 API 与类型隔离
 
@@ -194,7 +194,7 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 - [x] **A07 DTO 投影**（40 + 65 = 105 行）\
   用现有生成的 View 验证 `FetcherUtil.convert`。纯转换不增加 SQL，带关联时等 F07 回填完成再转换，列表顺序不变。
 - [x] **A08 分组与去重**（45 + 50 = 95 行）\
-  转发 `distinct`、`groupBy`、`having` 和 `selectCount`。对照 JDBC 验证分组列、聚合过滤参数及计数结果。
+  转发 `distinct`、`groupBy`、`having` 和 `selectCount`。用重复书名的数据验证分组列、聚合过滤参数及计数结果。
 - [x] **A09 受限 reselect 回调**（55 + 55 = 110 行）\
   只把响应式查询视图交给回调。编译反例证明无法取回同步根查询或调用 JDBC 终结方法。
 - [x] **A10 审计 Specification 入口**（35 + 55 = 90 行）\
@@ -202,20 +202,20 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 - [x] **A11 合并查询准备**（55 + 55 = 110 行）\
   SQL 从 `MergedTypedRootQueryImpl` 共享合并计划。先对比两个带绑定值的分支，验证第二个分支的参数编号接续第一个。
 - [x] **A12 接通 union 与 unionAll**（55 + 55 = 110 行）\
-  Core 只接受响应式分支，校验选择列兼容性。重复记录分别去重和保留，整个合并只执行一次。
+  客户端只接受响应式分支，校验选择列兼容性。重复记录分别去重和保留，整个合并只执行一次。
 - [x] **A13 按 ID 查询单个实体**（45 + 60 = 105 行）\
-  提供 `findById(Class, id)` 和 Fetcher 重载。按 [EntitiesImpl](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/EntitiesImpl.java) 的无缓存路径实现，缺失返回 null。对照 [QueryTest](../jimmer-reactive-sql/src/test/java/org/babyfish/jimmer/sql/filter/QueryTest.java) 的 `testById` 与 `testFR604`，验证根用户过滤、逻辑删除和关联过滤。保存回查另见 W13。
+  提供 `findById(Class, id)` 和 Fetcher 重载，Client 委托给 `getEntities()`。缺失或被过滤的实体返回 null。用已知部门和员工验证根用户过滤、逻辑删除和关联过滤。保存回查另见 W13。[PostgresIdQueryTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresIdQueryTest.java)
 - [x] **A14 批量按 ID 查询**（40 + 55 = 95 行）\
-  `findByIds` 复用 A13 的过滤规则。空集合不发 SQL，重复 ID 去重，缺失实体不补空位。对照 JDBC 检查单 ID 等值条件、多 ID 集合条件和非法 ID 类型。
+  `findByIds` 复用 A13 的过滤规则。空集合不发 SQL，重复 ID 去重，缺失实体不补空位。检查单 ID 等值条件、多 ID 集合条件和非法 ID 类型。
 
 ### P · 分页和锁定
 
 - [ ] **P01 无限制计数**（45 + 55 = 100 行）\
   对照 `fetchUnlimitedCount` 去掉不应参与计数的排序、limit、offset。覆盖已有分页的查询，确保不修改原查询。
 - [ ] **P02 标准页**（50 + 60 = 110 行）\
-  同一连接顺序执行 count 和数据查询。对照 [PagingTest](../jimmer-reactive-sql/src/test/java/org/babyfish/jimmer/sql/query/PagingTest.java) 核对空页、越界页和普通页的 SQL 条数与总数。
+  同一连接顺序执行 count 和数据查询。按固定数据集核对空页、越界页和普通页的 SQL 条数与总数。
 - [ ] **P03 尾页反向排序**（45 + 50 = 95 行）\
-  将反向偏移计算与异步执行分离。最后一页不足整页时，返回顺序、条数和 JDBC 一致。
+  将反向偏移计算与异步执行分离。最后一页不足整页时，断言按指定顺序返回的 ID 和实际条数。
 - [ ] **P04 Slice**（45 + 50 = 95 行）\
   按上游 `fetchSlice` 判定前后页，覆盖刚好满页和多一条的边界。日志中不出现 count。
 - [ ] **P05 分页回调隔离**（40 + 50 = 90 行）\
@@ -236,11 +236,11 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 - [ ] **T04 数组**（50 + 55 = 105 行）\
   验证一种 PostgreSQL 数组的 NULL、空数组和多元素往返，全程不调用 `Connection.createArrayOf`。验证根查询及全局过滤器 `id.in(...)` 产生的 `TypedList` 能转换为 Vert.x 接受的数组。关联加载当前使用标量绑定，恢复 `= any(?)` 前须复测属性转换、复合主键和 IN 分段。
 - [ ] **T05 JSONB**（50 + 60 = 110 行）\
-  为 Vert.x PG 提供不依赖 `PGobject` 的方言或 JSON 适配，覆盖 JSON 基础类型、双向转换、`jsonReader` 与 `unknownReader` 回退。在无 PG JDBC 的运行时验证对象往返、SQL NULL、JSON null 和问号运算符，不得抛 `NoClassDefFoundError`。
+  为 Vert.x PG 提供不依赖 `PGobject` 的方言或 JSON 适配，覆盖驱动的 JSON 值、双向转换和未知类型读取。在无 PG JDBC 的运行时验证对象往返、SQL NULL、JSON null 和问号运算符，不得抛 `NoClassDefFoundError`。
 - [ ] **T06 标量转换**（40 + 55 = 95 行）\
   接入一组已有 `ScalarProvider` 的双向转换。核对只转换一次，并让转换失败保留属性信息。
 - [ ] **T07 生成静态 ResultSet 适配基类**（55 + 35 = 90 行，生成源码另计）\
-  T01–T06 确定所需 getter 和重载后，在 Core 生成包私有的抽象 `ResultSet` 基类。按 JDK 21 接口生成默认拒绝实现，保留明确的方法签名。生成只在构建期进行，不在运行时创建代理。最迟在 K15 前完成 T07 和 T08。
+  T01–T06 确定所需 getter 和重载后，在 SQL 模块生成包私有的抽象 `ResultSet` 基类。按 JDK 21 接口生成默认拒绝实现，保留明确的方法签名。生成只在构建期进行，不在运行时创建代理。最迟在 K15 前完成 T07 和 T08。
 - [ ] **T08 替换内存行的动态代理**（60 + 55 = 115 行）\
   `MemoryResultSet` 继承基类，直接覆盖游标、按索引读取及 `wasNull` 等已支持的方法，移除 `InvocationHandler`。复跑 R01–R03 和 T01–T06，覆盖 NULL、列索引、参数化读取与不支持的重载。用大结果集对比吞吐和分配量，区分代理分发引入的装箱与驱动自身的对象值。
 
@@ -253,13 +253,13 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 - [ ] **W03 执行受影响行数命令**（45 + 55 = 100 行）\
   `ReactiveConnection.update` 返回影响行数，`ReactiveExecutor` 复用原连接调用。验证一行、零行和数据库异常，保持 C03 的释放规则。带 `RETURNING` 的行结果仍走 S06。
 - [ ] **W04 按 ID 更新单表**（50 + 55 = 105 行）\
-  仅更新已加载的标量字段。显式 null 能清空值，未加载字段不出现在 SET 中，零行行为与 JDBC 对齐。
+  仅更新已加载的标量字段。显式 null 能清空值，未加载字段不出现在 SET 中，未命中时核对影响行数及最终数据。
 - [ ] **W05 乐观锁**（45 + 60 = 105 行）\
   增加 version 条件和成功后的版本回填。旧版本命中 0 行时保留原版本并返回上游同类异常。
 - [ ] **W06 准备原生 Upsert**（55 + 55 = 110 行）\
   SQL 只提取 PostgreSQL 单表、单一冲突键的计划。检查冲突列、更新列、绑定顺序和返回列。
 - [ ] **W07 执行原生 Upsert**（45 + 65 = 110 行）\
-  用同一自然键先插入再冲突更新。两个结果指向同一 ID，真库最终只有一行，影响行数与 JDBC 一致。
+  用同一自然键先插入再冲突更新。两个结果指向同一 ID，真库最终只有一行，分别断言插入、更新的影响行数。
 - [ ] **W08 同形批处理**（50 + 55 = 105 行）\
   先支持显式主键、同一列集的批次。在 Vert.x 保留每组参数的结果顺序，批次失败不能被当成全部成功。
 - [ ] **W09 批量生成主键**（50 + 60 = 110 行）\
@@ -279,11 +279,11 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 - [ ] **W16 冲突调查**（40 + 55 = 95 行）\
   在 W15 已恢复的连接上只查一次冲突键。返回可定位属性的异常，调查失败也保留首次数据库错误。
 - [ ] **W17 默认保存快捷方法**（35 + 60 = 95 行）\
-  依赖 W07。`save(entity)` 委托默认命令执行，沿用 [上游命令选项](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/AbstractEntitySaveCommandImpl.java) 的 `UPSERT` 和关联 `REPLACE`。同一键连续保存覆盖插入与更新，不支持的关联形状在首写前拒绝，禁止降级为 `INSERT_ONLY` 或 `APPEND`。
+  依赖 W07。`save(entity)` 委托默认命令执行，沿用上游的 `UPSERT` 和关联 `REPLACE`。同一键连续保存覆盖插入与更新，不支持的关联形状在首写前拒绝，禁止降级为 `INSERT_ONLY` 或 `APPEND`。
 
 ### D · 直接 DML 与事务触发器
 
-依赖 W03。对照 [MutableUpdateImpl](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/MutableUpdateImpl.java) 和 [DMLTest](../jimmer-reactive-sql/src/test/java/org/babyfish/jimmer/sql/mutation/DMLTest.java)。
+依赖 W03。在 PostgreSQL 初始化最小实体表，用独立连接检查直接 UPDATE 的可见性和行数。
 
 - [ ] **D01 提取直接 UPDATE 计划**（50 + 55 = 105 行）\
   仅支持无事务触发器的单表更新。对照 SET 和 WHERE 的参数顺序，不支持的模式提前拒绝。
@@ -296,28 +296,28 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 - [ ] **D05 更新后读取新值**（50 + 60 = 110 行）\
   在同一事务连接上按 D04 的 ID 更新并重读。比较变更前后对象，任一步骤失败都不发送成功事件。
 - [ ] **D06 交付事务内变更事件**（45 + 60 = 105 行）\
-  只放开已验证的单表 UPDATE。对齐 JDBC 的事件数量、顺序和回调异常传播，区分事务内事件与提交成功通知。
+  只放开已验证的单表 UPDATE。用固定变更验证事件数量、顺序和回调异常传播，区分事务内事件与提交成功通知。
 
 ## Kotlin 兼容
 
-[设计与目标 API](README.md#kotlin-兼容计划) 分三步验收。KT01–KT03 可与 S 阶段并行，只加消费端测试。KT04 起在 S14 后推进，先验证纯 Kotlin 查询再公开协程入口。KT 与独立 Quarkus 扩展的 K 编号互不依赖。
+[设计与目标 API](README.md#kotlin-兼容计划) 分三步验收。本阶段仅验收 Java。后续先验证 Kotlin 调用 Java 入口，再运行 KSP 模型生成和编译，最后验证纯 Kotlin 查询及协程。KT 与独立 Quarkus 扩展的 K 编号互不依赖。
 
 - [ ] **KT01 用 Kotlin 调用 Java 客户端**（30 + 55 = 85 行）\
   使用 APT 生成的 Java Book 和 `BookTable.$`，在 Kotlin 消费端调用 `ReactiveJSqlClient`。断言返回类型为 `CompletionStage<List<Long>>`，并以可控连接验证查询结果。此项只覆盖 Java 互操作。
 - [ ] **KT02 检查 KSP 消费端依赖**（45 + 45 = 90 行）\
-  在独立测试模块通过版本目录配置 Kotlin、KSP 和同版本 Jimmer 处理器。排除 `jimmer-sql-kotlin` 传递引入的官方 Java SQL。检查编译、运行类路径和 `JSqlClient.class` 来源，确保只有本项目的 SQL 实现。
+  在独立测试模块通过版本目录配置 Kotlin、KSP 和同版本 Jimmer 处理器。排除 `jimmer-sql-kotlin` 传递引入的官方 Java SQL。检查编译、运行类路径和生成表基类 `AbstractTypedTable.class` 的唯一来源，确保只有本项目的 SQL 实现。
 - [ ] **KT03 编译纯 Kotlin 模型**（20 + 75 = 95 行）\
   只用 KSP 生成含 `id`、`name`、可空 `subtitle` 的 Book。编译属性表达式、Draft 和 Fetcher，验证显式赋值为 null 与未选字段的加载状态不同。此模块不能借用 KT01 的 Java 表类。
 - [ ] **KT04 用实体元数据准备查询**（65 + 55 = 120 行）\
   通过 `Book::class` 和 `ImmutableType` 准备带条件的单列查询，断言 SQL、绑定值和投影。评估官方 Kotlin 表达式可复用范围，记录需要适配的接口。不能依赖 APT 表类、反射访问 Kotlin `internal` 实现或调用同步终结方法。
 - [ ] **KT05 接通协程查询**（65 + 55 = 120 行）\
-  在可选的 `jimmer-reactive-kotlin` 中用 `ReactiveKSqlClient.executeQuery` 执行 KT04 的计划。复用 Core 的异步执行链，通过 `await()` 等待结果。验证挂起、恢复和异常传播，Core 与 Vert.x 不新增协程依赖。
+  在后续可选的 Kotlin 适配器中用 `ReactiveKSqlClient.executeQuery` 执行 KT04 的计划。复用客户端的异步执行链，通过 `await()` 等待结果。验证挂起、恢复和异常传播，SQL 与 Vert.x 模块 不新增协程依赖。
 - [ ] **KT06 验证 Kotlin 类型边界**（25 + 65 = 90 行）\
   编译可空列查询并检查返回类型为 `List<String?>`。添加编译反例，拒绝将其赋给 `List<String>`，也不能从 DSL 取得同步查询或传入 JDBC 连接。
 - [ ] **KT07 对照纯 Kotlin 关联排序**（45 + 75 = 120 行）\
   复用 F10 数据，使用 KSP TreeNode 在 PostgreSQL 上查两层子集合，指定与默认顺序不同的字段排序。检查每层顺序、三条 SQL、同一连接和末层加载状态，覆盖没有 Java `TreeNodeTableEx` 的路径。
 - [ ] **KT08 验证协程取消**（30 + 70 = 100 行）\
-  在 F12 的首批关联查询挂起时取消协程，确认取消信号到达 Core，停止下一批，等待在途 SQL 结束后再归还自借连接，且只归还一次。
+  在 F12 的首批关联查询挂起时取消协程，确认取消信号到达 客户端，停止下一批，等待在途 SQL 结束后再归还自借连接，且只归还一次。
 - [ ] **KT09 验证外部事务与挂起恢复**（35 + 75 = 110 行）\
   在 Vert.x 外部事务传入的连接上挂起并恢复查询。验证恢复后仍使用原连接，适配层不提交、回滚或关闭它，调用方可继续执行 SQL 并决定回滚。
 - [ ] **KT10 按 ID 查询**（35 + 55 = 90 行）\
@@ -362,17 +362,18 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 
 ## 验收方法
 
-每项只跑受影响模块和当次用例。改动 SQL 的共享路径时加跑相应的 JDBC 回归，跨阶段再跑完整构建。命令在 `jimmer-reactive` 根目录执行，Core 测试从 C01 开始添加，真库入口从 V01 开始添加。
+从 `jimmer-reactive` 根目录执行本阶段的 Java 验收。SQL 模块测试覆盖客户端的连接与执行契约、查询准备、映射和模型元数据。Vert.x 模块通过响应式入口验证驱动、读写、事务与数据库结果。
 
 ```sh
-./gradlew :jimmer-reactive-core:test
+./gradlew :jimmer-reactive-sql:test
+./gradlew :jimmer-reactive-vertx:test --tests '*ReactiveQueryCompilationTest' --tests '*GeneratedModelTest'
 ./gradlew :jimmer-reactive-vertx:test
-./gradlew :jimmer-reactive-sql:test --tests '*Insert*Test'
-./gradlew :jimmer-reactive-vertx:test --tests '*Insert*Test' --tests '*ReactiveQueryCompilationTest'
-./gradlew :jimmer-reactive-sql:test --tests '*RecursiveTest.testFindTwoLevel'
-./gradlew :jimmer-reactive-sql:test --tests '*IdentityTest' --tests '*PagingTest'
 ./gradlew build
 ```
+
+1. **API 与作用域。** Client 便捷方法和 `getEntities()` 使用相同的连接作用域，过期的绑定连接会使查询和命令失败。编译测试覆盖同步终结方法及 JDBC 连接不能传入公开 API。[编译测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveQueryCompilationTest.java) · [连接作用域](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/BoundClientTest.java)
+2. **Java 模型。** 同版本官方 APT 生成的 Draft、Table、Fetcher 能编译使用，生成表基类来源唯一。此次验收运行 Java 测试，KSP 另见 KT 阶段。[GeneratedModelTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/GeneratedModelTest.java)
+3. **真库行为。** 查询用固定数据和预期 SQL、参数、字段加载状态与对象图验收。保存以写入顺序、受影响行以及另一条连接能否观察到提交或回滚为准。命令级 `setTransactionRequired(false)` 覆盖 Client 的严格模式，调用方已开启的事务仍能回滚。[Book 查询](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresBookQueryTest.java) · [事务覆盖和回滚](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTransactionTest.java)
 
 ### PostgreSQL 真库测试
 
@@ -399,7 +400,7 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 
 ### Review 记录
 
-**S10 · 图书写入等待书店主键**　前置 S09。执行链见 [ReactiveEntitySaveCommandImpl](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveEntitySaveCommandImpl.java)，时序见 [InsertCascadeTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/InsertCascadeTest.java)。
+**S10 · 图书写入等待书店主键**　前置 S09。执行链见 [ReactiveSimpleEntitySaveCommandImpl](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveSimpleEntitySaveCommandImpl.java)，时序见 [InsertCascadeTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/InsertCascadeTest.java)。
 
 - 可控连接挂起书店插入时只有一条 SQL。返回 ID 91 后图书参数为 `["child", 91]`，第二次返回 ID 23。全程借还各一次。父 ID 缺失或取消时不再插入图书。
 - PostgreSQL 17 使用上面的 `-PrequirePostgres` 命令验证。[PostgresSaveTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTest.java) 的 3 个用例和 [PostgresSaveTransactionTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTransactionTest.java) 的 4 个用例全部通过，无跳过。真库夹具从 101 和 501 分别分配书店与图书 ID，另持独立连接检查提交结果。

@@ -1,6 +1,6 @@
+// Jimmer Reactive: Retain the cacheable predicate contract.
 package org.babyfish.jimmer.sql.filter;
 
-import org.babyfish.jimmer.sql.JSqlClient;
 import org.babyfish.jimmer.sql.ast.table.Props;
 import org.babyfish.jimmer.sql.cache.PropCacheInvalidator;
 import org.babyfish.jimmer.sql.event.EntityEvent;
@@ -26,10 +26,4 @@ public interface CacheableFilter<P extends Props> extends Filter<P>, PropCacheIn
      * @return Whether the association cache should be affected
      */
     boolean isAffectedBy(EntityEvent<?> e);
-
-    /**
-     *
-     * @param sqlClient
-     */
-    default void initialize(JSqlClient sqlClient) {}
 }

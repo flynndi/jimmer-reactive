@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.runtime;
 
 import org.babyfish.jimmer.runtime.DraftContext;
@@ -27,7 +28,7 @@ public interface Reader<T> {
 
         private int col;
 
-        public Context(@Nullable DraftContext draftContext, JSqlClientImplementor sqlClient) {
+        public Context(@Nullable DraftContext draftContext, ReactiveJSqlClientImplementor sqlClient) {
             this.draftContext = draftContext;
             this.dialect = sqlClient.getDialect();
             this.zoneId = sqlClient.getZoneId();
@@ -316,7 +317,7 @@ public interface Reader<T> {
         };
     }
 
-    static Reader<?> tuple(Reader<?>[] readers, TupleCreator<?> tupleCreator) {
+    static Reader<?> tuple(Reader<?>[] readers) {
         return new Reader<Object>() {
             @Override
             public void skip(Context ctx) {
@@ -331,9 +332,6 @@ public interface Reader<T> {
                 Object[] args = new Object[size];
                 for (int i = 0; i < size; i++) {
                     args[i] = readers[i].read(rs, ctx);
-                }
-                if (tupleCreator != null) {
-                    return tupleCreator.createTuple(args);
                 }
                 return args;
             }

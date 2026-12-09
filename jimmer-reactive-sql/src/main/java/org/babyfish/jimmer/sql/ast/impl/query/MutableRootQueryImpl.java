@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
 import org.babyfish.jimmer.Specification;
@@ -9,7 +10,6 @@ import org.babyfish.jimmer.sql.ast.impl.AbstractMutableStatementImpl;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.impl.table.StatementContext;
 import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
-import org.babyfish.jimmer.sql.ast.impl.util.JdbcOptionValidator;
 import org.babyfish.jimmer.sql.ast.query.ConfigurableRootQuery;
 import org.babyfish.jimmer.sql.ast.query.MutableRootQuery;
 import org.babyfish.jimmer.sql.ast.query.Order;
@@ -17,17 +17,15 @@ import org.babyfish.jimmer.sql.ast.query.specification.JSpecification;
 import org.babyfish.jimmer.sql.ast.query.specification.PredicateApplier;
 import org.babyfish.jimmer.sql.ast.table.BaseTable;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
+import org.babyfish.jimmer.sql.ast.table.TableEx;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.ast.tuple.*;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
-import org.babyfish.jimmer.sql.runtime.JdbcOptions;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.TupleCreator;
 import org.babyfish.jimmer.sql.runtime.TupleMapper;
-import org.jetbrains.annotations.Nullable;
 
-import java.sql.Connection;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -41,14 +39,21 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
 
     private TypeMatchMode typeMatchMode = TypeMatchMode.POLYMORPHIC;
 
-    private JdbcOptions jdbcOptions = JdbcOptions.EMPTY;
-
     private boolean typeMatchPredicateApplied;
 
     private boolean manualTypeMatchPredicateApplied;
 
+    public static <T extends TableProxy<?>> MutableRootQueryImpl<T> forTable(
+            ReactiveJSqlClientImplementor client, T table
+    ) {
+        if (table instanceof TableEx<?> && table.__baseTableOwner() == null) {
+            throw new IllegalArgumentException("Top-level query does not support TableEx");
+        }
+        return new MutableRootQueryImpl<>(client, table, ExecutionPurpose.QUERY, FilterLevel.DEFAULT);
+    }
+
     public MutableRootQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             ImmutableType immutableType,
             ExecutionPurpose purpose,
             FilterLevel filterLevel
@@ -57,7 +62,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
     }
 
     public MutableRootQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             ImmutableType immutableType,
             ExecutionPurpose purpose,
             FilterLevel filterLevel,
@@ -69,7 +74,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
     }
 
     public MutableRootQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             TableProxy<?> table,
             ExecutionPurpose purpose,
             FilterLevel filterLevel
@@ -78,7 +83,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
     }
 
     public MutableRootQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             TableProxy<?> table,
             ExecutionPurpose purpose,
             FilterLevel filterLevel,
@@ -89,7 +94,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
     }
 
     public MutableRootQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             BaseTable table,
             ExecutionPurpose purpose,
             FilterLevel filterLevel
@@ -98,7 +103,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
     }
 
     public MutableRootQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             BaseTable table,
             ExecutionPurpose purpose,
             FilterLevel filterLevel,
@@ -110,7 +115,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
 
     public MutableRootQueryImpl(
             StatementContext ctx,
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             ImmutableType immutableType
     ) {
         super(sqlClient, immutableType);
@@ -119,7 +124,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
 
     public MutableRootQueryImpl(
             StatementContext ctx,
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             TableProxy<?> table
     ) {
         super(sqlClient, table);
@@ -290,7 +295,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
     }
 
     private TypedQueryData typedData(List<Selection<?>> selections, TupleCreator<?> tupleCreator) {
-        return new TypedQueryData(selections, tupleCreator, jdbcOptions);
+        return new TypedQueryData(selections, tupleCreator);
     }
 
     @Override
@@ -300,21 +305,6 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
         return this;
     }
 
-    @Override
-    public MutableRootQuery<T> jdbcFetchSize(@Nullable Integer fetchSize) {
-        validateMutable();
-        JdbcOptionValidator.validateLocalFetchSize(fetchSize);
-        jdbcOptions = jdbcOptions.fetchSize(fetchSize);
-        return this;
-    }
-
-    @Override
-    public MutableRootQuery<T> jdbcQueryTimeout(@Nullable Integer queryTimeout) {
-        validateMutable();
-        JdbcOptionValidator.validateLocalQueryTimeout(queryTimeout);
-        jdbcOptions = jdbcOptions.queryTimeout(queryTimeout);
-        return this;
-    }
 
     @Override
     protected void onFrozen(AstContext astContext) {
@@ -515,14 +505,6 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
     @Override
     public MutableRootQueryImpl<T> orderByIf(boolean condition, Supplier<List<Order>> block) {
         return (MutableRootQueryImpl<T>)super.orderByIf(condition, block);
-    }
-
-    @Override
-    public boolean exists(Connection con) {
-        return !select(Expression.constant(1))
-                .limit(1)
-                .execute()
-                .isEmpty();
     }
 
     @Override

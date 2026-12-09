@@ -68,7 +68,7 @@ public class PrettySqlAppenderTest {
     }
 
     @Test
-    public void testInlineWithJdbcParameter() {
+    public void inlineParametersPreserveDialectCasts() {
         StringBuilder builder = new StringBuilder();
         List<Object> values = new ArrayList<>();
         List<Integer> positions = new ArrayList<>();

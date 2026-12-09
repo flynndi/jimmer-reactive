@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.render;
 
 import org.babyfish.jimmer.lang.Ref;
@@ -17,7 +18,7 @@ import org.babyfish.jimmer.sql.meta.ColumnDefinition;
 import org.babyfish.jimmer.sql.meta.LogicalDeletedValueGenerator;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 import org.jetbrains.annotations.Nullable;
@@ -45,7 +46,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> {
 
     protected abstract ScopeManager scopeManager();
 
-    public abstract JSqlClientImplementor sqlClient();
+    public abstract ReactiveJSqlClientImplementor sqlClient();
 
     @Nullable
     public AstContext getAstContext() {

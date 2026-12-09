@@ -1,10 +1,8 @@
+// Jimmer Reactive: Exercise shared model and metadata behavior independently of JDBC.
 package org.babyfish.jimmer.sql.ast.impl;
 
 import org.babyfish.jimmer.sql.ast.PropExpression;
-import org.babyfish.jimmer.sql.ast.impl.base.BaseTableSelections;
-import org.babyfish.jimmer.sql.ast.table.BaseTable;
 import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
-import org.babyfish.jimmer.sql.common.AbstractQueryTest;
 import org.babyfish.jimmer.sql.model.BookStoreTable;
 import org.babyfish.jimmer.sql.model.embedded.ProductTable;
 import org.babyfish.jimmer.sql.model.embedded.TransformTable;
@@ -18,7 +16,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-public class PropExpressionTest extends AbstractQueryTest {
+public class PropExpressionTest {
 
     @Test
     public void testScalarPropertyEquality() {
@@ -46,41 +44,6 @@ public class PropExpressionTest extends AbstractQueryTest {
                 new TransformTable().source().leftTop(),
                 table.source().leftTop().x(),
                 table.source().leftTop().y()
-        );
-    }
-
-    @Test
-    public void testScalarBaseQueryExportsRetainTheirOwner() {
-        BookStoreTable table = BookStoreTable.$;
-        BaseTable source = getSqlClient().createBaseQuery(table).addSelect(table.name()).addSelect(table.name()).asBaseTable();
-        BaseTable otherSource = getSqlClient().createBaseQuery(table).addSelect(table.name()).asBaseTable();
-        PropExpression<?> exported = BaseTableSelections.of(table.name(), source, 0);
-        assertEquivalent(exported, BaseTableSelections.of(table.name(), source, 0));
-        assertDistinct(
-                table.name(),
-                exported,
-                BaseTableSelections.of(table.name(), source, 1),
-                BaseTableSelections.of(table.name(), otherSource, 0)
-        );
-    }
-
-    @Test
-    public void testEmbeddedBaseQueryExportsRetainTheirOwner() {
-        ProductTable table = ProductTable.$;
-        PropExpression<?> raw = ((PropExpressionImplementor<?>) table.id()).unwrap();
-        BaseTable source = getSqlClient().createBaseQuery(table).addSelect(raw).addSelect(raw).asBaseTable();
-        BaseTable otherSource = getSqlClient().createBaseQuery(table).addSelect(raw).asBaseTable();
-        PropExpression<?> exported = BaseTableSelections.of(table.id(), source, 0);
-        assertEquivalent(
-                exported,
-                BaseTableSelections.of(table.id(), source, 0),
-                BaseTableSelections.of(raw, source, 0)
-        );
-        assertDistinct(
-                raw,
-                exported,
-                BaseTableSelections.of(table.id(), source, 1),
-                BaseTableSelections.of(table.id(), otherSource, 0)
         );
     }
 

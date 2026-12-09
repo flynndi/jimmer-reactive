@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
 import org.babyfish.jimmer.sql.ast.Expression;
@@ -7,7 +8,7 @@ import org.babyfish.jimmer.sql.ast.impl.*;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.query.TypedSubQuery;
 import org.babyfish.jimmer.sql.ast.table.Table;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
 
@@ -17,7 +18,7 @@ import java.util.List;
 
 public class MergedTypedSubQueryImpl<R> extends AbstractExpression<R> implements TypedSubQuery<R>, TypedQueryImplementor {
 
-    private final JSqlClientImplementor sqlClient;
+    private final ReactiveJSqlClientImplementor sqlClient;
 
     private final String operator;
 
@@ -26,7 +27,7 @@ public class MergedTypedSubQueryImpl<R> extends AbstractExpression<R> implements
     private final List<Selection<?>> selections;
 
     private MergedTypedSubQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             String operator,
             TypedSubQuery<R>[] queries
     ) {
@@ -48,14 +49,14 @@ public class MergedTypedSubQueryImpl<R> extends AbstractExpression<R> implements
         if (queries.length == 0) {
             throw new IllegalArgumentException("No queries are specified");
         }
-        JSqlClientImplementor sqlClient = ((TypedQueryImplementor) queries[0]).getSqlClient();
+        ReactiveJSqlClientImplementor sqlClient = ((TypedQueryImplementor) queries[0]).getSqlClient();
         return of(sqlClient, operator, queries);
     }
 
     @SafeVarargs
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static <R> TypedSubQuery<R> of(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             String operator,
             TypedSubQuery<R>... queries
     ) {
@@ -171,7 +172,7 @@ public class MergedTypedSubQueryImpl<R> extends AbstractExpression<R> implements
     }
 
     @Override
-    public JSqlClientImplementor getSqlClient() {
+    public ReactiveJSqlClientImplementor getSqlClient() {
         return sqlClient;
     }
 
@@ -229,35 +230,35 @@ public class MergedTypedSubQueryImpl<R> extends AbstractExpression<R> implements
 
     static class Str extends MergedTypedSubQueryImpl<String> implements TypedSubQuery.Str, StringExpressionImplementor {
 
-        Str(JSqlClientImplementor sqlClient, String operator, TypedSubQuery<String>[] queries) {
+        Str(ReactiveJSqlClientImplementor sqlClient, String operator, TypedSubQuery<String>[] queries) {
             super(sqlClient, operator, queries);
         }
     }
 
     private static class Num<N extends Number & Comparable<N>> extends MergedTypedSubQueryImpl<N> implements TypedSubQuery.Num<N>, NumericExpressionImplementor<N> {
 
-        Num(JSqlClientImplementor sqlClient, String operator, TypedSubQuery<N>[] queries) {
+        Num(ReactiveJSqlClientImplementor sqlClient, String operator, TypedSubQuery<N>[] queries) {
             super(sqlClient, operator, queries);
         }
     }
 
     private static class Cmp<T extends Comparable<?>> extends MergedTypedSubQueryImpl<T> implements TypedSubQuery.Cmp<T>, ComparableExpressionImplementor<T> {
 
-        Cmp(JSqlClientImplementor sqlClient, String operator, TypedSubQuery<T>[] queries) {
+        Cmp(ReactiveJSqlClientImplementor sqlClient, String operator, TypedSubQuery<T>[] queries) {
             super(sqlClient, operator, queries);
         }
     }
 
     private static class Dt<T extends Date> extends MergedTypedSubQueryImpl<T> implements TypedSubQuery.Dt<T>, DateExpressionImplementor<T> {
 
-        Dt(JSqlClientImplementor sqlClient, String operator, TypedSubQuery<T>[] queries) {
+        Dt(ReactiveJSqlClientImplementor sqlClient, String operator, TypedSubQuery<T>[] queries) {
             super(sqlClient, operator, queries);
         }
     }
 
     private static class Tp<T extends Temporal & Comparable<?>> extends MergedTypedSubQueryImpl<T> implements TypedSubQuery.Tp<T>, TemporalExpressionImplementor<T> {
 
-        Tp(JSqlClientImplementor sqlClient, String operator, TypedSubQuery<T>[] queries) {
+        Tp(ReactiveJSqlClientImplementor sqlClient, String operator, TypedSubQuery<T>[] queries) {
             super(sqlClient, operator, queries);
         }
     }

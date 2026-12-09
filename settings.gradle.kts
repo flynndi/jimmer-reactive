@@ -15,7 +15,6 @@ rootProject.name = "jimmer-reactive"
 
 include(
     "jimmer-reactive-sql",
-    "jimmer-reactive-core",
     "jimmer-reactive-vertx",
     "jimmer-reactive-sql-test:jimmer-reactive-sql-test-model-base",
     "jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"

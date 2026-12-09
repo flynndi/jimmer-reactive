@@ -1,3 +1,4 @@
+// Jimmer Reactive: Keep parent matching on statements without a dependency on JDBC mutation implementations.
 package org.babyfish.jimmer.sql.ast.impl;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -31,7 +32,7 @@ import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.impl.FilterArgsImpl;
 import org.babyfish.jimmer.sql.filter.impl.FilterManager;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -41,7 +42,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
 
     private static final Predicate[] EMPTY_PREDICATES = new Predicate[0];
 
-    private final JSqlClientImplementor sqlClient;
+    private final ReactiveJSqlClientImplementor sqlClient;
 
     private final ImmutableType type;
 
@@ -57,13 +58,13 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
 
     private final IdentityMap<TableImplementor<?>, List<Predicate>> filterPredicates = new IdentityMap<>();
 
-    protected AbstractMutableStatementImpl(JSqlClientImplementor sqlClient) {
+    protected AbstractMutableStatementImpl(ReactiveJSqlClientImplementor sqlClient) {
         this.sqlClient = Objects.requireNonNull(sqlClient, "sqlClient cannot be null");
         this.type = null;
     }
 
     public AbstractMutableStatementImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             ImmutableType type
     ) {
         if (!type.isEntity()) {
@@ -86,7 +87,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
     }
 
     protected AbstractMutableStatementImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             TableLike<?> table
     ) {
         this.sqlClient = Objects.requireNonNull(
@@ -218,6 +219,15 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
     public abstract StatementContext getContext();
 
     public abstract AbstractMutableStatementImpl getParent();
+
+    /** A mutation and the query it wraps can own the same subquery. */
+    public final boolean isCompatibleParent(AbstractMutableStatementImpl other) {
+        return this == other || wrappedQuery() == other || other != null && other.wrappedQuery() == this;
+    }
+
+    protected AbstractMutableStatementImpl wrappedQuery() {
+        return null;
+    }
 
     @Override
     public MutableSubQuery createSubQuery(TableProxy<?> table) {
@@ -477,7 +487,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
         }
     }
 
-    public JSqlClientImplementor getSqlClient() {
+    public ReactiveJSqlClientImplementor getSqlClient() {
         return sqlClient;
     }
 
@@ -642,7 +652,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
 
             private TableImplementor<?> tableImplementor;
 
-            ApplyJoinFetcherFilterVisitor(JSqlClientImplementor sqlClient, TableImplementor<?> tableImplementor) {
+            ApplyJoinFetcherFilterVisitor(ReactiveJSqlClientImplementor sqlClient, TableImplementor<?> tableImplementor) {
                 super(sqlClient);
                 this.tableImplementor = tableImplementor;
             }

@@ -1,3 +1,4 @@
+// Jimmer Reactive: Keep filter event data independent of a JDBC connection.
 package org.babyfish.jimmer.sql.event;
 
 import org.babyfish.jimmer.Draft;
@@ -8,7 +9,6 @@ import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.sql.Connection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Objects;
@@ -30,13 +30,11 @@ public class EntityEvent<E> implements DatabaseEvent {
 
     private final boolean newLogicalDeleted;
 
-    private final Connection con;
-
     private final Object reason;
 
     private Type type;
 
-    private EntityEvent(ImmutableType immutableType, Object id, Connection con, Object reason) {
+    private EntityEvent(ImmutableType immutableType, Object id, Object reason) {
         this.id = Objects.requireNonNull(id, "id cannot be null");
         this.immutableType = Objects.requireNonNull(immutableType, "immutable type cannot be null");
         this.affectedTypes = Collections.singleton(immutableType);
@@ -44,7 +42,6 @@ public class EntityEvent<E> implements DatabaseEvent {
         this.newEntity = null;
         this.oldLogicalDeleted = false;
         this.newLogicalDeleted = false;
-        this.con = con;
         this.reason = reason;
     }
 
@@ -62,16 +59,15 @@ public class EntityEvent<E> implements DatabaseEvent {
      * </ul>
      * @param immutableType
      * @param id
-     * @param con
      * @param reason
      * @return
      * @param <E>
      */
-    public static <E> EntityEvent<E> evict(ImmutableType immutableType, Object id, Connection con, Object reason) {
-        return new EntityEvent<>(immutableType, id, con, reason);
+    public static <E> EntityEvent<E> evict(ImmutableType immutableType, Object id, Object reason) {
+        return new EntityEvent<>(immutableType, id, reason);
     }
 
-    public EntityEvent(E oldEntity, E newEntity, Connection con, Object reason) {
+    public EntityEvent(E oldEntity, E newEntity, Object reason) {
         if (oldEntity == null && newEntity == null) {
             throw new IllegalArgumentException("Both `oldEntity` and `newEntity` are null");
         }
@@ -128,7 +124,6 @@ public class EntityEvent<E> implements DatabaseEvent {
         this.id = oldId != null ? oldId : newId;
         this.oldEntity = oldEntity;
         this.newEntity = newEntity;
-        this.con = con;
         this.reason = reason;
     }
 
@@ -176,12 +171,6 @@ public class EntityEvent<E> implements DatabaseEvent {
     @Override
     public boolean isChanged(TypedProp<?, ?> prop) {
         return isChanged(prop.unwrap());
-    }
-
-    @Override
-    @Nullable
-    public Connection getConnection() {
-        return con;
     }
 
     @Override
@@ -568,7 +557,6 @@ public class EntityEvent<E> implements DatabaseEvent {
             return "EntityEvent{" +
                     "id=" + id +
                     ", immutableType=" + immutableType +
-                    ", con=" + con +
                     ", reason=" + reason +
                     '}';
         }

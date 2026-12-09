@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
 import org.babyfish.jimmer.sql.ast.impl.AbstractMutableStatementImpl;
@@ -11,7 +12,7 @@ import org.babyfish.jimmer.sql.ast.impl.table.TableLikeImplementor;
 import org.babyfish.jimmer.sql.ast.impl.table.TableProxies;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.meta.MetadataStrategy;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
 public final class QueryAnalysisContext {
 
@@ -21,7 +22,7 @@ public final class QueryAnalysisContext {
         this.astContext = astContext;
     }
 
-    public JSqlClientImplementor getSqlClient() {
+    public ReactiveJSqlClientImplementor getSqlClient() {
         return astContext.getSqlClient();
     }
 

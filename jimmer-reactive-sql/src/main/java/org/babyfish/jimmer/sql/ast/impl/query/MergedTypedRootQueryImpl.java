@@ -15,23 +15,17 @@ import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
 import org.babyfish.jimmer.sql.runtime.*;
 import org.jetbrains.annotations.NotNull;
 
-import java.sql.Connection;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.stream.Stream;
 
 public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>, TypedQueryImplementor {
 
-    final JSqlClientImplementor sqlClient;
+    final ReactiveJSqlClientImplementor sqlClient;
 
     private final String operator;
     private final List<Selection<?>> selections;
     private final TupleCreator<?> tupleCreator;
     private final ForUpdate forUpdate;
-    private final JdbcOptions jdbcOptions;
     protected final TypedRootQueryImplementor<?>[] queries;
 
     @SafeVarargs
@@ -45,17 +39,15 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
                 return new MergedTypedRootQueryImpl<>(
                         ((TypedQueryImplementor)queries[0]).getSqlClient(),
                         operator,
-                        queries,
-                        ((TypedQueryImplementor) queries[0]).getJdbcOptions()
+                        queries
                 );
         }
     }
 
     private MergedTypedRootQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             String operator,
-            TypedRootQuery<R>[] queries,
-            JdbcOptions jdbcOptions
+            TypedRootQuery<R>[] queries
     ) {
         this.sqlClient = sqlClient;
         this.operator = operator;
@@ -78,17 +70,15 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
         selections = selectionArr;
         tupleCreator = queryArr[0].getTupleCreator();
         this.forUpdate = forUpdate;
-        this.jdbcOptions = jdbcOptions;
     }
 
     private MergedTypedRootQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             String operator,
             List<Selection<?>> selections,
             TupleCreator<?> tupleCreator,
             ForUpdate forUpdate,
-            TypedRootQueryImplementor<?>[] queries,
-            JdbcOptions jdbcOptions
+            TypedRootQueryImplementor<?>[] queries
     ) {
         this.sqlClient = sqlClient;
         this.operator = operator;
@@ -96,7 +86,6 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
         this.tupleCreator = tupleCreator;
         this.forUpdate = forUpdate;
         this.queries = Arrays.copyOf(queries, queries.length);
-        this.jdbcOptions = jdbcOptions;
     }
 
     private static List<Selection<?>> mergedSelections(
@@ -131,82 +120,6 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
                    ((ExpressionImplementor<?>) b).getType();
         }
         return false;
-    }
-
-    @Override
-    public List<R> execute(Connection con) {
-        return sqlClient
-                .getSlaveConnectionManager(forUpdate != null)
-                .execute(con, this::executeImpl);
-    }
-
-    private List<R> executeImpl(Connection con) {
-        Tuple3<String, List<Object>, List<Integer>> sqlResult = preExecute(new SqlBuilder(new AstContext(sqlClient)));
-        return Selectors.select(
-                sqlClient,
-                con,
-                sqlResult.get_1(),
-                sqlResult.get_2(),
-                sqlResult.get_3(),
-                selections,
-                tupleCreator,
-                ExecutionPurpose.QUERY,
-                jdbcOptions,
-                forUpdate != null
-        );
-    }
-
-    @Override
-    public Stream<R> stream(Connection con) {
-        Tuple3<String, List<Object>, List<Integer>> sqlResult = preExecute(new SqlBuilder(new AstContext(sqlClient)));
-        return Selectors.stream(
-                sqlClient,
-                con,
-                sqlResult.get_1(),
-                sqlResult.get_2(),
-                sqlResult.get_3(),
-                selections,
-                tupleCreator,
-                ExecutionPurpose.QUERY,
-                jdbcOptions,
-                forUpdate != null
-        );
-    }
-
-    @Override
-    public <X> List<X> map(Connection con, Function<R, X> mapper) {
-        List<R> rows = execute(con);
-        List<X> mapped = new ArrayList<>(rows.size());
-        for (R row : rows) {
-            mapped.add(mapper.apply(row));
-        }
-        return mapped;
-    }
-
-    @Override
-    public void forEach(Connection con, int batchSize, Consumer<R> consumer) {
-        int finalBatchSize = batchSize > 0 ? batchSize : sqlClient.getDefaultBatchSize();
-        sqlClient.getSlaveConnectionManager(forUpdate != null).execute(con, newConn -> {
-            forEachImpl(newConn, finalBatchSize, consumer);
-            return (Void) null;
-        });
-    }
-
-    private void forEachImpl(Connection con, int batchSize, Consumer<R> consumer) {
-        Tuple3<String, List<Object>, List<Integer>> sqlResult = preExecute(new SqlBuilder(new AstContext(sqlClient)));
-        Selectors.forEach(
-                sqlClient,
-                con,
-                sqlResult.get_1(),
-                sqlResult.get_2(),
-                sqlResult.get_3(),
-                selections,
-                tupleCreator,
-                ExecutionPurpose.QUERY,
-                batchSize,
-                consumer,
-                forUpdate != null
-        );
     }
 
     QueryPlan<R> preparePlan(QueryRenderMode mode) {
@@ -292,13 +205,8 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
     }
 
     @Override
-    public JSqlClientImplementor getSqlClient() {
+    public ReactiveJSqlClientImplementor getSqlClient() {
         return sqlClient;
-    }
-
-    @Override
-    public JdbcOptions getJdbcOptions() {
-        return jdbcOptions;
     }
 
     @Override

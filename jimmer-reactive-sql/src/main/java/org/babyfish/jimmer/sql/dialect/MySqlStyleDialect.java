@@ -1,3 +1,4 @@
+// Jimmer Reactive: Omit DDL for the JDBC transaction cache.
 package org.babyfish.jimmer.sql.dialect;
 
 import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
@@ -94,17 +95,6 @@ public abstract class MySqlStyleDialect extends DefaultDialect {
     @Override
     public boolean isTableOfSubQueryMutable() {
         return false;
-    }
-
-    @Override
-    public String transCacheOperatorTableDDL() {
-        return "create table JIMMER_TRANS_CACHE_OPERATOR(\n" +
-                "\tID bigint unsigned not null auto_increment primary key,\n" +
-                "\tIMMUTABLE_TYPE varchar(128),\n" +
-                "\tIMMUTABLE_PROP varchar(128),\n" +
-                "\tCACHE_KEY varchar(64) not null,\n" +
-                "\tREASON varchar(32)\n" +
-                ") engine=innodb";
     }
 
     @Override

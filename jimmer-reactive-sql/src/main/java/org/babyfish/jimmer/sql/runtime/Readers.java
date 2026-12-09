@@ -1,6 +1,9 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.runtime;
 
 import org.babyfish.jimmer.meta.*;
+import org.babyfish.jimmer.runtime.Internal;
+import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.embedded.AbstractTypedEmbeddedPropExpression;
@@ -12,26 +15,43 @@ import org.babyfish.jimmer.sql.fetcher.DtoMetadata;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.fetcher.Field;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
-import org.babyfish.jimmer.sql.fetcher.impl.FetcherUtil;
 import org.babyfish.jimmer.sql.fetcher.impl.JoinFetchFieldVisitor;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.*;
 
-class Readers {
+public final class Readers {
 
     private Readers() {}
 
-    public static Reader<?> createReader(JSqlClientImplementor sqlClient, List<Selection<?>> selections, TupleCreator<?> tupleCreator) {
+    /** Materializes a buffered result. Custom tuple mappers run after association loading and DTO conversion. */
+    public static List<?> readRows(
+            ReactiveJSqlClientImplementor client, QueryPlan<?> plan, ResultSet rows
+    ) throws SQLException {
+        try (rows) {
+            Reader<?> reader = createReader(client, plan);
+            return Internal.usingSqlDraftContext(draft -> {
+                Reader.Context context = new Reader.Context(draft, client);
+                List<Object> values = new ArrayList<>();
+                while (rows.next()) {
+                    values.add(reader.read(rows, context));
+                    context.resetCol();
+                }
+                return values;
+            });
+        }
+    }
+
+    private static Reader<?> createReader(ReactiveJSqlClientImplementor sqlClient, QueryPlan<?> plan) {
+        List<Selection<?>> selections = plan.selections();
         int size = selections.size();
-        if (tupleCreator != null) {
+        if (plan.tupleCreator() != null) {
             Reader<?>[] readers = new Reader<?>[size];
             for (int i = 0; i < size; i++) {
                 readers[i] = createSingleReader(sqlClient, selections.get(i));
             }
-            if (FetcherUtil.hasFetchColumns(sqlClient, selections)) {
-                return Reader.tuple(readers, null);
-            }
-            return Reader.tuple(readers, tupleCreator);
+            return Reader.tuple(readers);
         }
         switch (size) {
             case 1:
@@ -109,7 +129,7 @@ class Readers {
         }
     }
 
-    private static Reader<?> createSingleReader(JSqlClientImplementor sqlClient, Selection<?> selection) {
+    private static Reader<?> createSingleReader(ReactiveJSqlClientImplementor sqlClient, Selection<?> selection) {
         if (selection instanceof TableSelection) {
             ImmutableType immutableType =
                     ((TableSelection)selection).getImmutableType();
@@ -138,7 +158,7 @@ class Readers {
         return sqlClient.getReader(unwrapped.getType());
     }
 
-    static Reader<?> createFetcherReader(JSqlClientImplementor sqlClient, Fetcher<?> fetcher) {
+    static Reader<?> createFetcherReader(ReactiveJSqlClientImplementor sqlClient, Fetcher<?> fetcher) {
         ImmutableType type = fetcher.getImmutableType();
         if (type.isEmbeddable()) {
             return createDynamicEmbeddableReader(sqlClient, type, fetcher);
@@ -148,7 +168,7 @@ class Readers {
         return creator.create();
     }
 
-    private static Reader<?> createDynamicEmbeddableReader(JSqlClientImplementor sqlClient, ImmutableType type, Fetcher<?> fetcher) {
+    private static Reader<?> createDynamicEmbeddableReader(ReactiveJSqlClientImplementor sqlClient, ImmutableType type, Fetcher<?> fetcher) {
         List<ImmutableProp> props = new ArrayList<>(type.getProps().size());
         List<Reader<?>> readers = new ArrayList<>(type.getProps().size());
         List<PropId> shownPropIds = null;
@@ -204,11 +224,11 @@ class Readers {
 
     private static class DynamicEntityReaderCreator extends JoinFetchFieldVisitor {
 
-        private final JSqlClientImplementor sqlClient;
+        private final ReactiveJSqlClientImplementor sqlClient;
 
         private Args args;
 
-        DynamicEntityReaderCreator(JSqlClientImplementor sqlClient, ImmutableType type) {
+        DynamicEntityReaderCreator(ReactiveJSqlClientImplementor sqlClient, ImmutableType type) {
             super(sqlClient);
             this.sqlClient = sqlClient;
             this.args = new Args(type);
@@ -315,7 +335,7 @@ class Readers {
                 list.add(typeBranchReader);
             }
 
-            ObjectReader create(JSqlClientImplementor sqlClient) {
+            ObjectReader create(ReactiveJSqlClientImplementor sqlClient) {
                 return new ObjectReader(
                         type,
                         sqlClient.getReader(type.getIdProp()),

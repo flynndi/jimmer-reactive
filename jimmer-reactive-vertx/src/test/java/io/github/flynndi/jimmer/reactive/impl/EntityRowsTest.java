@@ -1,5 +1,7 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import io.github.flynndi.jimmer.reactive.vertx.model.Book;
 import io.github.flynndi.jimmer.reactive.vertx.model.BookFetcher;
@@ -9,7 +11,7 @@ import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.UnloadedException;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -18,13 +20,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class EntityRowsTest {
 
-    private final JSqlClientImplementor client = (JSqlClientImplementor) QueryClients.newBuilder()
-            .setEntityManager(new EntityManager(Book.class)).build();
+    private final ReactiveJSqlClientImplementor client = (ReactiveJSqlClientImplementor) ReactiveJSqlClient.newBuilder()
+            .setEntityManager(new EntityManager(Book.class)).setConnectionManager(DataSourceFreeQueryTest.NO_CONNECTION).build();
 
     @Test
     void idOnlyProjectionLeavesNameUnloaded() {
         var book = BookTable.$;
-        var plan = QueryPlan.prepare(client.createQuery(book).select(book.fetch(BookFetcher.$)));
+        var plan = QueryPlan.prepare(MutableRootQueryImpl.forTable(client, book).select(book.fetch(BookFetcher.$)));
         var result = new ReactiveResultSet(List.of(List.of(1L)::get));
         var value = QueryRows.read(client, plan, result).getFirst();
         assertFalse(value instanceof Draft);
@@ -36,7 +38,7 @@ class EntityRowsTest {
     @Test
     void resolvesEveryDraftBeforeReturningTheList() {
         var book = BookTable.$;
-        var plan = QueryPlan.prepare(client.createQuery(book).select(book.fetch(BookFetcher.$.name())));
+        var plan = QueryPlan.prepare(MutableRootQueryImpl.forTable(client, book).select(book.fetch(BookFetcher.$.name())));
         var result = new ReactiveResultSet(List.of(List.of(1L, "One")::get, List.of(2L, "Two")::get));
         var values = QueryRows.read(client, plan, result);
         assertEquals(List.of(1L, 2L), values.stream().map(Book::id).toList());

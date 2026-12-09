@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.table;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -9,7 +10,7 @@ import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.ast.table.spi.UntypedJoinDisabledTableProxy;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.impl.LogicalDeletedFilterProvider;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
 public class TableUtils {
 
@@ -54,7 +55,7 @@ public class TableUtils {
         return ((TableImplementor<?>) table).getJoinProp();
     }
 
-    public static boolean isRawIdAllowed(Table<?> table, JSqlClientImplementor sqlClient) {
+    public static boolean isRawIdAllowed(Table<?> table, ReactiveJSqlClientImplementor sqlClient) {
         ImmutableProp prop = joinProp(table);
         if (prop == null) {
             return false;

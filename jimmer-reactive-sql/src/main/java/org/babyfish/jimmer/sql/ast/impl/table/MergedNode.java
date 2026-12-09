@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 //package org.babyfish.jimmer.sql.ast.impl.table;
 //
 //import org.babyfish.jimmer.meta.ImmutableProp;
@@ -7,7 +8,7 @@
 //import org.babyfish.jimmer.sql.ast.impl.AstVisitor;
 //import org.babyfish.jimmer.sql.ast.impl.util.AbstractDataManager;
 //import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
-//import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+//import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 //import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 //import org.babyfish.jimmer.sql.runtime.TableUsedState;
 //import org.jetbrains.annotations.NotNull;
@@ -49,7 +50,7 @@
 //            middleTableAlias = null;
 //        }
 //        String alias = ctx.allocateTableAlias();
-//        final JSqlClientImplementor sqlClient = statement.getSqlClient();
+//        final ReactiveJSqlClientImplementor sqlClient = statement.getSqlClient();
 //        if (alias.equals("tb_1_") && sqlClient != null &&
 //                (!sqlClient.getDialect().isUpdateAliasSupported() && ctx.getPurpose().toString().startsWith("UPDATE") ||
 //                        (!sqlClient.getDialect().isDeleteAliasSupported() && ctx.getPurpose().toString().startsWith("DELETE")))

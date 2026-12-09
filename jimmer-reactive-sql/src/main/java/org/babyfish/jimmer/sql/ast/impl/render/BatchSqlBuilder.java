@@ -10,7 +10,7 @@ import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
 import org.babyfish.jimmer.sql.ast.tuple.Tuple3;
 import org.babyfish.jimmer.sql.collection.TypedList;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 
 import java.lang.reflect.Array;
@@ -27,31 +27,31 @@ public class BatchSqlBuilder extends AbstractSqlBuilder<BatchSqlBuilder> {
 
     private final List<Integer> variablePositions;
 
-    private final JSqlClientImplementor sqlClient;
+    private final ReactiveJSqlClientImplementor sqlClient;
 
-    public BatchSqlBuilder(JSqlClientImplementor sqlClient) {
+    public BatchSqlBuilder(ReactiveJSqlClientImplementor sqlClient) {
         this(sqlClient, true);
     }
 
     public BatchSqlBuilder(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             boolean recordPosition
     ) {
         this(sqlClient, recordPosition && sqlClient.getSqlFormatter().isPretty() ? new ArrayList<>() : null);
     }
 
     /** Record exclusive end offsets of bound fragments independently of SQL formatting. */
-    public static BatchSqlBuilder withVariablePositions(JSqlClientImplementor sqlClient) {
+    public static BatchSqlBuilder withVariablePositions(ReactiveJSqlClientImplementor sqlClient) {
         return new BatchSqlBuilder(sqlClient, new ArrayList<>());
     }
 
-    private BatchSqlBuilder(JSqlClientImplementor sqlClient, List<Integer> variablePositions) {
+    private BatchSqlBuilder(ReactiveJSqlClientImplementor sqlClient, List<Integer> variablePositions) {
         this.sqlClient = sqlClient;
         this.variablePositions = variablePositions;
     }
 
     @Override
-    public JSqlClientImplementor sqlClient() {
+    public ReactiveJSqlClientImplementor sqlClient() {
         return sqlClient;
     }
 

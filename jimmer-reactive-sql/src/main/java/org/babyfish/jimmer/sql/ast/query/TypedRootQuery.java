@@ -1,19 +1,9 @@
 // Jimmer Reactive: Share the row limit and cardinality checks with asynchronous queries.
 package org.babyfish.jimmer.sql.ast.query;
 
-import org.babyfish.jimmer.sql.ast.SelectionExecutable;
 import org.babyfish.jimmer.sql.ast.impl.query.MergedTypedRootQueryImpl;
-import org.babyfish.jimmer.sql.ast.impl.query.SingleResultMode;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
-import java.sql.Connection;
-import java.util.List;
-import java.util.Optional;
-import java.util.function.Consumer;
-import java.util.function.Function;
-
-public interface TypedRootQuery<R> extends SelectionExecutable<R> {
+public interface TypedRootQuery<R> {
 
     @SafeVarargs
     static <R> TypedRootQuery<R> union(TypedRootQuery<R> ... queries) {
@@ -66,74 +56,4 @@ public interface TypedRootQuery<R> extends SelectionExecutable<R> {
     default TypedRootQuery<R> intersect(TypedRootQuery<R> other) {
         return TypedRootQuery.intersect(this, other);
     }
-
-    default R fetchOne() {
-        return fetchOne(null);
-    }
-
-    default R fetchOne(Connection con) {
-        return fetch(con, SingleResultMode.ONE);
-    }
-
-    @Nullable
-    default R fetchOneOrNull() {
-        return fetchOneOrNull(null);
-    }
-
-    @Nullable
-    default R fetchOneOrNull(Connection con) {
-        return fetch(con, SingleResultMode.ONE_OR_NULL);
-    }
-
-    default R fetchFirst() {
-        return fetchFirst(null);
-    }
-
-    default R fetchFirst(Connection con) {
-        return fetch(con, SingleResultMode.FIRST);
-    }
-
-    @Nullable
-    default R fetchFirstOrNull() {
-        return fetchFirstOrNull(null);
-    }
-
-    @Nullable
-    default R fetchFirstOrNull(Connection con) {
-        return fetch(con, SingleResultMode.FIRST_OR_NULL);
-    }
-
-    private R fetch(Connection con, SingleResultMode mode) {
-        return mode.read(mode.limit(this).execute(con));
-    }
-
-    @NotNull
-    default Optional<R> fetchOptional() {
-        return Optional.ofNullable(fetchOneOrNull());
-    }
-
-    @NotNull
-    default Optional<R> fetchOptional(Connection con) {
-        return Optional.ofNullable(fetchOneOrNull(con));
-    }
-
-    default <X> List<X> map(Function<R, X> mapper) {
-        return map(null, mapper);
-    }
-
-    <X> List<X> map(Connection con, Function<R, X> mapper);
-
-    default void forEach(Consumer<R> consumer) {
-        forEach(null, -1, consumer);
-    }
-
-    default void forEach(Connection con, Consumer<R> consumer) {
-        forEach(con, -1, consumer);
-    }
-
-    default void forEach(int batchSize, Consumer<R> consumer) {
-        forEach(null, batchSize, consumer);
-    }
-
-    void forEach(Connection con, int batchSize, Consumer<R> consumer);
 }

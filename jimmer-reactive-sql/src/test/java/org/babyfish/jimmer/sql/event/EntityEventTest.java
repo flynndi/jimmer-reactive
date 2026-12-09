@@ -1,3 +1,4 @@
+// Jimmer Reactive: Exercise shared model and metadata behavior independently of JDBC.
 package org.babyfish.jimmer.sql.event;
 
 import org.babyfish.jimmer.sql.model.Book;
@@ -20,7 +21,6 @@ public class EntityEventTest {
                             .setName("InsertBookName");
                 }),
                 null,
-                null,
                 null
         );
         Assertions.assertEquals(
@@ -38,7 +38,6 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .setName("InsertBookName");
                 }),
-                null,
                 null
         );
         Assertions.assertEquals(
@@ -56,7 +55,6 @@ public class EntityEventTest {
                             .setStore((BookStore) null);
                 }),
                 null,
-                null,
                 null
         );
         Assertions.assertNull(
@@ -72,7 +70,6 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .applyStore(store -> store.setId(manningId));
                 }),
-                null,
                 null,
                 null
         );
@@ -91,7 +88,6 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .setStore((BookStore) null);
                 }),
-                null,
                 null
         );
         Assertions.assertNull(
@@ -108,7 +104,6 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .applyStore(store -> store.setId(manningId));
                 }),
-                null,
                 null
         );
         Assertions.assertEquals(
@@ -130,7 +125,6 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .applyStore(store -> store.setId(manningId));
                 }),
-                null,
                 null
         );
         Assertions.assertEquals(
@@ -152,7 +146,6 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .setStore((BookStore) null);
                 }),
-                null,
                 null
         );
         Assertions.assertEquals(
@@ -174,7 +167,6 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .applyStore(store -> store.setId(oreillyId));
                 }),
-                null,
                 null
         );
         Assertions.assertNull(
@@ -195,7 +187,6 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .setStore((BookStore) null);
                 }),
-                null,
                 null
         );
         Assertions.assertNull(
@@ -216,7 +207,6 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .applyStore(store -> store.setId(oreillyId));
                 }),
-                null,
                 null
         );
         Assertions.assertNull(

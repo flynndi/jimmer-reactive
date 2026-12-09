@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
 import org.babyfish.jimmer.lang.OldChain;
@@ -17,7 +18,7 @@ import org.babyfish.jimmer.sql.ast.query.Order;
 import org.babyfish.jimmer.sql.ast.query.OrderMode;
 import org.babyfish.jimmer.sql.ast.query.TypedSubQuery;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 
 import java.util.ArrayList;
@@ -45,19 +46,19 @@ public abstract class AbstractMutableQueryImpl
 
     private int acceptedByPriority = ORDER_BY_PRIORITY_STATEMENT;
 
-    protected AbstractMutableQueryImpl(JSqlClientImplementor sqlClient) {
+    protected AbstractMutableQueryImpl(ReactiveJSqlClientImplementor sqlClient) {
         super(sqlClient);
     }
 
     protected AbstractMutableQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             ImmutableType immutableType
     ) {
         super(sqlClient, immutableType);
     }
 
     protected AbstractMutableQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             TableLike<?> table
     ) {
         super(sqlClient, table);

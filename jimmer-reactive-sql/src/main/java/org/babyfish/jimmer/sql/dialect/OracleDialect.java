@@ -1,3 +1,4 @@
+// Jimmer Reactive: Omit DDL for the JDBC transaction cache.
 package org.babyfish.jimmer.sql.dialect;
 
 import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
@@ -126,17 +127,6 @@ public class OracleDialect extends DefaultDialect {
             return "timestamp with time zone";
         }
         return null;
-    }
-
-    @Override
-    public String transCacheOperatorTableDDL() {
-        return "create table JIMMER_TRANS_CACHE_OPERATOR(\n" +
-                "\tID number generated always as identity,\n" +
-                "\tIMMUTABLE_TYPE varchar2(128),\n" +
-                "\tIMMUTABLE_PROP varchar2(128),\n" +
-                "\tCACHE_KEY varchar2(64) not null,\n" +
-                "\tREASON varchar2(32)\n" +
-                ")";
     }
 
     @Override

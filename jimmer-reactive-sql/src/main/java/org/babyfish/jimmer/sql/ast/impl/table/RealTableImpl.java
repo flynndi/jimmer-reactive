@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.table;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -5,7 +6,6 @@ import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.InheritanceInfo;
 import org.babyfish.jimmer.meta.LogicalDeletedInfo;
 import org.babyfish.jimmer.sql.InheritanceType;
-import org.babyfish.jimmer.sql.JSqlClient;
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.association.meta.AssociationProp;
 import org.babyfish.jimmer.sql.ast.Predicate;
@@ -952,7 +952,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
         TableImpl<?> owner = (TableImpl<?>) this.owner;
         ImmutableProp joinProp = owner.joinProp;
         LogicalDeletedInfo deletedInfo = middleTable.getLogicalDeletedInfo();
-        JSqlClient sqlClient = builder.getAstContext().getSqlClient();
+        var sqlClient = builder.getAstContext().getSqlClient();
         if (deletedInfo != null &&
                 sqlClient.getFilters().getBehavior(joinProp) != LogicalDeletedBehavior.IGNORED) {
             builder.sql(" and ");

@@ -1,14 +1,13 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
 import org.babyfish.jimmer.sql.model.TreeNodeTable;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -47,16 +46,16 @@ class PostFetchGuardTest {
     }
 
     private void assertRejected(Fetcher<TreeNode> fetcher, String message) {
-        var client = (JSqlClientImplementor) QueryClients.newBuilder()
-                .setEntityManager(new EntityManager(TreeNode.class)).build();
         var calls = new AtomicInteger();
-        var execution = new QueryExecution(client, ReactiveConnectionManager.of(
+        var manager = ReactiveConnectionManager.of(
                 () -> { calls.incrementAndGet(); throw new AssertionError("Unexpected acquisition"); },
                 c -> fail("Unexpected release")
-        ), ReactiveExecutor.DEFAULT, null);
+        );
+        var client = ReactiveJSqlClient.newBuilder().setEntityManager(new EntityManager(TreeNode.class))
+                .setConnectionManager(manager).build();
         var node = TreeNodeTable.$;
         var query = client.createQuery(node).select(node.fetch(fetcher));
-        var failure = execution.execute(query).toCompletableFuture().exceptionNow();
+        var failure = query.execute().toCompletableFuture().exceptionNow();
         assertInstanceOf(UnsupportedOperationException.class, failure);
         assertTrue(failure.getMessage().contains(message));
         assertEquals(0, calls.get());

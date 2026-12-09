@@ -1,39 +1,54 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.model.Book;
 import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
+import io.github.flynndi.jimmer.reactive.vertx.model.BookProps;
+import org.babyfish.jimmer.sql.filter.FilterArgs;
+import org.babyfish.jimmer.sql.filter.CacheableFilter;
+import org.babyfish.jimmer.sql.event.EntityEvent;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
-import org.babyfish.jimmer.sql.runtime.Executor;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Proxy;
-import java.sql.Connection;
 import java.util.List;
+import java.util.SortedMap;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class DataSourceFreeQueryTest {
 
+    static final ReactiveConnectionManager NO_CONNECTION = ReactiveConnectionManager.of(
+            () -> { throw new AssertionError("Unexpected acquisition"); },
+            connection -> { throw new AssertionError("Unexpected release"); }
+    );
+
     @Test
-    void rejectsJdbcBeforeTouchingEvenAnExplicitConnection() {
-        var client = (JSqlClientImplementor) QueryClients.newBuilder()
-                .setEntityManager(new EntityManager(Book.class)).build();
-        var con = (Connection) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{Connection.class},
-                (proxy, method, args) -> fail("Unexpected JDBC call " + method));
-        var query = client.createQuery(BookTable.$).select(BookTable.$.id());
-        assertThrows(UnsupportedOperationException.class, () -> query.execute());
-        assertThrows(UnsupportedOperationException.class, () -> query.execute(con));
-        assertThrows(UnsupportedOperationException.class, () -> query.stream(con));
-        var executor = client.getExecutor();
-        var args = new Executor.Args<>(client, con, "select 1", List.of(), null,
-                ExecutionPurpose.QUERY, null, null, (stmt, ctx) -> fail("Executed JDBC"));
-        assertThrows(UnsupportedOperationException.class, () -> executor.execute(args));
-        assertThrows(UnsupportedOperationException.class, () ->
-                executor.executeBatch(con, "select 1", null, ExecutionPurpose.QUERY, client));
+    void rendersCacheableFilterPredicateWithoutCacheInfrastructure() {
+        var client = (ReactiveJSqlClientImplementor) ReactiveJSqlClient.newBuilder().setEntityManager(new EntityManager(Book.class))
+                .addFilters(new CacheableFilter<BookProps>() {
+                    @Override
+                    public void filter(FilterArgs<BookProps> args) {
+                        args.where(args.getTable().name().eq("visible"));
+                    }
+
+                    @Override
+                    public SortedMap<String, Object> getParameters() {
+                        throw new AssertionError("No cache keys should be requested");
+                    }
+
+                    @Override
+                    public boolean isAffectedBy(EntityEvent<?> event) {
+                        throw new AssertionError("No cache listener should be registered");
+                    }
+                }).setConnectionManager(NO_CONNECTION).build();
+        var plan = QueryPlan.prepare(MutableRootQueryImpl.forTable(client, BookTable.$).select(BookTable.$.id()));
+        assertEquals("select tb_1_.ID from BOOK tb_1_ where tb_1_.NAME = ?", plan.sql());
+        assertEquals(List.of("visible"), plan.variables());
     }
 
     @Test
@@ -46,19 +61,19 @@ class DataSourceFreeQueryTest {
             assertThrows(ClassNotFoundException.class, () -> Class.forName(name), name);
         }
 
-        var client = QueryClients.newBuilder()
+        var client = (ReactiveJSqlClientImplementor) ReactiveJSqlClient.newBuilder()
                 .setDialect(new PostgresDialect())
                 .setEntityManager(new EntityManager(Book.class))
-                .build();
+                .setConnectionManager(NO_CONNECTION).build();
         var book = BookTable.$;
-        var plan = QueryPlan.prepare(client.createQuery(book)
+        var plan = QueryPlan.prepare(MutableRootQueryImpl.forTable(client, book)
                 .where(book.name().eq("Jimmer"))
                 .select(book.id()));
         assertEquals("select tb_1_.ID from BOOK tb_1_ where tb_1_.NAME = ?", plan.sql());
         assertEquals(List.of("Jimmer"), plan.variables());
         assertEquals(List.of(plan.sql().length()), plan.variablePositions());
 
-        var codec = client.getJsonCodec();
+        var codec = new DeferredJsonCodec().withCustomizations();
         var failure = assertThrows(IllegalStateException.class, codec::writer);
         assertTrue(failure.getMessage().contains("Jackson Databind"));
         assertThrows(IllegalStateException.class, () -> codec.readerFor(Book.class));

@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.value;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -8,7 +9,7 @@ import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
 import org.babyfish.jimmer.sql.ast.impl.table.TableProxies;
 import org.babyfish.jimmer.sql.ast.impl.table.TableUtils;
 import org.babyfish.jimmer.sql.ast.table.Table;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.Nullable;
 
@@ -27,7 +28,7 @@ class SimpleValueGetter extends AbstractValueGetter {
     private final boolean foreignKey;
 
     SimpleValueGetter(
-            JSqlClientImplementor sqlClientImplementor,
+            ReactiveJSqlClientImplementor sqlClientImplementor,
             ImmutableProp valueProp,
             ImmutableProp columnProp,
             Table<?> table,

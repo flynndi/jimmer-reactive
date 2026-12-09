@@ -1,9 +1,11 @@
+// Jimmer Reactive: Use the reactive SQL context for in-memory plan and metadata checks.
 package org.babyfish.jimmer.sql.util;
 
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.babyfish.jimmer.sql.common.SqlTestClients;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.MappedId;
-import org.babyfish.jimmer.sql.common.AbstractQueryTest;
 import org.babyfish.jimmer.sql.model.mapsid.DualParentChild;
 import org.babyfish.jimmer.sql.model.mapsid.MappedTenantDocument;
 import org.babyfish.jimmer.sql.model.mapsid.MappedTenantDocumentBase;
@@ -14,7 +16,6 @@ import org.babyfish.jimmer.sql.model.mapsid.MapsIdMessageDeliveryMessageBase;
 import org.babyfish.jimmer.sql.model.mapsid.LongMapsIdProfile;
 import org.babyfish.jimmer.sql.model.mapsid.MapsIdProfile;
 import org.babyfish.jimmer.sql.model.mapsid.TenantDocument;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -23,7 +24,11 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-public class MapsIdMetadataTest extends AbstractQueryTest {
+public class MapsIdMetadataTest {
+
+    private static ReactiveJSqlClientImplementor client() {
+        return SqlTestClients.forPlanning();
+    }
 
     @Test
     public void testWholeEmbeddedIdMapping() {
@@ -36,7 +41,7 @@ public class MapsIdMetadataTest extends AbstractQueryTest {
         assertTrue(mappedId.isFull());
         assertEquals(
                 "[A->A, B->B]",
-                mappedId.getColumns(((JSqlClientImplementor) getSqlClient()).getMetadataStrategy())
+                mappedId.getColumns(client().getMetadataStrategy())
                         .stream()
                         .map(it -> it.getSourceName() + "->" + it.getTargetName())
                         .collect(Collectors.toList())
@@ -57,7 +62,7 @@ public class MapsIdMetadataTest extends AbstractQueryTest {
         assertTrue(mappedId.isFull());
         assertEquals(
                 "[id->ID]",
-                mappedId.getColumns(((JSqlClientImplementor) getSqlClient()).getMetadataStrategy())
+                mappedId.getColumns(client().getMetadataStrategy())
                         .stream()
                         .map(it -> it.getSourceName() + "->" + it.getTargetName())
                         .collect(Collectors.toList())
@@ -84,7 +89,7 @@ public class MapsIdMetadataTest extends AbstractQueryTest {
         assertTrue(mappedId.isFull());
         assertEquals(
                 "[MESSAGE_ID->ID]",
-                mappedId.getColumns(((JSqlClientImplementor) getSqlClient()).getMetadataStrategy())
+                mappedId.getColumns(client().getMetadataStrategy())
                         .stream()
                         .map(it -> it.getSourceName() + "->" + it.getTargetName())
                         .collect(Collectors.toList())
@@ -107,7 +112,7 @@ public class MapsIdMetadataTest extends AbstractQueryTest {
         );
         assertEquals(
                 "[TENANT_ID->ID]",
-                mappedId.getColumns(((JSqlClientImplementor) getSqlClient()).getMetadataStrategy())
+                mappedId.getColumns(client().getMetadataStrategy())
                         .stream()
                         .map(it -> it.getSourceName() + "->" + it.getTargetName())
                         .collect(Collectors.toList())
@@ -135,7 +140,7 @@ public class MapsIdMetadataTest extends AbstractQueryTest {
         );
         assertEquals(
                 "[TENANT_ID->ID]",
-                mappedId.getColumns(((JSqlClientImplementor) getSqlClient()).getMetadataStrategy())
+                mappedId.getColumns(client().getMetadataStrategy())
                         .stream()
                         .map(it -> it.getSourceName() + "->" + it.getTargetName())
                         .collect(Collectors.toList())
@@ -174,7 +179,7 @@ public class MapsIdMetadataTest extends AbstractQueryTest {
         assertEquals(
                 "[LEFT_ID->ID]",
                 mappedIdMap.get("left")
-                        .getColumns(((JSqlClientImplementor) getSqlClient()).getMetadataStrategy())
+                        .getColumns(client().getMetadataStrategy())
                         .stream()
                         .map(it -> it.getSourceName() + "->" + it.getTargetName())
                         .collect(Collectors.toList())
@@ -183,7 +188,7 @@ public class MapsIdMetadataTest extends AbstractQueryTest {
         assertEquals(
                 "[RIGHT_ID->ID]",
                 mappedIdMap.get("right")
-                        .getColumns(((JSqlClientImplementor) getSqlClient()).getMetadataStrategy())
+                        .getColumns(client().getMetadataStrategy())
                         .stream()
                         .map(it -> it.getSourceName() + "->" + it.getTargetName())
                         .collect(Collectors.toList())

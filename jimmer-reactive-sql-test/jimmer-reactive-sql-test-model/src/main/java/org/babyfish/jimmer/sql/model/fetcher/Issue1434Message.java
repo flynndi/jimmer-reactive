@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use resolver metadata in the APT model fixture.
 package org.babyfish.jimmer.sql.model.fetcher;
 
 import org.babyfish.jimmer.sql.Entity;
@@ -21,6 +22,6 @@ public interface Issue1434Message {
     @JoinColumn(name = "USER_ID", foreignKeyType = ForeignKeyType.FAKE)
     Issue1434User user();
 
-    @Transient(Issue1434MessageUserDepartmentNamesResolver.class)
+    @Transient(ref = "issue1434MessageUserDepartmentNamesResolver")
     String userDepartmentNames();
 }

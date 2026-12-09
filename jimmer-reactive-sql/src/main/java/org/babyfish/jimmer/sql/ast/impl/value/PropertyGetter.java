@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.value;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -5,12 +6,10 @@ import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.PropId;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
-import org.babyfish.jimmer.sql.ast.mutation.UpsertMask;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Predicate;
@@ -22,18 +21,8 @@ public interface PropertyGetter extends ValueGetter {
 
     ImmutableProp prop();
 
-    boolean isInsertable(
-            Collection<ImmutableProp> conflictProps,
-            @Nullable UpsertMask<?> mask
-    );
-
-    boolean isUpdatable(
-            Collection<ImmutableProp> conflictProps,
-            @Nullable UpsertMask<?> mask
-    );
-
     static List<PropertyGetter> entityGetters(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             ImmutableType type,
             ImmutableSpi entity,
             Predicate<ImmutableProp> propFilter
@@ -98,7 +87,7 @@ public interface PropertyGetter extends ValueGetter {
         return propertyGetters;
     }
 
-    static List<PropertyGetter> propertyGetters(JSqlClientImplementor sqlClient, ImmutableProp prop) {
+    static List<PropertyGetter> propertyGetters(ReactiveJSqlClientImplementor sqlClient, ImmutableProp prop) {
         if (prop.isReference(TargetLevel.ENTITY)) {
             return ReferencePropertyGetter.getters(
                     null,
@@ -114,7 +103,7 @@ public interface PropertyGetter extends ValueGetter {
     }
 
     static List<PropertyGetter> discriminatorGetters(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             ImmutableProp prop,
             String columnName
     ) {

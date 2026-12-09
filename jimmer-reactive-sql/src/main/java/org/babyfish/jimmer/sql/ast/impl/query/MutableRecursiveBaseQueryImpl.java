@@ -1,3 +1,4 @@
+// Jimmer Reactive: Keep query construction and rendering independent of JDBC execution.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -14,7 +15,7 @@ import org.babyfish.jimmer.sql.ast.query.MutableRecursiveBaseQuery;
 import org.babyfish.jimmer.sql.ast.query.Order;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
 import java.util.List;
 import java.util.function.Function;
@@ -25,13 +26,13 @@ public class MutableRecursiveBaseQueryImpl<R extends TableLike<?>>
 
     private final R recursive;
 
-    public MutableRecursiveBaseQueryImpl(JSqlClientImplementor sqlClient, TableProxy<?> table, R recursive) {
+    public MutableRecursiveBaseQueryImpl(ReactiveJSqlClientImplementor sqlClient, TableProxy<?> table, R recursive) {
         super(sqlClient, table);
         this.recursive = recursive;
     }
 
     public MutableRecursiveBaseQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             ImmutableType type,
             Function<TableImplementor<?>, R> recursiveCreator) {
         super(sqlClient, type);

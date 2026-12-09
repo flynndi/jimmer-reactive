@@ -1,27 +1,20 @@
+// Jimmer Reactive: Share association validation with the reactive client builder.
 package org.babyfish.jimmer.sql.filter.impl;
 
-import org.babyfish.jimmer.ImmutableObjects;
+import org.babyfish.jimmer.sql.OneToOne;
+import org.babyfish.jimmer.sql.ManyToOne;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.babyfish.jimmer.impl.util.TypeCache;
 import org.babyfish.jimmer.lang.Generics;
 import org.babyfish.jimmer.lang.Ref;
 import org.babyfish.jimmer.meta.*;
-import org.babyfish.jimmer.runtime.ImmutableSpi;
-import org.babyfish.jimmer.sql.cache.UsedCache;
-import org.babyfish.jimmer.sql.cache.spi.PropCacheInvalidators;
 import org.babyfish.jimmer.sql.event.AssociationEvent;
-import org.babyfish.jimmer.sql.event.Triggers;
 import org.babyfish.jimmer.sql.ast.table.Props;
 import org.babyfish.jimmer.sql.ast.table.PropsFor;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.TableEx;
-import org.babyfish.jimmer.sql.cache.CachesImpl;
 import org.babyfish.jimmer.sql.event.EntityEvent;
-import org.babyfish.jimmer.sql.event.impl.BackRefIds;
-import org.babyfish.jimmer.sql.event.impl.EvictContext;
 import org.babyfish.jimmer.sql.filter.*;
-import org.babyfish.jimmer.sql.di.AopProxyProvider;
-import org.babyfish.jimmer.sql.runtime.ConnectionManager;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -29,13 +22,10 @@ import org.jetbrains.annotations.Nullable;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.*;
-import java.util.stream.Collectors;
 
 public class FilterManager implements Filters {
 
     private final static ThreadLocal<LinkedList<Filter<?>>> EXECUTING_FILTERS_LOCAL = new ThreadLocal<>();
-
-    private final AopProxyProvider aopProxyProvider;
 
     private final LogicalDeletedFilterProvider provider;
 
@@ -45,51 +35,33 @@ public class FilterManager implements Filters {
 
     private final Map<String, List<Filter<Props>>> filterMap;
 
-    private final Map<String, List<CacheableFilter<Props>>> allCacheableFilterMap;
-
     private final TypeCache<Filter<Props>> cache =
             new TypeCache<>(this::create, true);
 
     private final TypeCache<Filter<Props>> shardingOnlyCache =
             new TypeCache<>(this::createShardingOnly, true);
 
-    private final TypeCache<List<CacheableFilter<Props>>> allCacheableCache =
-            new TypeCache<>(this::createAllCacheable, false);
-
-    private JSqlClientImplementor sqlClient;
-
-    @SuppressWarnings("unchecked")
     public FilterManager(
-            AopProxyProvider aopProxyProvider,
             LogicalDeletedFilterProvider provider,
             List<Filter<?>> filters,
             Collection<Filter<?>> disabledFilters
     ) {
-        this.aopProxyProvider = aopProxyProvider;
         this.provider = provider;
         this.allFilters = standardFilters(filters);
         this.disabledFilters = standardDisabledFilters(null, disabledFilters, this.allFilters);
         this.filterMap = filterMap(this.allFilters, this.disabledFilters);
-        this.allCacheableFilterMap = (Map<String, List<CacheableFilter<Props>>>)(Map<?, ?>)filterMap(
-                this.allFilters.stream().filter(it -> it instanceof CacheableFilter<?>).collect(Collectors.toList()),
-                Collections.emptyList()
-        );
     }
 
     private FilterManager(
-            AopProxyProvider aopProxyProvider,
             LogicalDeletedFilterProvider provider,
             Set<Filter<?>> filters,
             Set<Filter<?>> disabledFilters,
-            Map<String, List<Filter<Props>>> filterMap,
-            Map<String, List<CacheableFilter<Props>>> allCacheableFilterMap
+            Map<String, List<Filter<Props>>> filterMap
     ) {
-        this.aopProxyProvider = aopProxyProvider;
         this.provider = provider;
         this.allFilters = filters;
         this.disabledFilters = disabledFilters;
         this.filterMap = filterMap;
-        this.allCacheableFilterMap = allCacheableFilterMap;
     }
 
     @Override
@@ -177,23 +149,19 @@ public class FilterManager implements Filters {
             return this;
         }
         return new FilterManager(
-                aopProxyProvider,
                 newProvider,
                 allFilters,
                 disabledFilters,
-                filterMap,
-                allCacheableFilterMap
+                filterMap
         );
     }
 
     public FilterManager setBehavior(ImmutableType type, LogicalDeletedBehavior behavior) {
         return new FilterManager(
-                aopProxyProvider,
                 provider.toBehavior(type, behavior),
                 allFilters,
                 disabledFilters,
-                filterMap,
-                allCacheableFilterMap
+                filterMap
         );
     }
 
@@ -203,12 +171,10 @@ public class FilterManager implements Filters {
 
     public FilterManager setBehavior(ImmutableProp prop, LogicalDeletedBehavior behavior) {
         return new FilterManager(
-                aopProxyProvider,
                 provider.toBehavior(prop, behavior),
                 allFilters,
                 disabledFilters,
-                filterMap,
-                allCacheableFilterMap
+                filterMap
         );
     }
 
@@ -228,12 +194,10 @@ public class FilterManager implements Filters {
             return this;
         }
         return new FilterManager(
-                aopProxyProvider,
                 provider,
                 allFilters,
                 disabledSet,
-                filterMap(allFilters, disabledSet),
-                allCacheableFilterMap
+                filterMap(allFilters, disabledSet)
         );
     }
 
@@ -246,12 +210,10 @@ public class FilterManager implements Filters {
             return this;
         }
         return new FilterManager(
-                aopProxyProvider,
                 provider,
                 allFilters,
                 disabledSet,
-                filterMap(allFilters, disabledSet),
-                allCacheableFilterMap
+                filterMap(allFilters, disabledSet)
         );
     }
 
@@ -305,24 +267,43 @@ public class FilterManager implements Filters {
         return disable(allFilters);
     }
 
-    public void initialize(JSqlClientImplementor sqlClient) {
-        if (this.sqlClient != null) {
-            throw new IllegalStateException("The filter manager has been initialized");
-        }
-        if (sqlClient.getConnectionManager() == ConnectionManager.EXTERNAL_ONLY) {
-            for (Filter<?> filter : allFilters) {
-                if (filter instanceof CacheableFilter<?>) {
-                    throw new IllegalStateException(
-                            "The ConnectionManager of SqlClient must be configured " +
-                                    "when \"" +
-                                    CacheableFilter.class.getName() +
-                                    "\" is used"
-                    );
+    public void validateAssociations(EntityManager entityManager, String microServiceName) {
+        for (ImmutableType type : entityManager.getAllTypes(microServiceName)) {
+            if (type.isEntity()) {
+                for (ImmutableProp prop : type.getProps().values()) {
+                    if (!prop.isNullable()) {
+                        Set<Filter<?>> filters = getFiltersAffectNullity(prop);
+                        if (!filters.isEmpty()) {
+                            throw new ModelException(
+                                    "Illegal reference association property \"" +
+                                            prop +
+                                            "\", it must be nullable because the target type \"" +
+                                            prop.getTargetType() +
+                                            "\" may be handled by filters: " +
+                                            filters +
+                                            ". If you only want let user cannot save null reference, " +
+                                            "please specify the `inputNotNull` of " +
+                                            (
+                                                    prop.getAssociationAnnotation().annotationType() == OneToOne.class ?
+                                                            OneToOne.class :
+                                                            ManyToOne.class
+                                            ).getName() +
+                                            "; If you want to make a promise at the business level that " +
+                                            "the association is not null to declare non-null reference, " +
+                                            "you must ensure the above three points: " +
+                                            "1. Let the filter implement a special empty interface: " +
+                                            "AssociationIntegrityAssuranceFilter(java) or" +
+                                            "KAssociationIntegrityAssuranceFilter(kotlin)" +
+                                            "2. All filters on the associated object are association " +
+                                            "integrity assurance filters" +
+                                            "3. The current object applies all filters which have been" +
+                                            "applied for associated object"
+                            );
+                        }
+                    }
                 }
             }
         }
-        this.sqlClient = sqlClient;
-        onInitialized();
     }
 
     public boolean contains(ImmutableType type) {
@@ -412,28 +393,6 @@ public class FilterManager implements Filters {
             }
         }
         return new ExportedCacheableFilter(type, (Collection<CacheableFilter<Props>>)(Collection<?>)filters);
-    }
-
-    private List<CacheableFilter<Props>> createAllCacheable(ImmutableType type) {
-        List<CacheableFilter<Props>> filters = new ArrayList<>();
-        for (ImmutableType t : type.getAllTypes()) {
-            List<CacheableFilter<Props>> list = allCacheableFilterMap.get(t.toString());
-            Filter<Props> logicalDeletedFilter = provider.get(type);
-            if (logicalDeletedFilter instanceof CacheableFilter<?>) {
-                if (list == null) {
-                    list = new ArrayList<>();
-                }
-                list.add((CacheableFilter<Props>) logicalDeletedFilter);
-            }
-            if (list != null) {
-                for (CacheableFilter<Props> filter : list) {
-                    if (!disabledFilters.contains(filter)) {
-                        filters.add(filter);
-                    }
-                }
-            }
-        }
-        return filters;
     }
 
     public static ImmutableType getImmutableType(Filter<?> filter) {
@@ -592,7 +551,7 @@ public class FilterManager implements Filters {
         return set;
     }
 
-    private static Collection<?> affectedSourceIds(List<CacheableFilter<Props>> filters, EntityEvent<?> e) {
+    static Collection<?> affectedSourceIds(List<CacheableFilter<Props>> filters, EntityEvent<?> e) {
         if (filters.size() == 1) {
             return filters.get(0).getAffectedSourceIds(e);
         }
@@ -613,7 +572,7 @@ public class FilterManager implements Filters {
         return ids == null || ids.isEmpty() ? null : ids;
     }
 
-    private static Collection<?> affectedSourceIds(List<CacheableFilter<Props>> filters, AssociationEvent e) {
+    static Collection<?> affectedSourceIds(List<CacheableFilter<Props>> filters, AssociationEvent e) {
         if (filters.size() == 1) {
             return filters.get(0).getAffectedSourceIds(e);
         }
@@ -632,141 +591,6 @@ public class FilterManager implements Filters {
             }
         }
         return ids == null || ids.isEmpty() ? null : ids;
-    }
-
-    private void onInitialized() {
-        for (Filter<?> filter : allFilters) {
-            if (filter instanceof CacheableFilter<?>) {
-                ((CacheableFilter<?>)filter).initialize(sqlClient);
-            }
-        }
-        CachesImpl caches = (CachesImpl) this.sqlClient.getCaches();
-        for (Map.Entry<ImmutableType, UsedCache<?, ?>> entry : caches.getObjectCacheMap().entrySet()) {
-            ImmutableType type = entry.getKey();
-            List<CacheableFilter<Props>> filters = allCacheableCache.get(type);
-            if (!filters.isEmpty() &&
-                    PropCacheInvalidators.isGetAffectedSourceIdsOverridden(
-                            filters,
-                            EntityEvent.class,
-                            aopProxyProvider
-                    )
-            ) {
-                sqlClient.getTriggers().addEntityListener(e -> {
-                    EvictContext.execute(() -> {
-                        handleOtherChange(type, filters, e);
-                    });
-                });
-            }
-            if (!filters.isEmpty() &&
-                    PropCacheInvalidators.isGetAffectedSourceIdsOverridden(
-                            filters,
-                            AssociationEvent.class,
-                            aopProxyProvider
-                    )
-            ) {
-                sqlClient.getTriggers().addAssociationListener(e -> {
-                    EvictContext.execute(() -> {
-                        handleOtherChange(type, filters, e);
-                    });
-                });
-            }
-        }
-        for (Map.Entry<ImmutableProp, UsedCache<?, ?>> entry : caches.getPropCacheMap().entrySet()) {
-            ImmutableProp prop = entry.getKey();
-            if (prop.isAssociation(TargetLevel.PERSISTENT)) {
-                List<CacheableFilter<Props>> filters = allCacheableCache.get(prop.getTargetType());
-                if (!filters.isEmpty()) {
-                    sqlClient.getTriggers().addEntityListener(prop.getTargetType(), e -> {
-                        handleTargetChange(prop, filters, e);
-                    });
-                }
-            }
-        }
-    }
-
-    private void handleTargetChange(
-            ImmutableProp prop,
-            List<CacheableFilter<Props>> filters,
-            EntityEvent<?> e
-    ) {
-        if (e.isEvict()) {
-            return;
-        }
-        boolean affected = false;
-        for (CacheableFilter<Props> filter : filters) {
-            if (filter.isAffectedBy(e)) {
-                affected = true;
-                break;
-            }
-        }
-        if (!affected) {
-            return;
-        }
-        if (prop.isAssociation(TargetLevel.PERSISTENT)) {
-            ImmutableProp mappedBy = prop.getMappedBy();
-            if (mappedBy != null && mappedBy.isColumnDefinition()) {
-                ImmutableSpi oe = (ImmutableSpi) e.getOldEntity();
-                ImmutableSpi ne = (ImmutableSpi) e.getNewEntity();
-                if (oe == null || ne == null) {
-                    return;
-                }
-                Ref<ImmutableSpi> unchangedParentRef = e.getUnchangedRef(mappedBy);
-                if (unchangedParentRef == null) {
-                    return;
-                }
-                ImmutableSpi unchangedParent = unchangedParentRef.getValue();
-                if (unchangedParent == null) {
-                    return;
-                }
-                ImmutableProp parentIdProp = mappedBy.getTargetType().getIdProp();
-                Object parentId = ImmutableObjects.get(unchangedParent, parentIdProp);
-                sqlClient.getTriggers().fireAssociationEvict(prop, parentId, e.getConnection(), e.getReason());
-                return;
-            }
-        }
-        List<?> backRefIds = BackRefIds.findBackRefIds(sqlClient, prop, e.getId(), e.getConnection());
-        for (Object backRefId : backRefIds) {
-            sqlClient.getTriggers().fireAssociationEvict(prop, backRefId, e.getConnection(), e.getReason());
-        }
-    }
-
-    private void handleOtherChange(
-            ImmutableType type,
-            List<CacheableFilter<Props>> filters,
-            EntityEvent<?> e
-    ) {
-        EvictContext ctx = EvictContext.get();
-        if (ctx != null) {
-            ctx.add(e.getImmutableType(), e.getId());
-        }
-        Collection<?> sourceIds = affectedSourceIds(filters, e);
-        if (sourceIds != null) {
-            Triggers triggers = sqlClient.getTriggers();
-            for (Object sourceId : sourceIds) {
-                triggers.fireEntityEvict(type, sourceId, e.getConnection());
-            }
-        }
-    }
-
-    private void handleOtherChange(
-            ImmutableType type,
-            List<CacheableFilter<Props>> filters,
-            AssociationEvent e
-    ) {
-        EvictContext ctx = EvictContext.get();
-        if (ctx != null) {
-            ctx.add(e.getImmutableProp(), e.getSourceId());
-        }
-        if (ctx != null && !e.isEvict()) {
-            ctx.disable(e.getImmutableProp());
-        }
-        Collection<?> sourceIds = affectedSourceIds(filters, e);
-        if (sourceIds != null) {
-            Triggers triggers = sqlClient.getTriggers();
-            for (Object sourceId : sourceIds) {
-                triggers.fireEntityEvict(type, sourceId, e.getConnection());
-            }
-        }
     }
 
     public Set<ImmutableType> getAffectedTypes(Collection<ImmutableType> allTypes) {

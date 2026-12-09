@@ -1,7 +1,7 @@
+// Jimmer Reactive: Use resolver metadata in the APT model fixture.
 package org.babyfish.jimmer.sql.model.inheritance;
 
 import org.babyfish.jimmer.sql.*;
-import org.babyfish.jimmer.sql.model.calc.RolePermissionCountResolver;
 
 import java.util.List;
 
@@ -14,7 +14,7 @@ public interface RoleBase extends NamedEntity {
     @ManyToMany(mappedBy = "roles")
     List<Administrator> administrators();
 
-    @Transient(RolePermissionCountResolver.class)
+    @Transient(ref = "rolePermissionCountResolver")
     int getPermissionCount();
 
     @IdView("permissions")

@@ -1,7 +1,9 @@
 package org.babyfish.jimmer.sql.ast.impl.mutation;
 
+import org.babyfish.jimmer.sql.dialect.DefaultDialect;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.babyfish.jimmer.sql.common.SqlTestClients;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
-import org.babyfish.jimmer.sql.JSqlClient;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeDraft;
@@ -11,7 +13,6 @@ import org.babyfish.jimmer.sql.model.wild.Task;
 import org.babyfish.jimmer.sql.model.wild.TaskDraft;
 import org.babyfish.jimmer.sql.model.wild.Worker;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -20,9 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class InsertColumnsTest {
 
-    private final JSqlClientImplementor client = (JSqlClientImplementor) JSqlClient.newBuilder()
-            .setEntityManager(new EntityManager(Task.class, Worker.class, TreeNode.class))
-            .setDialect(new PostgresDialect()).build();
+    private final ReactiveJSqlClientImplementor client = SqlTestClients.forPlanning(new PostgresDialect(), new EntityManager(Task.class, Worker.class, TreeNode.class));
 
     @Test
     void omitsGeneratedKeyAndUnloadedFieldsButKeepsExplicitNull() {
@@ -42,12 +41,10 @@ class InsertColumnsTest {
     @Test
     void rejectsOtherDialectsAndEmbeddedColumns() {
         var task = (ImmutableSpi) TaskDraft.$.produce(d -> d.setTaskName("task"));
-        var other = (JSqlClientImplementor) JSqlClient.newBuilder()
-                .setEntityManager(new EntityManager(Task.class, Worker.class)).build();
+        var other = SqlTestClients.forPlanning(DefaultDialect.INSTANCE, new EntityManager(Task.class, Worker.class));
         assertThrows(UnsupportedOperationException.class, () -> InsertColumns.of(other, task, null));
         var machine = (ImmutableSpi) MachineDraft.$.produce(d -> d.setSecondaryLocation(null));
-        var pg = (JSqlClientImplementor) JSqlClient.newBuilder().setDialect(new PostgresDialect())
-                .setEntityManager(new EntityManager(Machine.class)).build();
+        var pg = SqlTestClients.forPlanning(new PostgresDialect(), new EntityManager(Machine.class));
         assertThrows(UnsupportedOperationException.class, () -> InsertColumns.of(pg, machine, null));
     }
 

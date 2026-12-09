@@ -1,27 +1,21 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.runtime;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
-import org.babyfish.jimmer.sql.exception.ExecutionException;
 
-import java.sql.PreparedStatement;
 import java.util.Objects;
-
-import static org.babyfish.jimmer.sql.ScalarProviderUtils.getSqlType;
-import static org.babyfish.jimmer.sql.ScalarProviderUtils.toSql;
 
 public interface DbLiteral {
 
     Class<?> getType();
 
-    default void render(StringBuilder builder, JSqlClientImplementor sqlClient) {
+    default void render(StringBuilder builder, ReactiveJSqlClientImplementor sqlClient) {
         builder.append('?');
     }
 
     void renderValue(StringBuilder builder);
 
     void renderToComment(StringBuilder builder);
-
-    void setParameter(PreparedStatement stmt, ParameterIndex index, JSqlClientImplementor sqlClient) throws Exception;
 
     class DbNull implements DbLiteral {
 
@@ -43,11 +37,6 @@ public interface DbLiteral {
         @Override
         public void renderToComment(StringBuilder builder) {
             builder.append("<null: ").append(type.getSimpleName()).append('>');
-        }
-
-        @Override
-        public void setParameter(PreparedStatement stmt, ParameterIndex index, JSqlClientImplementor sqlClient) throws Exception {
-            stmt.setNull(index.get(), JdbcTypes.toJdbcType(type, sqlClient.getDialect()));
         }
 
         @Override
@@ -111,45 +100,6 @@ public interface DbLiteral {
         }
 
         @Override
-        public void setParameter(PreparedStatement stmt, ParameterIndex index, JSqlClientImplementor sqlClient) throws Exception {
-            Object value = this.value;
-            ScalarProvider<Object, Object> scalarProvider = null;
-            if (value != null && !converted) {
-                scalarProvider = sqlClient.getScalarProvider(prop);
-                if (scalarProvider != null) {
-                    try {
-                        value = toSql(value, scalarProvider, sqlClient.getDialect());
-                    } catch (Exception ex) {
-                        throw new ExecutionException(
-                                "The value \"" +
-                                        value +
-                                        "\" cannot be converted by the scalar provider \"" +
-                                        scalarProvider +
-                                        "\""
-                        );
-                    }
-                }
-            }
-            if (value == null) {
-                stmt.setNull(
-                        index.get(),
-                        JdbcTypes.toJdbcType(
-                                scalarProvider != null ?
-                                        getSqlType(scalarProvider, sqlClient.getDialect()) :
-                                        prop.getReturnClass(),
-                                sqlClient.getDialect()
-                        )
-                );
-            } else {
-                stmt.setObject(
-                        index.get(),
-                        value,
-                        JdbcTypes.toJdbcType(value.getClass(), sqlClient.getDialect())
-                );
-            }
-        }
-
-        @Override
         public boolean equals(Object o) {
             if (this == o) return true;
             if (o == null || getClass() != o.getClass()) return false;
@@ -189,5 +139,4 @@ public interface DbLiteral {
         return value;
     }
 }
-
 

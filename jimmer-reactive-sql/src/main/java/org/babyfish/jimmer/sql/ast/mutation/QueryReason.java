@@ -1,3 +1,4 @@
+// Jimmer Reactive: Describe target transfer checks independently of the JDBC save API.
 package org.babyfish.jimmer.sql.ast.mutation;
 
 import org.babyfish.jimmer.sql.KeyUniqueConstraint;
@@ -119,63 +120,7 @@ public enum QueryReason {
      */
     TUPLE_IS_UNSUPPORTED,
 
-    /**
-     * If the associated property is
-     * {@link org.babyfish.jimmer.sql.OneToMany} association
-     * or an inverse {@link org.babyfish.jimmer.sql.OneToOne}
-     * <i>(Inverse means {@code mappedBy} is specified,
-     * eg: {@code @OneToOne(mappedBy="...")})</i> association, then
-     * the associated objects are child objects of the current object.
-     *
-     * <p>This cascading save behavior poses a business-level risk:
-     * assuming some child objects may already belong to other parent
-     * objects, the save command would snatch them away, making them
-     * become child objects of the current entity.</p>
-     *
-     * <p>By default, Jimmer adopts a very conservative approach,
-     * executing a select query to ensure this child object contention
-     * does not occur.</p>
-     *
-     * <p>If you believe this is not an issue and do not want to execute
-     * additional select queries for this purpose, you can disable this
-     * behavior. There are two ways to do this:</p>
-     *
-     * <ol>
-     *     <li>Configuration at the current save command level:
-     *     <pre>{@code
-     *     sqlClient.saveCommand(entity)
-     *          .setTargetTransferMode(
-     *              TreeNodeProps.CHILD_NODES,
-     *              TargetTransferMode.ALLOWED
-     *          )
-     *     }</pre>
-     *     or
-     *     <pre>{@code
-     *     sqlClient.saveCommand(entity)
-     *          .setTargetTransferModeAll(
-     *              TargetTransferMode.ALLOWED
-     *          )
-     *     }</pre>
-     *     </li>
-     *     <li>Global configuration:
-     *     <ul>
-     *         <li>Not using jimmer spring starter:
-     *         <pre>{@code
-     *         JSqlClient sqlClient = JSqlClient
-     *              .newBuilder()
-     *              .setTargetTransferable(true)
-     *              .build()
-     *         }</pre>
-     *         </li>
-     *         <li>Using jimmer spring starter: Set the global configuration
-     *         {@code `jimmer.target-transferable`} to true
-     *         </li>
-     *     </ul>
-     *     </li>
-     * </ol>
-     *
-     * <p>Note: If both the current save command level configuration and the global configuration exist simultaneously, the former takes precedence.</p>
-     */
+    /** Reads existing association ownership before a target transfer. */
     TARGET_NOT_TRANSFERABLE,
 
     /**

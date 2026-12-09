@@ -14,7 +14,6 @@ dependencies {
     compileOnly(libs.bundles.jackson)
     compileOnly(libs.javax.validation.api)
     compileOnly(libs.jetbrains.annotations)
-    compileOnly(libs.postgresql)
 }
 
 tasks.compileJava {

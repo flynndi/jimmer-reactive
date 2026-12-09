@@ -6,6 +6,7 @@ import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
 import io.vertx.pgclient.spi.PgDriver;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -27,6 +28,7 @@ class BoundClientTest extends PostgresTestSupport {
                     seen.add(c);
                     return ReactiveExecutor.DEFAULT.select(c, sql, args);
                 }).build();
+        var root = assertInstanceOf(ReactiveJSqlClientImplementor.class, client);
         var book = BookTable.$;
         var raw = await(pool.getConnection());
         var existing = new VertxReactiveConnection(raw, PgDriver.INSTANCE);
@@ -36,7 +38,12 @@ class BoundClientTest extends PostgresTestSupport {
             await(raw.query("insert into pg_temp.book values(1, 'Jimmer')").execute());
             var leaked = new AtomicReference<ReactiveConfigurableRootQuery<Long>>();
             var names = await(client.withConnection(existing, bound -> {
-                var ids = bound.createQuery(book).select(book.id());
+                var scoped = assertInstanceOf(ReactiveJSqlClientImplementor.class, bound);
+                assertNotSame(root, scoped);
+                assertSame(root.getMetadataStrategy(), scoped.getMetadataStrategy());
+                assertSame(root.getReader(Book.class), scoped.getReader(Book.class));
+                assertNotSame(root.getEntities(), scoped.getEntities());
+                var ids = scoped.createQuery(book).select(book.id());
                 leaked.set(ids);
                 return ids.execute().thenCompose(found -> bound.createQuery(book)
                         .where(book.id().eq(found.getFirst())).select(book.name()).execute());

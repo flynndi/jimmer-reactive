@@ -1,6 +1,6 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveEntitySaveCommand;
+import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
 import org.junit.jupiter.api.Test;
 
@@ -50,10 +50,19 @@ class InsertGuardTest {
     }
 
     @Test
+    void rejectsInvalidEntityAtCommandCreation() {
+        var entities = connection.client().getEntities();
+        assertThrows(IllegalArgumentException.class, () -> entities.saveCommand(null));
+        assertThrows(IllegalArgumentException.class, () -> entities.saveCommand(List.of(book("child"))));
+        StoreDraft.$.produce(draft -> assertThrows(IllegalArgumentException.class, () -> entities.saveCommand(draft)));
+        assertEquals(0, connection.acquired);
+    }
+
+    @Test
     void commandCannotOutliveTheBoundConnection() {
-        var leaked = new AtomicReference<ReactiveEntitySaveCommand<StoreBook>>();
+        var leaked = new AtomicReference<ReactiveSimpleEntitySaveCommand<StoreBook>>();
         connection.client().withConnection(connection, bound -> {
-            leaked.set(bound.saveCommand(book("child")).setMode(INSERT_ONLY).setAssociatedModeAll(APPEND));
+            leaked.set(bound.getEntities().saveCommand(book("child")).setMode(INSERT_ONLY).setAssociatedModeAll(APPEND));
             return completedFuture(null);
         }).toCompletableFuture().resultNow();
         assertInstanceOf(IllegalStateException.class, leaked.get().execute().toCompletableFuture().exceptionNow());
@@ -61,7 +70,7 @@ class InsertGuardTest {
         assertTrue(connection.bindings.isEmpty());
     }
 
-    private static void reject(ReactiveEntitySaveCommand<?> command) {
+    private static void reject(ReactiveSimpleEntitySaveCommand<?> command) {
         assertInstanceOf(UnsupportedOperationException.class, command.execute().toCompletableFuture().exceptionNow());
     }
 }

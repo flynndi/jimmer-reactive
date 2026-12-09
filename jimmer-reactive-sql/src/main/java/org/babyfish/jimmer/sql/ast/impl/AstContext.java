@@ -19,7 +19,7 @@ import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.spi.AbstractTypedTable;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.TableUsedState;
 import org.jetbrains.annotations.Nullable;
 
@@ -27,7 +27,7 @@ import java.util.*;
 
 public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsedState> implements RootTableResolver {
 
-    private final JSqlClientImplementor sqlClient;
+    private final ReactiveJSqlClientImplementor sqlClient;
 
     private StatementFrame statementFrame;
 
@@ -51,15 +51,15 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
 
     private MutationExpressionFrame mutationExpressionFrame;
 
-    public AstContext(JSqlClientImplementor sqlClient) {
+    public AstContext(ReactiveJSqlClientImplementor sqlClient) {
         this(sqlClient, QueryRenderMode.NORMAL);
     }
 
-    public AstContext(JSqlClientImplementor sqlClient, QueryRenderMode queryRenderMode) {
+    public AstContext(ReactiveJSqlClientImplementor sqlClient, QueryRenderMode queryRenderMode) {
         this(sqlClient, queryRenderMode, false);
     }
 
-    public AstContext(JSqlClientImplementor sqlClient, QueryRenderMode queryRenderMode, boolean scalarInLists) {
+    public AstContext(ReactiveJSqlClientImplementor sqlClient, QueryRenderMode queryRenderMode, boolean scalarInLists) {
         this.sqlClient = sqlClient;
         this.queryRenderMode = queryRenderMode;
         this.scalarInLists = scalarInLists;
@@ -69,7 +69,7 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
         return scalarInLists;
     }
 
-    public JSqlClientImplementor getSqlClient() {
+    public ReactiveJSqlClientImplementor getSqlClient() {
         return sqlClient;
     }
 

@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl;
 
 import org.babyfish.jimmer.impl.util.Classes;
@@ -27,7 +28,7 @@ public class Variables {
     public static Object process(
             @Nullable Object value,
             @NotNull ImmutableProp prop,
-            @NotNull JSqlClientImplementor sqlClient
+            @NotNull ReactiveJSqlClientImplementor sqlClient
     ) {
         return process(value, prop, true, sqlClient);
     }
@@ -37,7 +38,7 @@ public class Variables {
             @Nullable Object value,
             @NotNull ImmutableProp prop,
             boolean applyScalarProvider,
-            @NotNull JSqlClientImplementor sqlClient
+            @NotNull ReactiveJSqlClientImplementor sqlClient
     ) {
         if (value instanceof DbLiteral) {
             return value;
@@ -93,7 +94,7 @@ public class Variables {
     private static Object handleArray(
             Object value,
             ImmutableProp prop,
-            JSqlClientImplementor sqlClient
+            ReactiveJSqlClientImplementor sqlClient
     ) {
         if (value.getClass().isArray()) {
             Storage storage = prop.getStorage(sqlClient.getMetadataStrategy());
@@ -111,7 +112,7 @@ public class Variables {
     public static Object process(
             @Nullable Object value,
             @NotNull Class<?> type,
-            @NotNull JSqlClientImplementor sqlClient
+            @NotNull ReactiveJSqlClientImplementor sqlClient
     ) {
         ScalarProvider<?, ?> scalarProvider = sqlClient.getScalarProvider(type);
         if (value == null) {

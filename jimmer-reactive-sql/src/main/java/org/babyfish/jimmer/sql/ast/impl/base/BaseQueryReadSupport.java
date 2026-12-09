@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.base;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -11,7 +12,7 @@ import org.babyfish.jimmer.sql.meta.FormulaTemplate;
 import org.babyfish.jimmer.sql.meta.JoinTemplate;
 import org.babyfish.jimmer.sql.meta.MetadataStrategy;
 import org.babyfish.jimmer.sql.meta.SqlTemplate;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
@@ -75,7 +76,7 @@ public final class BaseQueryReadSupport {
             ImmutableProp valueProp,
             @Nullable String columnName,
             boolean foreignKey,
-            JSqlClientImplementor sqlClient
+            ReactiveJSqlClientImplementor sqlClient
     ) {
         BaseQueryExportSelection selection = selection(owner);
         if (selection == null || columnName == null) {
@@ -127,7 +128,7 @@ public final class BaseQueryReadSupport {
             @Nullable ImmutableProp joinProp,
             boolean rawId,
             boolean idViewAllowed,
-            JSqlClientImplementor sqlClient
+            ReactiveJSqlClientImplementor sqlClient
     ) {
         BaseQueryExportSelection selection = selection(owner);
         return selection != null &&
@@ -162,7 +163,7 @@ public final class BaseQueryReadSupport {
             RealTable realTable,
             ImmutableProp valueProp,
             boolean foreignKey,
-            JSqlClientImplementor sqlClient
+            ReactiveJSqlClientImplementor sqlClient
     ) {
         if (selection.isRootTable(realTable)) {
             return true;
@@ -190,7 +191,7 @@ public final class BaseQueryReadSupport {
             @Nullable ImmutableProp joinProp,
             boolean rawId,
             boolean idViewAllowed,
-            JSqlClientImplementor sqlClient
+            ReactiveJSqlClientImplementor sqlClient
     ) {
         if (!(table.getTableLikeImplementor() instanceof TableImplementor<?>)) {
             return false;
@@ -210,7 +211,7 @@ public final class BaseQueryReadSupport {
             RealTable realTable,
             String targetColumnName,
             boolean foreignKey,
-            JSqlClientImplementor sqlClient
+            ReactiveJSqlClientImplementor sqlClient
     ) {
         if (!foreignKey ||
                 !(realTable.getTableLikeImplementor() instanceof TableImplementor<?>)) {

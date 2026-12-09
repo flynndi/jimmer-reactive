@@ -1,3 +1,4 @@
+// Jimmer Reactive: Omit DDL for the JDBC transaction cache.
 package org.babyfish.jimmer.sql.dialect;
 
 import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
@@ -15,7 +16,6 @@ import org.jetbrains.annotations.Nullable;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
-import java.sql.Types;
 import java.util.List;
 
 public interface Dialect extends SqlTypeStrategy {
@@ -176,20 +176,8 @@ public interface Dialect extends SqlTypeStrategy {
         return false;
     }
 
-    default int resolveJdbcType(Class<?> sqlType) {
-        return Types.OTHER;
-    }
-
     default Reader<?> unknownReader(Class<?> sqlType) {
         return null;
-    }
-
-    default String transCacheOperatorTableDDL() {
-        throw new UnsupportedOperationException(
-                "The current dialect \"" +
-                        getClass().getName() +
-                        "\" does not know how to create table `JIMMER_TRANS_CACHE_OPERATOR`"
-        );
     }
 
     default int getMaxInListSize() {

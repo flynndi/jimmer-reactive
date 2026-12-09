@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.value;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -13,7 +14,7 @@ import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 
 import java.util.ArrayList;
@@ -28,7 +29,7 @@ public interface ValueGetter {
 
     @SuppressWarnings("unchecked")
     static <T> List<ValueGetter> valueGetters(
-        JSqlClientImplementor sqlClient,
+        ReactiveJSqlClientImplementor sqlClient,
         Expression<T> expression,
         T value
     ) {
@@ -80,7 +81,7 @@ public interface ValueGetter {
 
     @SuppressWarnings("unchecked")
     static <T> List<ValueGetter> valueGetters(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             PropExpression<T> propExpression,
             T value
     ) {
@@ -149,7 +150,7 @@ public interface ValueGetter {
     }
 
     static List<ValueGetter> valueGetters(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             ImmutableProp prop
     ) {
         return AbstractValueGetter.createValueGetters(sqlClient, prop, null);

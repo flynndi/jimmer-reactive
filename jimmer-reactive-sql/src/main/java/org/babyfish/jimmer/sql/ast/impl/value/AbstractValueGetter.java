@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.value;
 
 import org.babyfish.jimmer.lang.Ref;
@@ -15,7 +16,7 @@ import org.babyfish.jimmer.sql.ast.impl.table.TableUtils;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.meta.*;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.jetbrains.annotations.Nullable;
 
@@ -26,7 +27,7 @@ import java.util.function.Supplier;
 
 abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
 
-    private final JSqlClientImplementor sqlClient;
+    private final ReactiveJSqlClientImplementor sqlClient;
 
     final ImmutableProp valueProp;
 
@@ -36,7 +37,7 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
 
     private final String sqlTypeName;
 
-    AbstractValueGetter(JSqlClientImplementor sqlClient, ImmutableProp valueProp) {
+    AbstractValueGetter(ReactiveJSqlClientImplementor sqlClient, ImmutableProp valueProp) {
         this.sqlClient = sqlClient;
         this.valueProp = valueProp;
         if (valueProp == null) {
@@ -56,7 +57,7 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
     }
 
     @SuppressWarnings("unchecked")
-    AbstractValueGetter(JSqlClientImplementor sqlClient, ExpressionImplementor<?> expression) {
+    AbstractValueGetter(ReactiveJSqlClientImplementor sqlClient, ExpressionImplementor<?> expression) {
         this.sqlClient = sqlClient;
         this.valueProp = null;
         this.javaType = expression.getType();
@@ -82,7 +83,7 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
     protected abstract Object getRaw(Object value);
 
     static List<ValueGetter> createValueGetters(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             ImmutableProp prop,
             Object value
     ) {
@@ -96,7 +97,7 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
     }
 
     static List<ValueGetter> createValueGetters(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             Table<?> table,
             boolean rawId,
             List<ImmutableProp> props,
@@ -239,7 +240,7 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
     }
 
     private static boolean isDirect(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             Table<?> table,
             List<ImmutableProp> props,
             boolean rawId

@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.table;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -26,7 +27,7 @@ import org.babyfish.jimmer.sql.fetcher.impl.FetcherImplementor;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
 import org.babyfish.jimmer.sql.fetcher.impl.JoinFetchFieldVisitor;
 import org.babyfish.jimmer.sql.meta.*;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -227,7 +228,7 @@ public class FetcherSelectionImpl<T> implements FetcherSelection<T>, Ast {
     public void renderTo(@NotNull AbstractSqlBuilder<?> abstractBuilder) {
         SqlBuilder builder = abstractBuilder.assertSimple();
         AstContext ctx = builder.getAstContext();
-        JSqlClientImplementor sqlClient = ctx.getSqlClient();
+        ReactiveJSqlClientImplementor sqlClient = ctx.getSqlClient();
         MetadataStrategy strategy = sqlClient.getMetadataStrategy();
         ImmutableProp embeddedRawReferenceProp = getEmbeddedRawReferenceProp(builder.sqlClient());
         RealTable realTable = TableProxies
@@ -475,7 +476,7 @@ public class FetcherSelectionImpl<T> implements FetcherSelection<T>, Ast {
         return Collections.emptyMap();
     }
 
-    private ImmutableProp getEmbeddedRawReferenceProp(JSqlClientImplementor sqlClient) {
+    private ImmutableProp getEmbeddedRawReferenceProp(ReactiveJSqlClientImplementor sqlClient) {
         if (embeddedPropExpression == null) {
             return null;
         }

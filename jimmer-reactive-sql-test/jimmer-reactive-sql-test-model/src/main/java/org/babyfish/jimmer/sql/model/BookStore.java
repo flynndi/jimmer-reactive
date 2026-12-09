@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use resolver metadata in the APT model fixture.
 package org.babyfish.jimmer.sql.model;
 
 import org.babyfish.jimmer.Formula;
@@ -5,9 +6,6 @@ import org.babyfish.jimmer.sql.Key;
 import org.babyfish.jimmer.sql.meta.UUIDIdGenerator;
 
 import org.babyfish.jimmer.sql.*;
-import org.babyfish.jimmer.sql.model.calc.BookStoreAvgPriceResolver;
-import org.babyfish.jimmer.sql.model.calc.BookStoreNameWithVersionResolver;
-import org.babyfish.jimmer.sql.model.calc.BookStoreNewestBooksResolver;
 import org.jspecify.annotations.Nullable;
 
 import javax.validation.constraints.Null;
@@ -38,21 +36,21 @@ public interface BookStore {
     @OneToMany(mappedBy = "store")
     List<Book> books();
 
-    @Transient(BookStoreAvgPriceResolver.class)
+    @Transient(ref = "bookStoreAvgPriceResolver")
     BigDecimal avgPrice();
 
-    @Transient(BookStoreNameWithVersionResolver.class)
+    @Transient(ref = "bookStoreNameWithVersionResolver")
     String nameWithVersion();
 
     @Nullable
     @Transient(ref = "bookStoreMostPopularAuthorResolver")
     Author mostPopularAuthor();
 
-    @Transient(BookStoreNewestBooksResolver.class)
+    @Transient(ref = "bookStoreNewestBooksResolver")
     List<Book> newestBooks();
 
     // For issue714
-    @Transient(BookStoreNewestBooksResolver.class)
+    @Transient(ref = "bookStoreNewestBooksResolver")
     List<UUID> newestBookIds();
 
     @Formula(dependencies = "books.price")

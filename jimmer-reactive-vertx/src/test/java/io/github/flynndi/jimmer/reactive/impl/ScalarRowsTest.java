@@ -1,12 +1,14 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import io.github.flynndi.jimmer.reactive.vertx.model.Book;
 import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -16,13 +18,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ScalarRowsTest {
 
-    private final JSqlClientImplementor client = (JSqlClientImplementor) QueryClients.newBuilder()
-            .setEntityManager(new EntityManager(Book.class)).build();
+    private final ReactiveJSqlClientImplementor client = (ReactiveJSqlClientImplementor) ReactiveJSqlClient.newBuilder()
+            .setEntityManager(new EntityManager(Book.class)).setConnectionManager(DataSourceFreeQueryTest.NO_CONNECTION).build();
 
     @Test
     void resetsTheColumnIndexForEachRow() {
         var book = BookTable.$;
-        var plan = QueryPlan.prepare(client.createQuery(book).select(book.id(), book.name()));
+        var plan = QueryPlan.prepare(MutableRootQueryImpl.forTable(client, book).select(book.id(), book.name()));
         var result = new ReactiveResultSet(List.of(
                 List.of(1L, "One")::get, List.of(2L, "Two")::get
         ));
@@ -32,7 +34,7 @@ class ScalarRowsTest {
 
     @Test
     void preservesScalarNulls() {
-        var plan = QueryPlan.prepare(client.createQuery(BookTable.$).select(BookTable.$.id()));
+        var plan = QueryPlan.prepare(MutableRootQueryImpl.forTable(client, BookTable.$).select(BookTable.$.id()));
         var result = new ReactiveResultSet(List.of(i -> null, i -> 0L));
         assertEquals(Arrays.asList(null, 0L), QueryRows.read(client, plan, result));
     }

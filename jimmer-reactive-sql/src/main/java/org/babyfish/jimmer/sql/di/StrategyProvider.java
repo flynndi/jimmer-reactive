@@ -1,16 +1,12 @@
+// Jimmer Reactive: Share default generator construction with the reactive metadata context.
 package org.babyfish.jimmer.sql.di;
-
-import org.babyfish.jimmer.sql.JSqlClient;
 
 import java.lang.reflect.Constructor;
 
 public interface StrategyProvider<T> {
 
     @SuppressWarnings("unchecked")
-    default T get(
-            Class<T> type,
-            JSqlClient sqlClient
-    ) throws Exception {
+    static <T> T newDefaultInstance(Class<T> type) throws Exception {
         Constructor<?> constructor = null;
         try {
             constructor = type.getConstructor();
@@ -24,15 +20,6 @@ public interface StrategyProvider<T> {
                 "Illegal type \"" +
                         type.getName() +
                         "\", it is not manged by IOC framework but does not support default constructor"
-        );
-    }
-
-    default T get(String ref, JSqlClient sqlClient) throws Exception {
-        throw new UnsupportedOperationException(
-                "The `ref` " +
-                        "\" is not supported by \"" +
-                        getClass().getName() +
-                        "\" which is not used to support IOC framework"
         );
     }
 }

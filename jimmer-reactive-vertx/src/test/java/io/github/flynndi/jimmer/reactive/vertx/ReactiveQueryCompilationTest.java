@@ -58,6 +58,17 @@ class ReactiveQueryCompilationTest {
     }
 
     @Test
+    void exposesUpstreamStyleReactiveEntityOperations() throws Exception {
+        compile("""
+                io.github.flynndi.jimmer.reactive.ReactiveEntities entities = client.getEntities();
+                CompletionStage<Book> byId = entities.findById(Book.class, 1L);
+                io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand<Book> command = entities.saveCommand(entity);
+                CompletionStage<SimpleSaveResult<Book>> saved = command.setMode(INSERT_ONLY).execute();
+                """);
+        compile("client.getEntities().forConnection(connection);", "compiler.err.cant.resolve.location.args");
+    }
+
+    @Test
     void reselectExposesOnlyProjections() throws Exception {
         compile("CompletionStage<List<String>> rows = query.reselect(q -> q.select(book.name())).execute();");
         compile("query.reselect(q -> { q.getSqlClient(); return q.selectCount(); });",

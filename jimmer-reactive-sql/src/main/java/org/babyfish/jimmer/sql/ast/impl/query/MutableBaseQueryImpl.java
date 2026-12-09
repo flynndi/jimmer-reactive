@@ -1,3 +1,4 @@
+// Jimmer Reactive: Match parent statements through the shared AST.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
 import org.babyfish.jimmer.lang.OldChain;
@@ -7,7 +8,6 @@ import org.babyfish.jimmer.sql.ast.embedded.AbstractTypedEmbeddedPropExpression;
 import org.babyfish.jimmer.sql.ast.impl.AbstractMutableStatementImpl;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.impl.base.EntityBaseTableFactory;
-import org.babyfish.jimmer.sql.ast.impl.mutation.MutationQuerySupport;
 import org.babyfish.jimmer.sql.ast.impl.table.StatementContext;
 import org.babyfish.jimmer.sql.ast.query.BaseTableProjection;
 import org.babyfish.jimmer.sql.ast.query.ConfigurableBaseQuery;
@@ -17,7 +17,7 @@ import org.babyfish.jimmer.sql.ast.table.BaseTable;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.spi.BaseTableFactory;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
 import java.time.temporal.Temporal;
 import java.util.Collections;
@@ -31,19 +31,19 @@ public class MutableBaseQueryImpl extends AbstractMutableQueryImpl implements Mu
 
     private StatementContext ctx;
 
-    public MutableBaseQueryImpl(JSqlClientImplementor sqlClient) {
+    public MutableBaseQueryImpl(ReactiveJSqlClientImplementor sqlClient) {
         super(sqlClient);
     }
 
     public MutableBaseQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             TableLike<?> table
     ) {
         super(sqlClient, table);
     }
 
     public MutableBaseQueryImpl(
-            JSqlClientImplementor sqlClient,
+            ReactiveJSqlClientImplementor sqlClient,
             ImmutableType immutableType
     ) {
         super(sqlClient, immutableType);
@@ -186,7 +186,7 @@ public class MutableBaseQueryImpl extends AbstractMutableQueryImpl implements Mu
                         "The recursive base query cannot be added to statement context"
                 );
             }
-        } else if (!MutationQuerySupport.isCompatibleParent(this.parent, parent)) {
+        } else if (!this.parent.isCompatibleParent(parent)) {
             throw new IllegalStateException(
                     "The base query cannot be added to parent query because it is belong to another parent query"
             );

@@ -6,7 +6,7 @@ import org.babyfish.jimmer.sql.ManyToOne;
 import org.babyfish.jimmer.sql.OneToMany;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.fetcher.Field;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -14,7 +14,7 @@ import java.util.List;
 /** One SELECT-loaded association and its zero-based position in the root projection. */
 public record AssociationFetch(Field field, int batchSize, int depth, int selectionIndex) {
 
-    public static @Nullable AssociationFetch describe(JSqlClientImplementor client, List<Selection<?>> selections) {
+    public static @Nullable AssociationFetch describe(ReactiveJSqlClientImplementor client, List<Selection<?>> selections) {
         AssociationFetch fetch = null;
         for (int i = 0; i < selections.size(); i++) {
             if (selections.get(i) instanceof FetcherSelection<?> projection) {
@@ -37,7 +37,7 @@ public record AssociationFetch(Field field, int batchSize, int depth, int select
         return fetch;
     }
 
-    private static @Nullable AssociationFetch describe(JSqlClientImplementor client, Field selected, int selectionIndex) {
+    private static @Nullable AssociationFetch describe(ReactiveJSqlClientImplementor client, Field selected, int selectionIndex) {
         var prop = selected.getProp();
         boolean parent = prop.getPrimaryAnnotationType() == ManyToOne.class && prop.isColumnDefinition();
         boolean children = prop.getPrimaryAnnotationType() == OneToMany.class &&
@@ -69,22 +69,22 @@ public record AssociationFetch(Field field, int batchSize, int depth, int select
             }
             return null;
         }
-        int size = FetcherTask.determineBatchSize(client, selected);
+        int size = FetcherUtil.determineBatchSize(client, selected);
         return new AssociationFetch(selected, size, depth, selectionIndex);
     }
 
     public void setDraftProp(DraftSpi draft, Object value) {
-        FetcherTask.setDraftProp(draft, value, field);
+        FetcherUtil.setDraftProp(draft, value, field);
     }
 
     // Use the same JOIN traversal and depth cutoff as the SQL renderer and row reader.
     private static final class Inspector extends JoinFetchFieldVisitor {
 
-        private final JSqlClientImplementor client;
+        private final ReactiveJSqlClientImplementor client;
         private @Nullable Field selected;
         private boolean hasBranches;
 
-        Inspector(JSqlClientImplementor client) {
+        Inspector(ReactiveJSqlClientImplementor client) {
             super(client);
             this.client = client;
         }
@@ -111,7 +111,7 @@ public record AssociationFetch(Field field, int batchSize, int depth, int select
             if (field.isSimpleField() && field.getFilter() != null) {
                 throw new UnsupportedOperationException("Field filters on ID-only references are not supported");
             }
-            if (!FetcherContext.isFetchRequired(client, field)) {
+            if (!FetcherUtil.isFetchRequired(client, field)) {
                 return;
             }
             if (depth != 0) {

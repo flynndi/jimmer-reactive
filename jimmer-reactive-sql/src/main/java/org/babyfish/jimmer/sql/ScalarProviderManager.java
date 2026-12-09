@@ -1,3 +1,4 @@
+// Jimmer Reactive: Expose scalar metadata to the reactive client implementation.
 package org.babyfish.jimmer.sql;
 
 import org.babyfish.jimmer.impl.util.ClassCache;
@@ -20,7 +21,7 @@ import java.util.function.Function;
 
 import static org.babyfish.jimmer.sql.ScalarProviderUtils.getSqlType;
 
-class ScalarProviderManager implements ScalarTypeStrategy {
+public final class ScalarProviderManager implements ScalarTypeStrategy {
 
     private static final Set<Class<?>> GENERIC_TYPES;
 
@@ -47,6 +48,10 @@ class ScalarProviderManager implements ScalarTypeStrategy {
     private final EnumType.Strategy defaultEnumStrategy;
 
     private final Dialect dialect;
+
+    public ScalarProviderManager(Dialect dialect, JsonCodec<?> jsonCodec) {
+        this(Map.of(), Map.of(), null, jsonCodec, Map.of(), Map.of(), null, EnumType.Strategy.NAME, dialect);
+    }
 
     ScalarProviderManager(
             Map<Class<?>, ScalarProvider<?, ?>> customizedTypeScalarProviderMap,

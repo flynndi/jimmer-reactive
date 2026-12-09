@@ -1,9 +1,9 @@
+// Jimmer Reactive: Document scalar metadata without the JDBC client builder.
 package org.babyfish.jimmer.sql.runtime;
 
 import org.babyfish.jimmer.impl.util.ClassCache;
 import org.babyfish.jimmer.lang.Generics;
 import org.babyfish.jimmer.meta.ImmutableProp;
-import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.Embeddable;
 import org.babyfish.jimmer.sql.Entity;
 import org.babyfish.jimmer.sql.MappedSuperclass;
@@ -38,12 +38,6 @@ public interface ScalarProvider<T, S> {
      *     <li>Otherwise: Property-specific scalar provider</li>
      * </ul>
      *
-     * <p>Actually, there are two ways to add property-specific scalar providers</p>
-     * <ul>
-     *     <li>Override {@link #getHandledProps()}</li>
-     *     <li>Use {@link org.babyfish.jimmer.sql.JSqlClient.Builder#setScalarProvider(ImmutableProp, ScalarProvider)} or
-     *     {@link org.babyfish.jimmer.sql.JSqlClient.Builder#setScalarProvider(TypedProp, ScalarProvider)}</li>
-     * </ul>
      * @return Null or handled property.
      */
     default Collection<ImmutableProp> getHandledProps() {

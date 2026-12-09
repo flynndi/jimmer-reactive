@@ -1,3 +1,4 @@
+// Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl;
 
 import org.babyfish.jimmer.sql.ast.Expression;
@@ -5,7 +6,7 @@ import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
 import org.babyfish.jimmer.sql.meta.EmbeddedColumns;
-import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jetbrains.annotations.NotNull;
 
 import java.math.BigDecimal;
@@ -57,7 +58,7 @@ abstract class AggregationExpression<T> extends AbstractExpression<T> {
         return this;
     }
 
-    private void validate(JSqlClientImplementor sqlClient) {
+    private void validate(ReactiveJSqlClientImplementor sqlClient) {
         if (!sqlClient.getDialect().isTupleCountSupported()) {
             if (expression instanceof PropExpression<?>) {
                 PropExpressionImpl<?> propExpr = (PropExpressionImpl<?>) expression;
