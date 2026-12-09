@@ -1,9 +1,13 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import org.babyfish.jimmer.sql.ast.Expression;
+import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.query.ConfigurableRootQuery;
 import org.babyfish.jimmer.sql.ast.query.TypedRootQuery;
+import org.babyfish.jimmer.sql.ast.table.Table;
+import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.babyfish.jimmer.sql.runtime.TupleCreator;
@@ -68,13 +72,42 @@ public record QueryPlan<R>(
 
     public static <R> QueryPlan<R> prepare(ConfigurableRootQuery<?, R> query, QueryRenderMode mode) {
         var impl = implementation(query);
+        var builder = builder(impl, mode);
+        impl.renderPreparedSql(builder);
+        var result = builder.build();
+        return new QueryPlan<>(
+                result.get_1(), result.get_2(), result.get_3(),
+                impl.getSelections(), impl.getTupleCreator(), impl.getMutableQuery().getPurpose(), impl.getForUpdate()
+        );
+    }
+
+    public static QueryPlan<Long> unlimitedCount(ConfigurableRootQuery<?, ?> query) {
+        var unpaged = query.forUpdate(false).limit(Integer.MAX_VALUE, 0).withoutSortingAndPaging();
+        var impl = implementation(unpaged);
+        var data = impl.getData();
+        // Regular entity/column queries can use Jimmer's reselect and discard projection-only joins.
+        if (!data.distinct && data.oldSelections == null && !impl.getMutableQuery().isGroupByClauseUsed() &&
+                data.selections.stream().allMatch(s -> s instanceof PropExpression<?> ||
+                        s instanceof Table<?> || s instanceof FetcherSelection<?>)) {
+            // Filters on joins referenced only by the data projection must be applied before reselect freezes the root.
+            impl.prepareAnalyzer(new AstContext(impl.getSqlClient()));
+            ConfigurableRootQuery<?, Long> count = unpaged.<Long>reselect((root, table) -> root.select(Expression.rowCount()));
+            return prepare(count);
+        }
+        // DISTINCT, grouped and computed projections can change the number of result rows.
+        // Render in the same builder so parameter offsets include the count prefix.
+        var builder = builder(impl, QueryRenderMode.NORMAL);
+        builder.sql("select count(1) from (");
+        impl.renderPreparedSql(builder);
+        var result = builder.sql(") tb_simple_count__").build();
+        return new QueryPlan<>(result.get_1(), result.get_2(), result.get_3(),
+                List.of(Expression.rowCount()), null, impl.getMutableQuery().getPurpose(), null);
+    }
+
+    private static SqlBuilder builder(ConfigurableRootQueryImpl<?, ?> impl, QueryRenderMode mode) {
         var root = impl.getMutableQuery();
         // Keep Jimmer's key conversion and tuple rendering without binding JDBC arrays for association loads.
         var context = new AstContext(root.getSqlClient(), mode, root.getPurpose() == ExecutionPurpose.LOAD);
-        var result = impl.prepareSql(SqlBuilder.withVariablePositions(context));
-        return new QueryPlan<>(
-                result.get_1(), result.get_2(), result.get_3(),
-                impl.getSelections(), impl.getTupleCreator(), root.getPurpose(), impl.getForUpdate()
-        );
+        return SqlBuilder.withVariablePositions(context);
     }
 }

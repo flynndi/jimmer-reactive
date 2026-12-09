@@ -8,7 +8,6 @@ import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.impl.AstVisitor;
 import org.babyfish.jimmer.sql.ast.query.*;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
-import org.babyfish.jimmer.sql.ast.tuple.Tuple3;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.Nullable;
 
@@ -200,11 +199,10 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
         );
     }
 
-    Tuple3<String, List<Object>, List<Integer>> prepareSql(SqlBuilder builder) {
+    void renderPreparedSql(SqlBuilder builder) {
         QueryAnalyzer analyzer = prepareAnalyzer(builder.getAstContext());
         builder.setQueryAnalysis(analyzer.analyze());
         renderTo(builder);
-        return builder.build();
     }
 
     QueryAnalyzer prepareAnalyzer(AstContext astContext) {

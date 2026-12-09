@@ -69,6 +69,17 @@ class ReactiveQueryCompilationTest {
     }
 
     @Test
+    void pageFactoryCanBuildACustomResultWithoutAccessToTheClient() throws Exception {
+        compile("""
+                record CustomPage(List<Long> rows, long total, int index, int size) {}
+                CompletionStage<CustomPage> result = query.fetchPage(2, 5, (rows, total, source) ->
+                        new CustomPage(rows, total, source.pageIndex(), source.pageSize()));
+                """);
+        compile("query.fetchPage(2, 5, (rows, total, source) -> source.getSqlClient());",
+                "compiler.err.cant.resolve.location.args");
+    }
+
+    @Test
     void reselectExposesOnlyProjections() throws Exception {
         compile("CompletionStage<List<String>> rows = query.reselect(q -> q.select(book.name())).execute();");
         compile("query.reselect(q -> { q.getSqlClient(); return q.selectCount(); });",

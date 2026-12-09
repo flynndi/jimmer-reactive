@@ -58,6 +58,9 @@ class PostFetchGuardTest {
         var failure = query.execute().toCompletableFuture().exceptionNow();
         assertInstanceOf(UnsupportedOperationException.class, failure);
         assertTrue(failure.getMessage().contains(message));
+        var pageFailure = query.fetchPage(0, 5).toCompletableFuture().exceptionNow();
+        assertInstanceOf(UnsupportedOperationException.class, pageFailure);
+        assertTrue(pageFailure.getMessage().contains(message));
         assertEquals(0, calls.get());
     }
 }

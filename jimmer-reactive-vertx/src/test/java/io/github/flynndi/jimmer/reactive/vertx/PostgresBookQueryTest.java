@@ -5,6 +5,7 @@ import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.model.*;
 import io.vertx.pgclient.spi.PgDriver;
 import org.babyfish.jimmer.ImmutableObjects;
+import org.babyfish.jimmer.Slice;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.LikeMode;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
@@ -82,6 +83,58 @@ class PostgresBookQueryTest extends PostgresTestSupport {
         assertEquals(List.of(3L), await(client.createQuery(BOOK).selectCount().execute()));
         assertEquals(List.of(List.of(TITLE, 0L), List.of(TITLE, 0L), List.of("missing", 0L),
                 List.of(1L), List.of(), List.of()), parameters);
+    }
+
+    @Test
+    void sliceUsesOneOrderedSelectAndDistinguishesAnExactTailFromAnExtraRow() throws Exception {
+        await(pool.query("insert into pg_temp.book values (3, 'C'), (1, 'A'), (2, 'B')").execute());
+        var query = client.createQuery(BOOK).orderBy(BOOK.id()).select(BOOK.id()).limit(1, 2);
+
+        assertEquals(new Slice<>(List.of(1L, 2L), true, false), await(query.fetchSlice(2, 0)));
+        assertEquals(new Slice<>(List.of(2L, 3L), false, true), await(query.fetchSlice(2, 1)));
+        assertEquals(new Slice<>(List.of(), false, true), await(query.fetchSlice(2, 3)));
+        assertEquals(List.of(3L), await(query.execute()));
+
+        String sql = "select tb_1_.ID from BOOK tb_1_ order by tb_1_.ID asc limit $1";
+        String withOffset = sql + " offset $2";
+        assertEquals(List.of(sql, withOffset, withOffset, withOffset), statements);
+        assertEquals(List.of(List.of(3), List.of(3, 1L), List.of(3, 3L), List.of(1, 2L)), parameters);
+    }
+
+    @Test
+    void unlimitedCountIgnoresOnlyRootPagingAndLeavesTheOriginalQueryIntact() throws Exception {
+        await(pool.query("insert into pg_temp.book values (1, 'A'), (2, 'A'), (3, 'B')").execute());
+        var ids = client.createQuery(BOOK).where(BOOK.id().gt(0L))
+                .orderBy(BOOK.id().desc()).select(BOOK.id()).limit(1, 1);
+        assertEquals(3L, await(ids.fetchUnlimitedCount()));
+        assertEquals("select count(1) from BOOK tb_1_ where tb_1_.ID > $1", statements.getFirst());
+        assertEquals(List.of(0L), parameters.getFirst());
+        assertEquals(List.of(2L), await(ids.execute()));
+        assertEquals(3L, await(ids.limit(0).fetchUnlimitedCount()));
+        assertEquals(List.of(), await(ids.limit(0).execute()));
+    }
+
+    @Test
+    void countsRowsOfDistinctGroupedAndAggregateProjections() throws Exception {
+        await(pool.query("insert into pg_temp.book values (1, 'A'), (2, 'A'), (3, 'B')").execute());
+        var names = client.createQuery(BOOK).where(BOOK.id().gt(0L)).orderBy(BOOK.name())
+                .select(BOOK.name()).distinct().limit(1);
+        assertEquals(2L, await(names.fetchUnlimitedCount()));
+        assertEquals(List.of(0L), parameters.getLast());
+        var second = await(names.fetchPage(1, 1));
+        assertEquals(2L, second.getTotalRowCount());
+        assertEquals(List.of("B"), second.getRows());
+
+        var groups = client.createQuery(BOOK).where(BOOK.id().gt(0L)).groupBy(BOOK.name())
+                .having(Expression.rowCount().gt(1L)).orderBy(BOOK.name()).select(BOOK.name());
+        assertEquals(1L, await(groups.fetchUnlimitedCount()));
+        assertEquals(List.of(0L, 1L), parameters.getLast());
+        assertFalse(statements.getLast().contains("order by"), statements::toString);
+        assertEquals(List.of("A"), await(groups.fetchPage(0, 5)).getRows());
+
+        var aggregate = client.createQuery(BOOK).where(BOOK.id().lt(0L)).selectCount();
+        assertEquals(1L, await(aggregate.fetchUnlimitedCount()));
+        assertEquals(List.of(0L), await(aggregate.fetchPage(0, 10)).getRows());
     }
 
     @Test

@@ -4,9 +4,14 @@ import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.model.*;
 import io.vertx.pgclient.PgException;
+import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.FilterArgs;
+import org.babyfish.jimmer.sql.model.hr.Department;
+import org.babyfish.jimmer.sql.model.hr.DepartmentProps;
+import org.babyfish.jimmer.sql.model.hr.Employee;
+import org.babyfish.jimmer.sql.model.hr.EmployeeTable;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
@@ -52,5 +57,33 @@ class PostgresFilterTest extends PostgresTestSupport {
         assertTrue(await(client.createQuery(book).orderBy(book.id().desc()).exists()));
         assertEquals("select 1 from BOOK tb_1_ where tb_1_.ID > $1 limit $2", sql.get(3));
         assertEquals(List.of(List.of(1L), List.of(1L), List.of(1L), List.of(1L, 1)), bindings);
+    }
+
+    @Test
+    void countPreservesTheFilterOnAJoinUsedOnlyByTheProjection() throws Exception {
+        await(pool.query("create temporary table department(id bigint primary key, name text, deleted_millis bigint)").execute());
+        await(pool.query("create temporary table employee(id bigint primary key, department_id bigint, deleted_millis bigint)").execute());
+        await(pool.query("insert into pg_temp.department values (1, 'visible', 0), (2, 'hidden', 0)").execute());
+        await(pool.query("insert into pg_temp.employee values (1, 2, 0), (2, 1, 0), (3, 1, 0)").execute());
+
+        var client = ReactiveJSqlClient.newBuilder()
+                .setEntityManager(new EntityManager(Department.class, Employee.class))
+                .setDialect(new PostgresDialect())
+                .setConnectionManager(VertxReactiveConnection.manager(pool))
+                .addFilters(new Filter<DepartmentProps>() {
+                    @Override
+                    public void filter(FilterArgs<DepartmentProps> args) {
+                        args.where(args.getTable().name().eq("visible"));
+                    }
+                }).build();
+        var employee = EmployeeTable.$;
+        var names = client.createQuery(employee).orderBy(employee.id())
+                .select(employee.department(JoinType.INNER).name());
+
+        assertEquals(2L, await(names.fetchUnlimitedCount()));
+        var page = await(names.fetchPage(0, 1));
+        assertEquals(2L, page.getTotalRowCount());
+        assertEquals(List.of("visible"), page.getRows());
+        assertEquals(List.of("visible", "visible"), await(names.execute()));
     }
 }

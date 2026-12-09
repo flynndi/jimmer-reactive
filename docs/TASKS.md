@@ -210,17 +210,23 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 
 ### P · 分页和锁定
 
-- [ ] **P01 无限制计数**（45 + 55 = 100 行）\
+P01–P06 已完成。JDK 21 下运行 `./gradlew clean build -PrequirePostgres`，SQL 模块 367 项、Vert.x 模块 118 项全部通过，后者含 PostgreSQL 17.12 真库用例 34 项。无失败或跳过。
+
+- **P01** 查看普通查询与分组、去重查询的计数计划，以及关联过滤器在先计数再取数时的结果。[QueryPlan](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/QueryPlan.java) · [PostgresFilterTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresFilterTest.java)
+- **P02–P04** 查看同连接分页、取消计数后的归还、尾页反向偏移和 Slice 的多取一行判定。[ReactivePages](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactivePages.java) · [PostgresPageTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresPageTest.java) · [PostgresBookQueryTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresBookQueryTest.java)
+- **P05–P06** 查看自定义页工厂的编译边界，以及普通查询和分页查询在外层事务结束前的锁冲突。[ReactiveQueryCompilationTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveQueryCompilationTest.java) · [PostgresLockTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresLockTest.java)
+
+- [x] **P01 无限制计数**（45 + 55 = 100 行）\
   对照 `fetchUnlimitedCount` 去掉不应参与计数的排序、limit、offset。覆盖已有分页的查询，确保不修改原查询。
-- [ ] **P02 标准页**（50 + 60 = 110 行）\
+- [x] **P02 标准页**（50 + 60 = 110 行）\
   同一连接顺序执行 count 和数据查询。按固定数据集核对空页、越界页和普通页的 SQL 条数与总数。
-- [ ] **P03 尾页反向排序**（45 + 50 = 95 行）\
+- [x] **P03 尾页反向排序**（45 + 50 = 95 行）\
   将反向偏移计算与异步执行分离。最后一页不足整页时，断言按指定顺序返回的 ID 和实际条数。
-- [ ] **P04 Slice**（45 + 50 = 95 行）\
+- [x] **P04 Slice**（45 + 50 = 95 行）\
   按上游 `fetchSlice` 判定前后页，覆盖刚好满页和多一条的边界。日志中不出现 count。
-- [ ] **P05 分页回调隔离**（40 + 50 = 90 行）\
+- [x] **P05 分页回调隔离**（40 + 50 = 90 行）\
   自定义页工厂只拿行和分页元数据。编译反例禁止经 `PageSource.getSqlClient()` 取回 JDBC Client。
-- [ ] **P06 锁定查询**（35 + 70 = 105 行）\
+- [x] **P06 锁定查询**（35 + 70 = 105 行）\
   `FOR UPDATE` 绑定写连接。真库用两条独立连接和有界锁等待验证，外层事务结束前竞争写受阻，结束后可以写入。
 
 ### T · PostgreSQL 类型

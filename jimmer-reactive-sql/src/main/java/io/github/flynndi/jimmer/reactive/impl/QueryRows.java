@@ -1,13 +1,17 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
+import org.babyfish.jimmer.sql.fetcher.impl.AssociationFetch;
+import org.babyfish.jimmer.sql.fetcher.impl.AssociationQueries;
 import org.babyfish.jimmer.sql.fetcher.impl.ColumnAccessors;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherUtil;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.Readers;
+import org.jspecify.annotations.Nullable;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -17,7 +21,26 @@ import java.util.concurrent.CompletionStage;
 
 final class QueryRows {
 
-    private QueryRows() {}
+    private final ReactiveJSqlClientImplementor client;
+    private final @Nullable AssociationFetch fetch;
+    private final @Nullable AssociationQueries queries;
+
+    QueryRows(ReactiveJSqlClientImplementor client, List<Selection<?>> selections) {
+        this.client = client;
+        fetch = AssociationFetch.describe(client, selections);
+        queries = fetch != null ? AssociationQueries.forField(client, fetch.field()) : null;
+    }
+
+    <R> CompletionStage<List<R>> select(StatementExecution statements, QueryPlan<R> plan) {
+        var root = statements.select(plan);
+        if (fetch == null) {
+            return root.thenApply(rows -> read(client, plan, rows));
+        }
+        var loader = new AssociationLoader(fetch, queries, batch ->
+                statements.select(batch).thenApply(rows -> raw(client, batch, rows)));
+        return root.thenCompose(rows -> load(plan, raw(client, plan, rows), loader))
+                .thenApply(rows -> finish(plan, rows));
+    }
 
     static <R> List<R> read(ReactiveJSqlClientImplementor client, QueryPlan<R> plan, ReactiveResultSet result) {
         return finish(plan, raw(client, plan, result));

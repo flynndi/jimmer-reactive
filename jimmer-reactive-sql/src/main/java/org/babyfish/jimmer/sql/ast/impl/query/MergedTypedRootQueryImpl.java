@@ -132,7 +132,7 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
         );
     }
 
-    // Merged rendering visits the operands directly, bypassing each root's prepareSql.
+    // Merged rendering visits the operands directly. Prepare each root's filters before rendering.
     private void prepareBranches(AstContext context) {
         for (var branch : queries) {
             if (branch instanceof ConfigurableRootQueryImpl<?, ?> root) {

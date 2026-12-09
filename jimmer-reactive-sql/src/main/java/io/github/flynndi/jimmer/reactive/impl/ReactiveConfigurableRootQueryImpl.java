@@ -1,10 +1,16 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConfigurableRootQuery;
+import io.github.flynndi.jimmer.reactive.ReactivePageFactory;
 import io.github.flynndi.jimmer.reactive.ReactiveRootSelectable;
+import org.babyfish.jimmer.Slice;
 import org.babyfish.jimmer.sql.ast.query.ConfigurableRootQuery;
+import org.babyfish.jimmer.sql.ast.query.LockMode;
+import org.babyfish.jimmer.sql.ast.query.LockWait;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 
 final class ReactiveConfigurableRootQueryImpl<T extends TableLike<?>, R> extends ReactiveTypedRootQueryImpl<R>
@@ -25,6 +31,21 @@ final class ReactiveConfigurableRootQueryImpl<T extends TableLike<?>, R> extends
     }
 
     @Override
+    public CompletionStage<Slice<R>> fetchSlice(int limit, int offset) {
+        if (limit < 1 || limit == Integer.MAX_VALUE) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException(
+                    "limit must be positive and leave room for one extra row"));
+        }
+        if (offset < 0) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException("offset cannot be less than 0"));
+        }
+        return execution.execute(query.limit(limit + 1, offset), rows -> {
+            boolean isTail = rows.size() <= limit;
+            return new Slice<>(isTail ? rows : rows.subList(0, limit), offset == 0, isTail);
+        });
+    }
+
+    @Override
     public ReactiveConfigurableRootQueryImpl<T, R> offset(long offset) {
         return new ReactiveConfigurableRootQueryImpl<>(source, query.offset(offset));
     }
@@ -37,6 +58,31 @@ final class ReactiveConfigurableRootQueryImpl<T extends TableLike<?>, R> extends
     @Override
     public ReactiveConfigurableRootQueryImpl<T, R> distinct() {
         return new ReactiveConfigurableRootQueryImpl<>(source, query.distinct());
+    }
+
+    @Override
+    public CompletionStage<Long> fetchUnlimitedCount() {
+        return execution.unlimitedCount(query);
+    }
+
+    @Override
+    public <P> CompletionStage<P> fetchPage(int pageIndex, int pageSize, ReactivePageFactory<R, P> factory) {
+        return ReactivePages.fetch(execution, query, pageIndex, pageSize, factory);
+    }
+
+    @Override
+    public ReactiveConfigurableRootQuery<R> setReverseSortOptimizationEnabled(boolean enabled) {
+        return new ReactiveConfigurableRootQueryImpl<>(source, query.setReverseSortOptimizationEnabled(enabled));
+    }
+
+    @Override
+    public ReactiveConfigurableRootQuery<R> forUpdate(boolean forUpdate) {
+        return new ReactiveConfigurableRootQueryImpl<>(source, query.forUpdate(forUpdate));
+    }
+
+    @Override
+    public ReactiveConfigurableRootQuery<R> forUpdate(LockMode mode, LockWait wait) {
+        return new ReactiveConfigurableRootQueryImpl<>(source, query.forUpdate(mode, wait));
     }
 
     @Override

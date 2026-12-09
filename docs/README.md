@@ -204,7 +204,7 @@ Fetcher 的字段过滤回调还需要单独适配。官方 `JavaFieldFilter.app
 | --- | --- | --- |
 | `ReactiveMutableRootQuery<T>` | 继承原生 `MutableQuery`，复用条件、排序、分组和聚合过滤 | 链式方法返回响应式类型。`select` 转入 `ReactiveConfigurableRootQuery`，`exists()` 返回 `CompletionStage<Boolean>` |
 | `ReactiveRootSelectable` | 单列、二至九列和 `selectCount()` | `reselect` 回调只收到这个投影视图，普通根查询额外提供 `select(TupleMapper)` |
-| `ReactiveConfigurableRootQuery<R>` | 复用投影、去重和分页参数 | `limit`、`offset`、`distinct` 和 `reselect` 返回新查询 |
+| `ReactiveConfigurableRootQuery<R>` | 复用投影、排序、分页和锁选项 | `fetchPage`、`fetchSlice` 返回异步的 Jimmer `Page`、`Slice`，`forUpdate` 返回新的可配置查询 |
 | `ReactiveTypedRootQuery<R>` | 可配置查询和合并查询共用的终结操作 | `execute()` 返回 `CompletionStage<List<R>>`，单结果方法返回 `CompletionStage<R>` |
 | `ReactiveSimpleEntitySaveCommand<E>` | 复用保存模式、关联策略和事务检查配置 | `execute()` 返回 `CompletionStage<SimpleSaveResult<E>>`，串行写入并回填主键 |
 
@@ -213,7 +213,7 @@ Fetcher 的字段过滤回调还需要单独适配。官方 `JavaFieldFilter.app
 有三处容易绕过类型隔离，评审时要逐项检查。
 
 1. [MutableRootQuery](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/query/MutableRootQuery.java#L154) 虽然没有继承 `Executable`，却自行声明了同步 `exists()` 和 `exists(Connection)`，并继承了 `JdbcConfigurable`。[其实现](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/MutableRootQueryImpl.java#L521) 会执行 `select(1).limit(1).execute()`。响应式包装只复用构建步骤。相比之下，[MutableSubQuery.exists()](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/query/MutableSubQuery.java#L139) 返回 `Predicate`，可以复用。
-2. [reselect](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/query/ConfigurableRootQuery.java#L86) 会把原始根查询传给回调，[PageSource.getSqlClient()](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/PageSource.java#L17) 可以取回同步 Client。响应式 `reselect` 只传投影视图，分页回调另见 P 阶段。
+2. [reselect](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/query/ConfigurableRootQuery.java#L86) 会把原始根查询传给回调，[PageSource.getSqlClient()](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/PageSource.java#L17) 可以取回同步 Client。响应式 `reselect` 只传投影视图，自定义页工厂接收结果行、总行数和只含页码与页大小的 `ReactivePageSource`。
 3. [preExecute](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/ConfigurableRootQueryImpl.java#L488) 是私有方法，[AbstractEntitySaveCommandImpl](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/AbstractEntitySaveCommandImpl.java#L21) 是包私有抽象类。应在复制的 SQL 模块内提取共享的查询计划和保存配置读取接口，由响应式执行层消费。该接口只表达 SQL、参数、选择列和保存决策，避免依赖上层响应式类型。
 
 ### 为什么不扩展上游的同步接口
@@ -251,6 +251,10 @@ Hibernate Reactive 继承 ORM 的查询计划，把可能触发数据库访问�
 响应式查询沿用上游的实体、Draft、DTO、Table、Expression、Predicate、Selection、Fetcher 和元数据。方言渲染、纯标量转换、保存模式和保存结果也优先复用。客户端复用查询准备步骤。命令的异步调度与外部事务在响应式执行层实现。
 
 根查询的 `exists()` 忽略外层排序，保留影响行数的 JOIN、子查询内部排序与分页，并由方言限制为一行。
+
+`fetchPage(pageIndex, pageSize)` 的页码从 0 开始。普通页在同一连接上先计数，再读取本页，越界页只计数。独立调用 `fetchUnlimitedCount()` 会忽略根查询的排序、分页和锁，保留分组、去重和过滤语义。开启 `setReverseSortOptimizationEnabled(true)` 后，有排序的后半段页面可从尾部反向读取，再恢复调用方指定的顺序。`fetchSlice(limit, offset)` 多取一行判断是否到尾页，省去计数 SQL。[查询接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConfigurableRootQuery.java)
+
+需要跨语句持锁时，在框架开启的写事务内通过 `withConnection` 执行 `forUpdate()`。同一页的计数与取数沿用这条连接，行锁由取数 SQL 获取，持有到外层事务提交或回滚。普通分页同样沿用调用方的事务隔离级别。[PostgreSQL 行锁测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresLockTest.java)
 
 以下示例使用测试模型 [Book](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/model/Book.java) 和应用提供的 Vert.x PostgreSQL 连接池。当前内存行适配器通过 JDK 动态代理复用 Reader，支持 `int`、`long`、`String` 和 SQL NULL。T06 后按 [T07–T08](TASKS.md#t--postgresql-类型) 迁移到包私有的静态适配基类。支持的关联加载范围见[下节](#fetcher-和-save-command)。
 
@@ -299,7 +303,7 @@ CompletionStage<List<Tuple2<String, Long>>> repeated = reactiveClient.createQuer
 
 ### Fetcher 和 Save Command
 
-**整条查询的所有投影合计支持一项需要额外 SQL 的批量关联**，包括多对一、一对多和有限深度的递归子集合。`@IdView`、内存计算的 `@Formula` 和局部嵌入投影本身不占用这项额度，隐式依赖的关联仍按实际加载方式检查。根 SQL 已 JOIN 的引用可以和一项批量关联共存。JOIN 子树中仍需额外查询的字段、多项批量关联和分组分页暂不支持。
+**整条查询的所有投影合计支持一项需要额外 SQL 的批量关联**，包括多对一、一对多和有限深度的递归子集合。`@IdView`、内存计算的 `@Formula` 和局部嵌入投影本身不占用这项额度，隐式依赖的关联仍按实际加载方式检查。根 SQL 已 JOIN 的引用可以和一项批量关联共存。JOIN 子树中仍需额外查询的字段、多项批量关联和按父对象对关联集合分别分页暂不支持。
 
 全局过滤器仍由 Jimmer 应用。批量关联的字段过滤器仅支持排序。`depth(0)` 时仍校验过滤器，子集合保持未加载。仅取外键 ID 或通过 JOIN 加载的引用不接受字段过滤器。
 

@@ -57,7 +57,9 @@ public class QueryPlanTest {
     public void prepareWithoutConnection() {
         var query = (ConfigurableRootQueryImpl<?, ?>) query();
         var client = query.getMutableQuery().getSqlClient();
-        var result = query.prepareSql(new SqlBuilder(new AstContext(client)));
+        var builder = new SqlBuilder(new AstContext(client));
+        query.renderPreparedSql(builder);
+        var result = builder.build();
         assertEquals(SQL, result.get_1());
         assertEquals(List.of(TITLE, 1), result.get_2());
         assertNull(result.get_3());
@@ -146,10 +148,14 @@ public class QueryPlanTest {
                 .where(store.name().eq("MANNING"))
                 .select(store.id())
                 .limit(3, 4);
-        var plan = QueryPlan.prepare(MutableRootQueryImpl.forTable(client, book)
+        var query = MutableRootQueryImpl.forTable(client, book)
                 .where(book.edition().eq(2), book.store().id().in(ids), book.name().eq(TITLE))
                 .select(book.id())
-                .limit(5, 6));
+                .limit(5, 6);
+        var count = QueryPlan.unlimitedCount(query);
+        assertEquals(List.of(2, "MANNING", 3, 4L, TITLE), count.variables());
+        assertPositions(count);
+        var plan = QueryPlan.prepare(query);
         assertEquals(List.of(2, "MANNING", 3, 4L, TITLE, 5, 6L), plan.variables());
         assertPositions(plan);
     }

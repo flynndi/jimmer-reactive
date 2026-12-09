@@ -5,9 +5,9 @@ import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryRenderMode;
+import org.babyfish.jimmer.sql.ast.impl.query.TypedQueryImplementor;
+import org.babyfish.jimmer.sql.ast.query.ConfigurableRootQuery;
 import org.babyfish.jimmer.sql.ast.query.TypedRootQuery;
-import org.babyfish.jimmer.sql.fetcher.impl.AssociationFetch;
-import org.babyfish.jimmer.sql.fetcher.impl.AssociationQueries;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
@@ -64,21 +64,29 @@ record QueryExecution(
                 return CompletableFuture.completedFuture(finish.apply(List.of()));
             }
             var plan = QueryPlan.prepare(query, mode);
-            var fetch = AssociationFetch.describe(client, plan.selections());
-            var queries = fetch != null ? AssociationQueries.forField(client, fetch.field()) : null;
-            return onConnection(existing, statements -> {
-                var root = statements.select(plan);
-                if (fetch == null) {
-                    return root.thenApply(rows -> finish.apply(QueryRows.read(client, plan, rows)));
-                }
-                var loader = new AssociationLoader(fetch, queries, batch ->
-                        statements.select(batch).thenApply(rows -> QueryRows.raw(client, batch, rows)));
-                return root.thenCompose(rows -> QueryRows.load(plan, QueryRows.raw(client, plan, rows), loader))
-                        .thenApply(loaded -> finish.apply(QueryRows.finish(plan, loaded)));
-            });
+            var rows = rowsFor(query);
+            return onConnection(existing, statements -> rows.select(statements, plan).thenApply(finish));
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
         }
+    }
+
+    QueryRows rowsFor(TypedRootQuery<?> query) {
+        return new QueryRows(client, ((TypedQueryImplementor) query).getSelections());
+    }
+
+    CompletionStage<Long> unlimitedCount(ConfigurableRootQuery<?, ?> query) {
+        try {
+            var existing = binding != null ? binding.get() : null;
+            return onConnection(existing, statements -> unlimitedCount(statements, query));
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
+    CompletionStage<Long> unlimitedCount(StatementExecution statements, ConfigurableRootQuery<?, ?> query) {
+        var plan = QueryPlan.unlimitedCount(query);
+        return statements.select(plan).thenApply(rows -> QueryRows.read(client, plan, rows).getFirst());
     }
 
     <R> CompletionStage<R> onConnection(
