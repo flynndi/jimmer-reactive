@@ -238,7 +238,9 @@ PostgreSQL 使用 `$1`、`$2` 等占位符。Jimmer 0.12.6 的 `variablePosition
 
 ### Fetcher 和 Save Command
 
-**当前支持单个 Fetcher 投影下的一项批量关联**，包括通过外键加载多对一、通过反向外键加载一对多，以及指定有限深度的递归子集合。字段过滤器可设置排序，全局过滤器仍由 Jimmer 应用。多项关联同时加载、任意嵌套、无限递归、自定义递归策略、分组分页、仅选外键 ID 时的字段过滤和字段级 `where` 暂不支持。
+**单个 Fetcher 投影支持一项需要额外 SQL 的批量关联**，包括多对一、一对多和有限深度的递归子集合。`@IdView`、内存计算的 `@Formula` 和局部嵌入投影本身不占用这项额度，隐式依赖的关联仍按实际加载方式检查。根 SQL 已 JOIN 的引用可以和一项批量关联共存。JOIN 子树中仍需额外查询的字段、多项批量关联和分组分页暂不支持。
+
+全局过滤器仍由 Jimmer 应用。批量关联的字段过滤器仅支持排序。`depth(0)` 时仍校验过滤器，子集合保持未加载。仅取外键 ID 或通过 JOIN 加载的引用不接受字段过滤器。
 
 以[两层树的 PostgreSQL 对照测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresTreeParityTest.java)为例，客户端的 `EntityManager` 已包含 `TreeNode.class`。
 
@@ -254,7 +256,7 @@ CompletionStage<List<TreeNode>> roots = client.createQuery(node)
 ```
 
 1. [QueryExecution](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/impl/QueryExecution.java) 为一次执行借一条连接，或复用调用方的连接。先查根行，再根据父 ID `[1]` 和 `[2, 9]` 分两层查询。每批在上一批结束后才发出。
-2. [AssociationQueries](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationQueries.java) 为单父查询使用等值条件，多父查询额外选择父 ID 供分组。加载器生成的 PostgreSQL 多 ID 条件逐个绑定参数。业务查询或全局过滤器中的 `id.in(...)` 仍可能生成 `= any(?)`，对应的 `TypedList` 数组绑定留到 T04。
+2. [AssociationQueries](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationQueries.java) 为单父查询使用等值条件，多父查询额外选择父 ID 供分组。关联加载计划使用 Jimmer 的 `in` 渲染和标量绑定，保留属性转换、复合主键展开及分段。根查询中的 `id.in(...)`（包括全局过滤器）仍可能生成 `= any(?)`，对应的 `TypedList` 数组绑定留到 T04。
 3. [AssociationLoader](../jimmer-reactive-core/src/main/java/io/github/flynndi/jimmer/reactive/impl/AssociationLoader.java) 按首遇顺序去重并保留每个根行位置。异步等待时只保留不可变对象、ID 和索引。每层回填在独立的同步草稿上下文中解析完成，整棵树组装后再转换 DTO。已查且无结果的集合为空，达到深度上限后未查的集合保持未加载。
 4. 批次失败后停止派发。取消时等已提交的驱动调用结束，跳过返回行的映射与后续批次，再归还借用的连接。调用方传入的连接仍由调用方管理。
 

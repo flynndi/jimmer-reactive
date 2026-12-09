@@ -1,3 +1,4 @@
+// Jimmer Reactive: Share the JDBC fetch task predicate with reactive association planning.
 package org.babyfish.jimmer.sql.fetcher.impl;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -118,7 +119,7 @@ class FetcherContext {
             if (draft == null) {
                 return;
             }
-            if (!isFetchRequired(field)) {
+            if (!isFetchRequired(sqlClient, field)) {
                 return;
             }
             RecursionStrategy<?> recursionStrategy = field.getRecursionStrategy();
@@ -140,20 +141,20 @@ class FetcherContext {
             );
             task.add(draft);
         }
+    }
 
-        private boolean isFetchRequired(Field field) {
-            ImmutableProp prop = field.getProp();
-            if (!prop.getDependencies().isEmpty()) {
-                return false;
-            }
-            if (!prop.hasTransientResolver() && !prop.isAssociation(TargetLevel.ENTITY)) {
-                return false;
-            }
-            return !field.isSimpleField() || (
-                    !field.isRawId() &&
-                            sqlClient.getFilters().getFilter(field.getProp().getTargetType()) != null
-            );
+    static boolean isFetchRequired(JSqlClientImplementor sqlClient, Field field) {
+        ImmutableProp prop = field.getProp();
+        if (!prop.getDependencies().isEmpty()) {
+            return false;
         }
+        if (!prop.hasTransientResolver() && !prop.isAssociation(TargetLevel.ENTITY)) {
+            return false;
+        }
+        return !field.isSimpleField() || (
+                !field.isRawId() &&
+                        sqlClient.getFilters().getFilter(field.getProp().getTargetType()) != null
+        );
     }
 
     public void execute() {

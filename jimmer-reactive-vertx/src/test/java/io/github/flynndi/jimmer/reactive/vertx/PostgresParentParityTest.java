@@ -6,6 +6,7 @@ import io.vertx.pgclient.spi.PgDriver;
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.sql.JSqlClient;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.FilterArgs;
 import org.babyfish.jimmer.sql.model.*;
@@ -37,24 +38,53 @@ class PostgresParentParityTest extends PostgresTestSupport {
         }
     };
 
-    @Test
-    void missingFilteredParentMatchesJdbc(@TempDir Path dir) throws Exception {
-        var reference = JdbcReference.run(getClass(), dir);
+    private final List<String> statements = new ArrayList<>();
+    private final List<List<Object>> bindings = new ArrayList<>();
+
+    private ReactiveJSqlClient client() throws Exception {
         await(pool.query(CREATE).execute());
         await(pool.query(INSERT).execute());
-        var bindings = new ArrayList<List<Object>>();
-        var client = ReactiveJSqlClient.newBuilder().setDialect(new PostgresDialect())
+        return ReactiveJSqlClient.newBuilder().setDialect(new PostgresDialect())
                 .setEntityManager(new EntityManager(TreeNode.class)).addFilters(FILTER)
                 .setConnectionManager(VertxReactiveConnection.manager(pool, PgDriver.INSTANCE))
                 .setExecutor((c, sql, args) -> {
+                    statements.add(sql);
                     bindings.add(args);
                     return ReactiveExecutor.DEFAULT.select(c, sql, args);
                 }).build();
+    }
+
+    @Test
+    void missingFilteredParentMatchesJdbc(@TempDir Path dir) throws Exception {
+        var reference = JdbcReference.run(getClass(), dir);
+        var client = client();
         var nodes = await(client.createQuery(NODE).where(NODE.id().ge(11L))
                 .orderBy(NODE.id()).select(NODE.fetch(FETCH)).execute());
         assertEquals(List.of(List.of(11L, "hidden"), List.of(2L, 9L, "hidden")), bindings);
         assertEquals("[11:visible, 12:null, 13:visible, 14:null]", snapshot(nodes));
         assertEquals(Files.readString(reference), snapshot(nodes));
+    }
+
+    @Test
+    void joinedParentsRespectGlobalFiltersAndLeaveOneBatchForChildren() throws Exception {
+        var client = client();
+        for (var mode : List.of(ReferenceFetchType.JOIN_ALWAYS, ReferenceFetchType.JOIN_IF_NO_CACHE)) {
+            var joined = TreeNodeFetcher.$.parent(mode, TreeNodeFetcher.$.name());
+            statements.clear();
+            var rows = await(client.createQuery(NODE).where(NODE.id().ge(11L))
+                    .orderBy(NODE.id()).select(NODE.fetch(joined)).execute());
+            assertEquals("[11:visible, 12:null, 13:visible, 14:null]", snapshot(rows));
+            assertEquals(1, statements.size());
+            assertTrue(statements.getFirst().contains(" join "), statements::toString);
+
+            statements.clear();
+            var both = joined.childNodes(TreeNodeFetcher.$.name());
+            rows = await(client.createQuery(NODE).orderBy(NODE.id()).select(NODE.fetch(both)).execute());
+            assertEquals(2, statements.size());
+            assertEquals(List.of("A", "C"), rows.getFirst().childNodes().stream().map(TreeNode::name).toList());
+            assertEquals("visible", rows.get(1).parent().name());
+            assertTrue(rows.get(1).childNodes().isEmpty());
+        }
     }
 
     private static String snapshot(List<TreeNode> rows) {

@@ -1,4 +1,4 @@
-// Jimmer Reactive: Scope ORDER BY suppression to the outer query.
+// Jimmer Reactive: Scope root ORDER BY suppression and scalar IN binding to a single plan.
 package org.babyfish.jimmer.sql.ast.impl;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -41,6 +41,8 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
 
     private final QueryRenderMode queryRenderMode;
 
+    private final boolean scalarInLists;
+
     private int modCount;
 
     private TableAliasScope tableAliasScope;
@@ -54,8 +56,17 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
     }
 
     public AstContext(JSqlClientImplementor sqlClient, QueryRenderMode queryRenderMode) {
+        this(sqlClient, queryRenderMode, false);
+    }
+
+    public AstContext(JSqlClientImplementor sqlClient, QueryRenderMode queryRenderMode, boolean scalarInLists) {
         this.sqlClient = sqlClient;
         this.queryRenderMode = queryRenderMode;
+        this.scalarInLists = scalarInLists;
+    }
+
+    public boolean isScalarInListRequired() {
+        return scalarInLists;
     }
 
     public JSqlClientImplementor getSqlClient() {

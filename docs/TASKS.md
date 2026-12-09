@@ -234,7 +234,7 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 - [ ] **T03 时间**（40 + 55 = 95 行）\
   比对一个本地时间与一个带时区时间。固定数据库会话时区，断言时刻和小数秒精度。
 - [ ] **T04 数组**（50 + 55 = 105 行）\
-  验证一种 PostgreSQL 数组的 NULL、空数组和多元素往返，全程不调用 `Connection.createArrayOf`。覆盖全局过滤器 `id.in(...)` 在根和关联查询中生成 `= any(?)` 的场景，验证 `TypedList` 能转换为 Vert.x 接受的数组。
+  验证一种 PostgreSQL 数组的 NULL、空数组和多元素往返，全程不调用 `Connection.createArrayOf`。验证根查询及全局过滤器 `id.in(...)` 产生的 `TypedList` 能转换为 Vert.x 接受的数组。关联加载当前使用标量绑定，恢复 `= any(?)` 前须复测属性转换、复合主键和 IN 分段。
 - [ ] **T05 JSONB**（50 + 60 = 110 行）\
   为 Vert.x PG 提供不依赖 `PGobject` 的方言或 JSON 适配，覆盖 JSON 基础类型、双向转换、`jsonReader` 与 `unknownReader` 回退。在无 PG JDBC 的运行时验证对象往返、SQL NULL、JSON null 和问号运算符，不得抛 `NoClassDefFoundError`。
 - [ ] **T06 标量转换**（40 + 55 = 95 行）\

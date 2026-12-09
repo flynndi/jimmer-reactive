@@ -1,3 +1,4 @@
+// Jimmer Reactive: Let association plans opt out of array binding for IN predicates.
 package org.babyfish.jimmer.sql.ast.impl.render;
 
 import org.babyfish.jimmer.sql.ast.Expression;
@@ -314,7 +315,9 @@ public class ComparisonPredicates {
         }
         // ANY compares scalar elements, not whole arrays. Keep array-valued operands
         // as separate IN parameters, which also allows arrays of different lengths.
+        AstContext ctx = builder.getAstContext();
         if (getters.size() == 1 && dialect.isAnyEqualityOfArraySupported() &&
+                (ctx == null || !ctx.isScalarInListRequired()) &&
                 !isArraySqlType(getters.get(0).metadata().getSqlType())) {
             ValueGetter getter = getters.get(0);
             String sqlType = getter.metadata().getSqlTypeName();

@@ -50,7 +50,9 @@ public record QueryPlan<R>(
     public static <R> QueryPlan<R> prepare(ConfigurableRootQuery<?, R> query, QueryRenderMode mode) {
         var impl = implementation(query);
         var root = impl.getMutableQuery();
-        var result = impl.prepareSql(SqlBuilder.withVariablePositions(new AstContext(root.getSqlClient(), mode)));
+        // Keep Jimmer's key conversion and tuple rendering without binding JDBC arrays for association loads.
+        var context = new AstContext(root.getSqlClient(), mode, root.getPurpose() == ExecutionPurpose.LOAD);
+        var result = impl.prepareSql(SqlBuilder.withVariablePositions(context));
         return new QueryPlan<>(
                 result.get_1(), result.get_2(), result.get_3(),
                 impl.getSelections(), impl.getTupleCreator(), root.getPurpose(), impl.getForUpdate()

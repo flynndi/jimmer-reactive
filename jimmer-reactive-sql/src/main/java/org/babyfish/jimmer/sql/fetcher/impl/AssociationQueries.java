@@ -2,8 +2,6 @@ package org.babyfish.jimmer.sql.fetcher.impl;
 
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.sql.ast.Expression;
-import org.babyfish.jimmer.sql.ast.Predicate;
-import org.babyfish.jimmer.sql.ast.impl.ExpressionImplementor;
 import org.babyfish.jimmer.sql.ast.impl.query.FilterLevel;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
@@ -57,7 +55,7 @@ public final class AssociationQueries {
         Expression<Object> key = children ?
                 target.inverseGetAssociatedId(prop) :
                 target.get(prop.getTargetType().getIdProp().getName());
-        query.where(matches(key, ids));
+        query.where(key.in(ids));
         query.setOrderByPriority(MutableRootQueryImpl.ORDER_BY_PRIORITY_PROP_FILTER);
         query.orderBy(orders);
         query.setOrderByPriority(MutableRootQueryImpl.ORDER_BY_PRIORITY_GLOBAL_FILTER);
@@ -75,19 +73,5 @@ public final class AssociationQueries {
         return children && ids.size() > 1 ?
                 QueryPlan.prepare(query.select(key, selection)) :
                 QueryPlan.prepare(query.select(selection));
-    }
-
-    private Predicate matches(Expression<Object> key, List<Object> ids) {
-        if (ids.size() == 1) {
-            return key.eq(ids.getFirst());
-        }
-        if (!client.getDialect().isAnyEqualityOfArraySupported()) {
-            return key.in(ids);
-        }
-        // Keep separate parameters instead of binding a JDBC TypedList for PostgreSQL ANY.
-        var type = ((ExpressionImplementor<Object>) key).getType();
-        return key.expressionIn(ids.stream().map(id ->
-                Expression.any().sql(type, "%v", ctx -> ctx.value(id))
-        ).toList());
     }
 }

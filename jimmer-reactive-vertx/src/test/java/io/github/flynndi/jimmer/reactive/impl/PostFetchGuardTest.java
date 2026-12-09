@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive.impl;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
+import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
 import org.babyfish.jimmer.sql.model.TreeNodeTable;
@@ -27,6 +28,22 @@ class PostFetchGuardTest {
                 cfg.filter(args -> args.where(args.getTable().id().eq(10L)))), "ID-only");
         assertRejected(TreeNodeFetcher.$.childNodes(TreeNodeFetcher.$.name(), cfg ->
                 cfg.filter(args -> args.where(args.getTable().id().eq(10L)))), "orderBy");
+    }
+
+    @Test
+    void validatesPredicatesEvenWhenRecursionStopsAtTheRoot() {
+        assertRejected(TreeNodeFetcher.$.recursiveChildNodes(cfg -> cfg.depth(0)
+                .filter(args -> args.where(args.getTable().id().eq(10L)))), "orderBy");
+    }
+
+    @Test
+    void validatesJoinedFieldsBeforeBorrowing() {
+        var node = TreeNodeFetcher.$;
+        var filtered = node.parent(node, cfg -> cfg.filter(args -> args.where(args.getTable().id().eq(10L))));
+        assertRejected(node.parent(ReferenceFetchType.JOIN_ALWAYS, filtered), "ID-only");
+        assertRejected(node.parent(ReferenceFetchType.JOIN_ALWAYS, node.childNodes()), "additional SQL");
+        assertRejected(node.parent(node.name(), cfg -> cfg.fetchType(ReferenceFetchType.JOIN_ALWAYS)
+                .filter(args -> args.where(args.getTable().id().eq(10L)))), "JOIN");
     }
 
     private void assertRejected(Fetcher<TreeNode> fetcher, String message) {

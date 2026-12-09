@@ -14,6 +14,19 @@ import static org.junit.jupiter.api.Assertions.*;
 class RecursiveFetchTest {
 
     @Test
+    void zeroDepthAllowsOrderingWithoutLoadingChildren() {
+        var connection = new PendingTreeConnection();
+        var node = TreeNodeTable.$;
+        var tree = TreeNodeFetcher.$.name().recursiveChildNodes(cfg ->
+                cfg.depth(0).filter(args -> args.orderBy(args.getTable().id())));
+        var result = PendingTreeConnection.client(connection).createQuery(node)
+                .select(node.fetch(tree)).execute().toCompletableFuture();
+        connection.reply(row(1L, "root"));
+        assertFalse(ImmutableObjects.isLoaded(result.resultNow().getFirst(), TreeNodeProps.CHILD_NODES));
+        assertEquals(1, connection.bindings.size());
+    }
+
+    @Test
     void recursesInOwnerOrderAndLeavesTheLastLevelUnloaded() {
         var connection = new PendingTreeConnection();
         var node = TreeNodeTable.$;
