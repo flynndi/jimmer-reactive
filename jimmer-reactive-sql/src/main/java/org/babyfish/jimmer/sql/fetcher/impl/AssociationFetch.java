@@ -1,6 +1,7 @@
 package org.babyfish.jimmer.sql.fetcher.impl;
 
 import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.runtime.DraftSpi;
 import org.babyfish.jimmer.sql.ManyToOne;
 import org.babyfish.jimmer.sql.OneToMany;
 import org.babyfish.jimmer.sql.ast.Selection;
@@ -10,29 +11,33 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
-/** A single SELECT-loaded association on the root projection. */
-public record AssociationFetch(Field field, int batchSize, int depth) {
+/** One SELECT-loaded association and its zero-based position in the root projection. */
+public record AssociationFetch(Field field, int batchSize, int depth, int selectionIndex) {
 
     public static @Nullable AssociationFetch describe(JSqlClientImplementor client, List<Selection<?>> selections) {
-        for (var item : selections) {
-            if (item instanceof FetcherSelection<?> projection) {
+        AssociationFetch fetch = null;
+        for (int i = 0; i < selections.size(); i++) {
+            if (selections.get(i) instanceof FetcherSelection<?> projection) {
                 var inspector = new Inspector(client);
                 inspector.visit(projection.getFetcher());
                 if (inspector.selected != null) {
-                    if (selections.size() != 1) {
-                        throw unsupported("multiple selections");
-                    }
                     if (inspector.hasBranches) {
                         throw unsupported("type branches");
                     }
-                    return describe(client, inspector.selected);
+                    var candidate = describe(client, inspector.selected, i);
+                    if (candidate != null) {
+                        if (fetch != null) {
+                            throw unsupported("multiple associations");
+                        }
+                        fetch = candidate;
+                    }
                 }
             }
         }
-        return null;
+        return fetch;
     }
 
-    private static @Nullable AssociationFetch describe(JSqlClientImplementor client, Field selected) {
+    private static @Nullable AssociationFetch describe(JSqlClientImplementor client, Field selected, int selectionIndex) {
         var prop = selected.getProp();
         boolean parent = prop.getPrimaryAnnotationType() == ManyToOne.class && prop.isColumnDefinition();
         boolean children = prop.getPrimaryAnnotationType() == OneToMany.class &&
@@ -64,11 +69,12 @@ public record AssociationFetch(Field field, int batchSize, int depth) {
             }
             return null;
         }
-        int size = selected.getBatchSize();
-        if (size == 0) {
-            size = selected.getProp().isColumnDefinition() ? client.getDefaultBatchSize() : client.getDefaultListBatchSize();
-        }
-        return new AssociationFetch(selected, size, depth);
+        int size = FetcherTask.determineBatchSize(client, selected);
+        return new AssociationFetch(selected, size, depth, selectionIndex);
+    }
+
+    public void setDraftProp(DraftSpi draft, Object value) {
+        FetcherTask.setDraftProp(draft, value, field);
     }
 
     // Use the same JOIN traversal and depth cutoff as the SQL renderer and row reader.

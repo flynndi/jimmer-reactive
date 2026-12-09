@@ -1,3 +1,4 @@
+// Jimmer Reactive: Expose raw projection access before the final tuple mapping.
 package org.babyfish.jimmer.sql.fetcher.impl;
 
 import org.babyfish.jimmer.runtime.ImmutableSpi;
@@ -7,7 +8,7 @@ import org.babyfish.jimmer.sql.runtime.TupleCreator;
 
 import java.util.Map;
 
-class ColumnAccessors {
+public final class ColumnAccessors {
 
     private ColumnAccessors() {}
 
@@ -173,7 +174,13 @@ class ColumnAccessors {
         throw new AssertionError("Internal bug");
     }
 
-    public static Object set(Object row, Map<Integer, Object> indexValueMap, TupleCreator<?> tupleCreator) {
+    static Object set(Object row, Map<Integer, Object> indexValueMap, TupleCreator<?> tupleCreator) {
+        Object raw = setRaw(row, indexValueMap, tupleCreator);
+        return tupleCreator != null && raw != null ? tupleCreator.createTuple((Object[]) raw) : raw;
+    }
+
+    /** Replaces projected values while keeping mapper arguments available for later DTO conversion. */
+    public static Object setRaw(Object row, Map<Integer, Object> indexValueMap, TupleCreator<?> tupleCreator) {
         if (row == null) {
             return null;
         }
@@ -182,7 +189,7 @@ class ColumnAccessors {
             for (Map.Entry<Integer, Object> e : indexValueMap.entrySet()) {
                 args[e.getKey()] = e.getValue();
             }
-            return tupleCreator.createTuple(args);
+            return args;
         }
         if (row instanceof ImmutableSpi) {
             if (indexValueMap.size() != 1 || !indexValueMap.containsKey(0)) {

@@ -1,3 +1,4 @@
+// Jimmer Reactive: Prepare merged branches and record bind positions without acquiring a connection.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
 import org.babyfish.jimmer.sql.ast.Expression;
@@ -208,6 +209,29 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
         );
     }
 
+    QueryPlan<R> preparePlan(QueryRenderMode mode) {
+        AstContext context = new AstContext(sqlClient, mode);
+        prepareBranches(context);
+        var result = preExecute(SqlBuilder.withVariablePositions(context));
+        return new QueryPlan<>(
+                result.get_1(), result.get_2(), result.get_3(),
+                selections, tupleCreator, ExecutionPurpose.QUERY, forUpdate
+        );
+    }
+
+    // Merged rendering visits the operands directly, bypassing each root's prepareSql.
+    private void prepareBranches(AstContext context) {
+        for (var branch : queries) {
+            if (branch instanceof ConfigurableRootQueryImpl<?, ?> root) {
+                root.prepareAnalyzer(context);
+            } else if (branch instanceof MergedTypedRootQueryImpl<?> merged) {
+                merged.prepareBranches(context);
+            } else {
+                throw new IllegalArgumentException("Unsupported merged query branch");
+            }
+        }
+    }
+
     private Tuple3<String, List<Object>, List<Integer>> preExecute(SqlBuilder builder) {
         builder.setQueryAnalysis(QueryAnalyzer.analyze(builder.getAstContext(), this));
         renderTo(builder);
@@ -260,6 +284,11 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
     @Override
     public List<Selection<?>> getSelections() {
         return selections;
+    }
+
+    @Override
+    public TupleCreator<?> getTupleCreator() {
+        return tupleCreator;
     }
 
     @Override

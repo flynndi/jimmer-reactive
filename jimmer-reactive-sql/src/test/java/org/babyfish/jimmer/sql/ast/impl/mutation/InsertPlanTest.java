@@ -41,6 +41,22 @@ class InsertPlanTest {
     }
 
     @Test
+    void delegatesReturningSqlToTheConfiguredDialect() {
+        var dialect = new PostgresDialect() {
+            @Override
+            public void insertReturning(InsertReturningContext ctx) {
+                super.insertReturning(ctx.sql("/* dialect */ "));
+            }
+        };
+        var task = TaskDraft.$.produce(d -> d.setTaskName("task").applyOwner(w -> w.setName("New")));
+        var plan = InsertPlan.prepare(client(dialect, SqlFormatter.SIMPLE), (ImmutableSpi) task, TaskProps.OWNER.unwrap())
+                .withForeignKey(42L);
+        assertEquals("/* dialect */ insert into TASK(NAME, OWNER_ID) values(?, ?) returning ID", plan.sql());
+        assertEquals(List.of("task", 42L), plan.variables());
+        assertEquals(List.of(plan.sql().indexOf('?') + 1, plan.sql().lastIndexOf('?') + 1), plan.variablePositions());
+    }
+
+    @Test
     void offsetsIncludeParameterSuffixes() {
         var dialect = new PostgresDialect() {
             @Override public String jdbcParameter(Class<?> type) {

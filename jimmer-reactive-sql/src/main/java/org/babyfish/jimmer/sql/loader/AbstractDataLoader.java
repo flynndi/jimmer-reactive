@@ -1,3 +1,4 @@
+// Jimmer Reactive: Share target-batch predicates, filters and ordering before execution.
 package org.babyfish.jimmer.sql.loader;
 
 import org.babyfish.jimmer.impl.util.CollectionUtils;
@@ -580,7 +581,7 @@ public abstract class AbstractDataLoader {
                 q.where(fkExpr.isNotNull());
                 applyPropFilter(q, targetTable, sourceIds);
                 applyGlobalFilter(q, targetTable);
-                applyDefaultOrder(q, targetTable);
+                applyDefaultOrder(q, targetTable, prop);
                 return q.select(fkExpr);
             }).execute(con);
             return Utils.toMap(sourceId, targetIds);
@@ -594,7 +595,7 @@ public abstract class AbstractDataLoader {
                     q.where(fkExpr.isNotNull());
                     applyPropFilter(q, targetTable, sourceIds);
                     applyGlobalFilter(q, targetTable);
-                    applyDefaultOrder(q, targetTable);
+                    applyDefaultOrder(q, targetTable, prop);
                     return q.select(pkExpr, fkExpr);
                 }).execute(con);
         return Tuple2.toMap(tuples);
@@ -610,7 +611,7 @@ public abstract class AbstractDataLoader {
                     q.where(sourceIdExpr.eq(sourceId));
                     applyPropFilter(q, association.target(), sourceIds);
                     applyGlobalFilter(q, association.target());
-                    applyDefaultOrder(q, association.target());
+                    applyDefaultOrder(q, association.target(), prop);
                     return q.select(targetIdExpr);
                 }).limit(limit, offset).execute(con);
                 return Utils.toTuples(sourceId, targetIds);
@@ -626,7 +627,7 @@ public abstract class AbstractDataLoader {
                                 q.where(sourceIdExpr.eq(sourceId));
                                 applyPropFilter(q, association.target(), Collections.singletonList(sourceId));
                                 applyGlobalFilter(q, association.target());
-                                applyDefaultOrder(q, association.target());
+                                applyDefaultOrder(q, association.target(), prop);
                                 return q.select(sourceIdExpr, targetIdExpr);
                             }).limit(limit, offset);
                 }
@@ -638,7 +639,7 @@ public abstract class AbstractDataLoader {
                 q.where(sourceIdExpr.in(sourceIds));
                 applyPropFilter(q, association.target(), sourceIds);
                 applyGlobalFilter(q, association.target());
-                applyDefaultOrder(q, association.target());
+                applyDefaultOrder(q, association.target(), prop);
                 return q.select(sourceIdExpr, targetIdExpr);
             }).execute(con);
         }
@@ -655,11 +656,7 @@ public abstract class AbstractDataLoader {
     @SuppressWarnings("unchecked")
     private List<ImmutableSpi> queryTargets(Collection<Object> targetIds) {
         return Queries.createQuery(sqlClient, prop.getTargetType(), ExecutionPurpose.LOAD, FilterLevel.IGNORE_ALL, (q, target) -> {
-            Expression<Object> idExpr = target.get(targetIdProp.getName());
-            q.where(idExpr.in(targetIds));
-            applyPropFilter(q, target, targetIds);
-            applyGlobalFilter(q, target);
-            applyDefaultOrder(q, target);
+            filterTargetBatch(q, target, prop, targetIds, false, () -> applyPropFilter(q, target, targetIds));
             return q.select(
                     new FetcherSelectionImpl<>((Table<ImmutableSpi>)target, path, fetcher)
             );
@@ -674,11 +671,7 @@ public abstract class AbstractDataLoader {
         if (sourceIds.size() == 1) {
             Object sourceId = CollectionUtils.first(sourceIds);
             List<R> results = Queries.createQuery(sqlClient, prop.getTargetType(), ExecutionPurpose.LOAD, FilterLevel.IGNORE_ALL, (q, target) -> {
-                Expression<Object> sourceIdExpr = target.inverseGetAssociatedId(prop);
-                q.where(sourceIdExpr.eq(sourceId));
-                applyPropFilter(q, target, sourceIds);
-                applyGlobalFilter(q, target);
-                applyDefaultOrder(q, target);
+                filterBySourceIds(q, target, sourceIds);
                 return q.select((Selection<R>) valueExpressionGetter.apply((Table<ImmutableSpi>) target));
             }).limit(limit, offset).execute(con);
             return Utils.toTuples(sourceId, results);
@@ -689,27 +682,41 @@ public abstract class AbstractDataLoader {
             for (Object sourceId : sourceIds) {
                 queries[index++] =
                         Queries.createQuery(sqlClient, prop.getTargetType(), ExecutionPurpose.LOAD, FilterLevel.IGNORE_ALL, (q, target) -> {
-                            Expression<Object> sourceIdExpr = target.inverseGetAssociatedId(prop);
-                            q.where(sourceIdExpr.eq(sourceId));
-                            applyPropFilter(q, target, Collections.singletonList(sourceId));
-                            applyGlobalFilter(q, target);
-                            applyDefaultOrder(q, target);
+                            Collection<Object> keys = Collections.singletonList(sourceId);
+                            Expression<Object> sourceIdExpr = filterBySourceIds(q, target, keys);
                             return q.select(sourceIdExpr, (Selection<R>) valueExpressionGetter.apply((Table<ImmutableSpi>) target));
                         }).limit(limit, offset);
             }
             return MergedTypedRootQueryImpl.of("union all", queries).execute(con);
         }
         return Queries.createQuery(sqlClient, prop.getTargetType(), ExecutionPurpose.LOAD, FilterLevel.IGNORE_ALL, (q, target) -> {
-            Expression<Object> sourceIdExpr = target.inverseGetAssociatedId(prop);
-            q.where(sourceIdExpr.in(sourceIds));
-            applyPropFilter(q, target, sourceIds);
-            applyGlobalFilter(q, target);
-            applyDefaultOrder(q, target);
+            Expression<Object> sourceIdExpr = filterBySourceIds(q, target, sourceIds);
             return q.select(sourceIdExpr, (Selection<R>) valueExpressionGetter.apply((Table<ImmutableSpi>) target));
         }).execute(con);
     }
 
-    private void applyGlobalFilter(Sortable sortable, Table<?> table) {
+    private Expression<Object> filterBySourceIds(MutableQuery query, Table<?> target, Collection<Object> ids) {
+        return filterTargetBatch(query, target, prop, ids, true, () -> applyPropFilter(query, target, ids));
+    }
+
+    /** Configure the root target-table query before selecting its value and optional grouping key. */
+    public static Expression<Object> filterTargetBatch(
+            MutableQuery query, Table<?> target, ImmutableProp prop, Collection<Object> ids,
+            boolean bySourceId, Runnable applyFieldFilter
+    ) {
+        Expression<Object> key = bySourceId ?
+                target.inverseGetAssociatedId(prop) :
+                target.get(prop.getTargetType().getIdProp().getName());
+        query.where(bySourceId && ids.size() == 1 ? key.eq(CollectionUtils.first(ids)) : key.in(ids));
+        applyFieldFilter.run();
+        // A field's ordering can refer to a fluent TableProxy. Global filters need its bound root table.
+        var root = ((AbstractMutableQueryImpl) query).getTableLikeImplementor();
+        applyGlobalFilter(query, (TableImplementor<?>) root);
+        applyDefaultOrder(query, target, prop);
+        return key;
+    }
+
+    private static void applyGlobalFilter(Sortable sortable, Table<?> table) {
         AbstractMutableQueryImpl query = (AbstractMutableQueryImpl) sortable;
         query.setOrderByPriority(AbstractMutableQueryImpl.ORDER_BY_PRIORITY_GLOBAL_FILTER);
         TableImplementor<?> tableImplementor = null;
@@ -744,16 +751,13 @@ public abstract class AbstractDataLoader {
         }
     }
 
-    private void applyDefaultOrder(
-            MutableQuery query,
-            Table<?> table
-    ) {
+    private static void applyDefaultOrder(MutableQuery query, Table<?> table, ImmutableProp prop) {
         if (((AbstractMutableQueryImpl)query).getAcceptedOrderByPriority() >
                 AbstractMutableQueryImpl.ORDER_BY_PRIORITY_STATEMENT) {
             return;
         }
         List<OrderedItem> orderedItems = prop.getOrderedItems();
-        if (!orderedItems.isEmpty() && !remote) {
+        if (!orderedItems.isEmpty() && !prop.isRemote()) {
             for (OrderedItem orderedItem : orderedItems) {
                 Expression<?> expr = table.get(orderedItem.getProp().getName());
                 OrderMode orderMode = OrderMode.ASC;

@@ -3,7 +3,7 @@ package io.github.flynndi.jimmer.reactive.impl;
 import org.babyfish.jimmer.runtime.DraftSpi;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.runtime.Internal;
-import org.babyfish.jimmer.sql.fetcher.Field;
+import org.babyfish.jimmer.sql.fetcher.impl.AssociationFetch;
 import org.babyfish.jimmer.sql.fetcher.impl.Ids;
 
 import java.util.ArrayList;
@@ -15,14 +15,14 @@ import java.util.function.Function;
 /** Per-level row positions, in first-seen key order. Null foreign keys need no query. */
 final class AssociationIndex {
 
-    private final Field field;
+    private final AssociationFetch fetch;
     private final List<?> rows;
     private final Map<Object, List<Integer>> positions = new LinkedHashMap<>();
 
-    AssociationIndex(Field field, List<?> rows) {
-        this.field = field;
+    AssociationIndex(AssociationFetch fetch, List<?> rows) {
+        this.fetch = fetch;
         this.rows = rows;
-        var prop = field.getProp();
+        var prop = fetch.field().getProp();
         for (int i = 0; i < rows.size(); i++) {
             var row = (ImmutableSpi) rows.get(i);
             if (row == null) {
@@ -40,15 +40,11 @@ final class AssociationIndex {
     // Resolve every draft before returning to the asynchronous query chain.
     List<?> attach(Function<Object, Object> valueForKey) {
         return Internal.requiresNewDraftContext(ctx -> {
-            var prop = field.getProp().getId();
             positions.forEach((key, indices) -> {
                 Object value = valueForKey.apply(key);
                 for (int i : indices) {
                     DraftSpi draft = ctx.toDraftObject(rows.get(i));
-                    draft.__set(prop, value);
-                    if (!field.isImplicit()) {
-                        draft.__show(prop, true);
-                    }
+                    fetch.setDraftProp(draft, value);
                 }
             });
             return ctx.resolveList(rows);

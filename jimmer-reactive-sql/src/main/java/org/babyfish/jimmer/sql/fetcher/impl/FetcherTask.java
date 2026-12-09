@@ -1,3 +1,4 @@
+// Jimmer Reactive: Share batch sizing and draft assignment with asynchronous fetching.
 package org.babyfish.jimmer.sql.fetcher.impl;
 
 import org.babyfish.jimmer.meta.*;
@@ -38,7 +39,7 @@ class FetcherTask {
         this.cache = cache;
         this.sqlClient = sqlClient;
         this.field = field;
-        this.batchSize = determineBatchSize();
+        this.batchSize = determineBatchSize(sqlClient, field);
         this.dataLoader = new DataLoader(sqlClient, con, path, field);
     }
 
@@ -226,7 +227,7 @@ class FetcherTask {
         }
     }
 
-    private int determineBatchSize() {
+    static int determineBatchSize(JSqlClientImplementor sqlClient, Field field) {
         int size = field.getBatchSize();
         if (size == 0) {
             if (field.getProp().isReferenceList(TargetLevel.PERSISTENT)) {
@@ -237,7 +238,7 @@ class FetcherTask {
         return size;
     }
 
-    private void setDraftProp(DraftSpi draft, Object value, Field field) {
+    static void setDraftProp(DraftSpi draft, Object value, Field field) {
         PropId propId = field.getProp().getId();
         if (value == null && field.getProp().isReferenceList(TargetLevel.ENTITY)) {
             draft.__set(propId, Collections.emptyList());

@@ -7,9 +7,12 @@ import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.jspecify.annotations.Nullable;
 
+import java.util.List;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 
@@ -23,6 +26,16 @@ public interface ReactiveJSqlClient {
     <T extends TableProxy<?>> ReactiveMutableRootQuery<T> createQuery(T table);
 
     MutableSubQuery createSubQuery(TableProxy<?> table);
+
+    /** Finds an entity or generated View by ID. Missing or filtered rows return null. */
+    <E> CompletionStage<@Nullable E> findById(Class<E> type, Object id);
+
+    <E> CompletionStage<@Nullable E> findById(Fetcher<E> fetcher, Object id);
+
+    /** Ignores null and duplicate IDs. Results follow query order and omit missing entities. */
+    <E> CompletionStage<List<E>> findByIds(Class<E> type, Iterable<?> ids);
+
+    <E> CompletionStage<List<E>> findByIds(Fetcher<E> fetcher, Iterable<?> ids);
 
     <E> ReactiveEntitySaveCommand<E> saveCommand(E entity);
 

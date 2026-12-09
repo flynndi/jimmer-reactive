@@ -294,11 +294,13 @@ public class Selectors {
         }
     }
 
-    /** Materializes entities without applying DTO converters to incomplete graphs. */
+    /** Materialize entities and custom tuple arguments before loading associations and converting DTOs. */
     public static List<?> readRawRows(
             JSqlClientImplementor sqlClient, QueryPlan<?> plan, ResultSet rows
     ) throws SQLException {
-        return readRows(sqlClient, plan.selections(), plan.tupleCreator(), () -> rows);
+        // Keep mapper inputs as Object[] even when JDBC would invoke the mapper inside its reader.
+        TupleCreator<Object[]> rawTuple = plan.tupleCreator() != null ? args -> args : null;
+        return readRows(sqlClient, plan.selections(), rawTuple, () -> rows);
     }
 
     @FunctionalInterface

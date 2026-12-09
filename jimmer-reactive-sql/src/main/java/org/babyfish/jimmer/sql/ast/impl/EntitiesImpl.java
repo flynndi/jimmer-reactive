@@ -1,3 +1,4 @@
+// Jimmer Reactive: Share ID validation and query construction with reactive lookups.
 package org.babyfish.jimmer.sql.ast.impl;
 
 import org.babyfish.jimmer.Input;
@@ -13,13 +14,12 @@ import org.babyfish.jimmer.sql.ast.impl.mutation.DeleteCommandImpl;
 import org.babyfish.jimmer.sql.ast.impl.mutation.SimpleEntitySaveCommandImpl;
 import org.babyfish.jimmer.sql.ast.impl.query.FilterLevel;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
-import org.babyfish.jimmer.sql.ast.impl.query.Queries;
+import org.babyfish.jimmer.sql.ast.impl.query.SingleResultMode;
 import org.babyfish.jimmer.sql.ast.impl.table.FetcherSelectionImpl;
 import org.babyfish.jimmer.sql.ast.mutation.BatchEntitySaveCommand;
 import org.babyfish.jimmer.sql.ast.mutation.DeleteCommand;
 import org.babyfish.jimmer.sql.ast.mutation.QueryReason;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleEntitySaveCommand;
-import org.babyfish.jimmer.sql.ast.query.ConfigurableRootQuery;
 import org.babyfish.jimmer.sql.ast.query.Example;
 import org.babyfish.jimmer.sql.ast.query.Order;
 import org.babyfish.jimmer.sql.ast.table.Table;
@@ -30,14 +30,12 @@ import org.babyfish.jimmer.sql.exception.EmptyResultException;
 import org.babyfish.jimmer.sql.fetcher.DtoMetadata;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.fetcher.impl.Shapes;
-import org.babyfish.jimmer.sql.runtime.Converters;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
 import org.jetbrains.annotations.NotNull;
 
 import java.sql.Connection;
 import java.util.*;
-import java.util.function.Function;
 
 public class EntitiesImpl implements Entities {
 
@@ -138,7 +136,9 @@ public class EntitiesImpl implements Entities {
 
     @Override
     public <E> E findById(Class<E> type, Object id) {
-        return sqlClient.getConnectionManager().execute(con, con -> findById(type, id, con));
+        return sqlClient.getConnectionManager().execute(con, con ->
+                SingleResultMode.FIRST_OR_NULL.read(findByIds(type, EntityIdQuery.singleton(id), con))
+        );
     }
 
     @NotNull
@@ -163,7 +163,9 @@ public class EntitiesImpl implements Entities {
 
     @Override
     public <E> E findById(Fetcher<E> fetcher, Object id) {
-        return sqlClient.getConnectionManager().execute(con, con -> findById(fetcher, id, con));
+        return sqlClient.getConnectionManager().execute(con, con ->
+                SingleResultMode.FIRST_OR_NULL.read(findByIds(fetcher, EntityIdQuery.singleton(id), con))
+        );
     }
 
     @NotNull
@@ -186,16 +188,6 @@ public class EntitiesImpl implements Entities {
         return sqlClient.getConnectionManager().execute(con, con -> findMapByIds(fetcher, ids, con));
     }
 
-    private <T> T findById(Class<T> type, Object id, Connection con) {
-        if (id instanceof Iterable<?>) {
-            throw new IllegalArgumentException(
-                    "id cannot be collection, do you want to call 'findByIds'?"
-            );
-        }
-        List<T> rows = findByIds(type, null, Collections.singleton(id), con);
-        return rows.isEmpty() ? null : rows.get(0);
-    }
-
     private <T> List<T> findByIds(Class<T> type, Iterable<?> ids, Connection con) {
         return findByIds(type, null, ids, con);
     }
@@ -213,16 +205,6 @@ public class EntitiesImpl implements Entities {
             }
         }
         return map;
-    }
-
-    private <E> E findById(Fetcher<E> fetcher, Object id, Connection con) {
-        if (id instanceof Iterable<?>) {
-            throw new IllegalArgumentException(
-                    "id cannot be collection, do you want to call 'findByIds'?"
-            );
-        }
-        List<E> rows = findByIds(fetcher.getJavaClass(), fetcher, Collections.singleton(id), con);
-        return rows.isEmpty() ? null : rows.get(0);
     }
 
     private <E> List<E> findByIds(Fetcher<E> fetcher, Iterable<?> ids, Connection con) {
@@ -248,42 +230,18 @@ public class EntitiesImpl implements Entities {
             Iterable<?> ids,
             Connection con
     ) {
-        Set<Object> distinctIds = distinctIds(ids);
-        if (distinctIds.isEmpty()) {
+        EntityIdQuery<E> lookup = EntityIdQuery.prepare(type, fetcher, ids);
+        if (lookup == null) {
             return Collections.emptyList();
         }
-
-        if (View.class.isAssignableFrom(type)) {
-            return findByIds(DtoMetadata.of((Class<? extends View<Object>>) type), ids, con);
-        }
-
-        ImmutableType immutableType = ImmutableType.get(type);
-        Class<?> idClass = immutableType.getIdProp().getElementClass();
-        for (Object id : distinctIds) {
-            if (Converters.tryConvert(id, idClass) == null) {
-                throw new IllegalArgumentException(
-                        "The type of \"" +
-                                immutableType.getIdProp() +
-                                "\" must be \"" +
-                                idClass.getName() +
-                                "\", but the actual type is \"" +
-                                id.getClass().getName() +
-                                "\""
-                );
-            }
-        }
-        Cache<Object, E> cache = sqlClient.getCaches().getObjectCache(immutableType);
+        Cache<Object, E> cache = sqlClient.getCaches().getObjectCache(lookup.type);
         if (cache != null) {
             Collection<E> cachedEntities = cache.getAll(
-                    distinctIds,
+                    lookup.ids,
                     new CacheEnvironment<>(
                             sqlClient,
                             con,
-                            CacheLoader.objectLoader(
-                                    sqlClient,
-                                    con,
-                                    (Class<E>) immutableType.getJavaClass()
-                            ),
+                            CacheLoader.objectLoader(sqlClient, con, (Class<E>) lookup.type.getJavaClass()),
                             true
                     )
             ).values();
@@ -293,102 +251,11 @@ public class EntitiesImpl implements Entities {
                     entities.add(entity);
                 }
             }
-            Shapes.reshape(sqlClient, con, entities, immutableType, fetcher, null);
+            Shapes.reshape(sqlClient, con, entities, lookup.type, lookup.fetcher(),
+                    lookup.view != null ? lookup.view.getConverter() : null);
             return entities;
         }
-        ConfigurableRootQuery<?, E> query = Queries.createQuery(
-                sqlClient,
-                immutableType,
-                purpose,
-                FilterLevel.DEFAULT,
-                rootUserFiltersIgnored,
-                (q, table) -> {
-                    Expression<Object> idProp = table.get(immutableType.getIdProp().getName());
-                    if (distinctIds.size() == 1) {
-                        q.where(idProp.eq(distinctIds.iterator().next()));
-                    } else {
-                        q.where(idProp.in(distinctIds));
-                    }
-                    return q.select(((Table<E>) table).fetch(fetcher));
-                }
-        );
-        if (forUpdate) {
-            query = query.forUpdate(true);
-        }
-        return query.execute(con);
-    }
-
-    @SuppressWarnings("unchecked")
-    private <E> List<E> findByIds(
-            DtoMetadata<?, ?> metadata,
-            Iterable<?> ids,
-            Connection con
-    ) {
-        Set<Object> distinctIds = distinctIds(ids);
-        if (distinctIds.isEmpty()) {
-            return Collections.emptyList();
-        }
-
-        Fetcher<?> fetcher = metadata.getFetcher();
-        Function<?, E> converter = (Function<?, E>) metadata.getConverter();
-        ImmutableType immutableType = metadata.getFetcher().getImmutableType();
-        Class<?> idClass = immutableType.getIdProp().getElementClass();
-        for (Object id : distinctIds) {
-            if (Converters.tryConvert(id, idClass) == null) {
-                throw new IllegalArgumentException(
-                        "The type of \"" +
-                        immutableType.getIdProp() +
-                        "\" must be \"" +
-                        idClass.getName() +
-                        "\""
-                );
-            }
-        }
-        Cache<Object, E> cache = sqlClient.getCaches().getObjectCache(immutableType);
-        if (cache != null) {
-            Collection<E> cachedEntities = cache.getAll(
-                    distinctIds,
-                    new CacheEnvironment<>(
-                            sqlClient,
-                            con,
-                            CacheLoader.objectLoader(
-                                    sqlClient,
-                                    con,
-                                    (Class<E>) immutableType.getJavaClass()
-                            ),
-                            true
-                    )
-            ).values();
-            List<E> entities = new ArrayList<>(cachedEntities.size());
-            for (E entity : cachedEntities) {
-                if (entity != null) {
-                    entities.add(entity);
-                }
-            }
-            Shapes.reshape(sqlClient, con, entities, immutableType, fetcher, converter);
-            return entities;
-        }
-        ConfigurableRootQuery<?, E> query = Queries.<E>createQuery(
-                sqlClient,
-                immutableType,
-                purpose,
-                FilterLevel.DEFAULT,
-                rootUserFiltersIgnored,
-                (q, table) -> {
-                    Expression<Object> idProp = table.get(immutableType.getIdProp().getName());
-                    if (distinctIds.size() == 1) {
-                        q.where(idProp.eq(distinctIds.iterator().next()));
-                    } else {
-                        q.where(idProp.in(distinctIds));
-                    }
-                    return q.select(
-                            new FetcherSelectionImpl<E>(
-                                    table,
-                                    (DtoMetadata<?, E>) metadata
-                            )
-                    );
-                }
-        );
+        var query = lookup.query(sqlClient, purpose, rootUserFiltersIgnored);
         if (forUpdate) {
             query = query.forUpdate(true);
         }
@@ -598,32 +465,4 @@ public class EntitiesImpl implements Entities {
         return new DeleteCommandImpl(sqlClient, con, immutableType, ids);
     }
 
-    @SuppressWarnings("unchecked")
-    private static Set<Object> distinctIds(Iterable<?> values) {
-        if (values == null) {
-            return Collections.emptySet();
-        }
-        if (values instanceof Set<?> && !((Set<?>) values).contains(null)) {
-            return (Set<Object>) values;
-        }
-        Set<Object> set;
-        if (values instanceof Collection<?>) {
-            Collection<?> c = (Collection<?>)values;
-            if (c.isEmpty()) {
-                return Collections.emptySet();
-            }
-            if (c instanceof Set<?> && !c.contains(null)) {
-                return (Set<Object>)c;
-            }
-            set = new LinkedHashSet<>((c.size() * 4 + 2) / 3);
-        } else {
-            set = new LinkedHashSet<>();
-        }
-        for (Object value : values) {
-            if (value != null) {
-                set.add(value);
-            }
-        }
-        return set;
-    }
 }

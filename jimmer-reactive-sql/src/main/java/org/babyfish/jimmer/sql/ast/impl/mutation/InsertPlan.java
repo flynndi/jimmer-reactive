@@ -3,6 +3,7 @@ package org.babyfish.jimmer.sql.ast.impl.mutation;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
+import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
 import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
@@ -35,20 +36,36 @@ public final class InsertPlan {
         var strategy = client.getMetadataStrategy();
         var type = entity.__type();
         var builder = BatchSqlBuilder.withVariablePositions(client);
-        builder.sql("insert into ").sql(type.getTableName(strategy)).enter(BatchSqlBuilder.ScopeType.TUPLE);
-        for (var getter : columns.getters()) {
-            builder.separator().sql(getter);
-        }
-        builder.leave().sql(" values").enter(BatchSqlBuilder.ScopeType.TUPLE);
-        for (var getter : columns.getters()) {
-            builder.separator();
-            if (getter.prop() == pending) {
-                builder.rawVariable(new DbLiteral.DbNull(getter.metadata().getSqlType()));
-            } else {
-                builder.variable(getter);
+        client.getDialect().insertReturning(new AbstractInsertReturningContext<>(builder, type.getTableName(strategy)) {
+            @Override
+            public Dialect.InsertReturningContext appendInsertedColumns() {
+                for (var getter : columns.getters()) {
+                    builder.separator().sql(getter);
+                }
+                return this;
             }
-        }
-        builder.leave().sql(" returning ").sql(type.getIdProp().<SingleColumn>getStorage(strategy).getName());
+
+            @Override
+            public Dialect.InsertReturningContext appendInsertingValues() {
+                builder.enter(BatchSqlBuilder.ScopeType.TUPLE);
+                for (var getter : columns.getters()) {
+                    builder.separator();
+                    if (getter.prop() == pending) {
+                        builder.rawVariable(new DbLiteral.DbNull(getter.metadata().getSqlType()));
+                    } else {
+                        builder.variable(getter);
+                    }
+                }
+                builder.leave();
+                return this;
+            }
+
+            @Override
+            public Dialect.InsertReturningContext appendReturning(String prefix) {
+                builder.sql(prefix).sql(type.getIdProp().<SingleColumn>getStorage(strategy).getName());
+                return this;
+            }
+        });
         var result = builder.build();
         return new InsertPlan(result.get_1(), result.get_2().variables(entity), result.get_3(), columns.pendingIndex());
     }

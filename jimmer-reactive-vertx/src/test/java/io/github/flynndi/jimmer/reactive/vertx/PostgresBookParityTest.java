@@ -7,6 +7,7 @@ import io.vertx.pgclient.spi.PgDriver;
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.JSqlClient;
+import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.runtime.*;
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,18 @@ class PostgresBookParityTest extends PostgresTestSupport {
                     .select(BOOK.fetch(BookFetcher.$.name(scenario.withName))).execute());
             trace.add(snapshot(scenario, books));
         }
+        var groups = await(client.createQuery(BOOK).groupBy(BOOK.name())
+                .having(Expression.rowCount().gt(1L)).select(BOOK.name(), Expression.rowCount()).execute());
+        assertEquals(1, groups.size());
+        assertEquals(TITLE, groups.getFirst().get_1());
+        assertEquals(2L, groups.getFirst().get_2());
+        trace.add(groups.toString());
+        var names = await(client.createQuery(BOOK).orderBy(BOOK.name()).select(BOOK.name()).distinct().execute());
+        assertEquals(2, names.size());
+        trace.add(names.toString());
+        var counts = await(client.createQuery(BOOK).selectCount().execute());
+        assertEquals(List.of(3L), counts);
+        trace.add(counts.toString());
         assertEquals(Files.readAllLines(reference), trace);
     }
 
@@ -101,6 +114,10 @@ class PostgresBookParityTest extends PostgresTestSupport {
                         .select(BOOK.fetch(BookFetcher.$.name(scenario.withName))).execute(con);
                 trace.add(snapshot(scenario, books));
             }
+            trace.add(client.createQuery(BOOK).groupBy(BOOK.name())
+                    .having(Expression.rowCount().gt(1L)).select(BOOK.name(), Expression.rowCount()).execute(con).toString());
+            trace.add(client.createQuery(BOOK).orderBy(BOOK.name()).select(BOOK.name()).distinct().execute(con).toString());
+            trace.add(client.createQuery(BOOK).selectCount().execute(con).toString());
         }
         Files.write(Path.of(args[0]), trace);
     }

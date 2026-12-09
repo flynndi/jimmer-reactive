@@ -3,13 +3,17 @@ package io.github.flynndi.jimmer.reactive.impl;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
+import org.babyfish.jimmer.sql.fetcher.impl.ColumnAccessors;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherUtil;
 import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.Selectors;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.concurrent.CompletionStage;
 
 final class QueryRows {
 
@@ -17,6 +21,24 @@ final class QueryRows {
 
     static <R> List<R> read(JSqlClientImplementor client, QueryPlan<R> plan, ReactiveResultSet result) {
         return finish(plan, raw(client, plan, result));
+    }
+
+    static CompletionStage<List<?>> load(QueryPlan<?> plan, List<?> rows, AssociationLoader loader) {
+        if (plan.tupleCreator() == null && plan.selections().size() == 1) {
+            return loader.load(rows);
+        }
+        int column = loader.fetch().selectionIndex();
+        var creator = plan.tupleCreator();
+        var entities = rows.stream().map(row -> ColumnAccessors.get(row, column, creator)).toList();
+        return loader.load(entities).thenApply(loaded -> {
+            var result = new ArrayList<>(rows.size());
+            var replacement = new HashMap<Integer, Object>(1);
+            for (int i = 0; i < rows.size(); i++) {
+                replacement.put(column, loaded.get(i));
+                result.add(ColumnAccessors.setRaw(rows.get(i), replacement, creator));
+            }
+            return result;
+        });
     }
 
     @SuppressWarnings("unchecked")
@@ -27,6 +49,10 @@ final class QueryRows {
                         plan.selections(), plan.tupleCreator(), row
                 )).toList();
             }
+        }
+        // FetcherUtil.convert above invokes the tuple creator when it replaces a DTO column.
+        if (plan.tupleCreator() != null) {
+            return rows.stream().map(row -> (R) plan.tupleCreator().createTuple((Object[]) row)).toList();
         }
         return (List<R>) rows;
     }

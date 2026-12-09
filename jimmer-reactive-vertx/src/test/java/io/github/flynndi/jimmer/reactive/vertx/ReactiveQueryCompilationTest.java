@@ -57,6 +57,26 @@ class ReactiveQueryCompilationTest {
         compile("client.saveCommand(entity).execute(connection);", "compiler.err.cant.apply.symbol");
     }
 
+    @Test
+    void reselectExposesOnlyProjections() throws Exception {
+        compile("CompletionStage<List<String>> rows = query.reselect(q -> q.select(book.name())).execute();");
+        compile("query.reselect(q -> { q.getSqlClient(); return q.selectCount(); });",
+                "compiler.err.cant.resolve.location.args");
+        compile("query.reselect(q -> { q.exists(connection); return q.selectCount(); });",
+                "compiler.err.cant.resolve.location.args");
+        compile("query.reselect(q -> { q.selectCount().execute(connection); return q.selectCount(); });",
+                "compiler.err.cant.apply.symbol");
+    }
+
+    @Test
+    void acceptsPredicatesButDoesNotExposeSpecificationArgs() throws Exception {
+        compile("root.where(book.id().gt(1L), book.name().eq(\"x\"));");
+        compile("root.where((org.babyfish.jimmer.Specification<Book>) null);",
+                "compiler.err.cant.apply.symbol");
+        compile("root.where((org.babyfish.jimmer.sql.ast.query.specification.JSpecification<Book, BookTable>) null);",
+                "compiler.err.cant.apply.symbol");
+    }
+
     private void compile(String statement, String... expectedErrors) throws Exception {
         String source = """
                 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;

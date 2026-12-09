@@ -1,0 +1,48 @@
+package io.github.flynndi.jimmer.reactive.vertx;
+
+import org.babyfish.jimmer.sql.model.TreeNode;
+import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
+import org.junit.jupiter.api.Test;
+
+import java.util.Arrays;
+import java.util.List;
+
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
+
+class IdQueryTest {
+
+    @Test
+    void skipsEmptyInputsAndRejectsInvalidKeysBeforeBorrowing() {
+        var client = PendingTreeConnection.client();
+        var fetcher = TreeNodeFetcher.$.name();
+        assertTrue(client.findByIds(TreeNode.class, List.of()).toCompletableFuture().resultNow().isEmpty());
+        assertTrue(client.findByIds(fetcher, Arrays.asList(null, null)).toCompletableFuture().resultNow().isEmpty());
+        assertNull(client.findById(TreeNode.class, null).toCompletableFuture().resultNow());
+        assertInstanceOf(IllegalArgumentException.class,
+                client.findById(TreeNode.class, List.of(1L)).toCompletableFuture().exceptionNow());
+        assertInstanceOf(IllegalArgumentException.class,
+                client.findByIds(fetcher, List.of(1L, "bad")).toCompletableFuture().exceptionNow());
+    }
+
+    @Test
+    void cancellationBeforeTheRootReplySkipsTheParentLookup() {
+        var connection = new PendingTreeConnection();
+        var fetcher = TreeNodeFetcher.$.parent(TreeNodeFetcher.$.name());
+        var result = PendingTreeConnection.client(connection).findById(fetcher, 11L).toCompletableFuture();
+        assertTrue(result.cancel(false));
+        assertEquals(0, connection.releases);
+        connection.reply(PendingTreeConnection.row(11L, 2L));
+        assertEquals(List.of(List.of(11L)), connection.bindings);
+        assertEquals(1, connection.releases);
+    }
+
+    @Test
+    void emptyLookupStillChecksTheConnectionScope() {
+        var client = PendingTreeConnection.client();
+        var bound = client.withConnection(new PendingTreeConnection(), boundClient -> completedFuture(boundClient))
+                .toCompletableFuture().resultNow();
+        assertInstanceOf(IllegalStateException.class,
+                bound.findByIds(TreeNode.class, List.of()).toCompletableFuture().exceptionNow());
+    }
+}

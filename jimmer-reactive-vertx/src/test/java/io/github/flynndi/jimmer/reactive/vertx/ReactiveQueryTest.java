@@ -2,6 +2,9 @@ package io.github.flynndi.jimmer.reactive.vertx;
 
 import io.github.flynndi.jimmer.reactive.*;
 import io.github.flynndi.jimmer.reactive.vertx.model.*;
+import org.babyfish.jimmer.sql.ast.query.MutableQuery;
+import org.babyfish.jimmer.sql.exception.EmptyResultException;
+import org.babyfish.jimmer.sql.exception.TooManyResultsException;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
@@ -42,6 +45,79 @@ class ReactiveQueryTest implements ReactiveConnection {
         assertEquals(List.of(7L), result.toCompletableFuture().resultNow());
         assertEquals("select tb_1_.ID from BOOK tb_1_ where tb_1_.NAME = ?", sql);
         assertEquals(List.of("Jimmer"), args);
+    }
+
+    @Test
+    void fetchOneChecksCardinalityAndPreservesExplicitLimits() {
+        var query = client.createQuery(book).select(book.id());
+        assertNull(query.limit(0).fetchOneOrNull().toCompletableFuture().resultNow());
+        assertInstanceOf(EmptyResultException.class, query.limit(0).fetchOne().toCompletableFuture().exceptionNow());
+        assertEquals(0, acquired);
+
+        assertInstanceOf(EmptyResultException.class, query.fetchOne().toCompletableFuture().exceptionNow());
+        assertEquals(List.of(2), args);
+        assertNull(query.fetchOneOrNull().toCompletableFuture().resultNow());
+        rows = List.of(i -> 7L);
+        assertEquals(7L, query.limit(1).fetchOne().toCompletableFuture().resultNow());
+        assertEquals(List.of(1), args);
+        assertEquals(7L, query.offset(3).fetchOneOrNull().toCompletableFuture().resultNow());
+        assertEquals(List.of(2, 3L), args);
+
+        rows = List.of(i -> 7L, i -> 9L);
+        assertInstanceOf(TooManyResultsException.class, query.fetchOne().toCompletableFuture().exceptionNow());
+        assertInstanceOf(TooManyResultsException.class,
+                query.limit(5).fetchOneOrNull().toCompletableFuture().exceptionNow());
+        assertEquals(List.of(5), args);
+    }
+
+    @Test
+    void fetchFirstOnlyLimitsAnUnboundedQuery() {
+        var query = client.createQuery(book).orderBy(book.id()).select(book.id());
+        assertNull(query.limit(0).fetchFirstOrNull().toCompletableFuture().resultNow());
+        assertEquals(0, acquired);
+        assertInstanceOf(EmptyResultException.class, query.fetchFirst().toCompletableFuture().exceptionNow());
+        assertEquals(List.of(1), args);
+        assertNull(query.fetchFirstOrNull().toCompletableFuture().resultNow());
+
+        rows = List.of(i -> 7L, i -> 9L);
+        assertEquals(7L, query.limit(5).fetchFirst().toCompletableFuture().resultNow());
+        assertEquals(List.of(5), args);
+        assertEquals(7L, query.fetchFirstOrNull().toCompletableFuture().resultNow());
+        assertEquals(List.of(1), args);
+    }
+
+    @Test
+    void usesAnExistingMutableQueryHelperAndKeepsTheReactiveSelect() {
+        var root = client.createQuery(book);
+        applyBookFilter(root);
+        var result = root.whereIf(false, () -> fail("Skipped predicate was evaluated"))
+                .orderByIf(false, () -> fail("Skipped order was evaluated"))
+                .orderByIf(true, () -> List.of(book.id().desc()))
+                .select(book.name())
+                .execute();
+        assertEquals(List.of(), result.toCompletableFuture().resultNow());
+        assertTrue(sql.endsWith("where tb_1_.ID > ? order by tb_1_.ID desc"), sql);
+        assertEquals(List.of(3L), args);
+    }
+
+    private void applyBookFilter(MutableQuery query) {
+        query.where(book.id().gt(3L));
+    }
+
+    @Test
+    void reselectKeepsTheSourceQueryAndRejectsForeignProjections() {
+        var source = client.createQuery(book).where(book.id().gt(3L)).select(book.name());
+        var count = source.reselect(q -> q.selectCount());
+        assertThrows(IllegalArgumentException.class, () -> source.reselect(q -> source));
+        assertThrows(IllegalStateException.class, () -> count.reselect(q -> q.select(book.name())));
+        assertEquals(0, acquired);
+        rows = List.of(i -> 2L);
+        assertEquals(2L, count.fetchOne().toCompletableFuture().resultNow());
+        assertTrue(sql.contains("count(") && sql.contains("where tb_1_.ID > ?"), sql);
+        assertEquals(List.of(3L, 2), args);
+        rows = List.of(i -> "Jimmer");
+        assertEquals(List.of("Jimmer"), source.execute().toCompletableFuture().resultNow());
+        assertTrue(sql.startsWith("select tb_1_.NAME "), sql);
     }
 
     @Test

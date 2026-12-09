@@ -1,9 +1,8 @@
 package io.github.flynndi.jimmer.reactive;
 
-import java.util.List;
-import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 
-public interface ReactiveConfigurableRootQuery<R> {
+public interface ReactiveConfigurableRootQuery<R> extends ReactiveTypedRootQuery<R> {
 
     ReactiveConfigurableRootQuery<R> limit(int limit);
 
@@ -11,5 +10,10 @@ public interface ReactiveConfigurableRootQuery<R> {
 
     ReactiveConfigurableRootQuery<R> limit(int limit, long offset);
 
-    CompletionStage<List<R>> execute();
+    ReactiveConfigurableRootQuery<R> distinct();
+
+    /** Replace only the projection. Capture the original table in the callback. */
+    <X> ReactiveConfigurableRootQuery<X> reselect(
+            Function<ReactiveRootSelectable, ReactiveConfigurableRootQuery<X>> block
+    );
 }

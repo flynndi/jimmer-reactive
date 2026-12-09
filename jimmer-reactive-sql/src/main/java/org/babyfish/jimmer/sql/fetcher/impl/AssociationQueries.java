@@ -6,13 +6,12 @@ import org.babyfish.jimmer.sql.ast.impl.query.FilterLevel;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.ast.impl.table.FetcherSelectionImpl;
-import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
 import org.babyfish.jimmer.sql.ast.query.Order;
-import org.babyfish.jimmer.sql.ast.query.OrderMode;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.fetcher.Field;
+import org.babyfish.jimmer.sql.loader.AbstractDataLoader;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
 
@@ -52,20 +51,10 @@ public final class AssociationQueries {
                 new MutableRootQueryImpl<>(client, prop.getTargetType(), ExecutionPurpose.LOAD, FilterLevel.IGNORE_ALL);
         Table<Object> target = query.getTable();
         boolean children = prop.isReferenceList(TargetLevel.PERSISTENT);
-        Expression<Object> key = children ?
-                target.inverseGetAssociatedId(prop) :
-                target.get(prop.getTargetType().getIdProp().getName());
-        query.where(key.in(ids));
-        query.setOrderByPriority(MutableRootQueryImpl.ORDER_BY_PRIORITY_PROP_FILTER);
-        query.orderBy(orders);
-        query.setOrderByPriority(MutableRootQueryImpl.ORDER_BY_PRIORITY_GLOBAL_FILTER);
-        query.applyDataLoaderGlobalFilters((TableImplementor<?>) query.getTableLikeImplementor());
-        if (query.getAcceptedOrderByPriority() == MutableRootQueryImpl.ORDER_BY_PRIORITY_STATEMENT) {
-            for (var item : prop.getOrderedItems()) {
-                query.orderBy(new Order(target.get(item.getProp().getName()),
-                        item.isDesc() ? OrderMode.DESC : OrderMode.ASC, item.getNullsOrder()));
-            }
-        }
+        Expression<Object> key = AbstractDataLoader.filterTargetBatch(query, target, prop, ids, children, () -> {
+            query.setOrderByPriority(MutableRootQueryImpl.ORDER_BY_PRIORITY_PROP_FILTER);
+            query.orderBy(orders);
+        });
         var selection = new FetcherSelectionImpl<>(
                 target, FetchPath.of(null, prop), (Fetcher<Object>) field.getChildFetcher(true)
         );

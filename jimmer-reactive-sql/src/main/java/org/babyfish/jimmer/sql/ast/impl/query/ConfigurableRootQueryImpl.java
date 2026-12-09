@@ -498,7 +498,13 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
     }
 
     Tuple3<String, List<Object>, List<Integer>> prepareSql(SqlBuilder builder) {
-        AstContext astContext = builder.getAstContext();
+        QueryAnalyzer analyzer = prepareAnalyzer(builder.getAstContext());
+        builder.setQueryAnalysis(analyzer.analyze());
+        renderTo(builder);
+        return builder.build();
+    }
+
+    QueryAnalyzer prepareAnalyzer(AstContext astContext) {
         QueryAnalyzer analyzer = new QueryAnalyzer(astContext, this);
         if (!getMutableQuery().isFrozen()) {
             applyVirtualPredicates(astContext);
@@ -509,9 +515,7 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
                     analyzer.analyzeJoinRequirements()
             );
         }
-        builder.setQueryAnalysis(analyzer.analyze());
-        renderTo(builder);
-        return builder.build();
+        return analyzer;
     }
 
     @Override

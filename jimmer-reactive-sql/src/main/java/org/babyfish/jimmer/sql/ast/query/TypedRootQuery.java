@@ -1,10 +1,9 @@
+// Jimmer Reactive: Share the row limit and cardinality checks with asynchronous queries.
 package org.babyfish.jimmer.sql.ast.query;
 
 import org.babyfish.jimmer.sql.ast.SelectionExecutable;
 import org.babyfish.jimmer.sql.ast.impl.query.MergedTypedRootQueryImpl;
-import org.babyfish.jimmer.sql.ast.impl.query.TypedRootQueryImplementor;
-import org.babyfish.jimmer.sql.exception.EmptyResultException;
-import org.babyfish.jimmer.sql.exception.TooManyResultsException;
+import org.babyfish.jimmer.sql.ast.impl.query.SingleResultMode;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -73,16 +72,7 @@ public interface TypedRootQuery<R> extends SelectionExecutable<R> {
     }
 
     default R fetchOne(Connection con) {
-        List<R> list = this instanceof TypedRootQueryImplementor<?> ?
-                ((TypedRootQueryImplementor<R>) this).withLimit(2).execute(con) :
-                execute(con);
-        if (list.isEmpty()) {
-            throw new EmptyResultException();
-        }
-        if (list.size() > 1) {
-            throw new TooManyResultsException();
-        }
-        return list.get(0);
+        return fetch(con, SingleResultMode.ONE);
     }
 
     @Nullable
@@ -92,16 +82,7 @@ public interface TypedRootQuery<R> extends SelectionExecutable<R> {
 
     @Nullable
     default R fetchOneOrNull(Connection con) {
-        List<R> list = this instanceof TypedRootQueryImplementor<?> ?
-                ((TypedRootQueryImplementor<R>) this).withLimit(2).execute(con) :
-                execute(con);
-        if (list.isEmpty()) {
-            return null;
-        }
-        if (list.size() > 1) {
-            throw new TooManyResultsException();
-        }
-        return list.get(0);
+        return fetch(con, SingleResultMode.ONE_OR_NULL);
     }
 
     default R fetchFirst() {
@@ -109,13 +90,7 @@ public interface TypedRootQuery<R> extends SelectionExecutable<R> {
     }
 
     default R fetchFirst(Connection con) {
-        List<R> list = this instanceof TypedRootQueryImplementor<?> ?
-                ((TypedRootQueryImplementor<R>) this).withLimit(1).execute(con) :
-                execute(con);
-        if (list.isEmpty()) {
-            throw new EmptyResultException();
-        }
-        return list.get(0);
+        return fetch(con, SingleResultMode.FIRST);
     }
 
     @Nullable
@@ -125,13 +100,11 @@ public interface TypedRootQuery<R> extends SelectionExecutable<R> {
 
     @Nullable
     default R fetchFirstOrNull(Connection con) {
-        List<R> list = this instanceof TypedRootQueryImplementor<?> ?
-                ((TypedRootQueryImplementor<R>) this).withLimit(1).execute(con) :
-                execute(con);
-        if (list.isEmpty()) {
-            return null;
-        }
-        return list.get(0);
+        return fetch(con, SingleResultMode.FIRST_OR_NULL);
+    }
+
+    private R fetch(Connection con, SingleResultMode mode) {
+        return mode.read(mode.limit(this).execute(con));
     }
 
     @NotNull

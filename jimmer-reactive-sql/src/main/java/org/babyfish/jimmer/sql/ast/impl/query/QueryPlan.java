@@ -3,6 +3,7 @@ package org.babyfish.jimmer.sql.ast.impl.query;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.query.ConfigurableRootQuery;
+import org.babyfish.jimmer.sql.ast.query.TypedRootQuery;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.babyfish.jimmer.sql.runtime.TupleCreator;
@@ -32,6 +33,10 @@ public record QueryPlan<R>(
         selections = List.copyOf(selections);
     }
 
+    public static boolean isLimitZero(TypedRootQuery<?> query) {
+        return query instanceof ConfigurableRootQuery<?, ?> root && isLimitZero(root);
+    }
+
     public static boolean isLimitZero(ConfigurableRootQuery<?, ?> query) {
         return implementation(query).getData().limit == 0;
     }
@@ -41,6 +46,20 @@ public record QueryPlan<R>(
             return impl;
         }
         throw new IllegalArgumentException("Expected a Jimmer configurable root query");
+    }
+
+    public static <R> QueryPlan<R> prepare(TypedRootQuery<R> query) {
+        return prepare(query, QueryRenderMode.NORMAL);
+    }
+
+    public static <R> QueryPlan<R> prepare(TypedRootQuery<R> query, QueryRenderMode mode) {
+        if (query instanceof ConfigurableRootQuery<?, R> root) {
+            return prepare(root, mode);
+        }
+        if (query instanceof MergedTypedRootQueryImpl<R> merged) {
+            return merged.preparePlan(mode);
+        }
+        throw new IllegalArgumentException("Expected a Jimmer typed root query");
     }
 
     public static <R> QueryPlan<R> prepare(ConfigurableRootQuery<?, R> query) {

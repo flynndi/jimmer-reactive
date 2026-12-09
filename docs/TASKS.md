@@ -179,33 +179,33 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
 
 ### A · 查询 API 与类型隔离
 
-- [ ] **A01 单结果语义**（45 + 60 = 105 行）\
+- [x] **A01 单结果语义**（45 + 60 = 105 行）\
   对照 `TypedRootQuery` 增加 `fetchOne` 和 `fetchOneOrNull`。未设置 limit 时取至多两行，已有显式上限时沿用。核对空结果、单行和重复行的处理。
-- [ ] **A02 首行语义**（35 + 45 = 80 行）\
+- [x] **A02 首行语义**（35 + 45 = 80 行）\
   增加 `fetchFirst` 和 `fetchFirstOrNull`。未设置 limit 时加 `limit(1)`，保留已有的 0 或 5 等显式限制。多行输入也只返回首行。
-- [ ] **A03 二列投影**（60 + 55 = 115 行）\
+- [x] **A03 二列投影**（60 + 55 = 115 行）\
   先接 `Tuple2` 的读取与返回类型。交换两列验证读取顺序，含空值时保留位置。所有重载共用 R04 的执行器。
-- [ ] **A04 三至五列投影**（95 + 45 = 140 行）\
+- [x] **A04 三至五列投影**（95 + 45 = 140 行）\
   对照 [RootSelectable](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/query/selectable/RootSelectable.java) 转发三个重载。分别编译具体泛型赋值，验证五列结果末列。
-- [ ] **A05 六至九列投影**（115 + 45 = 160 行）\
+- [x] **A05 六至九列投影**（115 + 45 = 160 行）\
   同样扩到 `Tuple9`。核对第六至第九列的顺序和类型，检查新增实现中没有复制查询执行逻辑。
-- [ ] **A06 自定义 TupleMapper**（50 + 55 = 105 行）\
+- [x] **A06 自定义 TupleMapper**（50 + 55 = 105 行）\
   传递 `tupleCreator`，用自定义结果类型检查映射次数和异常传播。包含关联时，转换只能看到已完成加载的数据。
-- [ ] **A07 DTO 投影**（40 + 65 = 105 行）\
+- [x] **A07 DTO 投影**（40 + 65 = 105 行）\
   用现有生成的 View 验证 `FetcherUtil.convert`。纯转换不增加 SQL，带关联时等 F07 回填完成再转换，列表顺序不变。
-- [ ] **A08 分组与去重**（45 + 50 = 95 行）\
+- [x] **A08 分组与去重**（45 + 50 = 95 行）\
   转发 `distinct`、`groupBy`、`having` 和 `selectCount`。对照 JDBC 验证分组列、聚合过滤参数及计数结果。
-- [ ] **A09 受限 reselect 回调**（55 + 55 = 110 行）\
+- [x] **A09 受限 reselect 回调**（55 + 55 = 110 行）\
   只把响应式查询视图交给回调。编译反例证明无法取回同步根查询或调用 JDBC 终结方法。
-- [ ] **A10 审计 Specification 入口**（35 + 55 = 90 行）\
+- [x] **A10 审计 Specification 入口**（35 + 55 = 90 行）\
   检查回调能否取得同步 Client、根查询或 Connection。先用编译测试固定允许的谓词构造范围，有泄漏就保留该入口关闭并记录具体签名。
-- [ ] **A11 合并查询准备**（55 + 55 = 110 行）\
+- [x] **A11 合并查询准备**（55 + 55 = 110 行）\
   SQL 从 `MergedTypedRootQueryImpl` 共享合并计划。先对比两个带绑定值的分支，验证第二个分支的参数编号接续第一个。
-- [ ] **A12 接通 union 与 unionAll**（55 + 55 = 110 行）\
+- [x] **A12 接通 union 与 unionAll**（55 + 55 = 110 行）\
   Core 只接受响应式分支，校验选择列兼容性。重复记录分别去重和保留，整个合并只执行一次。
-- [ ] **A13 按 ID 查询单个实体**（45 + 60 = 105 行）\
+- [x] **A13 按 ID 查询单个实体**（45 + 60 = 105 行）\
   提供 `findById(Class, id)` 和 Fetcher 重载。按 [EntitiesImpl](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/EntitiesImpl.java) 的无缓存路径实现，缺失返回 null。对照 [QueryTest](../jimmer-reactive-sql/src/test/java/org/babyfish/jimmer/sql/filter/QueryTest.java) 的 `testById` 与 `testFR604`，验证根用户过滤、逻辑删除和关联过滤。保存回查另见 W13。
-- [ ] **A14 批量按 ID 查询**（40 + 55 = 95 行）\
+- [x] **A14 批量按 ID 查询**（40 + 55 = 95 行）\
   `findByIds` 复用 A13 的过滤规则。空集合不发 SQL，重复 ID 去重，缺失实体不补空位。对照 JDBC 检查单 ID 等值条件、多 ID 集合条件和非法 ID 类型。
 
 ### P · 分页和锁定

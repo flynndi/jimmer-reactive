@@ -3,13 +3,14 @@ package io.github.flynndi.jimmer.reactive.impl;
 import io.github.flynndi.jimmer.reactive.*;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
-import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryRenderMode;
-import org.babyfish.jimmer.sql.ast.query.ConfigurableRootQuery;
 import org.babyfish.jimmer.sql.ast.query.MutableRootQuery;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.query.Order;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
+import org.babyfish.jimmer.sql.fetcher.Fetcher;
+import org.babyfish.jimmer.sql.runtime.TupleMapper;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Objects;
@@ -35,6 +36,26 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClient {
     }
 
     @Override
+    public <E> CompletionStage<@Nullable E> findById(Class<E> type, Object id) {
+        return IdQueries.one(execution, type, null, id);
+    }
+
+    @Override
+    public <E> CompletionStage<@Nullable E> findById(Fetcher<E> fetcher, Object id) {
+        return IdQueries.one(execution, fetcher.getJavaClass(), fetcher, id);
+    }
+
+    @Override
+    public <E> CompletionStage<List<E>> findByIds(Class<E> type, Iterable<?> ids) {
+        return IdQueries.many(execution, type, null, ids);
+    }
+
+    @Override
+    public <E> CompletionStage<List<E>> findByIds(Fetcher<E> fetcher, Iterable<?> ids) {
+        return IdQueries.many(execution, fetcher.getJavaClass(), fetcher, ids);
+    }
+
+    @Override
     public <E> ReactiveEntitySaveCommand<E> saveCommand(E entity) {
         return new ReactiveEntitySaveCommandImpl<>(execution, entity, execution.client().saveCommand(entity));
     }
@@ -57,12 +78,10 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClient {
         });
     }
 
-    private final class Root<T extends TableProxy<?>> implements ReactiveMutableRootQuery<T> {
-
-        private final MutableRootQuery<T> query;
+    private final class Root<T extends TableProxy<?>> extends Selections<T> implements ReactiveMutableRootQuery<T> {
 
         Root(MutableRootQuery<T> query) {
-            this.query = query;
+            super(ReactiveJSqlClientImpl.this.execution, query);
         }
 
         @Override
@@ -84,44 +103,32 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClient {
         }
 
         @Override
+        public Root<T> orderBy(List<Order> orders) {
+            query.orderBy(orders);
+            return this;
+        }
+
+        @Override
+        public Root<T> groupBy(Expression<?>... expressions) {
+            query.groupBy(expressions);
+            return this;
+        }
+
+        @Override
+        public Root<T> having(Predicate... predicates) {
+            query.having(predicates);
+            return this;
+        }
+
+        @Override
         public CompletionStage<Boolean> exists() {
             var probe = query.select(Expression.constant(1)).limit(1);
-            return execution.execute(probe, QueryRenderMode.WITHOUT_ROOT_SORTING)
-                    .thenApply(rows -> !rows.isEmpty());
+            return execution.execute(probe, QueryRenderMode.WITHOUT_ROOT_SORTING, rows -> !rows.isEmpty());
         }
 
         @Override
-        public <R> ReactiveConfigurableRootQuery<R> select(Selection<R> selection) {
-            return new Selected<>(query.select(selection));
-        }
-    }
-
-    private final class Selected<R> implements ReactiveConfigurableRootQuery<R> {
-
-        private final ConfigurableRootQuery<?, R> query;
-
-        Selected(ConfigurableRootQuery<?, R> query) {
-            this.query = query;
-        }
-
-        @Override
-        public Selected<R> limit(int limit) {
-            return new Selected<>(query.limit(limit));
-        }
-
-        @Override
-        public Selected<R> offset(long offset) {
-            return new Selected<>(query.offset(offset));
-        }
-
-        @Override
-        public Selected<R> limit(int limit, long offset) {
-            return new Selected<>(query.limit(limit, offset));
-        }
-
-        @Override
-        public CompletionStage<List<R>> execute() {
-            return execution.execute(query);
+        public <R> ReactiveConfigurableRootQuery<R> select(TupleMapper<R> mapper) {
+            return new ConfiguredQuery<>(this, query.select(mapper));
         }
     }
 }

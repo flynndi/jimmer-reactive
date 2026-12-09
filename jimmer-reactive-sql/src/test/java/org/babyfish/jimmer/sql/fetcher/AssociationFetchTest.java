@@ -23,6 +23,9 @@ class AssociationFetchTest extends AbstractQueryTest {
         var node = TreeNodeFetcher.$;
         assertNull(describe(node.name()));
         assertNull(describe(node.parent()));
+        var client = (JSqlClientImplementor) getSqlClient();
+        assertEquals(client.getDefaultBatchSize(), describe(node.parent(node.name())).batchSize());
+        assertEquals(client.getDefaultListBatchSize(), describe(node.childNodes(node.name())).batchSize());
         var parent = describe(node.parent(node.name(), cfg -> cfg.batch(3)));
         assertEquals("parent", parent.field().getProp().getName());
         assertEquals(3, parent.batchSize());
