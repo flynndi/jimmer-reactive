@@ -31,7 +31,7 @@
 
 ### 命名与源码边界
 
-从上游同步类型派生出响应式接口或实现时，使用 `Reactive` 加**完整上游类型名**。对应实现保留 `Impl` 后缀。例如 `JSqlClient → ReactiveJSqlClient`、`Entities → ReactiveEntities → ReactiveEntitiesImpl`、`SimpleEntitySaveCommand → ReactiveSimpleEntitySaveCommand`，以及内部的 `JSqlClientImplementor → ReactiveJSqlClientImplementor`。Kotlin 入口预留 `ReactiveKSqlClient`。原生 Table、Fetcher、保存结果、枚举及只做 SQL 准备的辅助类保留原名。
+从上游同步类型派生出响应式接口或实现时，使用 `Reactive` 加**完整上游类型名**。对应实现保留 `Impl` 后缀。例如 `JSqlClient → ReactiveJSqlClient`、`Entities → ReactiveEntities → ReactiveEntitiesImpl`、`SimpleEntitySaveCommand → ReactiveSimpleEntitySaveCommand`，以及内部的 `JSqlClientImplementor → ReactiveJSqlClientImplementor`。官方 Kotlin DSL 的预编译字节码引用了旧的内部接口名，将在 Kotlin 阶段处理这一处命名例外。Kotlin 入口预留 `ReactiveKSqlClient`。原生 Table、Fetcher、保存结果、枚举及只做 SQL 准备的辅助类保留原名。[Kotlin DSL 的二进制兼容性](#kotlin-dsl-的二进制兼容性)
 
 | Review 时跟踪的路径 | 可以复用的部分 | 此项目负责的部分 |
 | --- | --- | --- |
@@ -164,6 +164,19 @@ suspend fun names(client: ReactiveKSqlClient): List<String> =
 ```
 
 事务仍由框架或调用方控制。挂起恢复后须沿用绑定连接，取消时停止后续批次，等待在途 SQL 结束后再归还自借连接。流式 `Flow` 需单独设计游标生命周期和背压。
+
+#### Kotlin DSL 的二进制兼容性
+
+`jimmer-ksp:0.12.6` 生成的模型能否编译，与官方 `jimmer-sql-kotlin:0.12.6` 能否在响应式 SQL 上运行，需要分别验收。排除官方 `jimmer-sql` 可以避免同名类重复。用 `javap` 检查发布的 Kotlin JAR 可以看到，`table.books { … }` 触发的 `KImplicitSubQueryTableImpl` 在构造时就初始化 `subQueries` 和 `wildSubQueries`，即使回调只比较书名，也会解析下面两个签名。[上游隐式子查询](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql-kotlin/src/main/kotlin/org/babyfish/jimmer/sql/kt/ast/table/impl/KImplicitSubQueryTableImpl.kt)
+
+```text
+AbstractMutableStatementImpl.getSqlClient:()Lorg/babyfish/jimmer/sql/runtime/JSqlClientImplementor;
+MutableSubQueryImpl.<init>:(Lorg/babyfish/jimmer/sql/runtime/JSqlClientImplementor;Lorg/babyfish/jimmer/meta/ImmutableType;)V
+```
+
+当前响应式 JAR 在这两处使用 `ReactiveJSqlClientImplementor`。KT04a 复用官方预编译 DSL 时，优先将内部接口恢复为原全限定名 `org.babyfish.jimmer.sql.runtime.JSqlClientImplementor`，继续继承 `ReactiveJSqlClient`，并重新编译声明这两个签名的 AST 类。单独增加一个旧名接口会留下原有的方法描述符。此项只解决已定位的链接问题。对于 `KSpecification`，`KSubQueriesImpl.forEntity` 仅在 `parent.context == null` 时走接收 Client 的构造器，另一分支传入父语句。[上游子查询工厂](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql-kotlin/src/main/kotlin/org/babyfish/jimmer/sql/kt/impl/KSubQueriesImpl.kt)
+
+Fetcher 的字段过滤回调还需要单独适配。官方 `JavaFieldFilter.apply` 在进入 Kotlin 回调前会将参数强转为 `FieldFilterArgsImplementor`，读取查询、表和父键。当前 `AssociationQueryOrder` 只实现 `FieldFilterArgs`，且 `getKeys()` 会抛异常，因此只写 `orderBy` 也会先遇到适配问题。KT07 验证排序，KT07a 验证带子查询的字段谓词遵循届时已支持的范围。[上游 JavaFieldFilter](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql-kotlin/src/main/kotlin/org/babyfish/jimmer/sql/kt/fetcher/impl/JavaFieldFilter.kt) · [响应式 AssociationQueryOrder](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationQueryOrder.java)
 
 ### 上游维护成本
 

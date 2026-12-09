@@ -310,12 +310,18 @@ S14 通过后再扩大公开 API。下列各组可分开推进，组内按顺序
   只用 KSP 生成含 `id`、`name`、可空 `subtitle` 的 Book。编译属性表达式、Draft 和 Fetcher，验证显式赋值为 null 与未选字段的加载状态不同。此模块不能借用 KT01 的 Java 表类。
 - [ ] **KT04 用实体元数据准备查询**（65 + 55 = 120 行）\
   通过 `Book::class` 和 `ImmutableType` 准备带条件的单列查询，断言 SQL、绑定值和投影。评估官方 Kotlin 表达式可复用范围，记录需要适配的接口。不能依赖 APT 表类、反射访问 Kotlin `internal` 实现或调用同步终结方法。
+- [ ] **KT04a 恢复隐式子查询使用的 JVM 签名**（约 100 行，另计机械改名）\
+  按[二进制兼容设计](README.md#kotlin-dsl-的二进制兼容性)恢复内部 Client 类型名和两个 AST 描述符。用 `javap -s` 对照响应式产物，并在 KT02 排除官方 Java SQL 的消费端运行 KSP 实体的 `table.books { … }`，断言生成的 `exists` SQL 和绑定值。
+- [ ] **KT04b 验证 KSpecification 子查询**（30 + 60 = 90 行）\
+  在 A10 允许的谓词构造范围内，通过 `KSpecificationArgs.subQueries` 构造带条件的实体子查询，断言 SQL 和参数。记录该用例的父语句是否有 context，以便区分调用了哪个构造器。
 - [ ] **KT05 接通协程查询**（65 + 55 = 120 行）\
   在后续可选的 Kotlin 适配器中用 `ReactiveKSqlClient.executeQuery` 执行 KT04 的计划。复用客户端的异步执行链，通过 `await()` 等待结果。验证挂起、恢复和异常传播，SQL 与 Vert.x 模块 不新增协程依赖。
 - [ ] **KT06 验证 Kotlin 类型边界**（25 + 65 = 90 行）\
   编译可空列查询并检查返回类型为 `List<String?>`。添加编译反例，拒绝将其赋给 `List<String>`，也不能从 DSL 取得同步查询或传入 JDBC 连接。
 - [ ] **KT07 对照纯 Kotlin 关联排序**（45 + 75 = 120 行）\
-  复用 F10 数据，使用 KSP TreeNode 在 PostgreSQL 上查两层子集合，指定与默认顺序不同的字段排序。检查每层顺序、三条 SQL、同一连接和末层加载状态，覆盖没有 Java `TreeNodeTableEx` 的路径。
+  适配官方 `JavaFieldFilter` 所需的查询、表与父键。复用 F10 数据，使用 KSP TreeNode 在 PostgreSQL 上查两层子集合，通过 Kotlin 字段回调指定与默认顺序不同的排序。检查每层顺序、三条 SQL、同一连接和末层加载状态，覆盖没有 Java `TreeNodeTableEx` 的路径。
+- [ ] **KT07a 验证 Fetcher 字段过滤中的子查询**（25 + 60 = 85 行）\
+  用 KSP 生成的关联 Fetcher 配置带子查询的字段 `where`，实际触发加载。沿用响应式字段过滤契约，当前只支持排序，断言在发出关联 SQL 前显式拒绝谓词。若届时已支持字段谓词，则在 PostgreSQL 上断言子查询参数与过滤后的子集合。
 - [ ] **KT08 验证协程取消**（30 + 70 = 100 行）\
   在 F12 的首批关联查询挂起时取消协程，确认取消信号到达 客户端，停止下一批，等待在途 SQL 结束后再归还自借连接，且只归还一次。
 - [ ] **KT09 验证外部事务与挂起恢复**（35 + 75 = 110 行）\
