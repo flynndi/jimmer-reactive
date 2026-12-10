@@ -38,9 +38,10 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     ReactiveJSqlClientImpl(
             Dialect dialect, EntityManager entityManager, Collection<Filter<?>> filters,
-            boolean mutationTransactionRequired, ReactiveConnectionManager manager, ReactiveExecutor executor
+            boolean mutationTransactionRequired, ReactiveConnectionManager manager, ReactiveExecutor executor,
+            ScalarProviderManager scalarProviders
     ) {
-        metadata = new Metadata(dialect, entityManager, filters, mutationTransactionRequired);
+        metadata = new Metadata(dialect, entityManager, filters, mutationTransactionRequired, scalarProviders);
         readers = new ReaderManager(this);
         execution = new QueryExecution(this, manager, executor, null);
         entities = new ReactiveEntitiesImpl(execution);
@@ -228,12 +229,12 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
         Metadata(
                 Dialect dialect, EntityManager entityManager, Collection<Filter<?>> filters,
-                boolean mutationTransactionRequired
+                boolean mutationTransactionRequired, ScalarProviderManager scalarProviders
         ) {
             this.dialect = dialect;
             this.entityManager = entityManager != null ? entityManager : EntityManager.fromResources(null, null);
             this.mutationTransactionRequired = mutationTransactionRequired;
-            scalarProviders = new ScalarProviderManager(dialect, new DeferredJsonCodec());
+            this.scalarProviders = scalarProviders;
             metadataStrategy = new MetadataStrategy(
                     DatabaseSchemaStrategy.IMPLICIT, DefaultDatabaseNamingStrategy.UPPER_CASE,
                     dialect.isForeignKeySupported() ? ForeignKeyStrategy.REAL : ForeignKeyStrategy.FORCED_FAKE,

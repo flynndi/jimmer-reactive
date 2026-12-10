@@ -39,7 +39,7 @@
 | [内部运行时契约](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/runtime/ReactiveJSqlClientImplementor.java) → [Client 实现](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveJSqlClientImpl.java) | 实体元数据、方言、过滤器、标量转换与 AST 构造 | 内部接口继承公开的 `ReactiveJSqlClient`，同一个实现同时提供业务入口和 SQL 运行时服务 |
 | [按 ID 加载](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveEntitiesImpl.java) | ID 类型、去重、View 投影和查询构造 | 实体入口负责作用域检查、空输入、根过滤规则和结果基数 |
 | [单实体保存](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveSimpleEntitySaveCommandImpl.java) → `InsertPlan` | `SaveMode`、`AssociatedSaveMode`、`SimpleSaveResult`、字段元数据和 SQL 计划 | 命令持有自己的配置快照，使用同一条响应式连接检查事务、等待生成主键、串行写入 |
-| Reader、Dialect、Filter 和回调 | 已取回的行可用内存 `ResultSet` 适配器交给原生 Reader。可继续使用不访问数据库的值转换 | 需要 JDBC Connection 的钩子、可取回同步 Client 的回调及依赖 JDBC 缓存加载的功能，各自在开放前验证。逐列适配的替换见 T07–T08 |
+| Reader、Dialect、Filter 和回调 | 已取回的行可用内存 `ResultSet` 适配器交给原生 Reader。可继续使用不访问数据库的值转换 | 需要 JDBC Connection 的钩子、可取回同步 Client 的回调及依赖 JDBC 缓存加载的功能，各自在开放前验证。静态行适配器按索引读取已物化的值，访问 JDBC Statement 会明确失败 |
 
 公开入口 `ReactiveJSqlClient` 供应用注入。内部 AST、Fetcher 和 Reader 通过它的子接口 `ReactiveJSqlClientImplementor` 访问方言、实体映射和过滤规则。Builder 创建一个 `ReactiveJSqlClientImpl`。内部查询计划由 `MutableRootQueryImpl.forTable(client, table)` 构造，公开的 `createQuery(table)` 始终返回响应式 DSL。绑定外部连接时，回调获得该实现的另一个实例。两个实例复用同一份私有 `Metadata`、连接管理器和执行器。每个实例有自己的实体入口，回调实例另外持有本次回调的连接绑定。
 
@@ -126,7 +126,7 @@ dependencies {
 
 SQL 模块通过 `api` 提供 `jackson-annotations`，供生成的 Draft 编译。消费端测试加载 APT 生成的 Draft、Table、Fetcher，检查 `AbstractTypedTable` 来源唯一，并检查阻塞客户端及实体实现的类路径边界。[生成代码回归测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/GeneratedModelTest.java)
 
-普通查询可以在没有 Jackson Databind 与 PostgreSQL JDBC 驱动时构建。响应式 Builder 创建客户端，为共享的标量转换服务提供延迟的 JSON 编解码器。只有实际编解码 JSON 时才解析 Databind。[Builder](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveJSqlClientBuilder.java) · [DeferredJsonCodec](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/DeferredJsonCodec.java)
+普通查询可以在没有 Jackson Databind 与 PostgreSQL JDBC 驱动时构建。响应式 Builder 创建客户端，为共享的标量转换服务提供延迟的 JSON 编解码器。使用 Jimmer 默认序列化器读写 `@Serialized` 属性时才解析 Databind。[Builder](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveJSqlClientBuilder.java) · [DeferredJsonCodec](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/DeferredJsonCodec.java)
 
 以下是计划验证的 Kotlin 实体模块配置，需要启用 KSP 插件。官方 Kotlin 扩展提供生成代码需要的 `org.babyfish.jimmer.sql.kt` 类型。排除其传递引入的官方 Java SQL 实现，其他依赖路径也应做同样检查。
 
@@ -256,11 +256,11 @@ Hibernate Reactive 继承 ORM 的查询计划，把可能触发数据库访问�
 
 需要跨语句持锁时，在框架开启的写事务内通过 `withConnection` 执行 `forUpdate()`。同一页的计数与取数沿用这条连接，行锁由取数 SQL 获取，持有到外层事务提交或回滚。普通分页同样沿用调用方的事务隔离级别。[PostgreSQL 行锁测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresLockTest.java)
 
-以下示例使用测试模型 [Book](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/model/Book.java) 和应用提供的 Vert.x PostgreSQL 连接池。当前内存行适配器通过 JDK 动态代理复用 Reader，支持 `int`、`long`、`String` 和 SQL NULL。T06 后按 [T07–T08](TASKS.md#t--postgresql-类型) 迁移到包私有的静态适配基类。支持的关联加载范围见[下节](#fetcher-和-save-command)。
+以下示例使用测试模型 [Book](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/model/Book.java) 和应用提供的 Vert.x PostgreSQL 连接池。Vert.x 项目使用 `VertxPostgresDialect` 即可接入 PostgreSQL 的 JSONB 编解码。支持的关联加载范围见[下节](#fetcher-和-save-command)。
 
 ```java
 ReactiveJSqlClient reactiveClient = ReactiveJSqlClient.newBuilder()
-    .setDialect(new PostgresDialect())
+    .setDialect(new VertxPostgresDialect())
     .setEntityManager(new EntityManager(Book.class))
     .setConnectionManager(VertxReactiveConnection.manager(pool, PgDriver.INSTANCE))
     .build();
@@ -279,7 +279,14 @@ CompletionStage<List<Book>> result = reactiveClient
 2. 由连接管理器取得连接。执行器完成异步 I/O 后，Reader 从内存读取结果。对 `limit(0)` 直接返回空列表。[AssociationFetch](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationFetch.java) 在借连接前识别待加载的字段，并拒绝暂未支持的关联形态。[选择与映射](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/Selectors.java#L61) · [后续加载判断](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/FetcherUtil.java#L60)
 3. 完整对象图加载完毕后再转换 DTO、构造最终结果并释放作用域。`CompletionStage<List<R>>` 会物化整批结果。按需拉取的大结果集需单独设计游标、背压与取消协议。
 
-PostgreSQL 使用 `$1`、`$2` 等占位符。Jimmer 0.12.6 的 `variablePositions` 受 SQL 格式化配置影响，查询计划通过 `SqlBuilder.withVariablePositions` 独立开启记录，Vert.x 模块的 [ParameterMarkers](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/ParameterMarkers.java) 负责定位绑定符。显式传入 Driver 时，由 `Driver.appendQueryPlaceholder` 生成每个参数标记。位置指向整个参数片段的末尾，按原 SQL 的相邻偏移区间逆向定位绑定符，保留 `?::jsonb` 的类型后缀。全局替换问号会误改字符串、注释或 JSON 运算符。SQL 模块使用字符串表示 JSON，T05 将在 Vert.x 驱动上验证 JSONB 参数、结果类型和未知类型读取。数组绑定还涉及 JDBC 的 `createArrayOf()`，应单独覆盖空值、数组、JSONB、UUID、时间类型及生成主键。[SqlBuilder](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/SqlBuilder.java#L66) · [DefaultExecutor](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/runtime/DefaultExecutor.java#L23) · [Vert.x PostgreSQL Client](https://vertx.io/docs/vertx-pg-client/java/)
+PostgreSQL 使用 `$1`、`$2` 等占位符。Jimmer 0.12.6 的 `variablePositions` 受 SQL 格式化配置影响，查询计划通过 `SqlBuilder.withVariablePositions` 独立开启记录，Vert.x 模块的 [ParameterMarkers](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/ParameterMarkers.java) 负责定位绑定符。显式传入 Driver 时，由 `Driver.appendQueryPlaceholder` 生成每个参数标记。位置指向整个参数片段的末尾，按原 SQL 的相邻偏移区间逆向定位绑定符，保留 `?::jsonb` 的类型后缀，也保留字符串、注释及 JSON 运算符中的问号。
+
+### PostgreSQL 类型和读行
+
+- **类型与参数。** PostgreSQL 方言沿用 Jimmer 的类型元数据，给无法从上下文推断的显式 NULL 生成带类型的参数，例如 `pg_typeof($1::uuid)`。按列保存时，未加载属性可使用数据库默认值，显式 NULL 和空字符串各自绑定。UUID 主键、可空外键直接读写 UUID。`timestamp` 保存本地日期时间，`timestamptz` 保存时刻。读为 `OffsetDateTime` 时按客户端时区呈现。真库用例覆盖微秒精度。[类型测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresScalarTypeTest.java)
+- **数组与 JSONB。** ORM 生成的 `TypedList` 在 Vert.x 连接处转为驱动数组。根查询和全局过滤器的多值 `IN` 可以共用这条路径。`VertxPostgresDialect` 继承 PostgreSQL 方言，在驱动边界处理对象、数组、JSON 字符串和 JSON `null`。Java `null` 表示 SQL NULL。通用 `PostgresDialect` 遇到 JSON 映射时会提示配置驱动方言，以免对象文本被存为 JSON 字符串。提供 JSON 文本的 `ScalarProvider` 可以直接使用，默认 `@Serialized` 属性沿用 Jimmer 的 JSON 编解码器。[驱动方言](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxPostgresDialect.java) · [数组往返](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresArrayTest.java) · [JSONB 往返](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresJsonbTest.java)
+- **自定义标量。** Builder 的 `addScalarProvider(provider)` 支持按类型注册或使用 `getHandledProps()`，`setScalarProvider(StoreProps.NAME, provider)` 指定单个属性。非空属性值在保存和谓词绑定时调用 `toSql`，读取时调用 `toScalar`。属性转换失败保留属性名和原始异常。[转换测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresScalarProviderTest.java)
+- **读行。** 驱动异步取回行后，原生 Jimmer Reader 通过包私有的 `MemoryResultSet` 按索引取值，并继续负责标量、实体和 Fetcher 映射。SQL 模块源码中的包私有基类 `AbstractResultSet` 实现 JDK 21 的 `ResultSet` 接口。`MemoryResultSet` 覆盖所需的 getter，直接读取内存中的驱动行。需要 JDBC Statement 的 Reader 会在取值时收到明确异常。[内存行适配器](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/MemoryResultSet.java) · [验证与性能测量](TASKS.md#t--postgresql-类型)
 
 ### 查询结果与回调边界
 
@@ -321,7 +328,7 @@ CompletionStage<List<TreeNode>> roots = client.createQuery(node)
 ```
 
 1. [QueryExecution](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/QueryExecution.java) 为一次执行借一条连接，或复用调用方的连接。先查根行，再根据父 ID `[1]` 和 `[2, 9]` 分两层查询。每批在上一批结束后才发出。
-2. [AssociationQueries](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationQueries.java) 沿用 Jimmer 的批次键谓词、全局过滤和默认排序。查一位父节点的子集合时直接选子实体，查多位父节点时额外选择父 ID 供分组。关联加载计划使用 Jimmer 的 `in` 渲染和标量绑定，保留属性转换、复合主键展开及分段。根查询中的 `id.in(...)`（包括全局过滤器）仍可能生成 `= any(?)`，对应的 `TypedList` 数组绑定留到 T04。
+2. [AssociationQueries](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationQueries.java) 沿用 Jimmer 的批次键谓词、全局过滤和默认排序。查一位父节点的子集合时直接选子实体，查多位父节点时额外选择父 ID 供分组。关联加载计划使用 Jimmer 的 `in` 渲染和标量绑定，保留属性转换、复合主键展开及分段。根查询和全局过滤器中的 `id.in(...)` 可以生成 `= any($1)`，由 Vert.x 适配器绑定对应的数组。
 3. [AssociationLoader](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/AssociationLoader.java) 按首遇顺序去重并保留每个根行位置。异步等待时只保留不可变对象、ID 和索引。每层回填在独立的同步草稿上下文中解析完成，整棵树组装后再转换 DTO。已查且无结果的集合为空，达到深度上限后未查的集合保持未加载。
 4. 批次失败后停止派发。取消时等已提交的驱动调用结束，跳过返回行的映射与后续批次，再归还借用的连接。调用方传入的连接仍由调用方管理。
 

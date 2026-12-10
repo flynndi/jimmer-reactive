@@ -10,14 +10,20 @@ import org.babyfish.jimmer.sql.meta.impl.IdentityIdGenerator;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 /** Loaded, single-column values for an identity insert, in Jimmer's column order. */
 record InsertColumns(List<PropertyGetter> getters, int pendingIndex) {
 
-    private static final Set<Class<?>> SCALARS = Set.of(String.class, Long.class, Integer.class);
+    private static final Set<Class<?>> SCALARS = Set.of(
+            String.class, Long.class, Integer.class, UUID.class, LocalDateTime.class, OffsetDateTime.class, Instant.class
+    );
 
     static InsertColumns of(ReactiveJSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending) {
         var type = entity.__type();
@@ -43,20 +49,21 @@ record InsertColumns(List<PropertyGetter> getters, int pendingIndex) {
                 continue;
             }
             var value = getter.metadata().getValueProp();
-            if (!prop.isColumnDefinition() || !(prop.getStorage(client.getMetadataStrategy()) instanceof SingleColumn) ||
-                    !SCALARS.contains(Classes.boxTypeOf(value.getReturnClass())) || client.getScalarProvider(value) != null) {
+            if (!prop.isColumnDefinition() || !(prop.getStorage(client.getMetadataStrategy()) instanceof SingleColumn column) ||
+                    !(SCALARS.contains(Classes.boxTypeOf(value.getReturnClass())) ||
+                            column.getSqlElementType() != null || client.getScalarProvider(value) != null)) {
                 throw new UnsupportedOperationException("Unsupported insert property " + prop);
             }
             if (getter.metadata().isForeignKey()) {
-                if (Classes.boxTypeOf(value.getReturnClass()) != Long.class) {
-                    throw new UnsupportedOperationException("Expected a long foreign key for " + prop);
-                }
                 var target = (ImmutableSpi) entity.__get(prop.getId());
                 boolean unresolved = target != null && !target.__isLoaded(value.getId());
                 if (unresolved != (prop == pending)) {
                     throw new IllegalArgumentException("Unexpected foreign key state for " + prop);
                 }
                 if (unresolved) {
+                    if (Classes.boxTypeOf(value.getReturnClass()) != Long.class || client.getScalarProvider(value) != null) {
+                        throw new UnsupportedOperationException("Expected a generated long parent ID for " + prop);
+                    }
                     pendingIndex = columns.size();
                 }
             }

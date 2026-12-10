@@ -1,3 +1,4 @@
+// Jimmer Reactive: Bind both range bounds to the compared property.
 package org.babyfish.jimmer.sql.ast.impl;
 
 import org.babyfish.jimmer.sql.ast.Expression;
@@ -28,7 +29,7 @@ class BetweenPredicate extends AbstractPredicate {
         this.min = min;
         this.max = max;
         Literals.bind(min, expression);
-        Literals.bind(min, expression);
+        Literals.bind(max, expression);
     }
 
     @Override

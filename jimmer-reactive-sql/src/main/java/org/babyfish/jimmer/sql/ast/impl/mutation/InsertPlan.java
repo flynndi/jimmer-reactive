@@ -5,7 +5,6 @@ import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
-import org.babyfish.jimmer.sql.runtime.DbLiteral;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
@@ -51,7 +50,8 @@ public final class InsertPlan {
                 for (var getter : columns.getters()) {
                     builder.separator();
                     if (getter.prop() == pending) {
-                        builder.rawVariable(new DbLiteral.DbNull(getter.metadata().getSqlType()));
+                        // The FK is supplied after the parent insert. Keep the ordinary column marker.
+                        builder.defaultVariable(getter);
                     } else {
                         builder.variable(getter);
                     }

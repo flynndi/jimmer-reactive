@@ -26,6 +26,11 @@ public interface Dialect extends SqlTypeStrategy {
         return "?";
     }
 
+    /** Renders a parameter whose Java value cannot supply type information to the driver. */
+    default String jdbcNullParameter(Class<?> sqlType) {
+        return jdbcParameter(sqlType);
+    }
+
     void paginate(PaginationContext ctx);
 
     /**

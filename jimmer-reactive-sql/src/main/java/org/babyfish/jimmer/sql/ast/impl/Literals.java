@@ -1,4 +1,4 @@
-// Jimmer Reactive: Use the shared query and metadata contract.
+// Jimmer Reactive: Bind literals once using the reactive client metadata.
 package org.babyfish.jimmer.sql.ast.impl;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -225,57 +225,28 @@ public class Literals {
 
         @Override
         public void renderTo(@NotNull AbstractSqlBuilder<?> builder) {
-            if (builder instanceof BatchSqlBuilder) {
-                ((BatchSqlBuilder) builder).rawVariable(finalValue(builder.sqlClient()));
+            if (matchedProps != null && !(builder instanceof BatchSqlBuilder)) {
+                TupleImplementor tuple = (TupleImplementor) value;
+                builder.enter(AbstractSqlBuilder.ScopeType.TUPLE);
+                for (int i = 0; i < tuple.size(); i++) {
+                    builder.separator();
+                    renderValue(builder, Objects.requireNonNull(tuple.get(i), "tuple element cannot be null"), matchedProps[i]);
+                }
+                builder.leave();
             } else {
-                builder.assertSimple().variable(finalValue(builder.sqlClient()));
+                renderValue(builder, value, matchedProp);
             }
         }
 
-        private Object finalValue(ReactiveJSqlClientImplementor sqlClient) {
-            if (matchedProp != null) {
-                ScalarProvider<Object, Object> scalarProvider = sqlClient.getScalarProvider(matchedProp);
-                if (scalarProvider != null) {
-                    try {
-                        return toSql(value, scalarProvider, sqlClient.getDialect());
-                    } catch (Exception ex) {
-                        throw new ExecutionException(
-                                "Cannot convert the value \"" +
-                                        value +
-                                        "\" of prop \"" +
-                                        matchedProp +
-                                        "\" by the scalar provider \"" +
-                                        scalarProvider.getClass().getName() +
-                                        "\"",
-                                ex
-                        );
-                    }
-                }
-            } else if (matchedProps != null) {
-                return ((TupleImplementor)value).convert((it, index) -> {
-                    ImmutableProp prop = matchedProps[index];
-                    ScalarProvider<Object, Object> scalarProvider =
-                            sqlClient.getScalarProvider(prop);
-                    if (scalarProvider != null) {
-                        try {
-                            return toSql(it, scalarProvider, sqlClient.getDialect());
-                        } catch (Exception ex) {
-                            throw new ExecutionException(
-                                    "Cannot convert the tuple item[" +
-                                            index +
-                                            "] of prop \"" +
-                                            matchedProps[index] +
-                                            "\" by the scalar provider \"" +
-                                            scalarProvider.getClass().getName() +
-                                            "\"",
-                                    ex
-                            );
-                        }
-                    }
-                    return it;
-                });
+        private static void renderValue(AbstractSqlBuilder<?> builder, Object value, ImmutableProp prop) {
+            if (prop != null && builder.sqlClient().getScalarProvider(prop) != null) {
+                builder.rawVariable(Variables.process(value, prop, builder.sqlClient()));
+            } else if (builder instanceof BatchSqlBuilder) {
+                builder.rawVariable(Variables.process(value, value.getClass(), builder.sqlClient()));
+            } else {
+                // The ordinary builder handles type-level providers, tuple/embedded expansion and DbLiteral.
+                builder.assertSimple().variable(value);
             }
-            return Variables.process(value, getType(), sqlClient);
         }
 
         @Override

@@ -1,14 +1,23 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.*;
-import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.babyfish.jimmer.impl.util.Classes;
+import org.babyfish.jimmer.meta.ImmutableProp;
+import org.babyfish.jimmer.meta.TargetLevel;
+import org.babyfish.jimmer.sql.ScalarProviderManager;
 import org.babyfish.jimmer.sql.dialect.DefaultDialect;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.impl.FilterManager;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -18,6 +27,8 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     private EntityManager entityManager;
     private boolean mutationTransactionRequired;
     private final Set<Filter<?>> filters = new LinkedHashSet<>();
+    private final Map<Class<?>, ScalarProvider<?, ?>> typeProviders = new HashMap<>();
+    private final Map<ImmutableProp, ScalarProvider<?, ?>> propProviders = new HashMap<>();
     private ReactiveConnectionManager manager;
     private ReactiveExecutor executor = ReactiveExecutor.DEFAULT;
 
@@ -68,12 +79,56 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     }
 
     @Override
+    public ReactiveJSqlClientBuilder addScalarProvider(ScalarProvider<?, ?> provider) {
+        var props = provider.getHandledProps();
+        if (props != null && !props.isEmpty()) {
+            var additions = new HashMap<ImmutableProp, ScalarProvider<?, ?>>();
+            for (var prop : props) {
+                checkScalarProp(prop);
+                if (additions.put(prop, provider) != null) {
+                    throw new IllegalStateException("Repeated scalar provider property " + prop);
+                }
+            }
+            propProviders.putAll(additions);
+        } else {
+            var type = provider.getScalarType();
+            if (!(type instanceof Class<?> cls) || cls.isArray() || Iterable.class.isAssignableFrom(cls) ||
+                    Map.class.isAssignableFrom(cls) || Classes.primitiveTypeOf(cls).isPrimitive() ||
+                    cls == String.class || cls == BigDecimal.class || cls == BigInteger.class) {
+                throw new IllegalArgumentException("Use a property-specific scalar provider for " + type);
+            }
+            if (typeProviders.putIfAbsent(cls, provider) != null) {
+                throw new IllegalStateException("Scalar provider already registered for " + cls.getName());
+            }
+        }
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setScalarProvider(ImmutableProp prop, ScalarProvider<?, ?> provider) {
+        checkScalarProp(prop);
+        propProviders.put(prop, Objects.requireNonNull(provider, "provider"));
+        return this;
+    }
+
+    private void checkScalarProp(ImmutableProp prop) {
+        Objects.requireNonNull(prop, "prop");
+        if (prop != prop.toOriginal() || (!prop.isScalar(TargetLevel.ENTITY) && !prop.isScalarList())) {
+            throw new IllegalArgumentException("Expected an original scalar property: " + prop);
+        }
+        if (propProviders.containsKey(prop)) {
+            throw new IllegalStateException("Scalar provider already registered for " + prop);
+        }
+    }
+
+    @Override
     public ReactiveJSqlClientImplementor build() {
         if (manager == null) {
             throw new IllegalStateException("A reactive connection manager is required");
         }
         return new ReactiveJSqlClientImpl(
-                dialect, entityManager, filters, mutationTransactionRequired, manager, executor
+                dialect, entityManager, filters, mutationTransactionRequired, manager, executor,
+                new ScalarProviderManager(dialect, new DeferredJsonCodec(), typeProviders, propProviders)
         );
     }
 }

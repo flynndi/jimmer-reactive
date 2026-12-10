@@ -54,6 +54,17 @@ class InsertPlanTest {
     }
 
     @Test
+    void literalNullInABatchExpressionCarriesItsType() {
+        var builder = BatchSqlBuilder.withVariablePositions(client);
+        var nil = new DbLiteral.DbNull(String[].class);
+        builder.rawVariable(nil).sql(", ").rawVariable("next");
+        var result = builder.build();
+        assertEquals("?::text[], ?", result.get_1());
+        assertEquals(List.of(nil, "next"), result.get_2().variables(null));
+        assertEquals(List.of(9, 12), result.get_3());
+    }
+
+    @Test
     void offsetsIncludeParameterSuffixes() {
         var dialect = new PostgresDialect() {
             @Override public String jdbcParameter(Class<?> type) {

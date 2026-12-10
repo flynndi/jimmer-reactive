@@ -8,13 +8,13 @@ import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
+import org.babyfish.jimmer.sql.ast.impl.Variables;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryAnalysis;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryRenderContext;
 import org.babyfish.jimmer.sql.ast.impl.TupleImplementor;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
 import org.babyfish.jimmer.sql.ast.tuple.*;
-import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
@@ -22,7 +22,6 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static org.babyfish.jimmer.sql.ScalarProviderUtils.getSqlType;
-import static org.babyfish.jimmer.sql.ScalarProviderUtils.toSql;
 
 public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
 
@@ -201,6 +200,9 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
         if (value == null) {
             throw new IllegalArgumentException("\"value\" cannot be null");
         }
+        if (value instanceof DbLiteral.DbNull) {
+            return nonTupleVariable(value);
+        }
         preAppend();
         builder.append(
                 sqlClient().getDialect().jdbcParameter(
@@ -355,6 +357,9 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
 
     @SuppressWarnings("unchecked")
     private SqlBuilder nonTupleVariable(Object value) {
+        if (!(value instanceof DbLiteral)) {
+            value = Variables.process(value, value.getClass(), sqlClient());
+        }
         if (value instanceof DbLiteral) {
             preAppend();
             ((DbLiteral)value).render(builder, getAstContext().getSqlClient());
@@ -363,22 +368,6 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
                 variablePositions.add(builder.length());
             }
             return this;
-        }
-        ScalarProvider<Object, Object> scalarProvider =
-            ctx.getSqlClient().getScalarProvider((Class<Object>) value.getClass());
-        if (scalarProvider != null) {
-            try {
-                value = toSql(value, scalarProvider, getAstContext().getSqlClient().getDialect());
-            } catch (Exception ex) {
-                throw new ExecutionException(
-                        "Cannot convert the jvm type \"" +
-                                value +
-                                "\" to the sql type \"" +
-                                getSqlType(scalarProvider, sqlClient().getDialect()) +
-                                "\"",
-                        ex
-                );
-            }
         }
         if (value instanceof ImmutableSpi) {
             ImmutableSpi spi = (ImmutableSpi)value;
@@ -514,16 +503,7 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
         } else {
             finalValue = new DbLiteral.DbNull(type);
         }
-        preAppend();
-        builder.append(
-                sqlClient().getDialect().jdbcParameter(
-                        finalValue.getType()
-                )
-        );
-        addVariable(finalValue);
-        if (variablePositions != null) {
-            variablePositions.add(builder.length());
-        }
+        nonTupleVariable(finalValue);
     }
 
     public SqlBuilder createChildBuilder() {

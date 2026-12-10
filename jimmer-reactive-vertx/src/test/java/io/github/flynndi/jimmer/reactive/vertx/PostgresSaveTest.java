@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
 import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import io.vertx.sqlclient.Tuple;
 import org.babyfish.jimmer.ImmutableObjects;
 import org.junit.jupiter.api.Test;
 
@@ -30,13 +31,19 @@ class PostgresSaveTest extends PostgresSaveSupport {
     }
 
     @Test
-    void explicitNullOverridesTheDatabaseDefault() throws Exception {
+    void explicitNullAndEmptyStringOverrideTheDatabaseDefault() throws Exception {
         Store original = StoreDraft.$.produce(d -> d.setName("second").setWebsite(null));
         var saved = await(client(false).save(original, INSERT_ONLY, APPEND)).getModifiedEntity();
         assertTrue(ImmutableObjects.isLoaded(saved, StoreProps.WEBSITE));
         assertNull(saved.website());
         var rows = await(observer.query("select website from store where id = 101").execute());
         assertNull(rows.iterator().next().getString(0));
+
+        var empty = StoreDraft.$.produce(d -> d.setName("third").setWebsite(""));
+        var emptyId = await(client(false).save(empty, INSERT_ONLY, APPEND)).getModifiedEntity().id();
+        var stored = await(observer.preparedQuery("select website from store where id = $1")
+                .execute(Tuple.of(emptyId)));
+        assertEquals("", stored.iterator().next().getString(0));
     }
 
     @Test

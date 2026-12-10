@@ -233,22 +233,36 @@ P01–P06 已完成。JDK 21 下运行 `./gradlew clean build -PrequirePostgres`
 
 每项走一次真实的参数绑定和结果读取。SQL 保留类型元数据，Vert.x 处理驱动表示。遇到需要 JDBC Connection 的转换器时明确拒绝，避免在事件循环执行 JDBC。
 
-- [ ] **T01 有类型的 NULL**（45 + 55 = 100 行）\
+- [x] **T01 有类型的 NULL**（45 + 55 = 100 行）\
   在 R04 已处理普通 NULL 的基础上验证需要显式类型的绑定。区分未绑定、SQL NULL 和空字符串，验证类型后缀、索引及后续参数的位置不变。
-- [ ] **T02 UUID**（35 + 45 = 80 行）\
+- [x] **T02 UUID**（35 + 45 = 80 行）\
   以 UUID 主键查一行，比较驱动返回值和实体属性，覆盖可空关联外键。
-- [ ] **T03 时间**（40 + 55 = 95 行）\
+- [x] **T03 时间**（40 + 55 = 95 行）\
   比对一个本地时间与一个带时区时间。固定数据库会话时区，断言时刻和小数秒精度。
-- [ ] **T04 数组**（50 + 55 = 105 行）\
+- [x] **T04 数组**（50 + 55 = 105 行）\
   验证一种 PostgreSQL 数组的 NULL、空数组和多元素往返，全程不调用 `Connection.createArrayOf`。验证根查询及全局过滤器 `id.in(...)` 产生的 `TypedList` 能转换为 Vert.x 接受的数组。关联加载当前使用标量绑定，恢复 `= any(?)` 前须复测属性转换、复合主键和 IN 分段。
-- [ ] **T05 JSONB**（50 + 60 = 110 行）\
+- [x] **T05 JSONB**（50 + 60 = 110 行）\
   为 Vert.x PG 提供不依赖 `PGobject` 的方言或 JSON 适配，覆盖驱动的 JSON 值、双向转换和未知类型读取。在无 PG JDBC 的运行时验证对象往返、SQL NULL、JSON null 和问号运算符，不得抛 `NoClassDefFoundError`。
-- [ ] **T06 标量转换**（40 + 55 = 95 行）\
+- [x] **T06 标量转换**（40 + 55 = 95 行）\
   接入一组已有 `ScalarProvider` 的双向转换。核对只转换一次，并让转换失败保留属性信息。
-- [ ] **T07 生成静态 ResultSet 适配基类**（55 + 35 = 90 行，生成源码另计）\
-  T01–T06 确定所需 getter 和重载后，在 SQL 模块生成包私有的抽象 `ResultSet` 基类。按 JDK 21 接口生成默认拒绝实现，保留明确的方法签名。生成只在构建期进行，不在运行时创建代理。最迟在 K15 前完成 T07 和 T08。
-- [ ] **T08 替换内存行的动态代理**（60 + 55 = 115 行）\
+- [x] **T07 固定 JDK 21 的 ResultSet 适配基类**（接口方法逐项实现，机械代码单独 review）\
+  SQL 模块将包私有的 [AbstractResultSet.java](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/AbstractResultSet.java) 作为普通 Java 源码维护。基类为 JDK 21 的 `ResultSet` 方法提供默认拒绝实现，`MemoryResultSet` 覆盖 T01–T06 用到的读取方法。
+- [x] **T08 替换内存行的动态代理**（60 + 55 = 115 行）\
   `MemoryResultSet` 继承基类，直接覆盖游标、按索引读取及 `wasNull` 等已支持的方法，移除 `InvocationHandler`。复跑 R01–R03 和 T01–T06，覆盖 NULL、列索引、参数化读取与不支持的重载。用大结果集对比吞吐和分配量，区分代理分发引入的装箱与驱动自身的对象值。
+
+用 JDK 21 和独立的 PostgreSQL 17.12 执行 `./gradlew clean build -PrequirePostgres`，501 项测试通过，其中 47 项使用真库，跳过 0 项。
+
+T06 可分三次 review。先看 Builder 将类型级和属性级注册交给 `ScalarProviderManager`，再看 `ComparisonPredicates` 和 `Literals` 如何避免在判空、绑定范围上下界时重复调用 `toSql`，最后看 `ReaderManager` 如何保留读值失败的属性和原因。真库测试分别断言原始列值、转换次数、返回的实体值与异常链。[注册入口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveJSqlClientBuilder.java) · [谓词绑定](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/render/ComparisonPredicates.java) · [转换测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresScalarProviderTest.java)
+
+时间测试覆盖生成表的时间属性和 `Expression.value(instant)`。上游 0.12.6 的 `Expression.temporal()` 未注册对应工厂，直接调用会在构造 DSL 时抛出 `Unknown factory type`。[工厂入口](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/ExpressionFactories.java) · [时间往返用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresScalarTypeTest.java)
+
+T08 在 Apple M1 Pro、Zulu JDK 21.0.11、Vert.x 5.2.3 和 PostgreSQL 17.12 上测量了读列成本。每个 JVM 先取回 15 万行 `bigint / integer / text`，对同一批驱动行预热 24 遍、计时 36 遍。下表为 5 个 JVM 的中位数，分配量取当前线程的分配字节数差值。三种路径的校验和相同。数据库执行、网络传输、驱动解码和实体构造在计时范围之外。
+
+| 已物化行的读取路径 | 百万行/秒 | 新分配字节/行 |
+| --- | ---: | ---: |
+| 直接读取 Vert.x Row | 281.25 | < 0.001 |
+| `55b8988` 的动态代理 | 13.53 | 111.98 |
+| 静态 `MemoryResultSet` | 272.22 | < 0.001 |
 
 ### W · 保存能力
 

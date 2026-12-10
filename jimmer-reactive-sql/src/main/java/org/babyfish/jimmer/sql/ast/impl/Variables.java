@@ -16,8 +16,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Array;
-import java.sql.Timestamp;
-import java.time.*;
 import java.util.Collection;
 
 import static org.babyfish.jimmer.sql.ScalarProviderUtils.getSqlType;
@@ -50,7 +48,7 @@ public class Variables {
             prop = prop.getTargetType().getIdProp();
         }
         if (prop.isEmbedded(EmbeddedLevel.SCALAR)) {
-            return new DbLiteral.DbValue(prop, handleDateTime(value, sqlClient.getZoneId()), false);
+            return new DbLiteral.DbValue(prop, value, false);
         }
         if (applyScalarProvider) {
             ScalarProvider<Object, Object> scalarProvider = sqlClient.getScalarProvider(prop);
@@ -59,11 +57,7 @@ public class Variables {
                     value = toSql(value, scalarProvider, sqlClient.getDialect());
                 } catch (Exception ex) {
                     throw new ExecutionException(
-                            "The value \"" +
-                                    value +
-                                    "\" cannot be converted by the scalar provider \"" +
-                                    scalarProvider +
-                                    "\""
+                            "Cannot convert property " + prop + " to SQL with " + scalarProvider, ex
                     );
                 }
             }
@@ -77,7 +71,7 @@ public class Variables {
             if (scalarProvider != null) {
                 return scalarProvider.isJsonScalar() ?
                         new DbLiteral.DbValue(prop, value, true) :
-                        handleDateTime(handleArray(value, prop, sqlClient), sqlClient.getZoneId());
+                        handleArray(value, prop, sqlClient);
             }
         }
         if (value == null) {
@@ -88,7 +82,7 @@ public class Variables {
             ((Collection<Object>) value).toArray(arr);
             value = arr;
         }
-        return handleDateTime(handleArray(value, prop, sqlClient), sqlClient.getZoneId());
+        return handleArray(value, prop, sqlClient);
     }
 
     private static Object handleArray(
@@ -124,35 +118,13 @@ public class Variables {
         }
         if (scalarProvider != null) {
             try {
-                return toSql(value, (ScalarProvider<Object, Object>) scalarProvider, sqlClient.getDialect());
+                Object sqlValue = toSql(value, (ScalarProvider<Object, Object>) scalarProvider, sqlClient.getDialect());
+                return sqlValue != null ? sqlValue : new DbLiteral.DbNull(getSqlType(scalarProvider, sqlClient.getDialect()));
             } catch (Exception e) {
                 throw new ExecutionException(
-                        "Cannot convert \"" +
-                                value +
-                                "\" by \"" +
-                                scalarProvider.getClass().getName() +
-                                "\""
+                        "Cannot convert " + type.getName() + " to SQL with " + scalarProvider, e
                 );
             }
-        }
-        return handleDateTime(value, sqlClient.getZoneId());
-    }
-
-    private static Object handleDateTime(Object value, ZoneId zoneId) {
-        if (value instanceof Instant) {
-            return Timestamp.from((Instant) value);
-        }
-        if (value instanceof LocalDateTime) {
-            return Timestamp.from(((LocalDateTime)value).atZone(zoneId).toInstant());
-        }
-        if (value instanceof LocalDate) {
-            return java.sql.Date.valueOf((LocalDate)value);
-        }
-        if (value instanceof LocalTime) {
-            return java.sql.Time.valueOf((LocalTime) value);
-        }
-        if (value instanceof java.util.Date) {
-            return new Timestamp(((java.util.Date)value).getTime());
         }
         return value;
     }

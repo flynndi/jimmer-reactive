@@ -18,8 +18,7 @@ public interface ReactiveExecutor {
 
     ReactiveExecutor DEFAULT = (connection, sql, args) -> {
         try {
-            // Preserve DbValue until scalar conversion has taken place.
-            var bindings = args.stream().map(arg -> arg instanceof DbLiteral.DbNull ? null : arg).toList();
+            var bindings = args.stream().map(DbLiteral::unwrap).toList();
             return Objects.requireNonNull(connection.select(sql, bindings), "select returned no stage");
         } catch (Throwable failure) {
             return CompletableFuture.failedFuture(failure);

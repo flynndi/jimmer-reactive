@@ -3,54 +3,97 @@ package io.github.flynndi.jimmer.reactive.impl;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import org.jspecify.annotations.Nullable;
 
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.Iterator;
 
 /** A cursor over already materialized rows for Jimmer's index-based readers. */
-final class MemoryResultSet implements InvocationHandler {
+final class MemoryResultSet extends AbstractResultSet {
 
     private final Iterator<ReactiveResultSet.Row> rows;
+    private final ZoneId zoneId;
     private ReactiveResultSet.@Nullable Row current;
     private boolean wasNull;
 
-    private MemoryResultSet(ReactiveResultSet result) {
+    private MemoryResultSet(ReactiveResultSet result, ZoneId zoneId) {
         rows = result.rows().iterator();
+        this.zoneId = zoneId;
     }
 
-    static ResultSet open(ReactiveResultSet result) {
-        return (ResultSet) Proxy.newProxyInstance(
-                ResultSet.class.getClassLoader(), new Class<?>[]{ResultSet.class}, new MemoryResultSet(result)
-        );
+    static ResultSet open(ReactiveResultSet result, ZoneId zoneId) {
+        return new MemoryResultSet(result, zoneId);
     }
 
     @Override
-    public @Nullable Object invoke(Object proxy, Method method, Object @Nullable [] args) {
-        return switch (method.getName()) {
-            case "next" -> {
-                current = rows.hasNext() ? rows.next() : null;
-                yield current != null;
-            }
-            case "close" -> null; // No driver cursor or statement to release.
-            case "wasNull" -> wasNull;
-            case "getInt", "getLong", "getString" -> {
-                if (!(args[0] instanceof Integer index)) {
-                    throw new UnsupportedOperationException("Column names are not supported");
-                }
-                if (current == null || index < 1) {
-                    throw new IllegalStateException("Invalid row or column index " + index);
-                }
-                Object value = current.get(index - 1);
-                wasNull = value == null;
-                yield switch (method.getName()) {
-                    case "getInt" -> wasNull ? 0 : ((Number) value).intValue();
-                    case "getLong" -> wasNull ? 0L : ((Number) value).longValue();
-                    default -> (String) value;
-                };
-            }
-            default -> throw new UnsupportedOperationException("Unsupported ResultSet method " + method);
-        };
+    public boolean next() {
+        current = rows.hasNext() ? rows.next() : null;
+        return current != null;
+    }
+
+    @Override
+    public void close() {
+        // No driver cursor or statement to release.
+    }
+
+    @Override
+    public boolean wasNull() {
+        return wasNull;
+    }
+
+    @Override
+    public @Nullable Object getObject(int index) {
+        if (current == null || index < 1) {
+            throw new IllegalStateException("Invalid row or column index " + index);
+        }
+        Object value = current.get(index - 1);
+        wasNull = value == null;
+        return value;
+    }
+
+    @Override
+    public <T> @Nullable T getObject(int index, Class<T> type) throws SQLException {
+        Object value = getObject(index);
+        if (value == null || type.isInstance(value)) {
+            return type.cast(value);
+        }
+        throw new SQLException("Cannot read column " + index + " of type " + value.getClass().getName() +
+                " as " + type.getName());
+    }
+
+    @Override
+    public int getInt(int index) {
+        var value = (Number) getObject(index);
+        return value == null ? 0 : value.intValue();
+    }
+
+    @Override
+    public long getLong(int index) {
+        var value = (Number) getObject(index);
+        return value == null ? 0L : value.longValue();
+    }
+
+    @Override
+    public @Nullable String getString(int index) {
+        return (String) getObject(index);
+    }
+
+    @Override
+    public @Nullable Timestamp getTimestamp(int index) throws SQLException {
+        Object value = getObject(index);
+        if (value == null || value instanceof Timestamp) {
+            return (Timestamp) value;
+        }
+        if (value instanceof LocalDateTime local) {
+            return Timestamp.from(local.atZone(zoneId).toInstant());
+        }
+        if (value instanceof OffsetDateTime offset) {
+            return Timestamp.from(offset.toInstant());
+        }
+        throw new SQLException("Cannot read column " + index + " of type " + value.getClass().getName() +
+                " as a timestamp");
     }
 }

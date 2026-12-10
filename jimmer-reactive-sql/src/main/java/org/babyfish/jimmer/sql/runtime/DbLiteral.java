@@ -30,6 +30,11 @@ public interface DbLiteral {
         }
 
         @Override
+        public void render(StringBuilder builder, ReactiveJSqlClientImplementor sqlClient) {
+            builder.append(sqlClient.getDialect().jdbcNullParameter(type));
+        }
+
+        @Override
         public void renderValue(StringBuilder builder) {
             builder.append("null");
         }

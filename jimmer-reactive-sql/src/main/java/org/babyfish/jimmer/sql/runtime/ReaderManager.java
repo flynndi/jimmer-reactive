@@ -19,6 +19,7 @@ import org.babyfish.jimmer.sql.fetcher.DtoMetadata;
 import org.babyfish.jimmer.sql.meta.FormulaTemplate;
 import org.babyfish.jimmer.sql.meta.SqlTemplate;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -150,7 +151,7 @@ public class ReaderManager {
         }
         ScalarProvider<Object, Object> scalarProvider = sqlClient.getScalarProvider(prop);
         if (scalarProvider != null) {
-            return scalarProviderReader(scalarProvider);
+            return scalarProviderReader(scalarProvider, prop);
         }
         if (sqlClient.getDialect().isArraySupported()) {
             Class<?> returnClass = prop.getReturnClass();
@@ -173,7 +174,7 @@ public class ReaderManager {
     private Reader<?> scalarReader(Class<?> type) {
         ScalarProvider<?, ?> scalarProvider = sqlClient.getScalarProvider(type);
         if (scalarProvider != null) {
-            return scalarProviderReader(scalarProvider);
+            return scalarProviderReader(scalarProvider, null);
         }
         ImmutableType immutableType = ImmutableType.tryGet(type);
         if (immutableType != null && immutableType.isEmbeddable()) {
@@ -191,7 +192,7 @@ public class ReaderManager {
     }
 
     @SuppressWarnings("unchecked")
-    private @NotNull Reader<?> scalarProviderReader(ScalarProvider<?, ?> scalarProvider) {
+    private @NotNull Reader<?> scalarProviderReader(ScalarProvider<?, ?> scalarProvider, @Nullable ImmutableProp prop) {
         Reader<?> reader;
         if (scalarProvider.isJsonScalar()) {
             reader = scalarProvider.reader();
@@ -207,7 +208,7 @@ public class ReaderManager {
         }
         return new CustomizedScalarReader<>(
                 (ScalarProvider<Object, Object>) scalarProvider,
-                (Reader<Object>) reader
+                (Reader<Object>) reader, prop
         );
     }
 
@@ -549,8 +550,8 @@ public class ReaderManager {
         @Override
         public UUID read(ResultSet rs, Context ctx) throws SQLException {
             Object obj = rs.getObject(ctx.col());
-            if (obj == null) {
-                return null;
+            if (obj == null || obj instanceof UUID) {
+                return (UUID) obj;
             }
             if (obj instanceof byte[]) {
                 ByteBuffer byteBuffer = ByteBuffer.wrap((byte[]) obj);
@@ -630,10 +631,8 @@ public class ReaderManager {
 
         @Override
         public LocalDateTime read(ResultSet rs, Context ctx) throws SQLException {
-            Timestamp timestamp = ctx.getDialect().getTimestamp(rs, ctx.col());
-            return timestamp != null ?
-                    LocalDateTime.ofInstant(timestamp.toInstant(), ctx.getZoneId()) :
-                    null;
+            // A timestamp without time zone can represent a local time inside a DST gap.
+            return rs.getObject(ctx.col(), LocalDateTime.class);
         }
     }
 
@@ -672,13 +671,18 @@ public class ReaderManager {
 
         private final Dialect dialect;
 
+        private final Reader<?> baseReader;
+
         private JsonReader(Dialect dialect) {
             this.dialect = dialect;
+            this.baseReader = dialect.unknownReader(dialect.getJsonBaseType());
         }
 
         @Override
         public String read(ResultSet rs, Context ctx) throws SQLException {
-            return dialect.baseValueToJson(rs.getObject(ctx.col(), dialect.getJsonBaseType()));
+            Object base = baseReader != null ?
+                    baseReader.read(rs, ctx) : rs.getObject(ctx.col(), dialect.getJsonBaseType());
+            return dialect.baseValueToJson(base);
         }
     }
 
@@ -688,26 +692,23 @@ public class ReaderManager {
 
         private final Reader<S> sqlReader;
 
-        CustomizedScalarReader(ScalarProvider<T, S> scalarProvider, Reader<S> sqlReader) {
+        private final @Nullable ImmutableProp prop;
+
+        CustomizedScalarReader(ScalarProvider<T, S> scalarProvider, Reader<S> sqlReader, @Nullable ImmutableProp prop) {
             this.scalarProvider = scalarProvider;
             this.sqlReader = sqlReader;
+            this.prop = prop;
         }
 
         @Override
-        public T read(ResultSet rs, Context ctx) throws SQLException {
-            S sqlValue = sqlReader.read(rs, ctx);
+        public T read(ResultSet rs, Context ctx) {
             try {
-                return sqlValue != null ? scalarProvider.toScalar(sqlValue) : null;
+                S value = sqlReader.read(rs, ctx);
+                return value == null ? null : scalarProvider.toScalar(value);
             } catch (Exception ex) {
                 throw new ExecutionException(
-                        "Cannot convert \"" +
-                                sqlValue +
-                                "\" to the jvm type \"" +
-                                scalarProvider.getScalarType() +
-                                "\" by scalar provider \"" +
-                                scalarProvider +
-                                "\"",
-                        ex
+                        "Cannot read " + (prop != null ? prop : scalarProvider.getScalarType()) +
+                                " with scalar provider " + scalarProvider, ex
                 );
             }
         }

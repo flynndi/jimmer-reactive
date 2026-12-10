@@ -1,6 +1,8 @@
 package io.github.flynndi.jimmer.reactive;
 
 import io.github.flynndi.jimmer.reactive.impl.ReactiveJSqlClientBuilder;
+import org.babyfish.jimmer.meta.ImmutableProp;
+import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
@@ -10,6 +12,7 @@ import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -70,6 +73,11 @@ public interface ReactiveJSqlClient {
         Builder setMutationTransactionRequired(boolean required);
 
         Builder addFilters(Filter<?>... filters);
+        Builder addScalarProvider(ScalarProvider<?, ?> provider);
+        Builder setScalarProvider(ImmutableProp prop, ScalarProvider<?, ?> provider);
+        default Builder setScalarProvider(TypedProp<?, ?> prop, ScalarProvider<?, ?> provider) {
+            return setScalarProvider(prop.unwrap(), provider);
+        }
         ReactiveJSqlClient build();
     }
 }

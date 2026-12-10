@@ -82,7 +82,7 @@ final class QueryRows {
 
     static List<?> raw(ReactiveJSqlClientImplementor client, QueryPlan<?> plan, ReactiveResultSet result) {
         try {
-            return Readers.readRows(client, plan, MemoryResultSet.open(result));
+            return Readers.readRows(client, plan, MemoryResultSet.open(result, client.getZoneId()));
         } catch (SQLException ex) {
             throw new ExecutionException("Could not read reactive query results", ex);
         }

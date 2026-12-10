@@ -1,6 +1,7 @@
 // Jimmer Reactive: Keep PostgreSQL SQL rendering independent of JDBC driver types.
 package org.babyfish.jimmer.sql.dialect;
 
+import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
 import org.babyfish.jimmer.sql.ast.impl.ExpressionPrecedences;
@@ -110,12 +111,50 @@ public class PostgresDialect extends DefaultDialect {
     }
 
     @Override
+    public Class<?> getJsonBaseType() {
+        throw unsupportedJson();
+    }
+
+    @Override
+    public @Nullable Object jsonToBaseValue(@Nullable String json) throws SQLException {
+        throw unsupportedJson();
+    }
+
+    @Override
+    public @Nullable String baseValueToJson(@Nullable Object value) throws SQLException {
+        throw unsupportedJson();
+    }
+
+    private static UnsupportedOperationException unsupportedJson() {
+        return new UnsupportedOperationException(
+                "PostgreSQL JSON requires a driver-specific dialect. Configure VertxPostgresDialect for Vert.x."
+        );
+    }
+
+    @Override
     public String arrayTypeSuffix() {
         return "[]";
     }
 
     @Override
+    public String jdbcNullParameter(Class<?> type) {
+        String marker = jdbcParameter(type);
+        if (!"?".equals(marker)) {
+            return marker;
+        }
+        String name = sqlType(Classes.primitiveTypeOf(type));
+        return name != null ? "?::" + name : marker;
+    }
+
+    @Override
     public String sqlType(Class<?> elementType) {
+        if (elementType == byte[].class) {
+            return "bytea";
+        }
+        if (elementType.isArray()) {
+            String component = sqlType(Classes.primitiveTypeOf(elementType.getComponentType()));
+            return component != null ? component + arrayTypeSuffix() : null;
+        }
         if (elementType == String.class) {
             return "text";
         }
@@ -126,7 +165,7 @@ public class PostgresDialect extends DefaultDialect {
             return "boolean";
         }
         if (elementType == byte.class) {
-            return "tinyint";
+            return "smallint";
         }
         if (elementType == short.class) {
             return "smallint";
@@ -138,10 +177,10 @@ public class PostgresDialect extends DefaultDialect {
             return "bigint";
         }
         if (elementType == float.class) {
-            return "numeric";
+            return "real";
         }
         if (elementType == double.class) {
-            return "numeric";
+            return "double precision";
         }
         if (elementType == BigDecimal.class) {
             return "numeric";
@@ -167,14 +206,9 @@ public class PostgresDialect extends DefaultDialect {
         return null;
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public <T> T[] getArray(ResultSet rs, int col, Class<T[]> arrayType) throws SQLException {
-        Array array = rs.getArray(col);
-        if (array != null) {
-            return (T[]) array.getArray();
-        }
-        return null;
+        return rs.getObject(col, arrayType);
     }
 
     @Override

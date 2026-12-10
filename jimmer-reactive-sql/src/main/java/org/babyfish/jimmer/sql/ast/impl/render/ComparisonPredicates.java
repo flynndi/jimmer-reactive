@@ -1,4 +1,4 @@
-// Jimmer Reactive: Let association plans opt out of array binding for IN predicates.
+// Jimmer Reactive: Select driver-compatible IN bindings and convert each operand once.
 package org.babyfish.jimmer.sql.ast.impl.render;
 
 import org.babyfish.jimmer.sql.ast.Expression;
@@ -6,6 +6,7 @@ import org.babyfish.jimmer.sql.ast.impl.*;
 import org.babyfish.jimmer.sql.ast.impl.base.BaseTableSymbols;
 import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
 import org.babyfish.jimmer.sql.ast.impl.util.InList;
+import org.babyfish.jimmer.sql.ast.impl.value.GetterMetadata;
 import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
 import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
 import org.babyfish.jimmer.sql.collection.TypedList;
@@ -68,14 +69,9 @@ public class ComparisonPredicates {
             );
         }
 
-        boolean hasNullable = false;
-        for (ValueGetter getter : getters) {
-            if (isNull(getter.get(value))) {
-                hasNullable = true;
-                break;
-            }
-        }
-        if (!hasNullable && getters.size() > 1 && builder.sqlClient().getDialect().isTupleComparisonSupported()) {
+        Object[] tuple = getters.size() > 1 ? bind(getters, value) : null;
+        if (tuple != null && builder.sqlClient().getDialect().isTupleComparisonSupported() &&
+                Arrays.stream(tuple).noneMatch(ComparisonPredicates::isNull)) {
             builder.enter(AbstractSqlBuilder.ScopeType.TUPLE);
             for (ValueGetter getter : getters) {
                 builder.separator().sql(getter);
@@ -83,8 +79,8 @@ public class ComparisonPredicates {
             builder.leave();
             builder.sql(" ").sql(operator).sql(" ");
             builder.enter(AbstractSqlBuilder.ScopeType.TUPLE);
-            for (ValueGetter getter : getters) {
-                builder.separator().rawVariable(getter.get(value));
+            for (Object column : tuple) {
+                builder.separator().rawVariable(column);
             }
             builder.leave();
             return;
@@ -99,8 +95,9 @@ public class ComparisonPredicates {
                                 AbstractSqlBuilder.ScopeType.SMART_OR :
                                 AbstractSqlBuilder.ScopeType.AND
         );
-        for (ValueGetter getter : getters) {
-            Object v = getter.get(value);
+        for (int i = 0; i < getters.size(); i++) {
+            ValueGetter getter = getters.get(i);
+            Object v = tuple != null ? tuple[i] : getter.get(value);
             builder.separator().sql(getter);
             if (isNull(v) && (eq || ne)) {
                 builder.sql(ne ? " is not null" : " is null");
@@ -243,14 +240,43 @@ public class ComparisonPredicates {
             Collection<?> values,
             AbstractSqlBuilder<?> builder
     ) {
+        // Null partitioning and list padding revisit operands. Render those paths from SQL values
+        // so a property ScalarProvider is invoked once per input and column.
+        if (nullable || builder.sqlClient().isInListPaddingEnabled() || builder.sqlClient().isExpandedInListPaddingEnabled()) {
+            List<Object[]> rows = new ArrayList<>(values.size());
+            for (Object value : values) {
+                rows.add(bind(getters, value));
+            }
+            List<ValueGetter> columns = new ArrayList<>(getters.size());
+            for (int i = 0; i < getters.size(); i++) {
+                columns.add(new BoundColumn(getters.get(i).metadata(), i));
+            }
+            values = rows;
+            getters = columns;
+        }
         if (nullable) {
             renderNullableIn(negative, getters, values, builder);
         } else {
-            renderIn(negative, getters, values, builder);
+            renderNonNullIn(negative, getters, values, builder);
         }
     }
 
-    public static void renderIn(
+    private static Object[] bind(List<ValueGetter> getters, Object value) {
+        Object[] row = new Object[getters.size()];
+        for (int i = 0; i < row.length; i++) {
+            row[i] = getters.get(i).get(value);
+        }
+        return row;
+    }
+
+    private record BoundColumn(GetterMetadata metadata, int index) implements ValueGetter {
+        @Override
+        public Object get(Object row) {
+            return ((Object[]) row)[index];
+        }
+    }
+
+    private static void renderNonNullIn(
             boolean negative,
             List<ValueGetter> getters,
             Collection<?> values,
@@ -381,7 +407,7 @@ public class ComparisonPredicates {
         builder.leave();
     }
 
-    public static void renderNullableIn(
+    private static void renderNullableIn(
             boolean negative,
             List<ValueGetter> getters,
             Collection<?> values,
@@ -409,7 +435,7 @@ public class ComparisonPredicates {
         }
 
         if (maxNullColIndex == -1) {
-            renderIn(
+            renderNonNullIn(
                     negative,
                     getters,
                     values,

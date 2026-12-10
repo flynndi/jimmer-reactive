@@ -109,13 +109,10 @@ public class BatchSqlBuilder extends AbstractSqlBuilder<BatchSqlBuilder> {
             );
         }
 
-        sql(
-                sqlClient.getDialect().jdbcParameter(
-                        value instanceof DbLiteral ?
-                                ((DbLiteral)value).getType() :
-                                value.getClass()
-                )
-        );
+        Class<?> type = value instanceof DbLiteral literal ? literal.getType() : value.getClass();
+        sql(value instanceof DbLiteral.DbNull ?
+                sqlClient.getDialect().jdbcNullParameter(type) :
+                sqlClient.getDialect().jdbcParameter(type));
         this.templateVariables.add(new LiteralVariable(value));
         if (variablePositions != null) {
             variablePositions.add(builder.length());
