@@ -83,10 +83,28 @@ public interface ReactiveJSqlClient {
     );
 
     interface Builder {
+        int DEFAULT_BATCH_SIZE = 128;
+        int DEFAULT_LIST_BATCH_SIZE = 16;
+
         Builder setConnectionManager(ReactiveConnectionManager manager);
         Builder setExecutor(ReactiveExecutor executor);
         Builder setDialect(Dialect dialect);
         Builder setEntityManager(EntityManager entityManager);
+
+        /** Maximum number of nested to-one associations fetched by JOIN in one query. Defaults to 3. */
+        Builder setMaxJoinFetchDepth(int maxJoinFetchDepth);
+
+        /** Default number of keys per to-one fetch batch. A field's explicit batch size takes precedence. */
+        Builder setDefaultBatchSize(int size);
+
+        /** Default number of parent keys per collection fetch batch. A field's explicit batch size takes precedence. */
+        Builder setDefaultListBatchSize(int size);
+
+        /** Repeat the last operand to pad SQL IN lists. Defaults to false. */
+        Builder setInListPaddingEnabled(boolean enabled);
+
+        /** Pad tuple IN predicates expanded into individual comparisons. Defaults to false. */
+        Builder setExpandedInListPaddingEnabled(boolean enabled);
 
         /** Require an active transaction before writing. Defaults to false. */
         Builder setMutationTransactionRequired(boolean required);

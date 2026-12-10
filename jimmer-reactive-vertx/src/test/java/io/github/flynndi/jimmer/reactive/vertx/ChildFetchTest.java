@@ -19,8 +19,9 @@ class ChildFetchTest {
 
     @Test
     void groupsByParentAndRetainsRootAndSiblingOrder() {
-        var fetcher = TreeNodeFetcher.$.name().childNodes(TreeNodeFetcher.$.name(), cfg -> cfg.batch(2));
-        var result = PendingTreeConnection.client(connection).createQuery(node)
+        var fetcher = TreeNodeFetcher.$.name().childNodes(TreeNodeFetcher.$.name());
+        var client = PendingTreeConnection.builder(connection).setDefaultBatchSize(1).setDefaultListBatchSize(2).build();
+        var result = client.createQuery(node)
                 .orderBy(node.id().desc()).select(node.fetch(fetcher)).execute().toCompletableFuture();
         connection.reply(row(9L, "last"), row(2L, "first"), row(1L, "empty"));
         connection.reply(row(2L, 3L, "A"), row(9L, 4L, "B"), row(2L, 5L, "C"));

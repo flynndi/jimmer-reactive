@@ -25,6 +25,11 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
 
     private Dialect dialect = DefaultDialect.INSTANCE;
     private EntityManager entityManager;
+    private int maxJoinFetchDepth = 3;
+    private int defaultBatchSize = DEFAULT_BATCH_SIZE;
+    private int defaultListBatchSize = DEFAULT_LIST_BATCH_SIZE;
+    private boolean inListPaddingEnabled;
+    private boolean expandedInListPaddingEnabled;
     private boolean mutationTransactionRequired;
     private boolean constraintViolationTranslatable = true;
     private final Set<Filter<?>> filters = new LinkedHashSet<>();
@@ -57,6 +62,42 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             throw new IllegalStateException("The entity manager can only be set once");
         }
         this.entityManager = entityManager;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setMaxJoinFetchDepth(int maxJoinFetchDepth) {
+        this.maxJoinFetchDepth = maxJoinFetchDepth;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setDefaultBatchSize(int size) {
+        if (size < 1) {
+            throw new IllegalStateException("size cannot be less than 1");
+        }
+        defaultBatchSize = size;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setDefaultListBatchSize(int size) {
+        if (size < 1) {
+            throw new IllegalStateException("size cannot be less than 1");
+        }
+        defaultListBatchSize = size;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setInListPaddingEnabled(boolean enabled) {
+        inListPaddingEnabled = enabled;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setExpandedInListPaddingEnabled(boolean enabled) {
+        expandedInListPaddingEnabled = enabled;
         return this;
     }
 
@@ -134,7 +175,11 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             throw new IllegalStateException("A reactive connection manager is required");
         }
         return new ReactiveJSqlClientImpl(
-                dialect, entityManager, filters, mutationTransactionRequired, constraintViolationTranslatable, manager, executor,
+                dialect, entityManager, filters, new ReactiveJSqlClientImpl.Options(
+                        maxJoinFetchDepth, defaultBatchSize, defaultListBatchSize,
+                        inListPaddingEnabled, expandedInListPaddingEnabled,
+                        mutationTransactionRequired, constraintViolationTranslatable
+                ), manager, executor,
                 new ScalarProviderManager(dialect, new DeferredJsonCodec(), typeProviders, propProviders)
         );
     }

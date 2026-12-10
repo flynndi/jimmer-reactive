@@ -21,6 +21,10 @@ final class PendingTreeConnection implements ReactiveConnection {
     private CompletableFuture<ReactiveResultSet> pending;
 
     static ReactiveJSqlClient client(PendingTreeConnection... connections) {
+        return builder(connections).build();
+    }
+
+    static ReactiveJSqlClient.Builder builder(PendingTreeConnection... connections) {
         var available = new ArrayDeque<>(List.of(connections));
         return ReactiveJSqlClient.newBuilder()
                 .setEntityManager(new EntityManager(TreeNode.class))
@@ -32,7 +36,7 @@ final class PendingTreeConnection implements ReactiveConnection {
                             available.add(connection);
                             return completedFuture(null);
                         }
-                )).build();
+                ));
     }
 
     @Override

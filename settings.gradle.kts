@@ -17,5 +17,8 @@ include(
     "jimmer-reactive-sql",
     "jimmer-reactive-vertx",
     "jimmer-reactive-sql-test:jimmer-reactive-sql-test-model-base",
-    "jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"
+    "jimmer-reactive-sql-test:jimmer-reactive-sql-test-model",
+    "quarkus-jimmer-reactive:deployment",
+    "quarkus-jimmer-reactive:runtime",
+    "quarkus-jimmer-reactive:integration-tests"
 )

@@ -10,6 +10,8 @@ import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.FilterArgs;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -87,27 +89,33 @@ class PostgresArrayTest extends PostgresTestSupport {
         assertEquals(0, row.get(3));
     }
 
-    @Test
-    void bindsBothRootAndGlobalFilterInListsAsPgArrays() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void bindsBothRootAndGlobalFilterInListsAsPgArrays(boolean padding) throws Exception {
         await(pool.query("create temporary table pg_value(id bigint)").execute());
         await(pool.query("insert into pg_value values (1), (2), (3)").execute());
         var statements = new ArrayList<String>();
+        var rootIds = List.of(1L, 2L, 4L);
+        var filterIds = List.of(2L, 3L, 5L);
         var client = ReactiveJSqlClient.newBuilder()
                 .setEntityManager(new EntityManager(PgValue.class))
                 .setDialect(new PostgresDialect())
+                .setInListPaddingEnabled(padding)
                 .setConnectionManager(VertxReactiveConnection.manager(pool))
                 .addFilters(new Filter<PgValueProps>() {
                     @Override
                     public void filter(FilterArgs<PgValueProps> args) {
-                        args.where(args.getTable().id().in(List.of(2L, 3L)));
+                        args.where(args.getTable().id().in(filterIds));
                     }
                 })
                 .setExecutor((conn, sql, bindings) -> {
                     statements.add(sql);
+                    assertEquals(2, bindings.size());
+                    assertTrue(bindings.containsAll(List.of(rootIds, filterIds)), bindings.toString());
                     return ReactiveExecutor.DEFAULT.select(conn, sql, bindings);
                 }).build();
         var table = PgValueTable.$;
-        var query = client.createQuery(table).where(table.id().in(List.of(1L, 2L))).select(table.id());
+        var query = client.createQuery(table).where(table.id().in(rootIds)).select(table.id());
         assertEquals(List.of(2L), await(query.execute()));
         assertTrue(statements.getFirst().contains("= any($1)"), statements.toString());
         assertTrue(statements.getFirst().contains("= any($2)"), statements.toString());

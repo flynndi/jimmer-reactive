@@ -1,7 +1,9 @@
 package org.babyfish.jimmer.sql.fetcher.impl;
 
 import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.meta.PropId;
 import org.babyfish.jimmer.runtime.DraftSpi;
+import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ManyToOne;
 import org.babyfish.jimmer.sql.OneToMany;
 import org.babyfish.jimmer.sql.ast.Selection;
@@ -9,10 +11,14 @@ import org.babyfish.jimmer.sql.fetcher.Field;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** One SELECT-loaded association and its zero-based position in the root projection. */
-public record AssociationFetch(Field field, int batchSize, int depth, int selectionIndex) {
+public record AssociationFetch(
+        Field field, int batchSize, int depth, int selectionIndex,
+        List<PropId> ownerPath, @Nullable AssociationFetch continuation
+) {
 
     public static @Nullable AssociationFetch describe(ReactiveJSqlClientImplementor client, List<Selection<?>> selections) {
         AssociationFetch fetch = null;
@@ -24,7 +30,7 @@ public record AssociationFetch(Field field, int batchSize, int depth, int select
                     if (inspector.hasBranches) {
                         throw unsupported("type branches");
                     }
-                    var candidate = describe(client, inspector.selected, i);
+                    var candidate = describe(client, inspector, i);
                     if (candidate != null) {
                         if (fetch != null) {
                             throw unsupported("multiple associations");
@@ -37,7 +43,8 @@ public record AssociationFetch(Field field, int batchSize, int depth, int select
         return fetch;
     }
 
-    private static @Nullable AssociationFetch describe(ReactiveJSqlClientImplementor client, Field selected, int selectionIndex) {
+    private static @Nullable AssociationFetch describe(ReactiveJSqlClientImplementor client, Inspector inspector, int selectionIndex) {
+        Field selected = inspector.selected;
         var prop = selected.getProp();
         boolean parent = prop.getPrimaryAnnotationType() == ManyToOne.class && prop.isColumnDefinition();
         boolean children = prop.getPrimaryAnnotationType() == OneToMany.class &&
@@ -46,12 +53,18 @@ public record AssociationFetch(Field field, int batchSize, int depth, int select
                 selected.getOffset() != 0) {
             throw unsupported(prop.toString());
         }
+        AssociationFetch continuation = null;
         var child = selected.getChildFetcher(true);
         if (child != null) {
             var nested = new Inspector(client);
             nested.visit(child);
-            if (nested.hasBranches || nested.selected != null) {
+            if (nested.hasBranches || nested.selected != null &&
+                    !(inspector.atJoinLimit && nested.atJoinLimit)) {
                 throw unsupported("nested association or type branch on " + prop);
+            }
+            if (nested.selected != null) {
+                // Each follow-up for a to-one JOIN chain projects just the target entity.
+                continuation = describe(client, nested, 0);
             }
         }
         int depth = 1;
@@ -70,7 +83,17 @@ public record AssociationFetch(Field field, int batchSize, int depth, int select
             return null;
         }
         int size = FetcherUtil.determineBatchSize(client, selected);
-        return new AssociationFetch(selected, size, depth, selectionIndex);
+        return new AssociationFetch(selected, size, depth, selectionIndex, inspector.ownerPath, continuation);
+    }
+
+    public @Nullable ImmutableSpi owner(@Nullable ImmutableSpi row) {
+        for (var id : ownerPath) {
+            if (row == null) {
+                return null;
+            }
+            row = (ImmutableSpi) row.__get(id);
+        }
+        return row;
     }
 
     public void setDraftProp(DraftSpi draft, Object value) {
@@ -81,7 +104,10 @@ public record AssociationFetch(Field field, int batchSize, int depth, int select
     private static final class Inspector extends JoinFetchFieldVisitor {
 
         private final ReactiveJSqlClientImplementor client;
+        private final List<PropId> path = new ArrayList<>();
+        private List<PropId> ownerPath = List.of();
         private @Nullable Field selected;
+        private boolean atJoinLimit;
         private boolean hasBranches;
 
         Inspector(ReactiveJSqlClientImplementor client) {
@@ -94,11 +120,14 @@ public record AssociationFetch(Field field, int batchSize, int depth, int select
             if (field.getFilter() != null) {
                 throw new UnsupportedOperationException("Field filters on JOIN references are not supported");
             }
+            path.add(field.getProp().getId());
             return null;
         }
 
         @Override
-        protected void leave(Field field, Object enterValue) {}
+        protected void leave(Field field, Object enterValue) {
+            path.removeLast();
+        }
 
         @Override
         protected Object enterTypeBranch(ImmutableType type) {
@@ -114,13 +143,20 @@ public record AssociationFetch(Field field, int batchSize, int depth, int select
             if (!FetcherUtil.isFetchRequired(client, field)) {
                 return;
             }
-            if (depth != 0) {
+            // visit receives a joinable field only when the SQL JOIN depth has been exhausted.
+            boolean cutOff = isJoinField(field, client);
+            if (depth != 0 && !cutOff) {
                 throw unsupported("nested association under JOIN: " + field.getProp());
+            }
+            if (cutOff && field.getFilter() != null) {
+                throw new UnsupportedOperationException("Field filters on JOIN references are not supported");
             }
             if (selected != null) {
                 throw unsupported("multiple associations");
             }
             selected = field;
+            ownerPath = List.copyOf(path);
+            atJoinLimit = cutOff;
         }
     }
 

@@ -24,22 +24,31 @@ final class QueryRows {
     private final ReactiveJSqlClientImplementor client;
     private final @Nullable AssociationFetch fetch;
     private final @Nullable AssociationQueries queries;
+    private final @Nullable QueryRows continuation;
 
     QueryRows(ReactiveJSqlClientImplementor client, List<Selection<?>> selections) {
+        this(client, AssociationFetch.describe(client, selections));
+    }
+
+    private QueryRows(ReactiveJSqlClientImplementor client, @Nullable AssociationFetch fetch) {
         this.client = client;
-        fetch = AssociationFetch.describe(client, selections);
+        this.fetch = fetch;
         queries = fetch != null ? AssociationQueries.forField(client, fetch.field()) : null;
+        continuation = fetch != null && fetch.continuation() != null ? new QueryRows(client, fetch.continuation()) : null;
     }
 
     <R> CompletionStage<List<R>> select(StatementExecution statements, QueryPlan<R> plan) {
-        var root = statements.select(plan);
         if (fetch == null) {
-            return root.thenApply(rows -> read(client, plan, rows));
+            return statements.select(plan).thenApply(rows -> read(client, plan, rows));
         }
-        var loader = new AssociationLoader(fetch, queries, batch ->
+        return selectLoaded(statements, plan).thenApply(rows -> finish(plan, rows));
+    }
+
+    private CompletionStage<List<?>> selectLoaded(StatementExecution statements, QueryPlan<?> plan) {
+        var loader = new AssociationLoader(fetch, queries, batch -> continuation != null ?
+                continuation.selectLoaded(statements, batch) :
                 statements.select(batch).thenApply(rows -> raw(client, batch, rows)));
-        return root.thenCompose(rows -> load(plan, raw(client, plan, rows), loader))
-                .thenApply(rows -> finish(plan, rows));
+        return statements.select(plan).thenCompose(rows -> load(plan, raw(client, plan, rows), loader));
     }
 
     static <R> List<R> read(ReactiveJSqlClientImplementor client, QueryPlan<R> plan, ReactiveResultSet result) {

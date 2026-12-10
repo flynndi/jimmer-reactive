@@ -53,7 +53,7 @@
 
 ### 模块边界和命名
 
-仓库有两个生产模块。`jimmer-reactive-sql` 提供 Java 响应式客户端和 ORM 实现，`jimmer-reactive-vertx` 提供驱动适配。官方 `org.babyfish.jimmer:jimmer-core` 是 SQL 模块的外部依赖，负责不可变模型、Draft 和元数据基础设施。根项目统一设置 `io.github.flynndi` 与 `0.1-preview`，外部依赖由版本目录管理。[项目定义](../settings.gradle.kts) · [根构建](../build.gradle.kts) · [版本目录](../gradle/libs.versions.toml)
+ORM 本体有两个生产模块。`jimmer-reactive-sql` 提供 Java 响应式客户端和 ORM 实现，`jimmer-reactive-vertx` 提供驱动适配。官方 `org.babyfish.jimmer:jimmer-core` 是 SQL 模块的外部依赖，负责不可变模型、Draft 和元数据基础设施。根项目统一设置 `io.github.flynndi` 与 `0.1-preview`，外部依赖由版本目录管理。[项目定义](../settings.gradle.kts) · [根构建](../build.gradle.kts) · [版本目录](../gradle/libs.versions.toml)
 
 迁移基线取自本地 Jimmer 的 `7f8aec13a`，另从 `540f1cfbd` 引入 `MariaDbDialect` 和对应测试。迁入时的生产 Java、Kotlin 源码已与官方 0.12.6 源码包逐文件核对。ANTLR 解析器在构建时生成。
 
@@ -68,14 +68,14 @@ JDK 21 兼容性改动位于 [AbstractWeakJoinLambdaFactory](../jimmer-reactive-
 | `jimmer-reactive-sql` | `jimmer-reactive-sql` | `io.github.flynndi.jimmer.reactive`、`org.babyfish.jimmer.sql` | Java 客户端、实体与命令、异步调度、连接作用域、查询准备、映射和生成模型所需的类型 |
 | `jimmer-reactive-vertx` | `jimmer-reactive-vertx` | `io.github.flynndi.jimmer.reactive.vertx` | 适配 Vert.x SQL Client 的连接、参数、结果行、批处理和数据库错误 |
 
-驱动模块沿用短名，具体数据库驱动由应用或框架选择。Quarkus CDI 和 Mutiny 的适配留在外部扩展。下图箭头从使用方指向依赖项。
+驱动模块沿用短名，具体数据库驱动由应用或框架选择。同仓的 `quarkus-jimmer-reactive` 扩展包含 runtime、deployment 和 integration-tests 三个 Gradle 子项目。CDI 接入位于扩展内，Mutiny 入口列入 K03–K04。下图箭头从使用方指向依赖项。
 
 ```mermaid
 flowchart BT
     sql["jimmer-reactive-sql"] --> core["官方 jimmer-core"]
     adapter["jimmer-reactive-vertx"] --> sql
     adapter --> vertx["Vert.x SQL Client"]
-    ext["独立项目 quarkus-jimmer-reactive"] --> adapter
+    ext["Quarkus 扩展 quarkus-jimmer-reactive"] --> adapter
     ext --> tx["Quarkus Reactive Transactions"]
     ext --> ds["Quarkus Reactive DataSource"]
     jdbc["现有项目 quarkus-jimmer"] --> official["官方 jimmer-sql"]
@@ -500,6 +500,33 @@ Future<ReactiveResultSet> result = pool.withTransaction(raw ->
 - 普通直接 UPDATE、DELETE 采用客户端的 `mutationTransactionRequired`。带有实体监听器的直接 UPDATE 始终检查事务，在读旧值前完成检查。
 
 ## Quarkus 接入
+
+### 注入默认 PostgreSQL 客户端（K01–K02）
+
+应用引入扩展 runtime 和 `io.quarkus:quarkus-reactive-pg-client` 后，Quarkus 为默认响应式 PostgreSQL 数据源注册一个可由应用 Bean 覆盖的 `ReactiveJSqlClient`。应用可以直接注入客户端并使用 APT 生成的实体。
+
+```java
+@Inject ReactiveJSqlClient sqlClient;
+
+CompletionStage<@Nullable Book> findBook(long id) {
+    return sqlClient.findById(Book.class, id);
+}
+```
+
+实体发现沿用 Jimmer 的 `META-INF/jimmer/entities`。客户端使用 `VertxPostgresDialect`，从 Quarkus 默认池借还连接，池由 Quarkus 关闭。应用仅配置命名数据源、其他数据库或没有安装驱动时，扩展不注册默认客户端。
+
+`quarkus.jimmer-reactive.mutation-transaction-required` 默认为 `false`，允许自动提交。设为 `true` 后，缺少活动事务的写操作在首写前失败。当前可通过 `pool.withTransaction` 开启事务，在回调中用 `sqlClient.withConnection(new VertxReactiveConnection(connection), work)` 将该连接交给 Jimmer，提交与回滚由外层决定。声明式 `@Transactional` 的自动连接复用在 K05–K07 实现和验收。[PostgreSQL 事务用例](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutationTransactionTest.java)
+
+以下运行期配置使用 `quarkus.jimmer-reactive.` 前缀。直接创建 `ReactiveJSqlClient` 时，Builder 提供相同的设置。
+
+| 配置 | 默认值 | 作用 |
+| --- | --- | --- |
+| `default-batch-size` | `128` | 加载单引用时每批最多查询的键数，最小为 1。Fetcher 字段的 `.batch(n)` 优先。 |
+| `default-list-batch-size` | `16` | 加载集合关联时每批最多查询的父键数，最小为 1。Fetcher 字段的 `.batch(n)` 优先。 |
+| `max-join-fetch-depth` | `3` | 一条查询以 JOIN 抓取嵌套单引用的最大层数。单条 `@ManyToOne` 链超出上限后按外键分批补查。递归集合的深度由 Fetcher 字段的 `.depth(n)` 控制。 |
+| `in-list-padding-enabled` | `false` | 重复末值以填充普通 IN 列表，减少不同占位符数量产生的 SQL 形态。PostgreSQL 单列采用 `= any($1)` 时始终绑定一个数组。 |
+| `expanded-in-list-padding-enabled` | `false` | 方言需要将元组 IN 展开为多组比较时，填充展开的条件。 |
+| `constraint-violation-translatable` | `true` | 保存时调查约束冲突并转换为具体的 Jimmer 保存异常。单个保存命令可以覆盖。 |
 
 ### 版本演进
 

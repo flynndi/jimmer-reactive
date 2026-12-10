@@ -24,7 +24,7 @@ final class AssociationIndex {
         this.rows = rows;
         var prop = fetch.field().getProp();
         for (int i = 0; i < rows.size(); i++) {
-            var row = (ImmutableSpi) rows.get(i);
+            var row = fetch.owner((ImmutableSpi) rows.get(i));
             if (row == null) {
                 continue;
             }
@@ -44,7 +44,7 @@ final class AssociationIndex {
                 Object value = valueForKey.apply(key);
                 for (int i : indices) {
                     DraftSpi draft = ctx.toDraftObject(rows.get(i));
-                    fetch.setDraftProp(draft, value);
+                    fetch.setDraftProp((DraftSpi) fetch.owner(draft), value);
                 }
             });
             return ctx.resolveList(rows);

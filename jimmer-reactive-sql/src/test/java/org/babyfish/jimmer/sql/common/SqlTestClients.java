@@ -17,14 +17,18 @@ public final class SqlTestClients {
     }
 
     public static ReactiveJSqlClientImplementor forPlanning(Dialect dialect, EntityManager entities, Filter<?>... filters) {
-        var builder = ReactiveJSqlClient.newBuilder().setDialect(dialect).addFilters(filters)
-                .setConnectionManager(ReactiveConnectionManager.of(
-                        () -> { throw new AssertionError("SQL preparation borrowed a connection"); },
-                        connection -> { throw new AssertionError("SQL preparation released a connection"); }
-                ));
+        var builder = ReactiveJSqlClient.newBuilder().setDialect(dialect).addFilters(filters);
         if (entities != null) {
             builder.setEntityManager(entities);
         }
+        return forPlanning(builder);
+    }
+
+    public static ReactiveJSqlClientImplementor forPlanning(ReactiveJSqlClient.Builder builder) {
+        builder.setConnectionManager(ReactiveConnectionManager.of(
+                () -> { throw new AssertionError("SQL preparation borrowed a connection"); },
+                connection -> { throw new AssertionError("SQL preparation released a connection"); }
+        ));
         return (ReactiveJSqlClientImplementor) builder.build();
     }
 }

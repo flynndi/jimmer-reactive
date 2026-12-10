@@ -368,12 +368,14 @@ T08 在 Apple M1 Pro、Zulu JDK 21.0.11、Vert.x 5.2.3 和 PostgreSQL 17.12 上�
 
 ## 独立 Quarkus 扩展
 
-以下任务只在未来的 **`quarkus-jimmer-reactive`** 中实施，沿用[架构文档中的 4.0.1 验证基线](README.md#quarkus-事务原型)。按阶段 6 排期，最小接入依赖 R10 和 S14。现有 `quarkus-jimmer` 继续负责 JDBC。本仓库无需引入 Quarkus、CDI 或 Mutiny。
+Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime、deployment、integration-tests 三个子项目和[Quarkus 4.0.1 验证基线](README.md#quarkus-事务原型)。SQL 和 Vert.x 驱动模块继续独立使用，现有 `quarkus-jimmer` 负责 JDBC。
 
-- [ ] **K01 建立扩展骨架**（80 + 40 = 120 行）\
-  单独项目建立 runtime、deployment 和最小应用启动测试。引入响应式事务，PG 驱动由测试应用选择。检查启动依赖中只有一份 SQL 实现。
-- [ ] **K02 注入 Client**（50 + 50 = 100 行）\
-  用 CDI 提供的池构建单数据源 Client。暴露 `mutationTransactionRequired` 配置，验证开启后无活动事务时在首写前失败。应用关闭时不重复关闭池，无需安装 JDBC 扩展。
+- [x] **K01 建立扩展骨架**（80 + 40 = 120 行）\
+  扩展包含 runtime、deployment 和最小应用启动测试。引入响应式事务，PG 驱动由测试应用选择。检查启动依赖中只有一份 SQL 实现。
+  [扩展描述](../quarkus-jimmer-reactive/runtime/src/main/resources/META-INF/quarkus-extension.yaml) · [无驱动启动](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/NoDriverTest.java)
+- [x] **K02 注入 Client**（50 + 50 = 100 行）\
+  用 CDI 提供的池构建单数据源 Client。运行期配置覆盖 Fetcher 批量大小、JOIN 深度、IN 填充与保存约束异常转换。开启 `mutationTransactionRequired` 后，无活动事务的写入在首写前失败。应用关闭时不重复关闭池，无需安装 JDBC 扩展。[配置覆盖用例](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ReactiveConfigTest.java)
+  [客户端注册](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) · [池的所有权和实体发现](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ReactiveClientTest.java) · [严格事务与回滚](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutationTransactionTest.java)
 - [ ] **K03 适配惰性查询**（45 + 55 = 100 行）\
   `MutinySqlClient` 用 `Uni.createFrom().completionStage(() -> …)` 延迟创建执行。构建 Uni 不取连接，同一 Uni 订阅两次创建两份操作状态。
 - [ ] **K04 适配惰性保存**（40 + 55 = 95 行）\
@@ -418,7 +420,9 @@ T08 在 Apple M1 Pro、Zulu JDK 21.0.11、Vert.x 5.2.3 和 PostgreSQL 17.12 上�
 
 ### PostgreSQL 真库测试
 
-设置 `JIMMER_TEST_PG_URI` 指向独立测试库，密码可通过 `JIMMER_TEST_PG_PASSWORD` 单独提供。无 URI 时普通构建跳过真库用例，指定 `-PrequirePostgres` 时缺少 URI 会失败。连接信息有效时，每次均重新执行测试。S 阶段用例要求测试账号能创建 schema。每例建立随机命名的独立 schema，保留一条观察连接检查写入结果，结束后清理本例的 schema。
+Vert.x 模块通过 `JIMMER_TEST_PG_URI` 选择独立测试库，密码可通过 `JIMMER_TEST_PG_PASSWORD` 单独提供。未配置 URI 时该模块跳过真库用例，指定 `-PrequirePostgres` 时缺少 URI 会失败。连接信息有效时，每次均重新执行测试。S 阶段用例要求测试账号能创建 schema。每例建立随机命名的独立 schema，保留一条观察连接检查写入结果，结束后清理本例的 schema。
+
+Quarkus 扩展的用例可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-tests:test`。测试应用可使用 Docker Dev Services，或通过 `QUARKUS_DATASOURCE_REACTIVE_URL`、`QUARKUS_DATASOURCE_USERNAME`、`QUARKUS_DATASOURCE_PASSWORD` 连接已有 PostgreSQL。用例使用会话临时表和容量为 1 的默认池。
 
 在项目根目录运行以下命令可用 Docker 创建一次性测试库。端口仅绑定本机，退出子 Shell 时删除容器。
 

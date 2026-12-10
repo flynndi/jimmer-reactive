@@ -9,6 +9,7 @@ jimmer = "0.12.6"
 junit = "5.13.4"
 kotlin = "2.1.20"
 lombok = "1.18.38"
+quarkus = "4.0.1"
 slf4j = "2.0.13"
 vertx = "5.2.3"
 
@@ -27,6 +28,15 @@ junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
 lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }
+mutiny = { module = "io.smallrye.reactive:mutiny" }
+quarkus-bom = { module = "io.quarkus.platform:quarkus-bom", version.ref = "quarkus" }
+quarkus-junit = { module = "io.quarkus:quarkus-junit" }
+quarkus-junit-internal = { module = "io.quarkus:quarkus-junit-internal" }
+quarkus-reactive-datasource = { module = "io.quarkus:quarkus-reactive-datasource" }
+quarkus-reactive-datasource-deployment = { module = "io.quarkus:quarkus-reactive-datasource-deployment" }
+quarkus-reactive-pg-client = { module = "io.quarkus:quarkus-reactive-pg-client" }
+quarkus-reactive-transactions = { module = "io.quarkus:quarkus-reactive-transactions" }
+quarkus-reactive-transactions-deployment = { module = "io.quarkus:quarkus-reactive-transactions-deployment" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 vertx-pg-client = { module = "io.vertx:vertx-pg-client", version.ref = "vertx" }
 vertx-sql-client = { module = "io.vertx:vertx-sql-client", version.ref = "vertx" }
@@ -36,3 +46,5 @@ jackson = ["jackson-annotations", "jackson3-databind", "jackson2-databind"]
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+quarkus-application = { id = "io.quarkus", version.ref = "quarkus" }
+quarkus-extension = { id = "io.quarkus.extension", version.ref = "quarkus" }

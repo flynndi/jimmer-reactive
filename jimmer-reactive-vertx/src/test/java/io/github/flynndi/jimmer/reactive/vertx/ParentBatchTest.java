@@ -15,6 +15,30 @@ class ParentBatchTest {
 
     private final PendingTreeConnection connection = new PendingTreeConnection();
 
+    @Test
+    void usesDefaultBatchSizeForReferences() {
+        var builder = PendingTreeConnection.builder(connection).setDefaultBatchSize(2).setDefaultListBatchSize(1);
+        var client = builder.build();
+        builder.setDefaultBatchSize(1);
+
+        var node = TreeNodeTable.$;
+        var result = client.createQuery(node).select(node.fetch(TreeNodeFetcher.$.parent(TreeNodeFetcher.$.name())))
+                .execute().toCompletableFuture();
+        connection.reply(row(11L, 1L), row(12L, 2L), row(13L, 3L));
+        connection.reply(row(1L, "a"), row(2L, "b"));
+        connection.reply(row(3L, "c"));
+
+        assertEquals(List.of(List.of(), List.of(1L, 2L), List.of(3L)), connection.bindings);
+        assertEquals(List.of("a", "b", "c"), result.resultNow().stream().map(it -> it.parent().name()).toList());
+    }
+
+    @Test
+    void rejectsNonPositiveDefaultBatchSizes() {
+        var builder = PendingTreeConnection.builder(connection);
+        assertThrows(IllegalStateException.class, () -> builder.setDefaultBatchSize(0));
+        assertThrows(IllegalStateException.class, () -> builder.setDefaultListBatchSize(-1));
+    }
+
     private CompletableFuture<List<TreeNode>> begin() {
         var node = TreeNodeTable.$;
         var fetcher = TreeNodeFetcher.$.parent(TreeNodeFetcher.$.name(), cfg -> cfg.batch(2));

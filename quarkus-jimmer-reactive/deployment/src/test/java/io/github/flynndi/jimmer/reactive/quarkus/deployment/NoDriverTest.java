@@ -1,0 +1,25 @@
+package io.github.flynndi.jimmer.reactive.quarkus.deployment;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.quarkus.test.QuarkusExtensionTest;
+import jakarta.enterprise.inject.Instance;
+import jakarta.inject.Inject;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class NoDriverTest {
+
+    @RegisterExtension
+    static final QuarkusExtensionTest app = new QuarkusExtensionTest()
+            .overrideConfigKey("quarkus.datasource.reactive", "false");
+
+    @Inject
+    Instance<ReactiveJSqlClient> clients;
+
+    @Test
+    void startsWithoutInstallingADatabaseDriver() {
+        assertTrue(clients.isUnsatisfied());
+    }
+}

@@ -1,0 +1,8 @@
+name: "Jimmer Reactive"
+description: "Reactive Jimmer SQL client for Quarkus"
+metadata:
+  categories:
+    - "data"
+  status: "preview"
+  config:
+    - "quarkus.jimmer-reactive."

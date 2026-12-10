@@ -40,11 +40,11 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     ReactiveJSqlClientImpl(
             Dialect dialect, EntityManager entityManager, Collection<Filter<?>> filters,
-            boolean mutationTransactionRequired, boolean constraintViolationTranslatable,
+            Options options,
             ReactiveConnectionManager manager, ReactiveExecutor executor,
             ScalarProviderManager scalarProviders
     ) {
-        metadata = new Metadata(dialect, entityManager, filters, mutationTransactionRequired, constraintViolationTranslatable, scalarProviders);
+        metadata = new Metadata(dialect, entityManager, filters, options, scalarProviders);
         readers = new ReaderManager(this);
         execution = new QueryExecution(this, manager, executor, null);
         entities = new ReactiveEntitiesImpl(execution);
@@ -196,17 +196,17 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     @Override
     public int getMaxJoinFetchDepth() {
-        return 3;
+        return metadata.options.maxJoinFetchDepth();
     }
 
     @Override
     public int getDefaultBatchSize() {
-        return 128;
+        return metadata.options.defaultBatchSize();
     }
 
     @Override
     public int getDefaultListBatchSize() {
-        return 16;
+        return metadata.options.defaultListBatchSize();
     }
 
     @Override
@@ -216,12 +216,12 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     @Override
     public boolean isMutationTransactionRequired() {
-        return metadata.mutationTransactionRequired;
+        return metadata.options.mutationTransactionRequired();
     }
 
     @Override
     public boolean isConstraintViolationTranslatable() {
-        return metadata.constraintViolationTranslatable;
+        return metadata.options.constraintViolationTranslatable();
     }
 
     @Override
@@ -231,12 +231,12 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     @Override
     public boolean isInListPaddingEnabled() {
-        return false;
+        return metadata.options.inListPaddingEnabled();
     }
 
     @Override
     public boolean isExpandedInListPaddingEnabled() {
-        return false;
+        return metadata.options.expandedInListPaddingEnabled();
     }
 
     @Override
@@ -244,12 +244,15 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         return "";
     }
 
+    record Options(int maxJoinFetchDepth, int defaultBatchSize, int defaultListBatchSize,
+                   boolean inListPaddingEnabled, boolean expandedInListPaddingEnabled,
+                   boolean mutationTransactionRequired, boolean constraintViolationTranslatable) {}
+
     private static final class Metadata {
 
         private final Dialect dialect;
         private final EntityManager entityManager;
-        private final boolean mutationTransactionRequired;
-        private final boolean constraintViolationTranslatable;
+        private final Options options;
         private final ZoneId zoneId = ZoneId.systemDefault();
         private final FilterManager filterManager;
         private final ScalarProviderManager scalarProviders;
@@ -259,12 +262,11 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
         Metadata(
                 Dialect dialect, EntityManager entityManager, Collection<Filter<?>> filters,
-                boolean mutationTransactionRequired, boolean constraintViolationTranslatable, ScalarProviderManager scalarProviders
+                Options options, ScalarProviderManager scalarProviders
         ) {
             this.dialect = dialect;
             this.entityManager = entityManager != null ? entityManager : EntityManager.fromResources(null, null);
-            this.mutationTransactionRequired = mutationTransactionRequired;
-            this.constraintViolationTranslatable = constraintViolationTranslatable;
+            this.options = options;
             this.scalarProviders = scalarProviders;
             metadataStrategy = new MetadataStrategy(
                     DatabaseSchemaStrategy.IMPLICIT, DefaultDatabaseNamingStrategy.UPPER_CASE,
