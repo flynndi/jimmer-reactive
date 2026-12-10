@@ -333,6 +333,8 @@ public interface Dialect extends SqlTypeStrategy {
 
     interface InsertReturningContext {
 
+        default boolean isIdOverridden() { return false; }
+
         InsertReturningContext sql(String sql);
 
         InsertReturningContext enter(AbstractSqlBuilder.ScopeType type);
@@ -385,6 +387,8 @@ public interface Dialect extends SqlTypeStrategy {
     }
 
     interface UpsertContext {
+
+        default boolean isIdOverridden() { return false; }
 
         boolean hasUpdatedColumns();
 

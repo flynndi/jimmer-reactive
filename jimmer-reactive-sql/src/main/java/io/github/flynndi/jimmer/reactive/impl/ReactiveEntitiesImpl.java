@@ -1,11 +1,14 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.ReactiveEntities;
+import io.github.flynndi.jimmer.reactive.ReactiveBatchEntitySaveCommand;
 import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand;
 import org.babyfish.jimmer.View;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.impl.query.FilterLevel;
+import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
+import org.babyfish.jimmer.sql.ast.mutation.QueryReason;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
 import org.babyfish.jimmer.sql.ast.impl.table.FetcherSelectionImpl;
 import org.babyfish.jimmer.sql.ast.query.ConfigurableRootQuery;
@@ -54,6 +57,11 @@ final class ReactiveEntitiesImpl implements ReactiveEntities {
     }
 
     @Override
+    public <E> ReactiveBatchEntitySaveCommand<E> saveEntitiesCommand(Iterable<E> entities) {
+        return ReactiveBatchEntitySaveCommandImpl.of(execution, entities);
+    }
+
+    @Override
     public <E> ReactiveSimpleEntitySaveCommand<E> saveCommand(E entity) {
         return ReactiveSimpleEntitySaveCommandImpl.of(execution, entity);
     }
@@ -88,14 +96,20 @@ final class ReactiveEntitiesImpl implements ReactiveEntities {
             if (uniqueIds.isEmpty()) {
                 return CompletableFuture.completedFuture(finish.apply(List.of()));
             }
-            return execution.execute(idQuery(type, fetcher, uniqueIds), finish);
+            return execution.execute(idQuery(type, fetcher, uniqueIds, false), finish);
         } catch (RuntimeException ex) {
             return CompletableFuture.failedFuture(ex);
         }
     }
 
+    <E> CompletionStage<E> forSaveCommandFetch(StatementExecution statements, Fetcher<E> fetcher, Object id) {
+        var query = idQuery(fetcher.getJavaClass(), fetcher, Set.of(id), true);
+        return execution.rowsFor(query).select(statements, QueryPlan.prepare(query))
+                .thenApply(SingleResultMode.ONE::read);
+    }
+
     @SuppressWarnings("unchecked")
-    private <E> ConfigurableRootQuery<?, E> idQuery(Class<E> resultType, @Nullable Fetcher<E> fetcher, Set<Object> ids) {
+    private <E> ConfigurableRootQuery<?, E> idQuery(Class<E> resultType, @Nullable Fetcher<E> fetcher, Set<Object> ids, boolean saveFetch) {
         DtoMetadata<?, E> view = View.class.isAssignableFrom(resultType) ?
                 (DtoMetadata<?, E>) DtoMetadata.of((Class<? extends View<Object>>) resultType) : null;
         ImmutableType type = view != null ? view.getFetcher().getImmutableType() : ImmutableType.get(resultType);
@@ -107,7 +121,8 @@ final class ReactiveEntitiesImpl implements ReactiveEntities {
                         idClass.getName() + "\", but the actual type is \"" + id.getClass().getName() + "\"");
             }
         }
-        var query = new MutableRootQueryImpl<Table<E>>(execution.client(), type, ExecutionPurpose.LOAD, FilterLevel.DEFAULT);
+        var purpose = saveFetch ? ExecutionPurpose.command(QueryReason.FETCHER) : ExecutionPurpose.LOAD;
+        var query = new MutableRootQueryImpl<Table<E>>(execution.client(), type, purpose, FilterLevel.DEFAULT, saveFetch);
         Table<E> table = query.getTable();
         Expression<Object> id = table.get(idProp.getName());
         query.where(ids.size() == 1 ? id.eq(ids.iterator().next()) : id.in(ids));

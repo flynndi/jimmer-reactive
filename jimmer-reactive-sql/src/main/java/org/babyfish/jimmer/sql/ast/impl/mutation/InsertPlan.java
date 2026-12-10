@@ -5,6 +5,7 @@ import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
+import org.babyfish.jimmer.sql.meta.impl.IdentityIdGenerator;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
@@ -31,14 +32,36 @@ public final class InsertPlan {
     }
 
     public static InsertPlan prepare(ReactiveJSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending) {
-        var columns = InsertColumns.of(client, entity, pending);
+        var columns = InsertColumns.of(client, entity, pending, false);
+        var template = template(client, columns.shape(), pending);
+        return new InsertPlan(template.sql(), template.mapper().variables(entity),
+                template.variablePositions(), columns.pendingIndex());
+    }
+
+    public static Shape batchShape(ReactiveJSqlClientImplementor client, Shape full, ImmutableSpi entity) {
+        return InsertColumns.of(client, full, entity, null, true).shape();
+    }
+
+    public record Template(String sql, List<Integer> variablePositions, BatchSqlBuilder.VariableMapper mapper) {}
+
+    public static Template batchTemplate(ReactiveJSqlClientImplementor client, Shape shape) {
+        return template(client, shape, null);
+    }
+
+    private static Template template(ReactiveJSqlClientImplementor client, Shape shape, @Nullable ImmutableProp pending) {
         var strategy = client.getMetadataStrategy();
-        var type = entity.__type();
+        var type = shape.getType();
         var builder = BatchSqlBuilder.withVariablePositions(client);
         client.getDialect().insertReturning(new AbstractInsertReturningContext<>(builder, type.getTableName(strategy)) {
             @Override
+            public boolean isIdOverridden() {
+                return !shape.getIdGetters().isEmpty() &&
+                        client.getGeneratorContext().getIdGenerator(type) instanceof IdentityIdGenerator;
+            }
+
+            @Override
             public Dialect.InsertReturningContext appendInsertedColumns() {
-                for (var getter : columns.getters()) {
+                for (var getter : shape.getGetters()) {
                     builder.separator().sql(getter);
                 }
                 return this;
@@ -47,7 +70,7 @@ public final class InsertPlan {
             @Override
             public Dialect.InsertReturningContext appendInsertingValues() {
                 builder.enter(BatchSqlBuilder.ScopeType.TUPLE);
-                for (var getter : columns.getters()) {
+                for (var getter : shape.getGetters()) {
                     builder.separator();
                     if (getter.prop() == pending) {
                         // The FK is supplied after the parent insert. Keep the ordinary column marker.
@@ -67,7 +90,7 @@ public final class InsertPlan {
             }
         });
         var result = builder.build();
-        return new InsertPlan(result.get_1(), result.get_2().variables(entity), result.get_3(), columns.pendingIndex());
+        return new Template(result.get_1(), List.copyOf(result.get_3()), result.get_2());
     }
 
     public InsertPlan withForeignKey(long id) {

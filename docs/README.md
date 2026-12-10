@@ -332,7 +332,25 @@ CompletionStage<List<TreeNode>> roots = client.createQuery(node)
 3. [AssociationLoader](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/AssociationLoader.java) 按首遇顺序去重并保留每个根行位置。异步等待时只保留不可变对象、ID 和索引。每层回填在独立的同步草稿上下文中解析完成，整棵树组装后再转换 DTO。已查且无结果的集合为空，达到深度上限后未查的集合保持未加载。
 4. 批次失败后停止派发。取消时等已提交的驱动调用结束，跳过返回行的映射与后续批次，再归还借用的连接。调用方传入的连接仍由调用方管理。
 
-**当前保存范围为 PostgreSQL 单行 `INSERT_ONLY`**。根实体和新建的父实体使用尚未赋值的 `long` / `Long` identity 主键。支持普通 `String`、`int`、`long` 列及其可空形式，以及一个本地多对一的单列 long 外键。只带 ID 的父对象直接绑定外键，新父对象须显式指定 `APPEND`。更新、后置集合保存、多级级联、版本列和逻辑删除等形状暂未接入。
+### PostgreSQL 实体保存
+
+`client.save(entity)` 委托给 `client.saveCommand(entity).execute()`，默认根模式为 `UPSERT`、关联模式为 `REPLACE`。单表保存支持显式 bigint 主键或数据库生成的 bigint identity 主键，也可以用一个非空自然键匹配行。版本列支持整数 `@Version`。多级级联、复合主键、继承和逻辑删除实体的写入留给后续任务。
+
+| 调用 | 已实现的行为 |
+| --- | --- |
+| `saveCommand(entity).setMode(UPDATE_ONLY)` | 按 ID 或自然键定位行，仅更新已加载的列。显式 null 可以清空可空列；`inputNotNull = true` 的引用在首条 SQL 前报错。带版本号时将旧版本写入更新条件，冲突抛出 `SaveException.OptimisticLockError`。 |
+| `save(entity)` | 按 ID 或声明了 `@KeyUniqueConstraint` 的单列自然键，完整、无版本的输入可走 PostgreSQL 原生 `ON CONFLICT`。普通 `@Key` 先预查，命中后沿用已有 ID。跨事务并发写入同一自然键时，唯一性由数据库约束保证。 |
+| `saveEntitiesCommand(entities)` | 接受同类型的单表标量输入。`INSERT_ONLY` 复用 Jimmer 的 `Shape` 按已加载列分组，每组只渲染一次 SQL，每个输入独立绑定参数。Vert.x 批处理的每项必须返回一个 bigint ID。按输入顺序返回上游 `BatchSaveResult`。其他受支持的模式在同一连接上逐项执行。 |
+| 加载的一对多集合 | `APPEND` 等父 ID 返回后写新子项。已有子项可通过 ID 引用，必须已属于该父行。`REPLACE` 支持可空、声明 `@OnDissociate(SET_NULL)` 的外键，按差集解除关联。在外部事务内通过 Jimmer 查询的 `forUpdate()` 先锁住父行，再按外键读取旧集合。未加载集合保持原样。 |
+| `saveCommand(entity).execute(fetcher)` | 用上游 `SaveShapeMatcher` 的内存匹配和裁剪规则投影已保存对象。关联过滤、排序、分页等条件由响应式保存命令检查。能确认字段覆盖和可见性时直接返回投影。否则在写入连接上按 ID 回查，忽略根用户过滤器，保留逻辑删除和关联过滤。原输入和写入影响行数保持不变。 |
+
+单条命令内的预查、写入和回查使用同一连接。需要让多条语句一起成功或回滚时，由调用方开启事务，并可用 `setTransactionRequired(true)` 检查。自动提交下发生错误，先前已提交的批组或父行会保留。
+
+与上游 Java 客户端一致，约束异常转换默认开启。Builder 上的 `setConstraintViolationTranslatable(false)` 会关闭客户端的调查与保存点处理，单条和批量命令都可以独立覆盖。外部事务仍由调用方决定提交或回滚，同一事务连接上的命令应串行组合。
+
+Vert.x 先按 SQLState 的前两位识别完整性约束错误（`23` 类）。PostgreSQL 适配器按具体状态识别唯一冲突（`23505`）。外键（`23503`）和检查约束（`23514`）保留原始驱动异常。
+
+确认唯一冲突且保存点已恢复时，单实体命令沿用上游 `EntityInvestigator` 的思路，在写入连接上按已加载的主键或单列 `@Key` 查询业务表。多个候选键用 Jimmer 的 `unionAll` 合并为一次往返。更新和 Upsert 排除输入所标识的行，仅在能确认一个模型键与其他行重复时报告 `SaveException.NotUnique`。该属性描述调查时查到的重复值，数据库实际报告的约束名和原始驱动异常仍可从异常链取得。缺少保存点、多个键同时重复、批量或级联写入等情形保留驱动诊断。[响应式冲突调查](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveEntityInvestigator.java)
 
 下面使用 [Store 和 StoreBook](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/model/save) 保存一本带新书店的图书。客户端配置 `PostgresDialect`。调用方通过 Vert.x 管理整个事务，保存命令要求连接已处于事务中。
 
@@ -351,11 +369,11 @@ Future<SimpleSaveResult<StoreBook>> result = pool.withTransaction(raw ->
 );
 ```
 
-1. [InsertOptions](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/InsertOptions.java) 记录响应式命令选定的保存模式、关联模式与事务要求。[InsertPlan](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/InsertPlan.java) 在借连接前通过方言的 `insertReturning` 准备两条语句，自定义 PostgreSQL 方言可以覆盖该方法。未加载的列留给数据库默认值，显式 NULL 保留参数位置。书店主键返回前，图书计划禁止取出待绑定的参数。
+1. [ReactiveSaveOptions](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveSaveOptions.java) 记录响应式命令选定的保存模式、关联模式与事务要求。[InsertPlan](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/InsertPlan.java) 在借连接前通过方言的 `insertReturning` 准备两条语句，自定义 PostgreSQL 方言可以覆盖该方法。未加载的列留给数据库默认值，显式 NULL 保留参数位置。书店主键返回前，图书计划禁止取出待绑定的参数。
 2. [保存命令](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveSimpleEntitySaveCommandImpl.java) 在同一条连接上串行执行两次 `INSERT … RETURNING`。每次必须返回一行非空 bigint 主键。收到书店 ID 后才绑定图书外键，取消后等待已发出的操作结束，停止后续写入。
 3. [InsertResult](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/InsertResult.java) 在同步草稿作用域中回填主键。`getOriginalEntity()` 保留输入，`getModifiedEntity()` 带有两个 ID，两表各影响一行。没有额外查询，数据库默认值对应的未加载字段仍保持未加载。
 
-显式快捷方法 `client.save(book, SaveMode.INSERT_ONLY, AssociatedSaveMode.APPEND)` 沿用客户端的事务检查配置。无模式的 `save(entity)` 留到 W17。后续按需从上游提取预查、后置关联和保存结果回查的决策。[Saver](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/Saver.java#L228) · [Operator](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/Operator.java#L2499) · [MutableUpdateImpl](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/MutableUpdateImpl.java#L674)
+这段示例也可以在事务回调中调用 `bound.save(book, SaveMode.INSERT_ONLY, AssociatedSaveMode.APPEND)`，沿用客户端的事务检查配置。新建多对一父实体须显式使用这两个模式。
 
 ## 事务契约
 
@@ -400,7 +418,7 @@ public interface ReactiveConnection {
 
 `ReactiveConnectionManager` 负责借还连接。`ReactiveConnection` 在当前连接上执行查询并报告事务状态。[ReactiveExecutor.DEFAULT](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveExecutor.java) 直接使用传入的连接，将 `DbLiteral.DbNull` 转为 Java null，保留原参数列表及 `DbValue`。驱动同步抛错也通过 Stage 报告。需要记录 SQL 和完成状态时可包装执行器。
 
-[ReactiveResultSet](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveResultSet.java) 提供按驱动顺序排列的只读行列表。列索引从 0 开始，SQL NULL 读为 Java null。`INSERT … RETURNING id` 也走返回行的 `select`，仅返回影响行数的 `update` 留给 W03。
+[ReactiveResultSet](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveResultSet.java) 提供按驱动顺序排列的只读行列表。列索引从 0 开始，SQL NULL 读为 Java null。`INSERT … RETURNING id` 也走返回行的 `select`，无返回行的命令走 `update`，从驱动读取影响行数。
 
 [默认连接管理器](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnectionManager.java) 在借用前检查 `work`，传入 null 时同步抛出 `NullPointerException`。获取或工作回调抛出的异常通过返回的 Stage 报告。默认入口剥离 `CompletionException` 包装，使 `whenComplete` 和 `handle` 在两种连接来源下都能观察到原始异常。获取失败时不执行工作、不归还连接。借到连接后，工作失败要等唯一一次归还完成再向调用方报告。显式传入的连接始终由调用方管理。
 
@@ -416,7 +434,7 @@ public interface ReactiveConnection {
 
 ### Vert.x 连接适配
 
-[VertxReactiveConnection](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 使用应用提供的 `Pool` 或 `SqlConnection`。生产依赖只需通用 Vert.x SQL Client，具体驱动由应用选择。本项目仅在测试中引入 `vertx-pg-client`，见 [PostgreSQL 真库测试](TASKS.md#postgresql-真库测试)。
+[VertxReactiveConnection](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 使用应用提供的 `Pool` 或 `SqlConnection`。生产依赖只需通用 Vert.x SQL Client，具体驱动由应用选择。Vert.x 模块以 `compileOnly` 引用 PostgreSQL 驱动的结构化异常类型，真库测试显式加上该驱动，见 [PostgreSQL 真库测试](TASKS.md#postgresql-真库测试)。
 
 ```java
 ReactiveConnectionManager manager = VertxReactiveConnection.manager(pool, PgDriver.INSTANCE);
@@ -517,7 +535,7 @@ public Uni<Book> saveAndRead(Book book) {
 - **调用代理时**，拦截器在创建 deferred Uni 之前同步检查 `Context.isOnEventLoopThread()`。从 JUnit 主线程或普通 Worker 调用 `bean.txMethod()` 会跳过响应式事务包装，此后切到 EventLoop 订阅也无法补回。
 - **订阅时**，已进入响应式路径的拦截器检查订阅上下文，建立事务作用域，再调用业务方法。测试应把代理调用和订阅一起放进安全的 duplicated context。扩展应提供 `mutationTransactionRequired` 配置，让要求事务的应用在缺少活动事务时于首条写入前失败。
 
-Java 客户端已提供按 ID 查询，默认保存入口仍依赖 W17。普通 `findById` 按上游实体的无缓存语义，在 [ReactiveEntitiesImpl](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveEntitiesImpl.java) 中应用根实体过滤规则。保存命令内部回查才忽略根用户过滤器，仍保留逻辑删除和关联过滤。`save(entity)` 沿用上游 `UPSERT` 与关联 `REPLACE` 默认值。最小插入阶段必须显式指定模式。
+Java 客户端已提供 `save(entity)` 和 `findById`。事务回调中通过绑定的客户端串行调用二者。普通按 ID 查询应用根实体过滤规则；保存命令内部回查忽略根用户过滤器，仍保留逻辑删除和关联过滤。[ReactiveEntitiesImpl](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveEntitiesImpl.java)
 
 ### 资源策略和限制
 

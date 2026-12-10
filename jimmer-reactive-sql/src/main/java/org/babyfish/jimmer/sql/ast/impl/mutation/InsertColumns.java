@@ -14,33 +14,37 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 /** Loaded, single-column values for an identity insert, in Jimmer's column order. */
-record InsertColumns(List<PropertyGetter> getters, int pendingIndex) {
+record InsertColumns(Shape shape, int pendingIndex) {
 
     private static final Set<Class<?>> SCALARS = Set.of(
             String.class, Long.class, Integer.class, UUID.class, LocalDateTime.class, OffsetDateTime.class, Instant.class
     );
 
-    static InsertColumns of(ReactiveJSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending) {
-        var type = entity.__type();
+    static InsertColumns of(ReactiveJSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending, boolean allowAssignedId) {
+        return of(client, Shape.fullOf(client, entity.__type().getJavaClass()), entity, pending, allowAssignedId);
+    }
+
+    static InsertColumns of(ReactiveJSqlClientImplementor client, Shape full, ImmutableSpi entity,
+                            @Nullable ImmutableProp pending, boolean allowAssignedId) {
+        var type = full.getType();
         var id = type.getIdProp();
         if (!(client.getDialect() instanceof PostgresDialect) ||
                 Classes.boxTypeOf(id.getReturnClass()) != Long.class || client.getScalarProvider(id) != null ||
-                entity.__isLoaded(id.getId()) || type.getVersionProp() != null ||
+                (entity.__isLoaded(id.getId()) && !allowAssignedId) || type.getVersionProp() != null ||
                 type.getLogicalDeletedInfo() != null || type.getInheritanceInfo() != null ||
                 !type.getMappedIds().isEmpty() ||
-                !(client.getGeneratorContext().getIdGenerator(type) instanceof IdentityIdGenerator)) {
+                (!entity.__isLoaded(id.getId()) && !(client.getGeneratorContext().getIdGenerator(type) instanceof IdentityIdGenerator))) {
             throw new UnsupportedOperationException("Expected a PostgreSQL long identity insert for " + type);
         }
         // Shape.of(entity) omits a reference whose target has no ID yet. Reserve that column
         // before executing the parent insert, so unsupported child shapes fail before either write.
         var columns = new ArrayList<PropertyGetter>();
         int pendingIndex = -1;
-        for (var getter : Shape.fullOf(client, type.getJavaClass()).getGetters()) {
+        for (var getter : full.getGetters()) {
             var prop = getter.prop();
             if (!entity.__isLoaded(prop.getId())) {
                 if (getter.metadata().hasDefaultValue()) {
@@ -75,6 +79,6 @@ record InsertColumns(List<PropertyGetter> getters, int pendingIndex) {
         if (columns.isEmpty()) {
             throw new UnsupportedOperationException("No loaded columns to insert for " + type);
         }
-        return new InsertColumns(List.copyOf(columns), pendingIndex);
+        return new InsertColumns(new Shape(type, columns), pendingIndex);
     }
 }

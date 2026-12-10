@@ -16,10 +16,33 @@ public interface ReactiveExecutor {
             ReactiveConnection connection, String sql, List<@Nullable Object> args
     );
 
+    default CompletionStage<Integer> update(ReactiveConnection connection, String sql, List<@Nullable Object> args) {
+        try {
+            return Objects.requireNonNull(connection.update(sql, bindings(args)), "update returned no stage");
+        } catch (Throwable failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
+    private static List<@Nullable Object> bindings(List<@Nullable Object> args) {
+        return args.stream().map(DbLiteral::unwrap).toList();
+    }
+
+    /** Separate driver results allow callers to correlate generated IDs with individual inputs. */
+    default CompletionStage<List<ReactiveResultSet>> selectBatch(
+            ReactiveConnection connection, String sql, List<List<Object>> rows
+    ) {
+        try {
+            var batch = rows.stream().map(ReactiveExecutor::bindings).toList();
+            return Objects.requireNonNull(connection.selectBatch(sql, batch), "selectBatch returned no stage");
+        } catch (Throwable failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
     ReactiveExecutor DEFAULT = (connection, sql, args) -> {
         try {
-            var bindings = args.stream().map(DbLiteral::unwrap).toList();
-            return Objects.requireNonNull(connection.select(sql, bindings), "select returned no stage");
+            return Objects.requireNonNull(connection.select(sql, bindings(args)), "select returned no stage");
         } catch (Throwable failure) {
             return CompletableFuture.failedFuture(failure);
         }

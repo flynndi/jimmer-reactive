@@ -1,3 +1,4 @@
+// Jimmer Reactive: Retain the driver failure when diagnosing a unique constraint.
 package org.babyfish.jimmer.sql.exception;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -51,11 +52,15 @@ public abstract class SaveException extends CodeBasedRuntimeException {
     private MutationPath path;
 
     public SaveException(@NotNull MutationPath path, String message) {
+        this(path, message, null);
+    }
+
+    private SaveException(@NotNull MutationPath path, String message, Throwable cause) {
         super(
                 message == null || message.isEmpty() ?
                         "Save error caused by the path: \"" + path + "\"" :
                         "Save error caused by the path: \"" + path + "\": " + message,
-                null
+                cause
         );
         this.path = path;
         this.exportedPath = path.export();
@@ -448,7 +453,17 @@ public abstract class SaveException extends CodeBasedRuntimeException {
                 Set<ImmutableProp> props,
                 Object value
         ) {
-            super(path, message);
+            this(path, message, props, value, null);
+        }
+
+        public NotUnique(
+                @NotNull MutationPath path,
+                String message,
+                Set<ImmutableProp> props,
+                Object value,
+                Throwable cause
+        ) {
+            super(path, message, cause);
             Tuple2<Map<String, Object>, List<ImmutableProp>> data = data(props, value);
             this.valueMap = data.get_1();
             this.props = data.get_2();

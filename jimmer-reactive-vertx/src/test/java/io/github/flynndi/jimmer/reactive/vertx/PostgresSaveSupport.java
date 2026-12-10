@@ -63,6 +63,10 @@ abstract class PostgresSaveSupport extends PostgresTestSupport {
     }
 
     ReactiveJSqlClient client(boolean required) {
+        return clientBuilder(required).build();
+    }
+
+    ReactiveJSqlClient.Builder clientBuilder(boolean required) {
         return ReactiveJSqlClient.newBuilder()
                 .setEntityManager(new EntityManager(Store.class, StoreBook.class))
                 .setDialect(new PostgresDialect())
@@ -71,7 +75,7 @@ abstract class PostgresSaveSupport extends PostgresTestSupport {
                 .setExecutor((connection, sql, args) -> {
                     statements.add(sql);
                     return ReactiveExecutor.DEFAULT.select(connection, sql, args);
-                }).build();
+                });
     }
 
     static StoreBook book(String name) {

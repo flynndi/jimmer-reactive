@@ -34,6 +34,24 @@ class VertxReactiveConnectionTest extends PostgresTestSupport {
     }
 
     @Test
+    void updateReportsDatabaseCountsAndReleasesAfterAStatementError() throws Exception {
+        var manager = VertxReactiveConnection.manager(pool);
+        await(pool.query("create temporary table update_test(id int primary key, note text)").execute());
+        await(pool.query("insert into update_test values (1, 'before')").execute());
+        var sql = "update update_test set note = $1 where id = $2";
+        int matched = await(manager.execute(c -> ReactiveExecutor.DEFAULT.update(c, sql,
+                Arrays.asList(new org.babyfish.jimmer.sql.runtime.DbLiteral.DbNull(String.class), 1))));
+        int missed = await(manager.execute(c -> ReactiveExecutor.DEFAULT.update(c, sql, List.of("unused", 2))));
+        assertEquals(1, matched);
+        assertEquals(0, missed);
+        var failure = assertThrows(java.util.concurrent.ExecutionException.class, () ->
+                await(manager.execute(c -> ReactiveExecutor.DEFAULT.update(c, "update update_test set unknown = 1", List.of()))));
+        assertEquals("42703", assertInstanceOf(io.vertx.pgclient.PgException.class, failure.getCause()).getSqlState());
+        // The pool has a single connection: the probe can run only after release.
+        assertNull(await(pool.query("select note from update_test").execute()).iterator().next().getValue(0));
+    }
+
+    @Test
     void postgresDistinguishesJsonOperatorFromParameters() throws Exception {
         String first = "select '{\"name\":\"?\"}'::jsonb ? ?::text";
         String second = first + ", /* ? */ ?::integer";

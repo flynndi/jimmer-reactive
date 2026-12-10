@@ -25,6 +25,15 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
         return select(plan.sql(), plan.variablePositions(), plan.variables());
     }
 
+    CompletionStage<List<ReactiveResultSet>> insertBatch(InsertPlan.Template plan, List<List<Object>> rows) {
+        checkCancelled();
+        String sql = connection.renderSql(plan.sql(), plan.variablePositions(), rows.getFirst().size());
+        return executor.selectBatch(connection, sql, rows).thenApply(results -> {
+            checkCancelled();
+            return results;
+        });
+    }
+
     CompletionStage<Long> insert(InsertPlan plan) {
         return select(plan.sql(), plan.variablePositions(), plan.variables()).thenApply(result -> {
             var rows = result.rows();
@@ -35,7 +44,7 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
         });
     }
 
-    private CompletionStage<ReactiveResultSet> select(String sql, List<Integer> positions, List<Object> variables) {
+    CompletionStage<ReactiveResultSet> select(String sql, List<Integer> positions, List<Object> variables) {
         checkCancelled();
         String rendered = connection.renderSql(sql, positions, variables.size());
         // Drain the driver's stage before release, but do not map cancelled rows or schedule more SQL.
@@ -45,7 +54,16 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
         });
     }
 
-    private void checkCancelled() {
+    CompletionStage<Integer> update(String sql, List<Integer> positions, List<Object> variables) {
+        checkCancelled();
+        String rendered = connection.renderSql(sql, positions, variables.size());
+        return executor.update(connection, rendered, variables).thenApply(count -> {
+            checkCancelled();
+            return count;
+        });
+    }
+
+    void checkCancelled() {
         if (cancelled.getAsBoolean()) {
             throw new CancellationException();
         }

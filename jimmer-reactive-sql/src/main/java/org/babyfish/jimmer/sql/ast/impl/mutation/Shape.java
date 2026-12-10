@@ -13,7 +13,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.*;
 import java.util.function.Predicate;
 
-class Shape {
+public final class Shape {
 
     private final ImmutableType type;
 
@@ -29,10 +29,10 @@ class Shape {
 
     private Boolean isIdOnly;
 
-    private Shape(ImmutableType type, List<PropertyGetter> getters) {
+    Shape(ImmutableType type, List<PropertyGetter> getters) {
         this.type = type;
-        this.getters = getters;
-        this.hash = getters.hashCode();
+        this.getters = List.copyOf(getters);
+        this.hash = this.getters.hashCode();
     }
 
     public static Shape of(ReactiveJSqlClientImplementor sqlClient, ImmutableSpi spi, Predicate<ImmutableProp> propFilter) {

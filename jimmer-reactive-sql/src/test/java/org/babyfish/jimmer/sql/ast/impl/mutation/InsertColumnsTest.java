@@ -42,14 +42,14 @@ class InsertColumnsTest {
     void rejectsOtherDialectsAndEmbeddedColumns() {
         var task = (ImmutableSpi) TaskDraft.$.produce(d -> d.setTaskName("task"));
         var other = SqlTestClients.forPlanning(DefaultDialect.INSTANCE, new EntityManager(Task.class, Worker.class));
-        assertThrows(UnsupportedOperationException.class, () -> InsertColumns.of(other, task, null));
+        assertThrows(UnsupportedOperationException.class, () -> InsertColumns.of(other, task, null, false));
         var machine = (ImmutableSpi) MachineDraft.$.produce(d -> d.setSecondaryLocation(null));
         var pg = SqlTestClients.forPlanning(new PostgresDialect(), new EntityManager(Machine.class));
-        assertThrows(UnsupportedOperationException.class, () -> InsertColumns.of(pg, machine, null));
+        assertThrows(UnsupportedOperationException.class, () -> InsertColumns.of(pg, machine, null, false));
     }
 
     private List<String> columns(Object entity) {
-        return InsertColumns.of(client, (ImmutableSpi) entity, null).getters().stream()
+        return InsertColumns.of(client, (ImmutableSpi) entity, null, false).shape().getGetters().stream()
                 .map(getter -> getter.metadata().getColumnName()).toList();
     }
 }

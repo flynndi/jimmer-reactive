@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -32,6 +33,22 @@ class ReactiveExecutorTest {
         assertFalse(result.isDone());
         pending.complete(new ReactiveResultSet(List.of()));
         assertTrue(result.resultNow().rows().isEmpty());
+    }
+
+    @Test
+    void batchBindsNullsAndReportsSynchronousDriverErrorsThroughTheStage() {
+        var failure = new IllegalStateException("batch failed");
+        var driver = new StubConnection() {
+            @Override
+            public CompletionStage<List<ReactiveResultSet>> selectBatch(
+                    String sql, List<List<Object>> rows
+            ) {
+                assertEquals(List.of(Arrays.asList(7L, null)), rows);
+                throw failure;
+            }
+        };
+        var result = ReactiveExecutor.DEFAULT.selectBatch(driver, "insert", List.of(List.of(7L, new DbLiteral.DbNull(String.class))));
+        assertSame(failure, result.toCompletableFuture().exceptionNow());
     }
 
     @Test

@@ -38,6 +38,7 @@ public interface ReactiveJSqlClientImplementor extends ReactiveJSqlClient {
     boolean isInListPaddingEnabled();
     boolean isExpandedInListPaddingEnabled();
     boolean isMutationTransactionRequired();
+    boolean isConstraintViolationTranslatable();
     String getMicroServiceName();
     <T, S> ScalarProvider<T, S> getScalarProvider(Class<T> type);
     <T, S> ScalarProvider<T, S> getScalarProvider(ImmutableProp prop);

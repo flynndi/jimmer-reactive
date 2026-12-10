@@ -54,7 +54,8 @@ class ReactiveQueryCompilationTest {
         compile("CompletionStage<SimpleSaveResult<Book>> result = client.save(entity, INSERT_ONLY, APPEND);");
         compile("SimpleSaveResult<Book> result = client.saveCommand(entity).setMode(INSERT_ONLY).execute();",
                 "compiler.err.prob.found.req");
-        compile("client.saveCommand(entity).execute(connection);", "compiler.err.cant.apply.symbol");
+        compile("CompletionStage<SimpleSaveResult<Book>> result = client.save(entity);");
+        compile("client.saveCommand(entity).execute(connection);", "compiler.err.prob.found.req");
     }
 
     @Test

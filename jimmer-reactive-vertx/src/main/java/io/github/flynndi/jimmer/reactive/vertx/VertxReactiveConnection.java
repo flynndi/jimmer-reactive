@@ -3,8 +3,12 @@ package io.github.flynndi.jimmer.reactive.vertx;
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
+import io.vertx.sqlclient.DatabaseException;
 import io.vertx.sqlclient.Pool;
 import io.vertx.sqlclient.SqlConnection;
+import io.vertx.sqlclient.RowSet;
+import io.vertx.sqlclient.Row;
 import io.vertx.sqlclient.Tuple;
 import io.vertx.sqlclient.spi.Driver;
 import org.babyfish.jimmer.sql.collection.TypedList;
@@ -28,6 +32,8 @@ import java.util.concurrent.CompletionStage;
 
 /** Adapts a Vert.x connection without taking ownership of it or its transaction. */
 public final class VertxReactiveConnection implements ReactiveConnection {
+
+    private static final String INTEGRITY_CONSTRAINT_VIOLATION_CLASS = "23";
 
     private final SqlConnection connection;
 
@@ -59,17 +65,40 @@ public final class VertxReactiveConnection implements ReactiveConnection {
 
     @Override
     public CompletionStage<ReactiveResultSet> select(String sql, List<@Nullable Object> args) {
+        return connection.preparedQuery(sql).execute(tuple(args)).map(VertxReactiveConnection::rows).toCompletionStage();
+    }
+
+    private static ReactiveResultSet rows(RowSet<Row> rows) {
+        var result = new ArrayList<ReactiveResultSet.Row>(rows.size());
+        for (var row : rows) {
+            result.add(row::getValue);
+        }
+        return new ReactiveResultSet(result);
+    }
+
+    @Override
+    public CompletionStage<List<ReactiveResultSet>> selectBatch(String sql, List<List<@Nullable Object>> bindings) {
+        var tuples = bindings.stream().map(VertxReactiveConnection::tuple).toList();
+        return connection.preparedQuery(sql).executeBatch(tuples).map(first -> {
+            List<ReactiveResultSet> result = new ArrayList<>(tuples.size());
+            for (var current = first; current != null; current = current.next()) {
+                result.add(rows(current));
+            }
+            return result;
+        }).toCompletionStage();
+    }
+
+    @Override
+    public CompletionStage<Integer> update(String sql, List<@Nullable Object> args) {
+        return connection.preparedQuery(sql).execute(tuple(args)).map(rows -> rows.rowCount()).toCompletionStage();
+    }
+
+    static Tuple tuple(List<@Nullable Object> args) {
         Tuple tuple = Tuple.tuple();
         for (Object arg : args) {
             tuple.addValue(arg instanceof TypedList<?> list ? arrayParameter(list) : scalarParameter(arg));
         }
-        return connection.preparedQuery(sql).execute(tuple).map(rows -> {
-            var result = new ArrayList<ReactiveResultSet.Row>(rows.size());
-            for (var row : rows) {
-                result.add(row::getValue);
-            }
-            return new ReactiveResultSet(result);
-        }).toCompletionStage();
+        return tuple;
     }
 
     private static @Nullable Object scalarParameter(@Nullable Object value) {
@@ -137,6 +166,33 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         return meta != null && "PostgreSQL".equalsIgnoreCase(meta.productName())
                 ? ParameterMarkers.POSTGRES.render(sql, variablePositions, parameterCount)
                 : Objects.requireNonNull(sql, "sql");
+    }
+
+    @Override
+    public CompletionStage<@Nullable Savepoint> createSavepoint() {
+        var meta = connection.databaseMetadata();
+        if (isTransactionActive() && meta != null && "PostgreSQL".equalsIgnoreCase(meta.productName())) {
+            return PostgresSavepoint.create(connection);
+        }
+        return ReactiveConnection.super.createSavepoint();
+    }
+
+    @Override
+    public @Nullable UniqueConstraintViolation uniqueConstraintViolation(Throwable error) {
+        if (!(error instanceof DatabaseException db)) {
+            return null;
+        }
+        String state = db.getSqlState();
+        if (state == null || !state.startsWith(INTEGRITY_CONSTRAINT_VIOLATION_CLASS)) {
+            return null;
+        }
+        // Only link the optional PostgreSQL adapter for exceptions from that driver.
+        for (Class<?> type = db.getClass(); type != DatabaseException.class; type = type.getSuperclass()) {
+            if (type.getName().equals("io.vertx.pgclient.PgException")) {
+                return PostgresErrors.uniqueViolation(db);
+            }
+        }
+        return null;
     }
 
     /** Reflects transactions started through the Vert.x API on this connection. */

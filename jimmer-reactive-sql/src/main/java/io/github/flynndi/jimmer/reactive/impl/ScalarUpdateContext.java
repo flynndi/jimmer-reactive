@@ -1,0 +1,47 @@
+package io.github.flynndi.jimmer.reactive.impl;
+
+import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder.ScopeType;
+import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
+import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
+import org.babyfish.jimmer.sql.dialect.Dialect;
+
+/** Update by resolved ID, with an optional key and optimistic version guard. */
+record ScalarUpdateContext(ScalarSaveSql plan, BatchSqlBuilder builder, long resolvedId) implements Dialect.UpdateContext {
+
+    @Override public boolean isIdInteger() { return true; }
+    @Override public boolean isUpdatedByKey() { return false; }
+    @Override public boolean hasUpdatedColumns() { return plan.hasAssignments(); }
+    @Override public boolean isFakeUpdateRequired() { return false; }
+
+    @Override public ScalarUpdateContext sql(String sql) { builder.sql(sql); return this; }
+    @Override public ScalarUpdateContext sql(ValueGetter getter) { builder.sql(getter); return this; }
+    @Override public ScalarUpdateContext enter(ScopeType type) { builder.enter(type); return this; }
+    @Override public ScalarUpdateContext separator() { builder.separator(); return this; }
+    @Override public ScalarUpdateContext leave() { builder.leave(); return this; }
+    @Override public ScalarUpdateContext appendTableName() { return sql(plan.table); }
+    @Override public ScalarUpdateContext appendId() { return sql(plan.id); }
+
+    @Override
+    public ScalarUpdateContext appendAssignments() {
+        for (var getter : plan.updated) {
+            builder.separator().sql(getter).sql(" = ").variable(getter);
+        }
+        if (plan.expectedVersion != null) {
+            builder.separator().sql(plan.version).sql(" = ").sql(plan.version).sql(" + 1");
+        }
+        return this;
+    }
+
+    @Override
+    public ScalarUpdateContext appendPredicates() {
+        builder.separator().sql(plan.id).sql(" = ").rawVariable(resolvedId);
+        // A concurrently renamed key must never update the old owner's row.
+        if (!plan.hasId) {
+            builder.separator().sql(plan.match).sql(" = ").variable(plan.match);
+        }
+        if (plan.expectedVersion != null) {
+            builder.separator().sql(plan.version).sql(" = ").variable(plan.version);
+        }
+        return this;
+    }
+}

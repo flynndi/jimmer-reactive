@@ -26,6 +26,7 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     private Dialect dialect = DefaultDialect.INSTANCE;
     private EntityManager entityManager;
     private boolean mutationTransactionRequired;
+    private boolean constraintViolationTranslatable = true;
     private final Set<Filter<?>> filters = new LinkedHashSet<>();
     private final Map<Class<?>, ScalarProvider<?, ?>> typeProviders = new HashMap<>();
     private final Map<ImmutableProp, ScalarProvider<?, ?>> propProviders = new HashMap<>();
@@ -62,6 +63,12 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     @Override
     public ReactiveJSqlClientBuilder setMutationTransactionRequired(boolean required) {
         mutationTransactionRequired = required;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setConstraintViolationTranslatable(boolean translatable) {
+        constraintViolationTranslatable = translatable;
         return this;
     }
 
@@ -127,7 +134,7 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             throw new IllegalStateException("A reactive connection manager is required");
         }
         return new ReactiveJSqlClientImpl(
-                dialect, entityManager, filters, mutationTransactionRequired, manager, executor,
+                dialect, entityManager, filters, mutationTransactionRequired, constraintViolationTranslatable, manager, executor,
                 new ScalarProviderManager(dialect, new DeferredJsonCodec(), typeProviders, propProviders)
         );
     }

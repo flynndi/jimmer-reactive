@@ -278,8 +278,11 @@ public class PostgresDialect extends DefaultDialect {
                 .appendTableName()
                 .enter(AbstractSqlBuilder.ScopeType.MULTIPLE_LINE_TUPLE)
                 .appendInsertedColumns()
-                .leave()
-                .sql(" values")
+                .leave();
+        if (ctx.isIdOverridden()) {
+            ctx.sql(" ").sql(getOverrideIdentityIdSql());
+        }
+        ctx.sql(" values")
                 .appendInsertingValues()
                 .sql(" returning ")
                 .appendReturning("");
@@ -347,8 +350,11 @@ public class PostgresDialect extends DefaultDialect {
                 .sql(" as tb_1_")
                 .enter(AbstractSqlBuilder.ScopeType.MULTIPLE_LINE_TUPLE)
                 .appendInsertedColumns("")
-                .leave()
-                .sql(" values")
+                .leave();
+        if (ctx.isIdOverridden()) {
+            ctx.sql(" ").sql(getOverrideIdentityIdSql());
+        }
+        ctx.sql(" values")
                 .appendInsertingRows()
                 .sql(" on conflict")
                 .enter(AbstractSqlBuilder.ScopeType.MULTIPLE_LINE_TUPLE)

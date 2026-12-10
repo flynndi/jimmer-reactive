@@ -49,7 +49,7 @@
 接 C06。沿用 [版本目录](../gradle/libs.versions.toml) 中的 Vert.x 版本。此处只验证驱动和连接归属，ORM 查询留给 Q、R。
 
 - [x] **V01 建立真库测试入口**（10 + 75 = 85 行）\
-  Vert.x 只在 `testImplementation` 引入版本目录已有的 `libs.vertx.pg.client`。从测试环境读取连接信息，独立测试库运行 `select 1` 并关闭池。未配置时显示跳过，显式要求真库验证时缺配置应失败。
+  真库测试通过 `testImplementation` 引入版本目录中的 `libs.vertx.pg.client`。W14 另以 `compileOnly` 使用驱动的错误类型。从测试环境读取连接信息，独立测试库运行 `select 1` 并关闭池。未配置时显示跳过，显式要求真库验证时缺配置应失败。
 - [x] **V02 绑定外部 SqlConnection**（60 + 50 = 110 行）\
   包装调用者的 `SqlConnection`，用 `conn.preparedQuery` 绑定 `$1`。验证数字、字符串和传入 `Tuple` 的 Java null，含明确类型的空参数能往返。原连接仍可继续使用。R04 接入 Jimmer 的空值包装。
 - [x] **V03 让连接池负责借还**（45 + 55 = 100 行）\
@@ -266,40 +266,49 @@ T08 在 Apple M1 Pro、Zulu JDK 21.0.11、Vert.x 5.2.3 和 PostgreSQL 17.12 上�
 
 ### W · 保存能力
 
-- [ ] **W01 按 ID 预查**（45 + 55 = 100 行）\
+- [x] **W01 按 ID 预查**（45 + 55 = 100 行）\
   提取 `SaveMode` 下单个 ID 的存在性查询，接入同一连接。分别核对命中与未命中的下一步决策。
-- [ ] **W02 按 Key 预查**（50 + 60 = 110 行）\
+- [x] **W02 按 Key 预查**（50 + 60 = 110 行）\
   先支持一个非空自然键。命中时回填已有 ID，同一个请求内不能重复插入。未命中继续既有插入路径。
-- [ ] **W03 执行受影响行数命令**（45 + 55 = 100 行）\
+- [x] **W03 执行受影响行数命令**（45 + 55 = 100 行）\
   `ReactiveConnection.update` 返回影响行数，`ReactiveExecutor` 复用原连接调用。验证一行、零行和数据库异常，保持 C03 的释放规则。带 `RETURNING` 的行结果仍走 S06。
-- [ ] **W04 按 ID 更新单表**（50 + 55 = 105 行）\
+- [x] **W04 按 ID 更新单表**（50 + 55 = 105 行）\
   仅更新已加载的标量字段。显式 null 能清空值，未加载字段不出现在 SET 中，未命中时核对影响行数及最终数据。
-- [ ] **W05 乐观锁**（45 + 60 = 105 行）\
+- [x] **W05 乐观锁**（45 + 60 = 105 行）\
   增加 version 条件和成功后的版本回填。旧版本命中 0 行时保留原版本并返回上游同类异常。
-- [ ] **W06 准备原生 Upsert**（55 + 55 = 110 行）\
+- [x] **W06 准备原生 Upsert**（55 + 55 = 110 行）\
   SQL 只提取 PostgreSQL 单表、单一冲突键的计划。检查冲突列、更新列、绑定顺序和返回列。
-- [ ] **W07 执行原生 Upsert**（45 + 65 = 110 行）\
+- [x] **W07 执行原生 Upsert**（45 + 65 = 110 行）\
   用同一自然键先插入再冲突更新。两个结果指向同一 ID，真库最终只有一行，分别断言插入、更新的影响行数。
-- [ ] **W08 同形批处理**（50 + 55 = 105 行）\
-  先支持显式主键、同一列集的批次。在 Vert.x 保留每组参数的结果顺序，批次失败不能被当成全部成功。
-- [ ] **W09 批量生成主键**（50 + 60 = 110 行）\
+- [x] **W08 同形批处理**（50 + 55 = 105 行）\
+  显式主键和生成主键均按 `Shape` 拆批。每组复用一个 SQL 模板和参数映射器，每个输入保留独立的绑定值和结果位置。
+- [x] **W09 批量生成主键**（50 + 60 = 110 行）\
   仅放开可以可靠匹配返回行与输入项的形状。真库验证不同输入各自取回正确 ID，返回数量异常时立即失败。
-- [ ] **W10 批量保存入口**（55 + 60 = 115 行）\
+- [x] **W10 批量保存入口**（55 + 60 = 115 行）\
   接入响应式批量命令，按已有形状拆批并还原输入顺序。混合两种列集，核对逐项结果、总行数和单连接约束。
-- [ ] **W11 后置一对多追加**（45 + 55 = 100 行）\
+- [x] **W11 后置一对多追加**（45 + 55 = 100 行）\
   父行 ID 可用后才写子行。验证两个子项的外键一致，第二项失败时不安排后续操作。
-- [ ] **W12 解除关联**（45 + 60 = 105 行）\
+- [x] **W12 解除关联**（45 + 60 = 105 行）\
   只增加一种允许置空的外键解除策略。比较旧集合和新集合，仅移除差异项，未加载集合保持原样。
-- [ ] **W13 保存后按 Fetcher 回查**（40 + 55 = 95 行）\
-  目标字段已覆盖时不回查，缺列时在原连接按 `forSaveCommandFetch` 回查。与普通 A13 对照，只有保存回查忽略根用户过滤器，逻辑删除、关联过滤仍生效。
-- [ ] **W14 映射数据库异常**（40 + 55 = 95 行）\
-  从 PostgreSQL 唯一键冲突保留 SQLState、约束名和原始异常。失效事务内不盲目追加调查 SQL。
-- [ ] **W15 保存点恢复**（45 + 65 = 110 行）\
+- [x] **W13 保存后按 Fetcher 回查**（40 + 55 = 95 行）\
+  在短生命周期的 Draft 上复用 `SaveShapeMatcher` 的字段匹配和裁剪规则。覆盖目标投影且可确定可见性时直接返回，需要补读则在原连接按 `forSaveCommandFetch` 回查。与普通 A13 对照，只有保存回查忽略根用户过滤器，逻辑删除、关联过滤仍生效。
+- [x] **W14 映射数据库异常**（40 + 55 = 95 行）\
+  客户端默认启用转换，单条和批量命令继承配置并可独立覆盖。从 PostgreSQL 唯一键冲突保留 SQLState、约束名和原始异常。失效事务内不盲目追加调查 SQL。
+- [x] **W15 保存点恢复**（45 + 65 = 110 行）\
   在外部事务内显式建立保存点，失败后先回退再执行下一条探针查询。无保存点支持时不得报告已经恢复，也不得替外层提交。
-- [ ] **W16 冲突调查**（40 + 55 = 95 行）\
-  在 W15 已恢复的连接上只查一次冲突键。返回可定位属性的异常，调查失败也保留首次数据库错误。
-- [ ] **W17 默认保存快捷方法**（35 + 60 = 95 行）\
+- [x] **W16 冲突调查**（40 + 55 = 95 行）\
+  在 W15 已恢复的连接上使用 Jimmer 查询 AST 读业务表，按主键和已加载的单列自然键最多调查一次。排除更新目标自身。只关联能够唯一确认的重复模型键，调查失败仍保留首次数据库错误。
+- [x] **W17 默认保存快捷方法**（35 + 60 = 95 行）\
   依赖 W07。`save(entity)` 委托默认命令执行，沿用上游的 `UPSERT` 和关联 `REPLACE`。同一键连续保存覆盖插入与更新，不支持的关联形状在首写前拒绝，禁止降级为 `INSERT_ONLY` 或 `APPEND`。
+
+对应的实现与回归用例可分四组 review。
+
+| 任务 | 核对点 | Java / PostgreSQL 用例 |
+| --- | --- | --- |
+| W01–W07、W17 | 主键和普通自然键预查、唯一键原生 Upsert、显式 null、版本冲突及默认保存模式 | [单表保存](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresScalarSaveTest.java)、[必填引用](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/RequiredReferenceSaveTest.java)、[影响行数](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnectionTest.java) |
+| W08–W10 | 不同列集、按输入顺序匹配 ID、驱动返回异常、调用方事务回滚 | [批量保存](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresBatchSaveTest.java) |
+| W11–W13 | 父子写入顺序、并发替换、内存投影与同连接回查，以及保存和普通查询的过滤差异 | [集合写入](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresChildSaveTest.java)、[结果投影](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveFetcherTest.java)、[逻辑删除可见性](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/impl/SaveResultVisibilityTest.java) |
+| W14–W16 | 验证开关继承与覆盖、SQLState、事务恢复、逻辑键歧义和调查本身失败 | [数据库冲突](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresConflictTest.java)、[命令配置与事务](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTransactionTest.java)、[可选驱动](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/OptionalPostgresDriverTest.java) |
 
 ### D · 直接 DML 与事务触发器
 

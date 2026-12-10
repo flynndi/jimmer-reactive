@@ -4,6 +4,7 @@ import io.github.flynndi.jimmer.reactive.impl.ReactiveJSqlClientBuilder;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
+import org.babyfish.jimmer.sql.ast.mutation.BatchSaveResult;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
@@ -48,8 +49,20 @@ public interface ReactiveJSqlClient {
         return getEntities().findByIds(fetcher, ids);
     }
 
+    default <E> ReactiveBatchEntitySaveCommand<E> saveEntitiesCommand(Iterable<E> entities) {
+        return getEntities().saveEntitiesCommand(entities);
+    }
+
+    default <E> CompletionStage<BatchSaveResult<E>> saveEntities(Iterable<E> entities, SaveMode mode, AssociatedSaveMode associatedMode) {
+        return getEntities().saveEntities(entities, mode, associatedMode);
+    }
+
     default <E> ReactiveSimpleEntitySaveCommand<E> saveCommand(E entity) {
         return getEntities().saveCommand(entity);
+    }
+
+    default <E> CompletionStage<SimpleSaveResult<E>> save(E entity) {
+        return getEntities().save(entity);
     }
 
     default <E> CompletionStage<SimpleSaveResult<E>> save(E entity, SaveMode mode, AssociatedSaveMode associatedMode) {
@@ -71,6 +84,9 @@ public interface ReactiveJSqlClient {
 
         /** Require an active transaction before writing. Defaults to false. */
         Builder setMutationTransactionRequired(boolean required);
+
+        /** Translate constraint violations by default. Individual save commands can override this setting. */
+        Builder setConstraintViolationTranslatable(boolean translatable);
 
         Builder addFilters(Filter<?>... filters);
         Builder addScalarProvider(ScalarProvider<?, ?> provider);

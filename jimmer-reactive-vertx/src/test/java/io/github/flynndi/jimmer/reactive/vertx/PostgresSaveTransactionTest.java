@@ -1,11 +1,14 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
+import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreDraft;
 import io.vertx.core.Future;
 import io.vertx.pgclient.PgException;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 
 import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
@@ -33,7 +36,8 @@ class PostgresSaveTransactionTest extends PostgresSaveSupport {
     }
 
     private void assertBookConflict(ExecutionException failure) {
-        var pg = assertInstanceOf(PgException.class, failure.getCause());
+        var conflict = assertInstanceOf(UniqueConstraintViolation.class, failure.getCause());
+        var pg = assertInstanceOf(PgException.class, conflict.getCause());
         assertEquals("23505", pg.getSqlState());
         assertEquals("store_book", pg.getTable());
         assertEquals(2, statements.size());
@@ -59,6 +63,31 @@ class PostgresSaveTransactionTest extends PostgresSaveSupport {
                 .setTransactionRequired(false).execute();
         assertBookConflict(assertThrows(ExecutionException.class, () -> await(work)));
         assertVisible(1, 0);
+    }
+
+    @Test
+    void singleAndBatchCommandsInheritTheClientSettingAndCanOverrideItIndependently() throws Exception {
+        await(observer.query("insert into store(id,name) overriding system value values (300,'existing')").execute());
+        var duplicate = StoreDraft.$.produce(d -> d.setId(300L).setName("duplicate"));
+        var builder = clientBuilder(false);
+        var defaultClient = builder.build();
+        var untranslated = builder.setConstraintViolationTranslatable(false).build();
+
+        var single = defaultClient.saveCommand(duplicate).setMode(INSERT_ONLY);
+        assertInstanceOf(PgException.class, failure(single.setConstraintViolationTranslatable(false).execute()));
+        assertInstanceOf(UniqueConstraintViolation.class, failure(single.execute()));
+        var batch = untranslated.saveEntitiesCommand(List.of(duplicate)).setMode(INSERT_ONLY);
+        assertInstanceOf(UniqueConstraintViolation.class, failure(batch.setConstraintViolationTranslatable(true).execute()));
+        assertInstanceOf(PgException.class, failure(batch.execute()));
+
+        assertInstanceOf(UniqueConstraintViolation.class, failure(defaultClient.withConnection(
+                new VertxReactiveConnection(observer), bound -> bound.saveEntities(List.of(duplicate), INSERT_ONLY, APPEND))));
+        assertInstanceOf(PgException.class, failure(untranslated.withConnection(
+                new VertxReactiveConnection(observer), bound -> bound.save(duplicate, INSERT_ONLY, APPEND))));
+    }
+
+    private static Throwable failure(CompletionStage<?> operation) {
+        return assertThrows(ExecutionException.class, () -> await(operation)).getCause();
     }
 
     @Test

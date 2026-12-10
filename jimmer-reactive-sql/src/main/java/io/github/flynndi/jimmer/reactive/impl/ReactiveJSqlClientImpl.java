@@ -38,10 +38,11 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     ReactiveJSqlClientImpl(
             Dialect dialect, EntityManager entityManager, Collection<Filter<?>> filters,
-            boolean mutationTransactionRequired, ReactiveConnectionManager manager, ReactiveExecutor executor,
+            boolean mutationTransactionRequired, boolean constraintViolationTranslatable,
+            ReactiveConnectionManager manager, ReactiveExecutor executor,
             ScalarProviderManager scalarProviders
     ) {
-        metadata = new Metadata(dialect, entityManager, filters, mutationTransactionRequired, scalarProviders);
+        metadata = new Metadata(dialect, entityManager, filters, mutationTransactionRequired, constraintViolationTranslatable, scalarProviders);
         readers = new ReaderManager(this);
         execution = new QueryExecution(this, manager, executor, null);
         entities = new ReactiveEntitiesImpl(execution);
@@ -197,6 +198,11 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     }
 
     @Override
+    public boolean isConstraintViolationTranslatable() {
+        return metadata.constraintViolationTranslatable;
+    }
+
+    @Override
     public boolean isReverseSortOptimizationEnabled() {
         return false;
     }
@@ -221,6 +227,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         private final Dialect dialect;
         private final EntityManager entityManager;
         private final boolean mutationTransactionRequired;
+        private final boolean constraintViolationTranslatable;
         private final ZoneId zoneId = ZoneId.systemDefault();
         private final FilterManager filterManager;
         private final ScalarProviderManager scalarProviders;
@@ -229,11 +236,12 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
         Metadata(
                 Dialect dialect, EntityManager entityManager, Collection<Filter<?>> filters,
-                boolean mutationTransactionRequired, ScalarProviderManager scalarProviders
+                boolean mutationTransactionRequired, boolean constraintViolationTranslatable, ScalarProviderManager scalarProviders
         ) {
             this.dialect = dialect;
             this.entityManager = entityManager != null ? entityManager : EntityManager.fromResources(null, null);
             this.mutationTransactionRequired = mutationTransactionRequired;
+            this.constraintViolationTranslatable = constraintViolationTranslatable;
             this.scalarProviders = scalarProviders;
             metadataStrategy = new MetadataStrategy(
                     DatabaseSchemaStrategy.IMPLICIT, DefaultDatabaseNamingStrategy.UPPER_CASE,
