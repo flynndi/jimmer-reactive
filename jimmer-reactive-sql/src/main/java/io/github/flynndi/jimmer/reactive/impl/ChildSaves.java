@@ -95,6 +95,9 @@ record ChildSaves<E>(
             ImmutableSpi pending = edit(child, d -> d.__set(fk.getId(), placeholder));
             children.add(new Child(child, InsertPlan.prepare(client, pending, fk)));
         }
+        if (mode == AssociatedSaveMode.REPLACE || children.size() > retained.size()) {
+            ReactiveSaveOptions.validateEntityListeners(client, type);
+        }
         var prop = list;
         return new ChildSaves<>(original, edit(original, d -> d.__unload(prop.getId())), prop,
                 List.copyOf(children), Set.copyOf(retained), mode, client);

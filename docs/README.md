@@ -198,7 +198,7 @@ Fetcher 的字段过滤回调还需要单独适配。官方 `JavaFieldFilter.app
 
 ### 如何复用 DSL
 
-**共享表达式和查询准备逻辑，在执行方式可能改变的地方用组合封装。** 直接复用 Table、Predicate、Expression、Order、Fetcher 和用于构造谓词的子查询。查询接口按可用操作分层，批量保存、关联命令和直接 DML 后续单独扩展。
+查询、保存和直接 DML 沿用 Jimmer 的模型类型和表达式。各入口按支持的操作公开响应式终结方法。
 
 | 公开接口 | 内部复用 | 对外约束 |
 | --- | --- | --- |
@@ -207,6 +207,7 @@ Fetcher 的字段过滤回调还需要单独适配。官方 `JavaFieldFilter.app
 | `ReactiveConfigurableRootQuery<R>` | 复用投影、排序、分页和锁选项 | `fetchPage`、`fetchSlice` 返回异步的 Jimmer `Page`、`Slice`，`forUpdate` 返回新的可配置查询 |
 | `ReactiveTypedRootQuery<R>` | 可配置查询和合并查询共用的终结操作 | `execute()` 返回 `CompletionStage<List<R>>`，单结果方法返回 `CompletionStage<R>` |
 | `ReactiveSimpleEntitySaveCommand<E>` | 复用保存模式、关联策略和事务检查配置 | `execute()` 返回 `CompletionStage<SimpleSaveResult<E>>`，串行写入并回填主键 |
+| `ReactiveMutableUpdate<T>`、`ReactiveMutableDelete<T>` | 继承 `Filterable`，接受 APT 生成的表、原生 `PropExpression` 和 `Predicate` | 单表直接 DML 的 `execute()` 返回 `CompletionStage<Integer>`，值为数据库报告的影响行数 |
 
 [RootSelectable](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/ast/query/selectable/RootSelectable.java#L12) 声明了 10 个 `select` 重载，覆盖单列、2 至 9 列和 `TupleMapper`，另有 `selectCount()`。这些重载只需保持泛型和包装返回值，全部共用查询准备与执行逻辑。
 
@@ -375,6 +376,24 @@ Future<SimpleSaveResult<StoreBook>> result = pool.withTransaction(raw ->
 
 这段示例也可以在事务回调中调用 `bound.save(book, SaveMode.INSERT_ONLY, AssociatedSaveMode.APPEND)`，沿用客户端的事务检查配置。新建多对一父实体须显式使用这两个模式。
 
+### 单表直接更新、删除与事务事件
+
+通过 `createUpdate` 和 `createDelete` 构造命令。普通更新、删除各执行一条写入语句。每次执行都会重新读取当前全局过滤条件。省略 `where` 会作用于过滤器允许的所有行。命令支持根表列上的表达式和谓词，需要跨表 JOIN、子查询或实体继承映射的命令会在发出写入前报错。直接删除只支持模型允许的单表物理删除，逻辑删除、需要 ORM 处理关联的删除均在写入前报错。
+
+```java
+var book = StoreBookTable.$;
+CompletionStage<Integer> renamed = client.createUpdate(book)
+        .set(book.name(), "Revised")
+        .where(book.id().eq(501L))
+        .execute();
+```
+
+`client.getTriggers().addEntityListener(StoreBook.class, listener)` 为该类型注册 Jimmer 原生 `EntityListener<StoreBook>`。经 `withConnection` 得到的绑定客户端共享注册表。若该类型有监听器，直接 UPDATE 必须运行在调用方已开启的事务中。命令按主键排序读取并锁住匹配行，随后在同一连接上按这些主键更新、回读。即使更新改变了原过滤条件涉及的列，也能取得对应的新值。带监听器的更新要求主键稳定。无匹配行时只执行首次查询。
+
+事件按主键顺序交付，同一行的监听器按注册顺序调用。只有持久化列的值发生变化才产生 `EntityEvent`；给列赋相同值仍可返回非零的 PostgreSQL 影响行数。回调在事务完成前运行，适合检查变更。监听器抛错会使返回的 Stage 失败，调用方可据此回滚。已经调用的监听器仍然观察过这次变更，对外发布消息需要另行协调提交时机。
+
+当前事件覆盖单表直接 UPDATE。保存或物理删除若会写入已注册监听器的类型，会在首写前报错。未涉及该类型的写入可继续执行。[单表删除用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresDeleteTest.java) · [事务内事件用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresUpdateTriggerTest.java)
+
 ## 事务契约
 
 Jimmer 的 `JSqlClient.transaction()` 文档约定，使用 IoC 容器时封装框架提供的事务管理能力，无容器时可选择轻量管理器。响应式版本沿用 `ConnectionManager` 和可选 `TxConnectionManager` 的分工。[JSqlClient 事务约定](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/JSqlClient.java#L252) · [TxConnectionManager](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/transaction/TxConnectionManager.java#L27)
@@ -478,6 +497,7 @@ Future<ReactiveResultSet> result = pool.withTransaction(raw ->
 - 生效值为 `false` 时，有框架事务仍须加入。无事务时允许自动提交，级联保存不会隐式开启事务。例如书店已插入、图书插入失败，书店记录可能保留。要求原子性的业务应在外层开启事务。
 - [PostgreSQL 事务测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTransactionTest.java) 通过独立连接检查第二次插入冲突后的结果。外层事务回滚时两表均无新增，自动提交时书店保留一行，严格模式在首写前拒绝。另在外部事务中关闭强制检查，保存后能读到新书，调用方回滚后两表均无新增。
 - `FOR UPDATE` 的锁持有时间、保存点和错误恢复另按数据库能力与操作语义校验。关闭写入事务检查无法保证这些能力可用。
+- 普通直接 UPDATE、DELETE 采用客户端的 `mutationTransactionRequired`。带有实体监听器的直接 UPDATE 始终检查事务，在读旧值前完成检查。
 
 ## Quarkus 接入
 

@@ -75,6 +75,11 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
             var children = ChildSaves.prepare(execution.client(), entity, options);
             E root = children != null ? children.root() : entity;
             var parent = options.parent((ImmutableSpi) root);
+            var client = execution.client();
+            ReactiveSaveOptions.validateEntityListeners(client, ((ImmutableSpi) root).__type());
+            if (parent != null) {
+                ReactiveSaveOptions.validateEntityListeners(client, parent.getTargetType());
+            }
             var write = prepareRoot(root, parent);
             // Only a single-table statement unambiguously identifies the offending entity.
             var diagnosticEntity = children == null && parent == null ? (ImmutableSpi) root : null;

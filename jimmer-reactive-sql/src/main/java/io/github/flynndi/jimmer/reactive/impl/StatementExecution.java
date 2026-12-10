@@ -17,7 +17,7 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
 
     void checkTransaction(boolean required) {
         if (required && !connection.isTransactionActive()) {
-            throw new IllegalStateException("Saving requires an active transaction on the current connection");
+            throw new IllegalStateException("This mutation requires an active transaction on the current connection");
         }
     }
 

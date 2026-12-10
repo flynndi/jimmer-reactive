@@ -5,6 +5,7 @@ import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.model.*;
 import org.babyfish.jimmer.sql.collection.TypedList;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.event.EntityEvent;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.FilterArgs;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
@@ -34,6 +35,38 @@ class PostgresArrayTest extends PostgresTestSupport {
             var saved = await(client.save(entity, INSERT_ONLY, APPEND)).getModifiedEntity();
             var loaded = await(client.findById(PgValueFetcher.$.tags(), saved.id()));
             assertArrayEquals(tags, loaded.tags());
+        }
+    }
+
+    @Test
+    void transactionTriggerComparesIndependentArraySnapshotsByContents() throws Exception {
+        await(pool.query("create temporary table pg_value(id bigint primary key, tags text[], document jsonb)").execute());
+        await(pool.query("insert into pg_value values (1, array['old',null], null)").execute());
+        var client = ReactiveJSqlClient.newBuilder()
+                .setEntityManager(new EntityManager(PgValue.class))
+                .setDialect(new VertxPostgresDialect())
+                .setConnectionManager(VertxReactiveConnection.manager(pool)).build();
+        var events = new ArrayList<EntityEvent<PgValue>>();
+        client.getTriggers().addEntityListener(PgValue.class, events::add);
+        var table = PgValueTable.$;
+        var writer = await(pool.getConnection());
+        try {
+            var tx = await(writer.begin());
+            var connection = new VertxReactiveConnection(writer);
+            int unchanged = await(client.withConnection(connection, bound ->
+                    bound.createUpdate(table).set(table.tags(), table.tags()).execute()));
+            assertEquals(1, unchanged);
+            assertTrue(events.isEmpty());
+            int changed = await(client.withConnection(connection, bound ->
+                    bound.createUpdate(table).set(table.tags(), new String[]{"new"}).execute()));
+            assertEquals(1, changed);
+            assertEquals(1, events.size());
+            assertArrayEquals(new String[]{"old", null}, events.getFirst().getOldEntity().tags());
+            assertArrayEquals(new String[]{"new"}, events.getFirst().getNewEntity().tags());
+            assertTrue(events.getFirst().isChanged(PgValueProps.TAGS));
+            await(tx.rollback());
+        } finally {
+            await(writer.close());
         }
     }
 

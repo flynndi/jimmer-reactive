@@ -1,4 +1,4 @@
-// Jimmer Reactive: Keep filter event data independent of a JDBC connection.
+// Jimmer Reactive: Keep events independent of JDBC and compare materialized array columns by value.
 package org.babyfish.jimmer.sql.event;
 
 import org.babyfish.jimmer.Draft;
@@ -579,7 +579,7 @@ public class EntityEvent<E> implements DatabaseEvent {
     @SuppressWarnings("unchecked")
     private boolean valueEqual(ImmutableProp prop, Object a, Object b) {
         if (!prop.isReference(TargetLevel.PERSISTENT)) {
-            return Objects.equals(a, b);
+            return Objects.deepEquals(a, b);
         }
         if (a == b) {
             return true;

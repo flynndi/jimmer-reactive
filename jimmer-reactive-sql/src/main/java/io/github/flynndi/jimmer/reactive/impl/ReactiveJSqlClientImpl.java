@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive.impl;
 import io.github.flynndi.jimmer.reactive.*;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.GeneratorManager;
 import org.babyfish.jimmer.sql.ScalarProviderManager;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
@@ -12,6 +13,7 @@ import org.babyfish.jimmer.sql.ast.table.AssociationTable;
 import org.babyfish.jimmer.sql.ast.table.TableEx;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.babyfish.jimmer.sql.event.EntityListener;
 import org.babyfish.jimmer.sql.fetcher.DtoMetadata;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.filter.*;
@@ -58,6 +60,26 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     @Override
     public <T extends TableProxy<?>> ReactiveMutableRootQuery<T> createQuery(T table) {
         return new ReactiveMutableRootQueryImpl<>(execution, MutableRootQueryImpl.forTable(this, table));
+    }
+
+    @Override
+    public <T extends TableProxy<?>> ReactiveMutableUpdate<T> createUpdate(T table) {
+        return new ReactiveMutableUpdateImpl<>(execution, table);
+    }
+
+    @Override
+    public <T extends TableProxy<?>> ReactiveMutableDelete<T> createDelete(T table) {
+        return new ReactiveMutableDeleteImpl<>(execution, table);
+    }
+
+    @Override
+    public ReactiveTriggers getTriggers() {
+        return metadata.triggers;
+    }
+
+    @Override
+    public List<EntityListener<ImmutableSpi>> getEntityListeners(ImmutableType type) {
+        return metadata.triggers.listeners(type);
     }
 
     @Override
@@ -233,6 +255,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         private final ScalarProviderManager scalarProviders;
         private final MetadataStrategy metadataStrategy;
         private final GeneratorManager generators;
+        private final ReactiveTriggersImpl triggers = new ReactiveTriggersImpl();
 
         Metadata(
                 Dialect dialect, EntityManager entityManager, Collection<Filter<?>> filters,

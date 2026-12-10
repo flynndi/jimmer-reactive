@@ -29,6 +29,12 @@ public interface ReactiveJSqlClient {
 
     <T extends TableProxy<?>> ReactiveMutableRootQuery<T> createQuery(T table);
 
+    <T extends TableProxy<?>> ReactiveMutableUpdate<T> createUpdate(T table);
+
+    <T extends TableProxy<?>> ReactiveMutableDelete<T> createDelete(T table);
+
+    ReactiveTriggers getTriggers();
+
     MutableSubQuery createSubQuery(TableProxy<?> table);
 
     ReactiveEntities getEntities();

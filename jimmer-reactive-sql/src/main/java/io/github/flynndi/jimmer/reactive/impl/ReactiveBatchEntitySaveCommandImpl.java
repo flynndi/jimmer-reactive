@@ -63,6 +63,7 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
             if (entities.isEmpty()) {
                 return CompletableFuture.completedFuture(new BatchSaveResult<>(Map.of(), List.of()));
             }
+            ReactiveSaveOptions.validateEntityListeners(execution.client(), ((ImmutableSpi) entities.getFirst()).__type());
             for (E entity : entities) {
                 var spi = (ImmutableSpi) entity;
                 for (var prop : spi.__type().getProps().values()) {

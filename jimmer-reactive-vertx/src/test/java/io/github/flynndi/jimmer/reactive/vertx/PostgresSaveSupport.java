@@ -67,8 +67,12 @@ abstract class PostgresSaveSupport extends PostgresTestSupport {
     }
 
     ReactiveJSqlClient.Builder clientBuilder(boolean required) {
+        return clientBuilder(required, Store.class, StoreBook.class);
+    }
+
+    ReactiveJSqlClient.Builder clientBuilder(boolean required, Class<?>... entities) {
         return ReactiveJSqlClient.newBuilder()
-                .setEntityManager(new EntityManager(Store.class, StoreBook.class))
+                .setEntityManager(new EntityManager(entities))
                 .setDialect(new PostgresDialect())
                 .setMutationTransactionRequired(required)
                 .setConnectionManager(VertxReactiveConnection.manager(pool))

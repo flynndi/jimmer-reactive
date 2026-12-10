@@ -314,18 +314,24 @@ T08 在 Apple M1 Pro、Zulu JDK 21.0.11、Vert.x 5.2.3 和 PostgreSQL 17.12 上�
 
 依赖 W03。在 PostgreSQL 初始化最小实体表，用独立连接检查直接 UPDATE 的可见性和行数。
 
-- [ ] **D01 提取直接 UPDATE 计划**（50 + 55 = 105 行）\
+- [x] **D01 提取直接 UPDATE 计划**（50 + 55 = 105 行）\
   仅支持无事务触发器的单表更新。对照 SET 和 WHERE 的参数顺序，不支持的模式提前拒绝。
-- [ ] **D02 接入直接 UPDATE**（50 + 55 = 105 行）\
+- [x] **D02 接入直接 UPDATE**（50 + 55 = 105 行）\
   公开响应式更新命令，复用事务检查和 W03。验证零行、多行及同步终结方法编译反例。
-- [ ] **D03 单表物理 DELETE**（50 + 55 = 105 行）\
+- [x] **D03 单表物理 DELETE**（50 + 55 = 105 行）\
   只放开没有级联、逻辑删除和触发器的形状。核对过滤条件、影响行数和事务回滚。
-- [ ] **D04 事务触发器读取旧值**（45 + 55 = 100 行）\
+- [x] **D04 事务触发器读取旧值**（45 + 55 = 100 行）\
   先在内部计划中按过滤条件读取旧行并固定 ID 集合。无匹配行时无后续写入，仍不对外开放不完整的触发器路径。
-- [ ] **D05 更新后读取新值**（50 + 60 = 110 行）\
+- [x] **D05 更新后读取新值**（50 + 60 = 110 行）\
   在同一事务连接上按 D04 的 ID 更新并重读。比较变更前后对象，任一步骤失败都不发送成功事件。
-- [ ] **D06 交付事务内变更事件**（45 + 60 = 105 行）\
+- [x] **D06 交付事务内变更事件**（45 + 60 = 105 行）\
   只放开已验证的单表 UPDATE。用固定变更验证事件数量、顺序和回调异常传播，区分事务内事件与提交成功通知。
+
+| 任务 | 实现 | Review 时可对照的用例 |
+| --- | --- | --- |
+| D01–D02 | [UPDATE 赋值和计划](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/UpdatePlan.java)、[共享谓词渲染](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/MutationQuerySupport.java) | [列间赋值、绑定顺序、外键和行数](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresDirectUpdateTest.java)、[APT 和终结方法的编译边界](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveQueryCompilationTest.java) |
+| D03 | [DELETE 命令与解关联检查](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMutableDeleteImpl.java) | [过滤、借用连接、外键和回滚](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresDeleteTest.java) |
+| D04–D06 | [锁定旧行、回读与事件交付](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMutationTrigger.java) | [快照后并发插入、事务可见性、事件顺序、监听器异常](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresUpdateTriggerTest.java)、[SQL 失败与取消](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresUpdateTriggerFailureTest.java)、[数组值比较](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresArrayTest.java) |
 
 ## Kotlin 兼容
 

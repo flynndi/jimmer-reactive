@@ -3,10 +3,12 @@ package org.babyfish.jimmer.sql.runtime;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.table.AssociationTable;
 import org.babyfish.jimmer.sql.ast.table.TableEx;
 import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.babyfish.jimmer.sql.event.EntityListener;
 import org.babyfish.jimmer.sql.fetcher.DtoMetadata;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.filter.Filters;
@@ -14,6 +16,7 @@ import org.babyfish.jimmer.sql.meta.GeneratorContext;
 import org.babyfish.jimmer.sql.meta.MetadataStrategy;
 
 import java.time.ZoneId;
+import java.util.List;
 
 /**
  * Internal client contract for Jimmer's query AST, SQL rendering and row readers.
@@ -39,6 +42,7 @@ public interface ReactiveJSqlClientImplementor extends ReactiveJSqlClient {
     boolean isExpandedInListPaddingEnabled();
     boolean isMutationTransactionRequired();
     boolean isConstraintViolationTranslatable();
+    List<EntityListener<ImmutableSpi>> getEntityListeners(ImmutableType type);
     String getMicroServiceName();
     <T, S> ScalarProvider<T, S> getScalarProvider(Class<T> type);
     <T, S> ScalarProvider<T, S> getScalarProvider(ImmutableProp prop);

@@ -59,6 +59,23 @@ class ReactiveQueryCompilationTest {
     }
 
     @Test
+    void directMutationsAcceptGeneratedPropertiesAndExposeOnlyReactiveExecution() throws Exception {
+        compile("""
+                var update = client.createUpdate(book).set(book.name(), "new").where(book.id().eq(1L));
+                org.babyfish.jimmer.sql.ast.query.Filterable filters = update;
+                CompletionStage<Integer> updated = update.execute();
+                CompletionStage<Integer> deleted = client.createDelete(book).where(book.id().eq(1L)).execute();
+                org.babyfish.jimmer.sql.event.EntityListener<Book> listener = e -> e.isChanged(BookProps.NAME);
+                client.getTriggers().addEntityListener(Book.class, listener);
+                client.getTriggers().removeEntityListener(Book.class, listener);
+                """);
+        compile("int n = client.createUpdate(book).set(book.name(), \"x\").execute();", "compiler.err.prob.found.req");
+        compile("client.createUpdate(book).execute(connection);", "compiler.err.cant.apply.symbol");
+        compile("int n = client.createDelete(book).execute();", "compiler.err.prob.found.req");
+        compile("client.createDelete(book).execute(connection);", "compiler.err.cant.apply.symbol");
+    }
+
+    @Test
     void exposesUpstreamStyleReactiveEntityOperations() throws Exception {
         compile("""
                 io.github.flynndi.jimmer.reactive.ReactiveEntities entities = client.getEntities();
@@ -105,6 +122,7 @@ class ReactiveQueryCompilationTest {
                 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
                 import io.github.flynndi.jimmer.reactive.vertx.model.Book;
                 import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
+                import io.github.flynndi.jimmer.reactive.vertx.model.BookProps;
                 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
                 import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
                 import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;

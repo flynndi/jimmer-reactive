@@ -3,13 +3,47 @@ package io.github.flynndi.jimmer.reactive.vertx;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
 import io.vertx.sqlclient.Tuple;
 import org.babyfish.jimmer.ImmutableObjects;
+import org.babyfish.jimmer.sql.event.EntityListener;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.concurrent.CompletionException;
 
 import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
 import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresSaveTest extends PostgresSaveSupport {
+
+    @Test
+    void savesCheckListenersForEachEntityTypeTheyCanWrite() throws Exception {
+        var client = client(false);
+        Store store = StoreDraft.$.produce(d -> d.setName("listened"));
+        EntityListener<Store> storeListener = event -> fail("Unexpected save event");
+        client.getTriggers().addEntityListener(Store.class, storeListener);
+        var single = client.saveCommand(store).setMode(INSERT_ONLY);
+        var batch = client.saveEntitiesCommand(List.of(store)).setMode(INSERT_ONLY);
+        var newParent = client.saveCommand(book("child")).setMode(INSERT_ONLY).setAssociatedModeAll(APPEND);
+        for (var command : List.of(single.execute(), batch.execute(), newParent.execute())) {
+            var failure = assertThrows(CompletionException.class, () -> command.toCompletableFuture().join());
+            assertInstanceOf(UnsupportedOperationException.class, failure.getCause());
+        }
+        client.getTriggers().removeEntityListener(Store.class, storeListener);
+        client.getTriggers().addEntityListener(StoreBook.class, event -> fail("Unexpected child event"));
+        Store withChild = StoreDraft.$.produce(d -> d.setName("with child").addIntoBooks(b -> b.setName("new")));
+        var failure = assertThrows(CompletionException.class,
+                () -> client.save(withChild, INSERT_ONLY, APPEND).toCompletableFuture().join());
+        assertInstanceOf(UnsupportedOperationException.class, failure.getCause());
+        assertTrue(statements.isEmpty());
+
+        Store emptyChildren = StoreDraft.$.produce(store, d -> d.setBooks(List.of()));
+        var result = await(client.withConnection(new VertxReactiveConnection(observer), bound -> {
+            assertSame(client.getTriggers(), bound.getTriggers());
+            return bound.save(emptyChildren, INSERT_ONLY, APPEND);
+        }));
+        assertEquals(1, result.getTotalAffectedRowCount());
+        assertEquals(1, statements.size());
+    }
 
     @Test
     void insertsOneStoreWithoutRereadingUnloadedColumns() throws Exception {
