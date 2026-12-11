@@ -4,32 +4,37 @@ import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
+import org.babyfish.jimmer.sql.ast.Selection;
+import org.babyfish.jimmer.sql.ast.query.MutableRootQuery;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.table.AssociationTable;
 import org.babyfish.jimmer.sql.ast.table.TableEx;
-import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.event.EntityListener;
 import org.babyfish.jimmer.sql.fetcher.DtoMetadata;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.filter.Filters;
 import org.babyfish.jimmer.sql.meta.GeneratorContext;
-import org.babyfish.jimmer.sql.meta.MetadataStrategy;
 
 import java.time.ZoneId;
 import java.util.List;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 
 /**
  * Internal client contract for Jimmer's query AST, SQL rendering and row readers.
  * Connection ownership and statement submission belong to the reactive execution layer.
  */
-public interface ReactiveJSqlClientImplementor extends ReactiveJSqlClient {
+public non-sealed interface ReactiveJSqlClientImplementor extends ReactiveJSqlClient, JSqlClientImplementor {
+    /** Build a projection against an entity's metadata, using this client's current connection scope. */
+    <R> CompletionStage<List<R>> executeQuery(
+            ImmutableType type, Function<MutableRootQuery<?>, Selection<R>> block
+    );
+
     <SE, ST extends TableEx<SE>, TE, TT extends TableEx<TE>>
     MutableSubQuery createAssociationSubQuery(AssociationTable<SE, ST, TE, TT> table);
     boolean isReverseSortOptimizationEnabled();
     int getOffsetOptimizingThreshold();
-    Dialect getDialect();
     EntityManager getEntityManager();
-    MetadataStrategy getMetadataStrategy();
     GeneratorContext getGeneratorContext();
     SqlFormatter getSqlFormatter();
     boolean isSqlLoggingEnabled();
@@ -52,7 +57,6 @@ public interface ReactiveJSqlClientImplementor extends ReactiveJSqlClient {
     List<EntityListener<ImmutableSpi>> getEntityListeners(ImmutableType type);
     String getMicroServiceName();
     <T, S> ScalarProvider<T, S> getScalarProvider(Class<T> type);
-    <T, S> ScalarProvider<T, S> getScalarProvider(ImmutableProp prop);
     Reader<?> getReader(Class<?> type);
     Reader<?> getReader(ImmutableType type);
     Reader<?> getReader(ImmutableProp prop);

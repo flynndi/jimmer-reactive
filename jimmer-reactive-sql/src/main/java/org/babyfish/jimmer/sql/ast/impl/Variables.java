@@ -102,6 +102,11 @@ public class Variables {
         return value;
     }
 
+    /** Parameter descriptor used by Jimmer's precompiled Kotlin literal expressions. */
+    public static Object process(@Nullable Object value, @NotNull Class<?> type, @NotNull JSqlClientImplementor sqlClient) {
+        return process(value, type, (ReactiveJSqlClientImplementor) sqlClient);
+    }
+
     @SuppressWarnings("unchecked")
     public static Object process(
             @Nullable Object value,

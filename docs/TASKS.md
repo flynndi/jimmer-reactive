@@ -343,16 +343,16 @@ T08 在 Apple M1 Pro、Zulu JDK 21.0.11、Vert.x 5.2.3 和 PostgreSQL 17.12 上�
   独立模块使用 Kotlin 2.1.20、KSP 2.1.20-2.0.0 和 Jimmer 0.12.6。构建检查 main/test 各自的编译和运行类路径，要求排除官方 `jimmer-sql`，且 `AbstractTypedTable.class` 的唯一提供方为本项目的 SQL 模块。[消费端构建](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/build.gradle.kts)
 - [x] **KT03 编译纯 Kotlin 模型**（20 + 75 = 95 行）\
   KSP 从 Kotlin `Book` 生成 Draft、属性表达式和 Fetcher。测试编译三种属性的表达式类型并检查 Fetcher 字段集，验证读取未加载的 `subtitle` 抛出 `UnloadedException`，显式赋 null 后可读且已加载。[模型](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/model/Book.kt) · [模型测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/model/KotlinBookModelTest.kt)
-- [ ] **KT04 用实体元数据准备查询**（65 + 55 = 120 行）\
-  通过 `Book::class` 和 `ImmutableType` 准备带条件的单列查询，断言 SQL、绑定值和投影。评估官方 Kotlin 表达式可复用范围，记录需要适配的接口。不能依赖 APT 表类、反射访问 Kotlin `internal` 实现或调用同步终结方法。
-- [ ] **KT04a 恢复隐式子查询使用的 JVM 签名**（约 100 行，另计机械改名）\
-  按[二进制兼容设计](README.md#kotlin-dsl-的二进制兼容性)恢复内部 Client 类型名和两个 AST 描述符。用 `javap -s` 对照响应式产物，并在 KT02 排除官方 Java SQL 的消费端运行 KSP 实体的 `table.books { … }`，断言生成的 `exists` SQL 和绑定值。
-- [ ] **KT04b 验证 KSpecification 子查询**（30 + 60 = 90 行）\
-  在 A10 允许的谓词构造范围内，通过 `KSpecificationArgs.subQueries` 构造带条件的实体子查询，断言 SQL 和参数。记录该用例的父语句是否有 context，以便区分调用了哪个构造器。
-- [ ] **KT05 接通协程查询**（65 + 55 = 120 行）\
-  在后续可选的 Kotlin 适配器中用 `ReactiveKSqlClient.executeQuery` 执行 KT04 的计划。复用客户端的异步执行链，通过 `await()` 等待结果。验证挂起、恢复和异常传播，SQL 与 Vert.x 模块 不新增协程依赖。
-- [ ] **KT06 验证 Kotlin 类型边界**（25 + 65 = 90 行）\
-  编译可空列查询并检查返回类型为 `List<String?>`。添加编译反例，拒绝将其赋给 `List<String>`，也不能从 DSL 取得同步查询或传入 JDBC 连接。
+- [x] **KT04 用实体元数据准备查询**（65 + 55 = 120 行）\
+  通过 `Book::class` 和 `ImmutableType` 构造根查询，复用官方 Kotlin 表和谓词。可控连接断言单列投影、SQL 和绑定值，PostgreSQL 验证可空字段读回。[协程与查询测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinCoroutineQueryTest.kt) · [真库测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinQueryTest.kt)
+- [x] **KT04a 恢复隐式子查询使用的 JVM 签名**（约 100 行）\
+  内部运行时使用 `ReactiveJSqlClientImplementor`。为官方 Kotlin 字节码保留旧名 `JSqlClientImplementor`，用 `javap -s` 核对子查询调用的旧返回类型桥接方法和旧参数构造器。表达式渲染和变量绑定所用的兼容入口见[设计说明](README.md#kotlin-dsl-的二进制兼容性)。在排除官方 Java SQL 的 KSP 消费端，`table.books { … }` 生成的相关 EXISTS 查询通过 SQL、参数和 PostgreSQL 结果断言。[子查询测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinSubQueryTest.kt)
+- [x] **KT04b 验证 KSpecification 子查询**（30 + 60 = 90 行）\
+  DSL 复用 `KSpecificationArgs.subQueries` 构造关联到父表的子查询。根语句有非空 `StatementContext`，因此上游工厂调用接收父语句的构造器。保留 A10 的谓词边界，编译反例覆盖直接传入任意 `KSpecification`。[二进制兼容设计](README.md#kotlin-dsl-的二进制兼容性)
+- [x] **KT05 接通协程查询**（65 + 55 = 120 行）\
+  可选模块 `jimmer-reactive-sql-kotlin` 通过 `ReactiveKSqlClient.executeQuery` 执行并挂起等待结果。覆盖驱动等待、恢复、异常传播，协程依赖留在适配器。[客户端](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKSqlClient.kt)
+- [x] **KT06 验证 Kotlin 类型边界**（25 + 65 = 90 行）\
+  真实 Kotlin 编译器接受 `List<String?>`，并在预期源码行拒绝将可空列赋给 `List<String>`、从普通函数调用挂起查询、调用同步终结方法、传入 JDBC 连接以及传入任意 Specification。[编译用例](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinQueryCompilationTest.kt)
 - [ ] **KT07 对照纯 Kotlin 关联排序**（45 + 75 = 120 行）\
   适配官方 `JavaFieldFilter` 所需的查询、表与父键。复用 F10 数据，使用 KSP TreeNode 在 PostgreSQL 上查两层子集合，通过 Kotlin 字段回调指定与默认顺序不同的排序。检查每层顺序、三条 SQL、同一连接和末层加载状态，覆盖没有 Java `TreeNodeTableEx` 的路径。
 - [ ] **KT07a 验证 Fetcher 字段过滤中的子查询**（25 + 60 = 85 行）\
@@ -459,7 +459,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 ### PostgreSQL 真库测试
 
-Vert.x 模块通过 `JIMMER_TEST_PG_URI` 选择独立测试库，密码可通过 `JIMMER_TEST_PG_PASSWORD` 单独提供。未配置 URI 时该模块跳过真库用例，指定 `-PrequirePostgres` 时缺少 URI 会失败。连接信息有效时，每次均重新执行测试。S 阶段用例要求测试账号能创建 schema。每例建立随机命名的独立 schema，保留一条观察连接检查写入结果，结束后清理本例的 schema。
+Vert.x 模块和 Kotlin 消费模块都通过 `JIMMER_TEST_PG_URI` 选择独立测试库，密码可通过 `JIMMER_TEST_PG_PASSWORD` 单独提供。未配置 URI 时跳过真库用例，指定 `-PrequirePostgres` 时缺少 URI 会失败。连接信息有效时，每次均重新执行测试。S 阶段用例要求测试账号能创建 schema。每例建立随机命名的独立 schema，保留一条观察连接检查写入结果，结束后清理本例的 schema。
 
 Quarkus 扩展可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-tests:test`。可使用 Docker Dev Services，也可将 `QUARKUS_DATASOURCE_REACTIVE_URL`、`QUARKUS_DATASOURCE_USERNAME`、`QUARKUS_DATASOURCE_PASSWORD` 指向现有 PostgreSQL。双库用例的第二个库使用 `QUARKUS_DATASOURCE__INVENTORY__REACTIVE_URL`、`QUARKUS_DATASOURCE__INVENTORY__USERNAME`、`QUARKUS_DATASOURCE__INVENTORY__PASSWORD`，两个 URL 的数据库名须不同。用例使用会话临时表验证连接池隔离。
 

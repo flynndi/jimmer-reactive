@@ -16,6 +16,7 @@ import org.babyfish.jimmer.sql.ast.tuple.*;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.impl.FilterManager;
+import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
 import java.time.temporal.Temporal;
@@ -48,6 +49,11 @@ public class MutableSubQueryImpl
         }
         this.parent = parent;
         this.ctx = ctx;
+    }
+
+    /** Constructor descriptor used by Jimmer's precompiled Kotlin subqueries. */
+    public MutableSubQueryImpl(JSqlClientImplementor sqlClient, ImmutableType immutableType) {
+        this((ReactiveJSqlClientImplementor) sqlClient, immutableType);
     }
 
     public MutableSubQueryImpl(

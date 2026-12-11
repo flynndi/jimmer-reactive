@@ -6,8 +6,11 @@ import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.GeneratorManager;
 import org.babyfish.jimmer.sql.ScalarProviderManager;
+import org.babyfish.jimmer.sql.ast.Selection;
+import org.babyfish.jimmer.sql.ast.impl.query.FilterLevel;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableSubQueryImpl;
+import org.babyfish.jimmer.sql.ast.query.MutableRootQuery;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.table.AssociationTable;
 import org.babyfish.jimmer.sql.ast.table.TableEx;
@@ -60,6 +63,14 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     @Override
     public <T extends TableProxy<?>> ReactiveMutableRootQuery<T> createQuery(T table) {
         return new ReactiveMutableRootQueryImpl<>(execution, MutableRootQueryImpl.forTable(this, table));
+    }
+
+    @Override
+    public <R> CompletionStage<List<R>> executeQuery(
+            ImmutableType type, Function<MutableRootQuery<?>, Selection<R>> block
+    ) {
+        var query = new MutableRootQueryImpl<>(this, type, ExecutionPurpose.QUERY, FilterLevel.DEFAULT);
+        return execution.execute(query.select(block.apply(query)));
     }
 
     @Override

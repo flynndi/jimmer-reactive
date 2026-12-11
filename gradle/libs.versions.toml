@@ -8,6 +8,7 @@ jetbrainsAnnotations = "24.0.0"
 jimmer = "0.12.6"
 junit = "5.13.4"
 kotlin = "2.1.20"
+kotlinxCoroutines = "1.9.0"
 ksp = "2.1.20-2.0.0"
 lombok = "1.18.38"
 quarkus = "4.0.1"
@@ -29,6 +30,8 @@ jimmer-sql-kotlin = { module = "org.babyfish.jimmer:jimmer-sql-kotlin", version.
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+kotlin-compiler-embeddable = { module = "org.jetbrains.kotlin:kotlin-compiler-embeddable", version.ref = "kotlin" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
 lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }
 mutiny = { module = "io.smallrye.reactive:mutiny" }

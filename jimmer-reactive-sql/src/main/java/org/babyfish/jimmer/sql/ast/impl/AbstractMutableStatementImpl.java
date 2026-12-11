@@ -487,6 +487,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
         }
     }
 
+    @Override
     public ReactiveJSqlClientImplementor getSqlClient() {
         return sqlClient;
     }

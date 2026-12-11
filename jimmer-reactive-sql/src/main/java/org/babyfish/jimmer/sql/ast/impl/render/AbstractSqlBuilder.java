@@ -18,6 +18,7 @@ import org.babyfish.jimmer.sql.meta.ColumnDefinition;
 import org.babyfish.jimmer.sql.meta.LogicalDeletedValueGenerator;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
+import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
@@ -28,7 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
-public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> {
+public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implements SqlBuilderClient {
 
     protected static final Map<Class<?>, Converter<?, ?>> ARRAY_CONVERTER_MAP;
 
@@ -46,6 +47,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> {
 
     protected abstract ScopeManager scopeManager();
 
+    @Override
     public abstract ReactiveJSqlClientImplementor sqlClient();
 
     @Nullable
@@ -804,4 +806,9 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> {
         });
         ARRAY_CONVERTER_MAP = map;
     }
+}
+
+/** Retains the return descriptor called by precompiled Kotlin expressions. */
+interface SqlBuilderClient {
+    JSqlClientImplementor sqlClient();
 }
