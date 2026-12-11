@@ -2,6 +2,7 @@ package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.quarkus.reactive.transaction.runtime.ReactiveResource;
 import io.quarkus.test.QuarkusExtensionTest;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
@@ -22,9 +23,13 @@ class NoDriverTest {
     @Inject
     Instance<MutinyJSqlClient> mutinyClients;
 
+    @Inject
+    Instance<ReactiveResource> resources;
+
     @Test
     void startsWithoutInstallingADatabaseDriver() {
         assertTrue(clients.isUnsatisfied());
         assertTrue(mutinyClients.isUnsatisfied());
+        assertTrue(resources.isUnsatisfied());
     }
 }

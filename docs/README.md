@@ -68,7 +68,7 @@ JDK 21 兼容性改动位于 [AbstractWeakJoinLambdaFactory](../jimmer-reactive-
 | `jimmer-reactive-sql` | `jimmer-reactive-sql` | `io.github.flynndi.jimmer.reactive`、`org.babyfish.jimmer.sql` | Java 客户端、实体与命令、异步调度、连接作用域、查询准备、映射和生成模型所需的类型 |
 | `jimmer-reactive-vertx` | `jimmer-reactive-vertx` | `io.github.flynndi.jimmer.reactive.vertx` | 适配 Vert.x SQL Client 的连接、参数、结果行、批处理和数据库错误 |
 
-驱动模块沿用短名，具体数据库驱动由应用或框架选择。同仓的 `quarkus-jimmer-reactive` 扩展包含 runtime、deployment 和 integration-tests 三个 Gradle 子项目。扩展提供 CDI 注入和返回 `Uni` 的 `MutinyJSqlClient`。下图箭头从使用方指向依赖项。
+驱动模块沿用短名，具体数据库驱动由应用或框架选择。同仓的 `quarkus-jimmer-reactive` 扩展包含 runtime、deployment 和 integration-tests 三个 Gradle 子项目。扩展在 runtime 模块的 `io.github.flynndi.jimmer.reactive.quarkus` 包公开 Mutiny 客户端和 DSL，`.quarkus.runtime` 子包负责配置、CDI 客户端创建和事务接入。下图箭头从使用方指向依赖项。
 
 ```mermaid
 flowchart BT
@@ -531,7 +531,7 @@ quarkus.jimmer-reactive."inventory".default-schema=stock
 
 每个客户端独立解析配置。某一池或其 Jimmer 配置停用后，其他客户端继续使用各自的池。[双库查询与配置测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MultipleDataSourcesTest.java)
 
-`quarkus.jimmer-reactive.mutation-transaction-required` 默认为 `false`，允许自动提交。设为 `true` 后，缺少活动事务的写操作在首写前失败。当前可通过 `pool.withTransaction` 开启事务，在回调中用 `sqlClient.withConnection(new VertxReactiveConnection(connection), work)` 将该连接交给 Jimmer，提交与回滚由外层决定。声明式 `@Transactional` 的自动连接复用在 K05–K07 实现和验收。[PostgreSQL 事务用例](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutationTransactionTest.java)
+`quarkus.jimmer-reactive.mutation-transaction-required` 默认为 `false`，允许自动提交。设为 `true` 后，缺少活动事务的写操作在首写前失败。当前可通过 `pool.withTransaction` 开启事务，在回调中用 `sqlClient.withConnection(new VertxReactiveConnection(connection), work)` 将该连接交给 Jimmer，提交与回滚由外层决定。使用声明式事务时，从安全的 Vert.x duplicated context 调用返回 `Uni` 的 `@Transactional` CDI 方法并订阅，方法内可直接使用注入的客户端。[PostgreSQL 事务用例](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutationTransactionTest.java)
 
 以下运行期配置的默认数据源前缀为 `quarkus.jimmer-reactive.`，命名数据源前缀为 `quarkus.jimmer-reactive."<name>".`。连接 URL、凭据及连接池容量仍用 `quarkus.datasource` 配置。
 
@@ -578,7 +578,7 @@ Java 应用直接构建客户端时，还可通过 `setDatabaseNamingStrategy`�
 
 ### 声明式事务接入步骤
 
-1. 独立扩展引入 `quarkus-reactive-transactions`，应用选择 `quarkus-reactive-pg-client` 等驱动。由 Quarkus 创建并注入 `io.vertx.sqlclient.Pool`。参照 Hibernate Reactive 的接入点，将其包装为 `TransactionalContextPool`。[池包装入口](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/hibernate-reactive/runtime/src/main/java/io/quarkus/hibernate/reactive/runtime/customized/QuarkusReactiveConnectionPoolInitiator.java#L34)
+1. 独立扩展引入 `quarkus-reactive-transactions`，应用选择 `quarkus-reactive-pg-client` 等驱动。由 Quarkus 创建并注入 `io.vertx.sqlclient.Pool`。每个 Jimmer 客户端把同名池包装为 [JimmerTransactionalPool](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalPool.java)，通过 Quarkus 的 `TransactionalContextPool.getConnection()` 取连接。[池包装入口](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/hibernate-reactive/runtime/src/main/java/io/quarkus/hibernate/reactive/runtime/customized/QuarkusReactiveConnectionPoolInitiator.java#L34)
 2. 业务 CDI 方法使用 `jakarta.transaction.Transactional` 并返回 `Uni<T>`。**调用 CDI 代理方法和订阅返回的 Uni 都应在 EventLoop 上安全的 Vert.x duplicated context 内进行。**拦截器标记最外层调用，嵌套 `REQUIRED` 沿用该作用域。[事务拦截器](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/reactive-transactions/runtime/src/main/java/io/quarkus/reactive/transaction/runtime/TransactionalInterceptorBase.java#L56)
 3. 用包装池的 `withConnection()` 或 `getConnection()` 获取连接。首次使用时，`ConnectionHolder` 获取真实连接并调用 `begin()`。后续调用复用同一包装连接。所有 SQL 通过 `conn.query()` 或 `conn.preparedQuery()` 执行。**直接调用包装池上的同名方法会转发到底层池，绕过当前事务。** [TransactionalContextPool](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/reactive-transactions/runtime/src/main/java/io/quarkus/reactive/transaction/runtime/pool/TransactionalContextPool.java#L37) · [ConnectionHolder](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/reactive-transactions/runtime/src/main/java/io/quarkus/reactive/transaction/runtime/pool/ConnectionHolder.java#L43)
 4. 完成每次借用时，事务包装连接的 `close()` 会保留真实连接。最外层拦截器按返回结果、回滚标记及 `rollbackOn`、`dontRollbackOn` 规则结束事务，取消订阅走回滚路径。最后清理上下文并释放真实连接。[包装连接](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/reactive-transactions/runtime/src/main/java/io/quarkus/reactive/transaction/runtime/pool/TransactionalContextConnection.java) · [事务收尾](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/reactive-transactions/runtime/src/main/java/io/quarkus/reactive/transaction/runtime/TransactionalInterceptorBase.java#L90)
@@ -595,6 +595,7 @@ Table、Predicate、Fetcher、子查询、触发器、分页工厂及保存结�
 @Inject
 MutinyJSqlClient sqlClient;
 
+@Transactional
 public Uni<Book> saveAndRead(Book book) {
     return sqlClient.save(book).chain(saved ->
             sqlClient.findById(Book.class, saved.getModifiedEntity().id()));
@@ -608,25 +609,25 @@ public Uni<Page<String>> bookNames(int pageIndex) {
 
 直接 DSL 的 Uni 每次执行同一条已构造的查询。核心在首次生成 SQL 时应用全局过滤器并冻结查询树。如果租户等过滤条件随订阅上下文变化，应在每次订阅内重新构造整条查询，例如 `Uni.createFrom().deferred(() -> bookNames(pageIndex))`。
 
-每次订阅才开始本次执行，因此同一查询可以读到两次订阅之间提交的新值。重复订阅写操作也会再次写库。`chain` 只在保存成功后执行读取。需要原子性时，调用方可通过 `withConnection(connection, bound -> …)` 在自己的事务里串联操作。回调内使用 `bound`，返回整段工作对应的 Uni；订阅上下文传入回调，回调结束后绑定的客户端失效。声明式事务连接的自动复用在 K05–K07 验收。[连接作用域测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyConnectionScopeTest.java)
+每次订阅才开始本次执行，因此同一查询可以读到两次订阅之间提交的新值。重复订阅写操作也会再次写库。`chain` 只在保存成功后执行读取。需要原子性时，调用方可通过 `withConnection(connection, bound -> …)` 在自己的事务里串联操作。回调内使用 `bound`，返回整段工作对应的 Uni；订阅上下文传入回调，回调结束后绑定的客户端失效。声明式事务由扩展自动取当前事务的连接。[PostgreSQL 提交与回滚](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionalPoolTest.java)[连接作用域测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyConnectionScopeTest.java)
 
 [Quarkus 拦截器](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/reactive-transactions/runtime/src/main/java/io/quarkus/reactive/transaction/runtime/TransactionalInterceptorBase.java#L61-L89) 分两个时机工作。
 
 - **调用代理时**，拦截器在创建 deferred Uni 之前同步检查 `Context.isOnEventLoopThread()`。从 JUnit 主线程或普通 Worker 调用 `bean.txMethod()` 会跳过响应式事务包装，此后切到 EventLoop 订阅也无法补回。
-- **订阅时**，已进入响应式路径的拦截器检查订阅上下文，建立事务作用域，再调用业务方法。测试应把代理调用和订阅一起放进安全的 duplicated context。扩展应提供 `mutationTransactionRequired` 配置，让要求事务的应用在缺少活动事务时于首条写入前失败。
+- **订阅时**，已进入响应式路径的拦截器检查订阅上下文，建立事务作用域，再调用业务方法。测试应把代理调用和订阅一起放进安全的 duplicated context。写操作要求事务时，可设置 `quarkus.jimmer-reactive.mutation-transaction-required=true`，在首条写入前检查活动事务。
 
 Java 客户端已提供 `save(entity)` 和 `findById`。事务回调中通过绑定的客户端串行调用二者。普通按 ID 查询应用根实体过滤规则；保存命令内部回查忽略根用户过滤器，仍保留逻辑删除和关联过滤。[ReactiveEntitiesImpl](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveEntitiesImpl.java)
 
 ### 资源策略和限制
 
-拦截器通过 `Instance<ReactiveResource>.get()` 查找唯一可解析的 CDI Bean。Quarkus 4.0.1 原型使用 `@ApplicationScoped @Reserve @Priority(0)` 注册后备实现。Jimmer 立即执行 SQL 时，`beforeCommit()` 可返回空 Uni。若未来加入延迟批处理，提交之前必须等待批次全部完成。[资源解析](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/reactive-transactions/runtime/src/main/java/io/quarkus/reactive/transaction/runtime/TransactionalInterceptorRequired.java#L17)
+拦截器通过 `Instance<ReactiveResource>.get()` 查找唯一可解析的 CDI Bean。扩展启用且存在受支持的 PostgreSQL 数据源时，只注册一个优先级为 0 的 Singleton 后备资源。Jimmer 把 SQL 执行放入业务返回的 Uni 链，`beforeCommit()` 返回已完成的 Uni。[资源实现](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerReactiveResource.java)[资源解析](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/reactive-transactions/runtime/src/main/java/io/quarkus/reactive/transaction/runtime/TransactionalInterceptorRequired.java#L17)
 
-**`afterCommit()` 不能作为提交成功信号。** 4.0.1 的拦截器通过 `eventually` 调用它，回滚和取消也会触发。独立资源策略需在这里移除 `TRANSACTIONAL_METHOD_KEY` 并清理自有状态。若需要可靠的提交后缓存失效，可在业务事务内写入失效记录，再由独立任务处理已提交记录。与 Hibernate Reactive 同时启用时，还需验证资源策略选择和清理责任。[HibernateActionsStrategy](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/hibernate-reactive/runtime/src/main/java/io/quarkus/hibernate/reactive/runtime/transaction/HibernateActionsStrategy.java#L45)
+**`afterCommit()` 不能作为提交成功信号。** 4.0.1 的拦截器通过 `eventually` 调用它，回滚和取消也会触发。扩展在这里移除传入上下文上的 `TRANSACTIONAL_METHOD_KEY` 和 Jimmer 的数据源标记。底层连接由 Quarkus 的拦截器释放。若需要可靠的提交后缓存失效，可在业务事务内写入失效记录，再由独立任务处理已提交记录。与 Hibernate Reactive 同时启用时，还需验证资源策略选择和清理责任。[HibernateActionsStrategy](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/hibernate-reactive/runtime/src/main/java/io/quarkus/hibernate/reactive/runtime/transaction/HibernateActionsStrategy.java#L45)
 
 4.0.1 的声明式响应式路径有以下边界。[官方限制](https://github.com/quarkusio/quarkus/blob/4.0.1/docs/src/main/asciidoc/hibernate-reactive.adoc#L537)
 
 - 仅支持返回 `Uni` 的事务方法和 `REQUIRED` 传播。Jimmer 内部可以使用 `CompletionStage`，业务边界需要做延迟适配。
-- 同一事务限一个数据源，使用本地事务，无 XA。当前连接持有键没有数据源维度，适配器应在检测到跨库操作时立即拒绝，避免误用第一个数据源的连接。
+- 同一事务限一个数据源，使用本地事务，无 XA。Quarkus 4.0.1 每个事务上下文只持有一个连接。扩展记下第一次借用的数据源和对应的连接 Future；若另一个 Jimmer 数据源尝试加入，或当前连接的归属无法验证，借用在发送 SQL 前失败。
 - 同一事务内的 SQL 顺序串联。避免默认线程池切换丢失上下文，以及多个并行分支共享同一事务。Panache 的 `@WithTransaction` 等机制与这里的声明式事务分开使用。
 - 取消 Uni 可以触发框架回滚。通用 `CompletionStage` 缺少统一的驱动取消协议，仍需单独验证正在执行的 SQL、后续批次停止和连接安全归还。
 

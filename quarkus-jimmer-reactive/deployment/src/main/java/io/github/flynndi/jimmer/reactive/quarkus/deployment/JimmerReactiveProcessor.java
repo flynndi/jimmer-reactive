@@ -4,6 +4,7 @@ import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveBuildTimeConfig;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveConfig;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveResource;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.MutinyJSqlClientCreator;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveSqlClientCreator;
 import io.quarkus.arc.ActiveResult;
@@ -14,9 +15,11 @@ import io.quarkus.deployment.annotations.BuildProducer;
 import io.quarkus.deployment.annotations.BuildStep;
 import io.quarkus.deployment.builditem.FeatureBuildItem;
 import io.quarkus.gizmo2.Const;
+import io.quarkus.gizmo2.desc.ConstructorDesc;
 import io.quarkus.gizmo2.desc.MethodDesc;
 import io.quarkus.reactive.datasource.deployment.ReactiveDataSourceBuildUtil;
 import io.quarkus.reactive.datasource.spi.ReactiveDataSourceBuildItem;
+import io.quarkus.reactive.transaction.runtime.ReactiveResource;
 import io.vertx.sqlclient.Pool;
 import jakarta.inject.Singleton;
 import org.jboss.jandex.ClassType;
@@ -37,10 +40,21 @@ class JimmerReactiveProcessor {
         if (!config.enabled()) {
             return;
         }
-        for (var dataSource : dataSources) {
-            if (!DatabaseKind.isPostgreSQL(dataSource.getDbKind())) {
-                continue;
-            }
+        var postgres = dataSources.stream().filter(ds -> DatabaseKind.isPostgreSQL(ds.getDbKind())).toList();
+        if (postgres.isEmpty()) {
+            return;
+        }
+        beans.produce(SyntheticBeanBuildItem.configure(JimmerReactiveResource.class)
+                .addType(ReactiveResource.class)
+                .scope(Singleton.class)
+                .reserve(true)
+                .priority(0)
+                .creator(generation -> {
+                    var body = generation.createMethod();
+                    body.return_(body.new_(ConstructorDesc.of(JimmerReactiveResource.class)));
+                })
+                .done());
+        for (var dataSource : postgres) {
             var name = dataSource.getName();
             var qualifier = ReactiveDataSourceBuildUtil.qualifier(name);
             beans.produce(clientBean(ReactiveJSqlClient.class, name)

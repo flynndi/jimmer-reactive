@@ -2,6 +2,7 @@ package io.github.flynndi.jimmer.reactive.quarkus.it;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.quarkus.reactive.transaction.runtime.ReactiveResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
@@ -28,11 +29,13 @@ class DisabledExtensionTest {
 
     @Inject Instance<ReactiveJSqlClient> clients;
     @Inject Instance<MutinyJSqlClient> mutinyClients;
+    @Inject Instance<ReactiveResource> resources;
 
     @Test
     void manualClientsCanStillDiscoverEntities() {
         assertTrue(clients.isUnsatisfied());
         assertTrue(mutinyClients.isUnsatisfied());
+        assertTrue(resources.isUnsatisfied());
         assertTrue(EntityManager.fromResources(null, null).getAllTypes("").contains(ImmutableType.get(Book.class)));
     }
 }

@@ -418,10 +418,10 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 ### 框架事务与 Native Image
 
-- [ ] **K05 接入事务包装池**（50 + 55 = 105 行）\
-  通过 `TransactionalContextPool.withConnection` 或 `getConnection` 借连接，再调用 `conn.preparedQuery`。对比直接用池执行会绕过事务的负例，生产路径只允许前者。
-- [ ] **K06 注册并清理事务资源**（50 + 60 = 110 行）\
-  按基线验证唯一可解析的 `ReactiveResource`，清理自有状态与上下文标记。成功、失败、取消都可进入 `afterCommit`，回调本身不能证明提交。
+- [x] **K05 接入事务包装池**（50 + 55 = 105 行）\
+  通过事务池借到连接后在连接上执行 SQL。PostgreSQL 用例核对同一事务 ID，以及外层回滚后 Jimmer 写入和直接用池写入的可见性。[事务池](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalPool.java) · [双库回归](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionalPoolTest.java)
+- [x] **K06 注册并清理事务资源**（50 + 60 = 110 行）\
+  验证启用时可解析 Jimmer 的后备 `ReactiveResource`，在同一 duplicated context 上检查成功、失败和取消后的上下文清理。[资源实现](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerReactiveResource.java) · [生命周期测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ReactiveResourceTest.java)
 - [ ] **K07 验证嵌套 REQUIRED**（0 + 115 = 115 行）\
   在 EventLoop 的安全 duplicated context 内调用两个返回 Uni 的 CDI 代理并订阅，核对嵌套事务复用连接，提交后独立连接读到两行。反例在 Worker 先调用代理，再切 EventLoop 订阅，验证组装时已跳过响应式拦截，K02 严格模式阻止首写。
 - [ ] **K08 验证外层回滚**（0 + 70 = 70 行）\
@@ -434,8 +434,8 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
   用另一条连接持锁，确认目标语句已进入等待再取消。释放锁后检查后续写入为 0、事务已结束、连接可复用。单独记录驱动是否实际中断 SQL。
 - [ ] **K12 验证并发事务隔离**（0 + 85 = 85 行）\
   两个独立上下文交错执行，一笔提交一笔回滚。各自看到自己的写入，最终只有提交方记录，状态不会串用。
-- [ ] **K13 拒绝事务内跨库**（45 + 60 = 105 行）\
-  第一次借用时记录数据源身份，访问第二个数据源时在发 SQL 前失败。下一笔事务可独立选择另一个数据源。
+- [x] **K13 拒绝事务内跨库**（45 + 60 = 105 行）\
+  随 K05 前置验收：Quarkus 的事务连接按上下文共享，首次借用时需要记录数据源身份。第二个库在发 SQL 前被拒绝；外层写入回滚后，同一上下文可以在命名库开启并提交新事务。[PostgreSQL 双库用例](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionalPoolTest.java)
 - [ ] **K14 检查资源冲突**（35 + 60 = 95 行）\
   增加第二个资源策略的启动测试，要求明确选中兼容实现或报告歧义。不能静默跳过清理，也不据此宣称已兼容 Hibernate Reactive。
 - [ ] **K15 Native Image 冒烟验证**（50 + 65 = 115 行）\

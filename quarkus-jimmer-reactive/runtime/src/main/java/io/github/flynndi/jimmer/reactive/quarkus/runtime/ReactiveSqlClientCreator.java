@@ -39,7 +39,7 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
         JimmerConfigValidator.validate(name, config);
         var pool = context.getInjectedReference(POOL_INSTANCE, ReactiveDataSourceUtil.qualifier(name)).get();
         var builder = ReactiveJSqlClient.newBuilder().setDialect(dialect(name, config))
-                .setConnectionManager(VertxReactiveConnection.manager(pool));
+                .setConnectionManager(VertxReactiveConnection.manager(new JimmerTransactionalPool(pool, name)));
         configure(builder, config);
         return builder.build();
     }
