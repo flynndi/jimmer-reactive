@@ -152,10 +152,10 @@ Kotlin 可以使用 Java APT 模型调用 `ReactiveJSqlClient`。使用 KSP 实�
 | --- | --- | --- |
 | Java，或 Kotlin 调用 Java API | `ReactiveJSqlClient`，查询返回 `CompletionStage<List<R>>` | Java APT 与 Kotlin 调用 Java Table 的异步查询已验证 |
 | Quarkus 的 Java DSL | `MutinyJSqlClient`，查询返回 `Uni<List<R>>` | 已提供，可通过 CDI 注入 |
-| Quarkus 的 Kotlin DSL | `MutinyKSqlClient`，查询返回 `Uni<List<R>>` | Kotlin DSL 接入前预留此名称 |
-| Kotlin 原生 DSL | `ReactiveKSqlClient`，通过 `suspend` 返回 `List<R>` | 已验证单列投影、可空值、条件与相关子查询 |
+| Quarkus 的 Kotlin DSL | `MutinyKSqlClient`，查询返回 `Uni<List<R>>` | 预留名称，扩展尚未提供此入口 |
+| Kotlin 原生 DSL | `ReactiveKSqlClient`，挂起查询返回 `List<R>`，按 ID 查询返回 `E?`，保存返回 `SimpleSaveResult<E>` | 已验证投影、子查询、递归 Fetcher、实体读写和外部事务 |
 
-Kotlin 入口从 `Book::class` 取得 `ImmutableType`，以实体元数据创建根查询。DSL 复用官方 `KNonNullTable`、`KSpecificationArgs.where` 和 `subQueries`，将单列投影交给与 Java 查询相同的 `QueryExecution`。协程通过 `await()` 等待驱动完成。业务代码按以下方式调用，KSP 生成的属性扩展和官方 `eq` 运算符需导入当前作用域。[DSL](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKMutableRootQuery.kt) · [协程回归](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinCoroutineQueryTest.kt)
+Kotlin 入口从 `Book::class` 取得 `ImmutableType`，以实体元数据创建根查询。DSL 复用官方 `KNonNullTable`、`KSpecificationArgs.where` 和 `subQueries`，将选定的标量或 Fetcher 投影交给与 Java 查询相同的 `QueryExecution`。协程通过 `await()` 等待驱动完成。业务代码按以下方式调用，KSP 生成的属性扩展和官方 `eq` 运算符需导入当前作用域。[DSL](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKMutableRootQuery.kt) · [协程回归](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinCoroutineQueryTest.kt)
 
 ```kotlin
 suspend fun names(client: ReactiveKSqlClient): List<String> =
@@ -165,7 +165,20 @@ suspend fun names(client: ReactiveKSqlClient): List<String> =
     }
 ```
 
-事务仍由框架或调用方控制。挂起恢复后须沿用绑定连接，取消时停止后续批次，等待在途 SQL 结束后再归还自借连接。流式 `Flow` 需单独设计游标生命周期和背压。
+按 ID 查询和保存直接复用 Java 实体入口。普通 `findById` 接受实体类型或 Fetcher，在根实体和关联集合上应用相应的用户过滤器，缺失或被根过滤器排除时返回 `null`。`save` 返回 Jimmer 的 `SimpleSaveResult<E>`，数据库生成的主键在 `modifiedEntity` 上读取。[PostgreSQL 实体读写测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinEntitiesTest.kt)
+
+```kotlin
+suspend fun saveAndRead(
+    client: ReactiveKSqlClient,
+    connection: ReactiveConnection,
+    book: Book
+): Book? = client.withConnection(connection) { bound ->
+    val saved = bound.save(book)
+    bound.findById(Book::class, saved.modifiedEntity.id)
+}
+```
+
+示例中的事务由提供连接的一方开启和收尾。`withConnection` 将客户端绑定到该连接，直到挂起回调及其作用域内启动的子协程结束。回调接收 `CoroutineScope`，协程依赖由 Kotlin 适配模块提供。回调成功或抛错后，连接都交回调用方继续使用。普通查询自借连接时，取消协程会停止后续关联批次，在途 SQL 完成后才归还连接。流式 `Flow` 的游标生命周期和背压留待单独设计。[外部事务测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinExternalTransactionTest.kt) · [批次取消测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinFetchCancellationTest.kt)
 
 #### Kotlin DSL 的二进制兼容性
 
@@ -182,7 +195,7 @@ MutableSubQueryImpl.<init>:(Lorg/babyfish/jimmer/sql/runtime/JSqlClientImplement
 
 KT04a 用 `javap -s` 核对了响应式 JAR 中的两个描述符，并通过 KSP 生成的 `table.books { … }` 运行了相关 `exists` 查询。KT04b 从 `KSpecificationArgs.subQueries` 取得工厂，用 `parentTable.id` 关联外层书店。这条路径的根查询已有 `StatementContext`，因此官方 `KSubQueriesImpl.forEntity` 调用接收父语句的构造器。公开 DSL 封装了 `KSpecificationArgs`，业务侧可使用子查询工厂构造谓词。A10 对可暴露 `applier.query` 的任意 Specification 回调仍有限制。[上游子查询工厂](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql-kotlin/src/main/kotlin/org/babyfish/jimmer/sql/kt/impl/KSubQueriesImpl.kt) · [SQL 与绑定值断言](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinSubQueryTest.kt) · [PostgreSQL 查询结果](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinQueryTest.kt)
 
-Fetcher 的字段过滤回调还需要单独适配。官方 `JavaFieldFilter.apply` 在进入 Kotlin 回调前会将参数强转为 `FieldFilterArgsImplementor`，读取查询、表和父键。当前 `AssociationQueryOrder` 只实现 `FieldFilterArgs`，且 `getKeys()` 会抛异常，因此只写 `orderBy` 也会先遇到适配问题。KT07 验证排序，KT07a 验证带子查询的字段谓词遵循届时已支持的范围。[上游 JavaFieldFilter](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql-kotlin/src/main/kotlin/org/babyfish/jimmer/sql/kt/fetcher/impl/JavaFieldFilter.kt) · [响应式 AssociationQueryOrder](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationQueryOrder.java)
+KSP Fetcher 的字段 `filter { orderBy(...) }` 在每批关联查询上生效。响应式加载器复用 Jimmer 的 `FieldFilterArgsImpl`，把当前查询、绑定表和该批父键传给官方 `JavaFieldFilter`。例如两层递归 Fetcher 的两个子批次都能覆盖模型默认排序。字段回调目前只支持排序，其中的 `where`（包括相关子查询谓词）在发送关联 SQL 前抛出 `UnsupportedOperationException`。根查询的相关子查询仍可正常执行。[关联查询实现](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationQueries.java) · [PostgreSQL 排序测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinTreeFetchTest.kt) · [字段谓词测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinFieldFilterTest.kt)
 
 ### 上游维护成本
 
@@ -697,4 +710,4 @@ Java 21、Quarkus 4.0.1、Jimmer 0.12.6、Vert.x 5.2.3、Mutiny 3.3.1、H2 2.5.2
 
 第 2 阶段加入编译测试。正例将 `where(…).select(…).limit(…).execute()` 赋给 `CompletionStage<List<Book>>`，将根查询的 `exists()` 赋给 `CompletionStage<Boolean>`。反例要求把结果直接赋给 `List<Book>`、传入 `java.sql.Connection`、经 `reselect` 回调取回同步查询等代码编译失败。每新增一类查询或命令，同步补充边界测试。
 
-第 3 阶段参照 [RecursiveTest.testFindTwoLevel](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/test/java/org/babyfish/jimmer/sql/fetcher/RecursiveTest.java#L23)。第 3、4 阶段通过后再扩大公开 API。[Kotlin 兼容计划](#kotlin-兼容计划) 先验证 KSP 消费端，再按 Java API 的完成情况接入协程。MySQL 和 R2DBC 适配器按后续需求分别评估。
+第 3 阶段参照 [RecursiveTest.testFindTwoLevel](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/test/java/org/babyfish/jimmer/sql/fetcher/RecursiveTest.java#L23)。第 3、4 阶段通过后再扩大公开 API。[Kotlin 验收清单](TASKS.md#kotlin-兼容) 覆盖 KSP 消费端、协程查询、关联加载、实体保存和连接作用域。MySQL 和 R2DBC 适配器按后续需求分别评估。

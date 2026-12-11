@@ -353,18 +353,18 @@ T08 在 Apple M1 Pro、Zulu JDK 21.0.11、Vert.x 5.2.3 和 PostgreSQL 17.12 上�
   可选模块 `jimmer-reactive-sql-kotlin` 通过 `ReactiveKSqlClient.executeQuery` 执行并挂起等待结果。覆盖驱动等待、恢复、异常传播，协程依赖留在适配器。[客户端](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKSqlClient.kt)
 - [x] **KT06 验证 Kotlin 类型边界**（25 + 65 = 90 行）\
   真实 Kotlin 编译器接受 `List<String?>`，并在预期源码行拒绝将可空列赋给 `List<String>`、从普通函数调用挂起查询、调用同步终结方法、传入 JDBC 连接以及传入任意 Specification。[编译用例](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinQueryCompilationTest.kt)
-- [ ] **KT07 对照纯 Kotlin 关联排序**（45 + 75 = 120 行）\
-  适配官方 `JavaFieldFilter` 所需的查询、表与父键。复用 F10 数据，使用 KSP TreeNode 在 PostgreSQL 上查两层子集合，通过 Kotlin 字段回调指定与默认顺序不同的排序。检查每层顺序、三条 SQL、同一连接和末层加载状态，覆盖没有 Java `TreeNodeTableEx` 的路径。
-- [ ] **KT07a 验证 Fetcher 字段过滤中的子查询**（25 + 60 = 85 行）\
-  用 KSP 生成的关联 Fetcher 配置带子查询的字段 `where`，实际触发加载。沿用响应式字段过滤契约，当前只支持排序，断言在发出关联 SQL 前显式拒绝谓词。若届时已支持字段谓词，则在 PostgreSQL 上断言子查询参数与过滤后的子集合。
-- [ ] **KT08 验证协程取消**（30 + 70 = 100 行）\
-  在 F12 的首批关联查询挂起时取消协程，确认取消信号到达 客户端，停止下一批，等待在途 SQL 结束后再归还自借连接，且只归还一次。
-- [ ] **KT09 验证外部事务与挂起恢复**（35 + 75 = 110 行）\
-  在 Vert.x 外部事务传入的连接上挂起并恢复查询。验证恢复后仍使用原连接，适配层不提交、回滚或关闭它，调用方可继续执行 SQL 并决定回滚。
-- [ ] **KT10 按 ID 查询**（35 + 55 = 90 行）\
-  依赖 A13。为 `findById(Book::class, id)` 提供可空挂起返回值，对照 Java 入口验证缺失实体和根、关联过滤语义。
-- [ ] **KT11 保存单个实体**（35 + 65 = 100 行）\
-  依赖 W17。为 `save(entity)` 提供挂起入口，在调用方事务中对照 Java 保存结果、生成主键与回滚后的可见性。
+- [x] **KT07 对照纯 Kotlin 关联排序**（45 + 75 = 120 行）\
+  用 KSP 生成的 TreeNode Fetcher 在 PostgreSQL 上递归加载两层子集合。字段回调将默认的 ID 升序改为降序，断言三条 SQL 的绑定值、同一连接、两层顺序和末层未加载状态。[测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinTreeFetchTest.kt)
+- [x] **KT07a 验证 Fetcher 字段过滤中的子查询**（25 + 60 = 85 行）\
+  通过官方 Kotlin 字段 DSL 构造相关子查询。带谓词的字段在发出关联 SQL 前报错，递归深度为零时在借连接前报错。[测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinFieldFilterTest.kt)
+- [x] **KT08 验证协程取消**（30 + 70 = 100 行）\
+  在首批关联查询等待驱动时取消协程，断言当前批结果不再映射，后续批次停止，驱动完成后自借连接恰好归还一次。[测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinFetchCancellationTest.kt)
+- [x] **KT09 验证外部事务与挂起恢复**（35 + 75 = 110 行）\
+  通过 `withConnection` 在调用方开启的 PostgreSQL 事务中读取未提交行。回调内的子协程挂起、恢复后仍可读取，绑定客户端在回调结束后失效。回调成功或失败后均由调用方决定何时回滚和关闭连接。[测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinExternalTransactionTest.kt)
+- [x] **KT10 按 ID 查询**（35 + 55 = 90 行）\
+  为实体 `KClass` 和 `Fetcher` 提供可空的挂起查询。用同一个 Book 用户过滤器分别验证根实体、书店下的关联集合，以及缺失 ID，与 Java 客户端对照。[测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinEntitiesTest.kt)
+- [x] **KT11 保存单个实体**（35 + 65 = 100 行）\
+  在调用方事务中用 Kotlin 保存 KSP 实体，再通过 Java 按业务键更新同一行。核对 `SimpleSaveResult`、数据库生成的 ID、事务内回读及回滚后的查询结果。[测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinEntitiesTest.kt)
 
 ## 独立 Quarkus 扩展
 

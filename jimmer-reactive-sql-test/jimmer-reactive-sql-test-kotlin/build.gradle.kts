@@ -16,7 +16,6 @@ dependencies {
 
     testImplementation(project(":jimmer-reactive-sql-kotlin"))
     testImplementation(project(":jimmer-reactive-vertx"))
-    testImplementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.vertx.pg.client)
     testImplementation(libs.kotlin.compiler.embeddable)
     testImplementation(platform(libs.junit.bom))

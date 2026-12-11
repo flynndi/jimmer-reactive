@@ -8,5 +8,5 @@ dependencies {
     api(libs.jimmer.sql.kotlin) {
         exclude(group = "org.babyfish.jimmer", module = "jimmer-sql")
     }
-    implementation(libs.kotlinx.coroutines.core)
+    api(libs.kotlinx.coroutines.core)
 }

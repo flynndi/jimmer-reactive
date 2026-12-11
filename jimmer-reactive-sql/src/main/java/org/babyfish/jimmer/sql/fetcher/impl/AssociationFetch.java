@@ -78,7 +78,7 @@ public record AssociationFetch(
         if (depth == 0) {
             // No batch will be prepared, but a field predicate must still fail before acquisition.
             if (selected.getFilter() != null) {
-                AssociationQueries.forField(client, selected);
+                AssociationQueries.forField(client, selected).createBatchQuery(List.of());
             }
             return null;
         }

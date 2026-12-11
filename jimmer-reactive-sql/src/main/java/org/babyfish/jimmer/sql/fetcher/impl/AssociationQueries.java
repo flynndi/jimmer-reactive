@@ -14,6 +14,7 @@ import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.fetcher.Field;
+import org.babyfish.jimmer.sql.fetcher.FieldFilter;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
@@ -30,7 +31,8 @@ public final class AssociationQueries {
     private AssociationQueries(ReactiveJSqlClientImplementor client, Field field) {
         this.client = client;
         this.field = field;
-        var order = field.getFilter() != null ? new AssociationQueryOrder(field) : null;
+        var order = field.getFilter() != null && !field.getProp().getTargetType().isKotlinClass() ?
+                new AssociationQueryOrder(field) : null;
         orderedTable = order != null ? order.getTable() : null;
         orders = order != null ? order.orders() : List.of();
     }
@@ -48,16 +50,12 @@ public final class AssociationQueries {
             throw new IllegalArgumentException("An association batch requires at least one ID");
         }
         var prop = field.getProp();
-        MutableRootQueryImpl<Table<Object>> query = orderedTable != null ?
-                new MutableRootQueryImpl<>(client, orderedTable, ExecutionPurpose.LOAD, FilterLevel.IGNORE_ALL) :
-                new MutableRootQueryImpl<>(client, prop.getTargetType(), ExecutionPurpose.LOAD, FilterLevel.IGNORE_ALL);
+        var query = createBatchQuery(ids);
         Table<Object> target = query.getTable();
         boolean children = prop.isReferenceList(TargetLevel.PERSISTENT);
         Expression<Object> key = children ? target.inverseGetAssociatedId(prop) :
                 target.get(prop.getTargetType().getIdProp().getName());
         query.where(children && ids.size() == 1 ? key.eq(ids.getFirst()) : key.in(ids));
-        query.setOrderByPriority(MutableRootQueryImpl.ORDER_BY_PRIORITY_PROP_FILTER);
-        query.orderBy(orders);
         query.setOrderByPriority(MutableRootQueryImpl.ORDER_BY_PRIORITY_GLOBAL_FILTER);
         // Apply target filters to the bound root, including when field ordering uses a TableProxy.
         query.applyDataLoaderGlobalFilters((TableImplementor<?>) query.getTableLikeImplementor());
@@ -69,6 +67,25 @@ public final class AssociationQueries {
         return children && ids.size() > 1 ?
                 QueryPlan.prepare(query.select(key, selection)) :
                 QueryPlan.prepare(query.select(selection));
+    }
+
+    @SuppressWarnings("unchecked")
+    MutableRootQueryImpl<Table<Object>> createBatchQuery(List<Object> ids) {
+        MutableRootQueryImpl<Table<Object>> query = orderedTable != null ?
+                new MutableRootQueryImpl<>(client, orderedTable, ExecutionPurpose.LOAD, FilterLevel.IGNORE_ALL) :
+                new MutableRootQueryImpl<>(client, field.getProp().getTargetType(), ExecutionPurpose.LOAD, FilterLevel.IGNORE_ALL);
+        query.setOrderByPriority(MutableRootQueryImpl.ORDER_BY_PRIORITY_PROP_FILTER);
+        if (orderedTable != null) {
+            query.orderBy(orders);
+        } else if (field.getFilter() != null) {
+            // The Kotlin DSL builds expressions against the batch's bound table and query.
+            var filter = (FieldFilter<Table<Object>>) field.getFilter();
+            filter.apply(FieldFilterArgsImpl.of(query, query.getTable(), ids));
+            if (!query.getPredicates().isEmpty()) {
+                throw new UnsupportedOperationException("Reactive field filters only support orderBy");
+            }
+        }
+        return query;
     }
 
     private static void applyDefaultOrder(MutableRootQueryImpl<?> query, Table<?> target, ImmutableProp prop) {
