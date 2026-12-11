@@ -1,0 +1,118 @@
+package io.github.flynndi.jimmer.reactive.quarkus.it;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinySqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.VertxPostgresDialect;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
+
+class MutinySubscriptionTest {
+
+    private final List<PendingConnection> borrowed = new ArrayList<>();
+    private final List<String> statements = new ArrayList<>();
+    private int released;
+    private final MutinySqlClient client = new MutinySqlClient(ReactiveJSqlClient.newBuilder()
+            .setDialect(new VertxPostgresDialect())
+            .setEntityManager(new EntityManager(Book.class))
+            .setConnectionManager(ReactiveConnectionManager.of(() -> {
+                var connection = new PendingConnection();
+                borrowed.add(connection);
+                return completedFuture(connection);
+            }, connection -> {
+                released++;
+                return completedFuture(null);
+            }))
+            .build());
+
+    @Test
+    void eachSubscriptionRunsItsOwnQuery() {
+        var book = BookTable.$;
+        var names = client.execute(sql -> sql.createQuery(book).select(book.name()).execute());
+        assertTrue(borrowed.isEmpty());
+        assertTrue(statements.isEmpty());
+
+        var first = names.subscribeAsCompletionStage();
+        var second = names.subscribeAsCompletionStage();
+        assertEquals(2, borrowed.size());
+        assertEquals(2, statements.size());
+        borrowed.get(1).reply("second");
+        assertEquals(List.of("second"), second.resultNow());
+        assertFalse(first.isDone());
+        assertEquals(1, released);
+        borrowed.get(0).reply("first");
+        assertEquals(List.of("first"), first.resultNow());
+        assertEquals(2, released);
+    }
+
+    @Test
+    void idLookupWaitsForSubscriptionAndEmitsNullForMissingBook() {
+        var lookup = client.findById(Book.class, 7L);
+        assertTrue(borrowed.isEmpty());
+        assertTrue(statements.isEmpty());
+
+        var result = lookup.subscribeAsCompletionStage();
+        assertEquals(1, statements.size());
+        borrowed.getFirst().result.complete(new ReactiveResultSet(List.of()));
+        assertNull(result.resultNow());
+        assertEquals(1, released);
+    }
+
+    @Test
+    void readsOnlyAfterSaveSucceedsAndStartsAgainOnResubscription() {
+        var book = BookDraft.$.produce(draft -> draft.setId(7L).setName("Jimmer"));
+        var pipeline = client.save(book).chain(saved ->
+                client.findById(Book.class, saved.getModifiedEntity().id()));
+        assertTrue(borrowed.isEmpty());
+        assertTrue(statements.isEmpty());
+
+        var failed = pipeline.subscribeAsCompletionStage();
+        assertEquals(1, statements.size());
+        assertTrue(statements.getFirst().startsWith("insert into "), statements::toString);
+        var failure = new IllegalStateException("save failed");
+        borrowed.getFirst().result.completeExceptionally(failure);
+        assertSame(failure, failed.exceptionNow());
+        assertEquals(1, borrowed.size());
+        assertEquals(1, statements.size());
+        assertEquals(1, released);
+
+        var retried = pipeline.subscribeAsCompletionStage();
+        assertEquals(2, statements.size());
+        assertEquals(statements.getFirst(), statements.getLast());
+        borrowed.get(1).reply(7L);
+        assertEquals(3, statements.size());
+        assertTrue(statements.getLast().startsWith("select "), statements::toString);
+        assertFalse(retried.isDone());
+        borrowed.get(2).reply(7L, "read back");
+        assertEquals("read back", retried.resultNow().name());
+        assertEquals(3, released);
+    }
+
+    private final class PendingConnection implements ReactiveConnection {
+        private final CompletableFuture<ReactiveResultSet> result = new CompletableFuture<>();
+
+        @Override
+        public CompletableFuture<ReactiveResultSet> select(String sql, List<Object> args) {
+            statements.add(sql);
+            return result;
+        }
+
+        @Override
+        public boolean isTransactionActive() {
+            return false;
+        }
+
+        void reply(Object... columns) {
+            result.complete(new ReactiveResultSet(List.of(index -> columns[index])));
+        }
+    }
+}

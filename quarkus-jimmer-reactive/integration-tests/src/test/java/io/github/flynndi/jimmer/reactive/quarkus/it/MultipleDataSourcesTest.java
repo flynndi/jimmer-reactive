@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinySqlClient;
 import io.quarkus.arc.InactiveBeanException;
 import io.quarkus.arc.InjectableInstance;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
@@ -8,6 +9,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.vertx.sqlclient.Pool;
+import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,8 @@ class MultipleDataSourcesTest extends BookTestSupport {
                     Map.entry("quarkus.datasource.\"inventory\".reactive.max-size", "1"),
                     Map.entry("quarkus.jimmer-reactive.default-batch-size", "7"),
                     Map.entry("quarkus.jimmer-reactive.\"inventory\".default-batch-size", "13"),
+                    Map.entry("quarkus.datasource.\"custom\".db-kind", "postgresql"),
+                    Map.entry("quarkus.datasource.\"custom\".reactive.url", "${quarkus.datasource.reactive.url}"),
                     Map.entry("quarkus.datasource.\"paused\".db-kind", "postgresql"),
                     Map.entry("quarkus.datasource.\"paused\".reactive.url", "${quarkus.datasource.reactive.url}"),
                     Map.entry("quarkus.jimmer-reactive.\"paused\".active", "false"),
@@ -39,6 +43,12 @@ class MultipleDataSourcesTest extends BookTestSupport {
                     Map.entry("quarkus.datasource.\"offline\".active", "false")
             );
         }
+
+        @Produces
+        @ReactiveDataSource("custom")
+        ReactiveJSqlClient customClient(@ReactiveDataSource("inventory") ReactiveJSqlClient inventory) {
+            return inventory;
+        }
     }
 
     @Inject @ReactiveDataSource("inventory") ReactiveJSqlClient inventory;
@@ -46,6 +56,11 @@ class MultipleDataSourcesTest extends BookTestSupport {
     @Inject @ReactiveDataSource("paused") InjectableInstance<ReactiveJSqlClient> paused;
     @Inject @ReactiveDataSource("paused") InjectableInstance<Pool> pausedPool;
     @Inject @ReactiveDataSource("offline") InjectableInstance<ReactiveJSqlClient> offline;
+    @Inject MutinySqlClient mutiny;
+    @Inject @ReactiveDataSource("inventory") MutinySqlClient inventoryMutiny;
+    @Inject @ReactiveDataSource("custom") MutinySqlClient customMutiny;
+    @Inject @ReactiveDataSource("paused") InjectableInstance<MutinySqlClient> pausedMutiny;
+    @Inject @ReactiveDataSource("offline") InjectableInstance<MutinySqlClient> offlineMutiny;
 
     @Test
     void eachClientUsesItsOwnDatabaseAndConfiguration() throws Exception {
@@ -55,6 +70,9 @@ class MultipleDataSourcesTest extends BookTestSupport {
         try {
             assertEquals("original", await(client.findById(Book.class, 1L)).name());
             assertEquals("in stock", await(inventory.findById(Book.class, 1L)).name());
+            assertEquals("original", await(mutiny.findById(Book.class, 1L).subscribeAsCompletionStage()).name());
+            assertEquals("in stock", await(inventoryMutiny.findById(Book.class, 1L).subscribeAsCompletionStage()).name());
+            assertEquals("in stock", await(customMutiny.findById(Book.class, 1L).subscribeAsCompletionStage()).name());
             assertEquals(7, ((ReactiveJSqlClientImplementor) client).getDefaultBatchSize());
             assertEquals(13, ((ReactiveJSqlClientImplementor) inventory).getDefaultBatchSize());
         } finally {
@@ -69,9 +87,11 @@ class MultipleDataSourcesTest extends BookTestSupport {
         assertFalse(pausedResult.value());
         assertTrue(pausedResult.inactiveReason().contains("quarkus.jimmer-reactive.\"paused\".active"));
         assertThrows(InactiveBeanException.class, paused::get);
+        assertThrows(InactiveBeanException.class, pausedMutiny::get);
         var offlineResult = offline.getHandle().getBean().checkActive();
         assertFalse(offlineResult.value());
         assertTrue(offlineResult.inactiveReason().contains("offline"));
+        assertThrows(InactiveBeanException.class, offlineMutiny::get);
     }
 
     private static String databaseName(Pool source) throws Exception {

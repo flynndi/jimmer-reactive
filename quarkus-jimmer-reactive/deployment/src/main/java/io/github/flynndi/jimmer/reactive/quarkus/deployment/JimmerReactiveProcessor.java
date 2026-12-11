@@ -1,8 +1,10 @@
 package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinySqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveBuildTimeConfig;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveConfig;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.MutinySqlClientCreator;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveSqlClientCreator;
 import io.quarkus.arc.ActiveResult;
 import io.quarkus.arc.InjectableInstance;
@@ -41,22 +43,30 @@ class JimmerReactiveProcessor {
             }
             var name = dataSource.getName();
             var qualifier = ReactiveDataSourceBuildUtil.qualifier(name);
-            beans.produce(SyntheticBeanBuildItem.configure(ReactiveJSqlClient.class)
-                    .scope(Singleton.class)
-                    .addQualifier(qualifier)
-                    .reserve(true)
-                    .priority(0)
-                    .unremovable()
-                    .param(ReactiveSqlClientCreator.DATA_SOURCE_NAME, name)
+            beans.produce(clientBean(ReactiveJSqlClient.class, name)
                     .addInjectionPoint(ParameterizedType.create(InjectableInstance.class, ClassType.create(Pool.class)), qualifier)
                     .addInjectionPoint(ClassType.create(JimmerReactiveConfig.class))
-                    .checkActive(generation -> {
-                        var body = generation.checkActiveMethod();
-                        body.return_(body.invokeStatic(MethodDesc.of(ReactiveSqlClientCreator.class, "checkActive",
-                                ActiveResult.class, String.class), Const.of(name)));
-                    })
                     .creator(ReactiveSqlClientCreator.class)
                     .done());
+            beans.produce(clientBean(MutinySqlClient.class, name)
+                    .addInjectionPoint(ClassType.create(ReactiveJSqlClient.class), qualifier)
+                    .creator(MutinySqlClientCreator.class)
+                    .done());
         }
+    }
+
+    private static SyntheticBeanBuildItem.ExtendedBeanConfigurator clientBean(Class<?> type, String name) {
+        return SyntheticBeanBuildItem.configure(type)
+                .scope(Singleton.class)
+                .addQualifier(ReactiveDataSourceBuildUtil.qualifier(name))
+                .reserve(true)
+                .priority(0)
+                .unremovable()
+                .param(ReactiveSqlClientCreator.DATA_SOURCE_NAME, name)
+                .checkActive(generation -> {
+                    var body = generation.checkActiveMethod();
+                    body.return_(body.invokeStatic(MethodDesc.of(ReactiveSqlClientCreator.class, "checkActive",
+                            ActiveResult.class, String.class), Const.of(name)));
+                });
     }
 }
