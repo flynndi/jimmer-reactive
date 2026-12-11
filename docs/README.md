@@ -620,6 +620,10 @@ Java 客户端已提供 `save(entity)` 和 `findById`。事务回调中通过绑
 
 ### 资源策略和限制
 
+两个返回 `Uni` 的 CDI 方法以 `REQUIRED` 嵌套时，共用同一个 PostgreSQL 连接和事务。内层可以读到外层刚写入的行，外层随后失败时两次写入一起回滚。[嵌套事务用例](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/NestedTransactionTest.java)
+
+提交或回滚由 Quarkus 按 `@Transactional` 规则决定。方法级 `rollbackOn` 可以覆盖异常类的 `@Rollback(false)`；同一个异常同时符合方法的两组规则时，`dontRollbackOn` 优先。即使事务按规则提交，调用方的 Uni 仍然以原异常失败。[回滚规则用例](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionRollbackRulesTest.java)
+
 拦截器通过 `Instance<ReactiveResource>.get()` 查找唯一可解析的 CDI Bean。扩展启用且存在受支持的 PostgreSQL 数据源时，只注册一个优先级为 0 的 Singleton 后备资源。Jimmer 把 SQL 执行放入业务返回的 Uni 链，`beforeCommit()` 返回已完成的 Uni。[资源实现](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerReactiveResource.java)[资源解析](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/reactive-transactions/runtime/src/main/java/io/quarkus/reactive/transaction/runtime/TransactionalInterceptorRequired.java#L17)
 
 **`afterCommit()` 不能作为提交成功信号。** 4.0.1 的拦截器通过 `eventually` 调用它，回滚和取消也会触发。扩展在这里移除传入上下文上的 `TRANSACTIONAL_METHOD_KEY` 和 Jimmer 的数据源标记。底层连接由 Quarkus 的拦截器释放。若需要可靠的提交后缓存失效，可在业务事务内写入失效记录，再由独立任务处理已提交记录。与 Hibernate Reactive 同时启用时，还需验证资源策略选择和清理责任。[HibernateActionsStrategy](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/hibernate-reactive/runtime/src/main/java/io/quarkus/hibernate/reactive/runtime/transaction/HibernateActionsStrategy.java#L45)

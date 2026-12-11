@@ -422,12 +422,12 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
   通过事务池借到连接后在连接上执行 SQL。PostgreSQL 用例核对同一事务 ID，以及外层回滚后 Jimmer 写入和直接用池写入的可见性。[事务池](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalPool.java) · [双库回归](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionalPoolTest.java)
 - [x] **K06 注册并清理事务资源**（50 + 60 = 110 行）\
   验证启用时可解析 Jimmer 的后备 `ReactiveResource`，在同一 duplicated context 上检查成功、失败和取消后的上下文清理。[资源实现](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerReactiveResource.java) · [生命周期测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ReactiveResourceTest.java)
-- [ ] **K07 验证嵌套 REQUIRED**（0 + 115 = 115 行）\
-  在 EventLoop 的安全 duplicated context 内调用两个返回 Uni 的 CDI 代理并订阅，核对嵌套事务复用连接，提交后独立连接读到两行。反例在 Worker 先调用代理，再切 EventLoop 订阅，验证组装时已跳过响应式拦截，K02 严格模式阻止首写。
-- [ ] **K08 验证外层回滚**（0 + 70 = 70 行）\
-  复用 K07 的两个 Bean，在外层抛错。两次写入一起回滚，同一上下文紧接着开始的下一笔事务可以提交。
-- [ ] **K09 验证回滚规则**（0 + 70 = 70 行）\
-  分别触发 `rollbackOn` 和 `dontRollbackOn`，用独立连接检查最终数据，确认扩展未截获异常并擅自提交。
+- [x] **K07 验证嵌套 REQUIRED**（0 + 115 = 115 行）\
+  两个 CDI Bean 各写一行，内层读到外层记录，且 PostgreSQL 后端 PID 和事务 ID 一致。外层提交后，独立连接读到两行。Worker 上调用外层代理、再到安全 EventLoop 订阅时，严格模式拒绝首写，表中仍为零行。[嵌套事务测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/NestedTransactionTest.java)
+- [x] **K08 验证外层回滚**（0 + 70 = 70 行）\
+  内层成功返回后让外层失败，调用方收到原异常，独立连接查不到两行。在同一 duplicated context 随即执行下一笔嵌套事务，观察连接只读到新提交的两行。[回滚与恢复测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/NestedTransactionTest.java)
+- [x] **K09 验证回滚规则**（0 + 70 = 70 行）\
+  对同一个带 `@Rollback(false)` 的受检异常，分别验证默认提交和方法级 `rollbackOn` 回滚。运行时异常匹配 `rollbackOn` 时回滚，同时匹配 `dontRollbackOn` 时提交。四笔事务均核对原异常和独立连接看到的数据。[回滚规则测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionRollbackRulesTest.java)
 - [ ] **K10 验证语句完成后取消**（0 + 70 = 70 行）\
   在写入完成、下一段 Uni 等待时取消订阅。最终两行均回滚，大小为 1 的池能继续执行下一笔事务。
 - [ ] **K11 验证语句执行中取消**（30 + 80 = 110 行）\
