@@ -21,7 +21,7 @@
 - 一项超过 180 行，或需要同时判断两种独立行为，就在动手前拆成 `a/b`。例如 Q02 可先提取原方法并跑查询计划测试，再暴露只读计划并测试。移动大段代码也计入，避免夹带格式化。前三次 review 后按实际反馈调整预算。
 - 同节默认从上往下做，节首注明跨节前置条件。中间步骤先用内部类型和可控的 Future 测试，接通后再公开能力。未支持的路径在发 SQL 前明确拒绝，禁止退回 JDBC、`join()`、`get()` 或用线程池包同步调用。
 
-**已完成的基线**包括迁入 `jimmer-reactive-sql`、保留上游包名、统一 JDK 21、版本目录和测试模型分层。`jimmer-reactive-sql-test` 继续放共享模型，实际测试跟随被测模块。本轮覆盖 Java APT、响应式 API 与真实 PostgreSQL。Kotlin/KSP 的验证保留在后续 KT 阶段。
+**已完成的基线**包括迁入 `jimmer-reactive-sql`、保留上游包名、统一 JDK 21、版本目录和测试模型分层。`jimmer-reactive-sql-test` 继续放共享模型，实际测试跟随被测模块。本轮覆盖 Java APT、响应式 API 与真实 PostgreSQL。Kotlin 调用 Java 客户端及 KSP 模型生成见 [KT01–KT03](#kotlin-兼容)。
 
 下文的 **SQL 模块** 即 [jimmer-reactive-sql](../jimmer-reactive-sql)，包含 Java 响应式客户端、连接契约、ORM 规则和 SQL 准备代码。它依赖官方 `jimmer-core`。**Vert.x 模块** 即 [jimmer-reactive-vertx](../jimmer-reactive-vertx)，依赖 SQL 模块并对接 Vert.x SQL Client。Java 包与生成模型所需签名保持稳定。
 
@@ -335,14 +335,14 @@ T08 在 Apple M1 Pro、Zulu JDK 21.0.11、Vert.x 5.2.3 和 PostgreSQL 17.12 上�
 
 ## Kotlin 兼容
 
-[设计与目标 API](README.md#kotlin-兼容计划) 分三步验收。本阶段仅验收 Java。后续先验证 Kotlin 调用 Java 入口，再运行 KSP 模型生成和编译，最后验证纯 Kotlin 查询及协程。KT 与独立 Quarkus 扩展的 K 编号互不依赖。
+[设计与目标 API](README.md#kotlin-兼容计划) 分三步验收。KT01 验证 Kotlin 调用 Java 入口，KT02–KT03 验证独立消费端的依赖和 KSP 模型。KT04 起接入纯 Kotlin 查询和协程。KT 与独立 Quarkus 扩展的 K 编号互不依赖。
 
-- [ ] **KT01 用 Kotlin 调用 Java 客户端**（30 + 55 = 85 行）\
-  使用 APT 生成的 Java Book 和 `BookTable.$`，在 Kotlin 消费端调用 `ReactiveJSqlClient`。断言返回类型为 `CompletionStage<List<Long>>`，并以可控连接验证查询结果。此项只覆盖 Java 互操作。
-- [ ] **KT02 检查 KSP 消费端依赖**（45 + 45 = 90 行）\
-  在独立测试模块通过版本目录配置 Kotlin、KSP 和同版本 Jimmer 处理器。排除 `jimmer-sql-kotlin` 传递引入的官方 Java SQL。检查编译、运行类路径和生成表基类 `AbstractTypedTable.class` 的唯一来源，确保只有本项目的 SQL 实现。
-- [ ] **KT03 编译纯 Kotlin 模型**（20 + 75 = 95 行）\
-  只用 KSP 生成含 `id`、`name`、可空 `subtitle` 的 Book。编译属性表达式、Draft 和 Fetcher，验证显式赋值为 null 与未选字段的加载状态不同。此模块不能借用 KT01 的 Java 表类。
+- [x] **KT01 用 Kotlin 调用 Java 客户端**（30 + 55 = 85 行）\
+  Kotlin 使用 APT 生成的 Java `BookTable.$` 按书名计数，将 `execute()` 赋给 `CompletionStage<List<Long>>`。用可控连接核对 SQL、绑定值、等待状态及最终结果。[互操作测试](../jimmer-reactive-sql/src/test/kotlin/io/github/flynndi/jimmer/reactive/KotlinJavaClientTest.kt)
+- [x] **KT02 检查 KSP 消费端依赖**（45 + 45 = 90 行）\
+  独立模块使用 Kotlin 2.1.20、KSP 2.1.20-2.0.0 和 Jimmer 0.12.6。构建检查 main/test 各自的编译和运行类路径，要求排除官方 `jimmer-sql`，且 `AbstractTypedTable.class` 的唯一提供方为本项目的 SQL 模块。[消费端构建](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/build.gradle.kts)
+- [x] **KT03 编译纯 Kotlin 模型**（20 + 75 = 95 行）\
+  KSP 从 Kotlin `Book` 生成 Draft、属性表达式和 Fetcher。测试编译三种属性的表达式类型并检查 Fetcher 字段集，验证读取未加载的 `subtitle` 抛出 `UnloadedException`，显式赋 null 后可读且已加载。[模型](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/model/Book.kt) · [模型测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/model/KotlinBookModelTest.kt)
 - [ ] **KT04 用实体元数据准备查询**（65 + 55 = 120 行）\
   通过 `Book::class` 和 `ImmutableType` 准备带条件的单列查询，断言 SQL、绑定值和投影。评估官方 Kotlin 表达式可复用范围，记录需要适配的接口。不能依赖 APT 表类、反射访问 Kotlin `internal` 实现或调用同步终结方法。
 - [ ] **KT04a 恢复隐式子查询使用的 JVM 签名**（约 100 行，另计机械改名）\
@@ -447,13 +447,14 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 ```sh
 ./gradlew :jimmer-reactive-sql:test
+./gradlew :jimmer-reactive-sql-test:jimmer-reactive-sql-test-kotlin:check
 ./gradlew :jimmer-reactive-vertx:test --tests '*ReactiveQueryCompilationTest' --tests '*GeneratedModelTest'
 ./gradlew :jimmer-reactive-vertx:test
 ./gradlew build
 ```
 
 1. **API 与作用域。** Client 便捷方法和 `getEntities()` 使用相同的连接作用域，过期的绑定连接会使查询和命令失败。编译测试覆盖同步终结方法及 JDBC 连接不能传入公开 API。[编译测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveQueryCompilationTest.java) · [连接作用域](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/BoundClientTest.java)
-2. **Java 模型。** 同版本官方 APT 生成的 Draft、Table、Fetcher 能编译使用，生成表基类来源唯一。此次验收运行 Java 测试，KSP 另见 KT 阶段。[GeneratedModelTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/GeneratedModelTest.java)
+2. **模型生成。** 同版本官方 APT 生成的 Draft、Table、Fetcher 能编译使用，生成表基类来源唯一。KSP 消费模块独立验证 Kotlin 模型的生成、类路径和加载状态。[GeneratedModelTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/GeneratedModelTest.java)
 3. **真库行为。** 查询用固定数据和预期 SQL、参数、字段加载状态与对象图验收。保存以写入顺序、受影响行以及另一条连接能否观察到提交或回滚为准。命令级 `setTransactionRequired(false)` 覆盖 Client 的严格模式，调用方已开启的事务仍能回滚。[Book 查询](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresBookQueryTest.java) · [事务覆盖和回滚](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTransactionTest.java)
 
 ### PostgreSQL 真库测试

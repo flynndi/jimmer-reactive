@@ -12,7 +12,7 @@
 
 | 事项 | 采用的方案 | 实现约束 |
 | --- | --- | --- |
-| 上游复用 | 保留官方生成模型所依赖的包与签名，优先复用 Table、Fetcher、AST、方言、映射与保存规则 | Java APT 消费端验证生成类型的唯一来源。KSP 和 Kotlin DSL 另设验收 |
+| 上游复用 | 保留官方生成模型所依赖的包与签名，优先复用 Table、Fetcher、AST、方言、映射与保存规则 | Java APT 和 Kotlin KSP 消费端分别检查模型与 SQL 类的来源。Kotlin 查询 DSL 按场景验收 |
 | API | `ReactiveJSqlClient`、`ReactiveEntities` 和响应式命令提供用户入口，终结操作返回 `CompletionStage` | 客户端的构建、查询、关联加载及保存路径只通过响应式连接访问数据库 |
 | 执行与驱动 | 核心返回 JDK `CompletionStage`，首个驱动适配器为 `jimmer-reactive-vertx` | PostgreSQL 优先。核心不依赖 Vert.x、Mutiny、Reactor、Quarkus 或 Spring |
 | 事务 | 框架控制事务边界。写入是否要求事务沿用 Jimmer 配置 | 一次操作复用同一连接，级联保存不自动开启事务 |
@@ -25,7 +25,7 @@
 
 为了让已有 Jimmer 用户沿用熟悉的类型、DSL 写法和查询行为，每项新功能都应先检查上游是否已有语义相符的类、接口或扩展点。公共 API 优先接收原生 Table、Predicate、Fetcher、View 等类型。只构造查询的接口可以直接继承，例如响应式根查询继承 `MutableQuery`，已有接收该接口的业务方法即可用于两种客户端。链式方法保留响应式返回类型。
 
-**上游兼容约束限定在模型生成。** 当前阶段用官方 Java APT 生成并编译实体、Draft、Table、Fetcher 和使用到的 DTO。生成物依赖的包名、类型及方法签名需要保留。KSP 生成与编译列入后续 Kotlin 阶段。上游 JDBC 测试可以帮助理解预期行为；本项目将相关断言写到响应式用例中，独立决定内部类、方法签名和执行流程。
+**上游兼容约束限定在模型生成。** 官方 Java APT 覆盖实体、Draft、Table、Fetcher 和使用到的 DTO。官方 KSP 在独立 Kotlin 消费模块中生成实体的 Draft、属性表达式和 Fetcher DSL。生成物依赖的包名、类型及方法签名需要保留。上游 JDBC 测试可以帮助理解预期行为；本项目将相关断言写到响应式用例中，独立决定内部类、方法签名和执行流程。
 
 复用以行为和类型契约兼容为前提。遇到同步返回值、显式 JDBC 连接、依赖当前线程的草稿上下文，或必须等待上一条 SQL 才能安排下一步的操作，可以采用独立的响应式接口与实现。连接借还、取消和外部事务都按响应式连接的真实生命周期处理。
 
@@ -88,14 +88,15 @@ flowchart BT
 
 动态字符串解析入口 [FetcherCompiler](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/compiler/FetcherCompiler.java) 需要 `org.antlr:antlr4-runtime`。SQL 模块只在编译和测试时引入它。使用动态解析的应用应显式添加与 [ANTLR 工具版本](../gradle/libs.versions.toml) 一致的运行库。APT/KSP 生成的强类型 Fetcher 无需这项依赖。
 
-SQL 模块的单元测试覆盖模型、SQL 规则、连接与执行契约，Vert.x 测试从 Java API 验证 PostgreSQL 查询和保存。测试模型使用官方 APT。
+SQL 模块的单元测试覆盖模型、SQL 规则、连接与执行契约，Vert.x 测试从 Java API 验证 PostgreSQL 查询和保存。Java 测试模型使用官方 APT。
 
-`jimmer-reactive-sql-test` 聚合以下两个 SQL 测试模型模块，供 SQL 规则与响应式查询测试使用，不参与正式库发布。
+`jimmer-reactive-sql-test` 聚合 Java 测试模型与 Kotlin 消费端，供模型生成和响应式行为测试使用。
 
 | 测试辅助项目 | 单独编译的原因 |
 | --- | --- |
 | `jimmer-reactive-sql-test-model-base` | 先编译 `DocumentedBase`，让 [DtoDocumentationTest](../jimmer-reactive-sql/src/test/java/org/babyfish/jimmer/sql/dto/DtoDocumentationTest.java) 验证从已编译依赖中继承属性文档的行为 |
-| `jimmer-reactive-sql-test-model` | 编译测试实体和 DTO，生成 Table、Fetcher、Draft 等供 SQL 测试使用。两个辅助项目都只经 `testImplementation` 进入 SQL 测试类路径 |
+| `jimmer-reactive-sql-test-model` | 编译测试实体和 DTO，生成 Table、Fetcher、Draft 等供 SQL 测试使用。两个 Java 辅助项目都只经 `testImplementation` 进入 SQL 测试类路径 |
+| `jimmer-reactive-sql-test-kotlin` | 独立用 KSP 编译 Kotlin 实体，检查编译及运行类路径上的 SQL 实现，执行生成模型的加载状态测试 |
 
 ### 应用与测试的两条依赖路径
 
@@ -128,11 +129,11 @@ SQL 模块通过 `api` 提供 `jackson-annotations`，供生成的 Draft 编译�
 
 普通查询可以在没有 Jackson Databind 与 PostgreSQL JDBC 驱动时构建。响应式 Builder 创建客户端，为共享的标量转换服务提供延迟的 JSON 编解码器。使用 Jimmer 默认序列化器读写 `@Serialized` 属性时才解析 Databind。[Builder](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveJSqlClientBuilder.java) · [DeferredJsonCodec](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/DeferredJsonCodec.java)
 
-以下是计划验证的 Kotlin 实体模块配置，需要启用 KSP 插件。官方 Kotlin 扩展提供生成代码需要的 `org.babyfish.jimmer.sql.kt` 类型。排除其传递引入的官方 Java SQL 实现，其他依赖路径也应做同样检查。
+Kotlin 实体模块启用 KSP 插件，直接依赖响应式 SQL 和官方 Kotlin 扩展提供的 `org.babyfish.jimmer.sql.kt` 类型。排除官方扩展传递引入的 Java SQL 实现。示例使用 Kotlin 2.1.20 与 KSP 2.1.20-2.0.0。[已验证的消费端配置](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/build.gradle.kts)
 
 ```kotlin
 dependencies {
-    implementation("io.github.flynndi:jimmer-reactive-vertx:0.1-preview")
+    implementation("io.github.flynndi:jimmer-reactive-sql:0.1-preview")
     implementation("org.babyfish.jimmer:jimmer-sql-kotlin:0.12.6") {
         exclude(group = "org.babyfish.jimmer", module = "jimmer-sql")
     }
@@ -142,11 +143,11 @@ dependencies {
 
 ### Kotlin 兼容计划
 
-当前交付 Java 客户端，Java APT 消费端是本阶段的生成代码验收。后续 Kotlin 入口将复用 `jimmer-reactive-sql` 的查询计划、行映射、关联加载和连接管理。KSP 模型编译、Kotlin DSL 与协程列入 KT 阶段。
+Kotlin 可以使用 Java APT 模型调用 `ReactiveJSqlClient`。纯 Kotlin 实体通过官方 KSP 在独立模块中编译。直接对这类实体构造和执行响应式查询从 KT04 开始，协程入口在 KT05 接入。后续 Kotlin 入口复用 SQL 模块的查询计划、行映射和连接管理。
 
 | 使用方式 | 入口与执行结果 | 当前状态 |
 | --- | --- | --- |
-| Java，或 Kotlin 调用 Java API | `ReactiveJSqlClient`，查询返回 `CompletionStage<List<R>>` | Java APT 已验证。Kotlin 调用同一 Java 模型待验收 |
+| Java，或 Kotlin 调用 Java API | `ReactiveJSqlClient`，查询返回 `CompletionStage<List<R>>` | Java APT 与 Kotlin 调用 Java Table 的异步查询已验证 |
 | Quarkus 的 Java DSL | `MutinyJSqlClient`，查询返回 `Uni<List<R>>` | 已提供，可通过 CDI 注入 |
 | Quarkus 的 Kotlin DSL | `MutinyKSqlClient`，查询返回 `Uni<List<R>>` | Kotlin DSL 接入前预留此名称 |
 | Kotlin 原生 DSL | `ReactiveKSqlClient`，通过 `suspend` 返回 `List<R>` | 未来 KT 阶段评估独立的 Kotlin 适配器 |
@@ -169,7 +170,7 @@ suspend fun names(client: ReactiveKSqlClient): List<String> =
 
 #### Kotlin DSL 的二进制兼容性
 
-`jimmer-ksp:0.12.6` 生成的模型能否编译，与官方 `jimmer-sql-kotlin:0.12.6` 能否在响应式 SQL 上运行，需要分别验收。排除官方 `jimmer-sql` 可以避免同名类重复。用 `javap` 检查发布的 Kotlin JAR 可以看到，`table.books { … }` 触发的 `KImplicitSubQueryTableImpl` 在构造时就初始化 `subQueries` 和 `wildSubQueries`，即使回调只比较书名，也会解析下面两个签名。[上游隐式子查询](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql-kotlin/src/main/kotlin/org/babyfish/jimmer/sql/kt/ast/table/impl/KImplicitSubQueryTableImpl.kt)
+KT03 已用 `jimmer-ksp:0.12.6` 处理标量实体，Kotlin 编译器成功编译生成代码。官方 `jimmer-sql-kotlin:0.12.6` 的预编译查询 DSL 与响应式 SQL 的链接由 KT04 起逐项验证。排除官方 `jimmer-sql` 可以避免同名类重复。用 `javap` 检查发布的 Kotlin JAR 可以看到，`table.books { … }` 触发的 `KImplicitSubQueryTableImpl` 在构造时就初始化 `subQueries` 和 `wildSubQueries`，即使回调只比较书名，也会解析下面两个签名。[上游隐式子查询](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql-kotlin/src/main/kotlin/org/babyfish/jimmer/sql/kt/ast/table/impl/KImplicitSubQueryTableImpl.kt)
 
 ```text
 AbstractMutableStatementImpl.getSqlClient:()Lorg/babyfish/jimmer/sql/runtime/JSqlClientImplementor;
@@ -232,7 +233,7 @@ Fetcher 的字段过滤回调还需要单独适配。官方 `JavaFieldFilter.app
 | [Entities](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/Entities.java) | `find*`、`delete`、`deleteAll` | 18 |
 | [Associations](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/main/java/org/babyfish/jimmer/sql/Associations.java#L43) | 直接执行的插入、替换、保存和删除方法 | 15 |
 
-统计包含默认方法和带 JDBC 连接的重载，排除继承方法、配置和命令工厂。79 衡量的是逐项对齐时需要审查的范围，实际异步签名可以通过绑定连接、共用默认实现等方式合并。把异步入口分散到原接口会扩大上游同步时的审查范围。生成代码依赖的签名随上游版本核对。Java APT 与计划中的 Kotlin/KSP 消费端分别验证。
+统计包含默认方法和带 JDBC 连接的重载，排除继承方法、配置和命令工厂。79 衡量的是逐项对齐时需要审查的范围，实际异步签名可以通过绑定连接、共用默认实现等方式合并。把异步入口分散到原接口会扩大上游同步时的审查范围。生成代码依赖的签名随上游版本核对。Java APT 与 Kotlin/KSP 消费端分别验证。
 
 ## 查询与保存
 

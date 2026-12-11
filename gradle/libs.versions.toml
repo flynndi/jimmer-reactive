@@ -8,6 +8,7 @@ jetbrainsAnnotations = "24.0.0"
 jimmer = "0.12.6"
 junit = "5.13.4"
 kotlin = "2.1.20"
+ksp = "2.1.20-2.0.0"
 lombok = "1.18.38"
 quarkus = "4.0.1"
 slf4j = "2.0.13"
@@ -23,6 +24,8 @@ javax-validation-api = { module = "javax.validation:validation-api", version.ref
 jetbrains-annotations = { module = "org.jetbrains:annotations", version.ref = "jetbrainsAnnotations" }
 jimmer-apt = { module = "org.babyfish.jimmer:jimmer-apt", version.ref = "jimmer" }
 jimmer-core = { module = "org.babyfish.jimmer:jimmer-core", version.ref = "jimmer" }
+jimmer-ksp = { module = "org.babyfish.jimmer:jimmer-ksp", version.ref = "jimmer" }
+jimmer-sql-kotlin = { module = "org.babyfish.jimmer:jimmer-sql-kotlin", version.ref = "jimmer" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
@@ -46,5 +49,6 @@ jackson = ["jackson-annotations", "jackson3-databind", "jackson2-databind"]
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 quarkus-application = { id = "io.quarkus", version.ref = "quarkus" }
 quarkus-extension = { id = "io.quarkus.extension", version.ref = "quarkus" }
