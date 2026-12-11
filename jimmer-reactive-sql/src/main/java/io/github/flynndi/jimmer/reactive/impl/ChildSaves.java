@@ -3,7 +3,6 @@ package io.github.flynndi.jimmer.reactive.impl;
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.meta.ImmutableProp;
-import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.runtime.DraftSpi;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
@@ -11,22 +10,14 @@ import org.babyfish.jimmer.runtime.Internal;
 import org.babyfish.jimmer.sql.DissociateAction;
 import org.babyfish.jimmer.sql.OneToMany;
 import org.babyfish.jimmer.sql.ast.impl.mutation.InsertPlan;
-import org.babyfish.jimmer.sql.ast.impl.AstContext;
-import org.babyfish.jimmer.sql.ast.impl.query.FilterLevel;
-import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
-import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
-import org.babyfish.jimmer.sql.ast.impl.render.ComparisonPredicates;
-import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
 import org.babyfish.jimmer.sql.ast.mutation.AffectedTable;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
-import org.babyfish.jimmer.sql.ast.mutation.QueryReason;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
-import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.exception.SaveException;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
-import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
+import org.babyfish.jimmer.sql.runtime.MutationPath;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jspecify.annotations.Nullable;
 
 import java.util.*;
@@ -37,7 +28,7 @@ import java.util.function.Consumer;
 /** One loaded inverse FK collection. All child insert shapes are checked before writing the root. */
 record ChildSaves<E>(
         E original, E root, ImmutableProp list, List<Child> children, Set<Long> retained,
-        AssociatedSaveMode mode, ReactiveJSqlClientImplementor client
+        AssociatedSaveMode mode, ReactiveChildTableOperator table
 ) {
     private record Child(ImmutableSpi entity, @Nullable InsertPlan insert) {}
 
@@ -58,12 +49,21 @@ record ChildSaves<E>(
         }
         var fk = list.getMappedBy();
         var mode = options.associatedMode();
-        if (mode != AssociatedSaveMode.APPEND && !(mode == AssociatedSaveMode.REPLACE && fk.isNullable() &&
-                fk.getDissociateAction() == DissociateAction.SET_NULL)) {
-            throw new UnsupportedOperationException("Expected APPEND or a nullable SET_NULL association for REPLACE: " + list);
+        var action = mode == AssociatedSaveMode.APPEND ? DissociateAction.LAX : dissociation(client, list);
+        if (mode != AssociatedSaveMode.APPEND && (mode != AssociatedSaveMode.REPLACE ||
+                action == DissociateAction.SET_NULL && !fk.isNullable())) {
+            throw new UnsupportedOperationException("Unsupported child save mode or dissociation action for " + list);
         }
         var type = list.getTargetType();
-        if (!(client.getDialect() instanceof PostgresDialect) || type.getLogicalDeletedInfo() != null ||
+        if (action == DissociateAction.DELETE) {
+            boolean hasDependents = client.getEntityManager().getAllBackProps(type).stream()
+                    .anyMatch(back -> !back.isRemote() && back.getMappedBy() == null);
+            if (hasDependents || type.getProps().values().stream().anyMatch(ImmutableProp::isMiddleTableDefinition)) {
+                throw new UnsupportedOperationException("Only leaf children can be deleted upon dissociation: " + type);
+            }
+        }
+        if (!(client.getDialect() instanceof PostgresDialect) ||
+                type.getLogicalDeletedInfo() != null && action != DissociateAction.DELETE ||
                 type.getInheritanceInfo() != null || type.getVersionProp() != null || !type.getMappedIds().isEmpty() ||
                 !(fk.getStorage(client.getMetadataStrategy()) instanceof SingleColumn) ||
                 Classes.boxTypeOf(type.getIdProp().getReturnClass()) != Long.class ||
@@ -95,12 +95,27 @@ record ChildSaves<E>(
             ImmutableSpi pending = edit(child, d -> d.__set(fk.getId(), placeholder));
             children.add(new Child(child, InsertPlan.prepare(client, pending, fk)));
         }
-        if (mode == AssociatedSaveMode.REPLACE || children.size() > retained.size()) {
+        if (mode == AssociatedSaveMode.REPLACE || children.size() > retained.size() ||
+                !retained.isEmpty() && isTransferable(client, list)) {
             ReactiveSaveOptions.validateEntityListeners(client, type);
         }
         var prop = list;
         return new ChildSaves<>(original, edit(original, d -> d.__unload(prop.getId())), prop,
-                List.copyOf(children), Set.copyOf(retained), mode, client);
+                List.copyOf(children), Collections.unmodifiableSet(retained), mode, new ReactiveChildTableOperator(client, list, action));
+    }
+
+    static DissociateAction dissociation(ReactiveJSqlClientImplementor client, ImmutableProp list) {
+        var action = list.getMappedBy().getDissociateAction();
+        return action != DissociateAction.NONE ? action :
+                client.isDefaultDissociationActionCheckable() ? DissociateAction.CHECK : DissociateAction.LAX;
+    }
+
+    static boolean isTransferable(ReactiveJSqlClientImplementor client, ImmutableProp list) {
+        return switch (list.getTargetTransferMode()) {
+            case ALLOWED -> true;
+            case NOT_ALLOWED -> false;
+            default -> client.isTargetTransferable();
+        };
     }
 
     CompletionStage<SimpleSaveResult<E>> finish(StatementExecution statements, SimpleSaveResult<E> saved) {
@@ -109,31 +124,45 @@ record ChildSaves<E>(
         }
         var parent = (ImmutableSpi) saved.getModifiedEntity();
         long parentId = (Long) parent.__get(parent.__type().getIdProp().getId());
-        CompletionStage<Set<Long>> oldIds = mode == AssociatedSaveMode.REPLACE || !retained.isEmpty() ?
-                lockForReplacement(statements, parentId).thenCompose(ignored -> oldIds(statements, parentId)) :
-                CompletableFuture.completedFuture(Set.of());
+        var oldIds = table.existingChildren(statements, parentId, retained, mode == AssociatedSaveMode.REPLACE);
         return oldIds.thenCompose(old -> {
-            if (!old.containsAll(retained)) {
-                throw new IllegalArgumentException("Existing children must already belong to the parent for " + list);
-            }
             var stale = new LinkedHashSet<>(old);
             stale.removeAll(retained);
-            var modified = new ArrayList<ImmutableSpi>(children.size());
-            Object backReference = ImmutableObjects.makeIdOnly(parent.__type(), parentId);
-            CompletionStage<Void> stage = CompletableFuture.completedFuture(null);
-            for (var child : children) {
-                stage = stage.thenCompose(ignored -> saveChild(statements, child, parentId, backReference)
-                        .thenAccept(modified::add));
+            var path = MutationPath.root(parent.__type()).to(list);
+            if (table.action() == DissociateAction.CHECK && !stale.isEmpty()) {
+                throw new SaveException.CannotDissociateTarget(path, "Cannot dissociate children of " + list + ": " + stale);
             }
-            return stage.thenCompose(ignored -> detach(statements, parentId, stale)).thenApply(detached -> {
-                var counts = new LinkedHashMap<>(saved.getAffectedRowCountMap());
-                int writes = children.size() - retained.size() + detached;
-                if (writes > 0) {
-                    counts.merge(AffectedTable.of(list.getTargetType()), writes, Integer::sum);
+            var moved = new LinkedHashSet<>(retained);
+            moved.removeAll(old);
+            return table.transfer(statements, parentId, path, moved).thenCompose(transferred ->
+                    writeChildren(statements, saved, parentId, old, transferred, stale));
+        });
+    }
+
+    private CompletionStage<SimpleSaveResult<E>> writeChildren(StatementExecution statements, SimpleSaveResult<E> saved,
+            long parentId, Set<Long> old, Set<Long> transferred, Set<Long> stale) {
+        var modified = new ArrayList<ImmutableSpi>(children.size());
+        var parent = (ImmutableSpi) saved.getModifiedEntity();
+        Object backReference = ImmutableObjects.makeIdOnly(parent.__type(), parentId);
+        CompletionStage<Void> stage = CompletableFuture.completedFuture(null);
+        for (var child : children) {
+            if (child.insert() == null) {
+                var id = (Long) child.entity().__get(list.getTargetType().getIdProp().getId());
+                if (!old.contains(id) && !transferred.contains(id)) {
+                    continue;
                 }
-                E result = edit(saved.getModifiedEntity(), d -> d.__set(list.getId(), modified));
-                return new SimpleSaveResult<>(counts, original, result);
-            });
+            }
+            stage = stage.thenCompose(ignored -> saveChild(statements, child, parentId, backReference)
+                    .thenAccept(modified::add));
+        }
+        return stage.thenCompose(ignored -> table.disconnect(statements, parentId, stale, modified)).thenApply(detached -> {
+            var counts = new LinkedHashMap<>(saved.getAffectedRowCountMap());
+            int writes = children.size() - retained.size() + transferred.size() + detached;
+            if (writes > 0) {
+                counts.merge(AffectedTable.of(list.getTargetType()), writes, Integer::sum);
+            }
+            E result = edit(saved.getModifiedEntity(), d -> d.__set(list.getId(), modified));
+            return new SimpleSaveResult<>(counts, original, result);
         });
     }
 
@@ -145,57 +174,6 @@ record ChildSaves<E>(
             d.__set(list.getTargetType().getIdProp().getId(), id);
             d.__set(list.getMappedBy().getId(), backReference);
         }));
-    }
-
-    private CompletionStage<Void> lockForReplacement(StatementExecution statements, long parentId) {
-        if (mode != AssociatedSaveMode.REPLACE || !statements.connection().isTransactionActive()) {
-            return CompletableFuture.completedFuture(null);
-        }
-        // Under READ COMMITTED read the child set in a separate statement after any lock wait.
-        var query = ownershipQuery(((ImmutableSpi) root).__type());
-        Table<?> table = query.getTable();
-        var id = table.<Long>getId();
-        query.where(id.eq(parentId));
-        var plan = QueryPlan.prepare(query.select(id).forUpdate());
-        return statements.select(plan).thenAccept(rows -> {
-            if (rows.rows().size() != 1) {
-                throw new IllegalStateException("Missing parent for " + list);
-            }
-        });
-    }
-
-    private CompletionStage<Set<Long>> oldIds(StatementExecution statements, long ownerId) {
-        var query = ownershipQuery(list.getTargetType());
-        Table<?> table = query.getTable();
-        query.where(table.<Long>getAssociatedId(list.getMappedBy()).eq(ownerId));
-        var plan = QueryPlan.prepare(query.select(table.<Long>getId()));
-        return statements.select(plan).thenApply(result -> {
-            Set<Long> ids = new LinkedHashSet<>();
-            for (var row : result.rows()) {
-                ids.add((Long) row.get(0));
-            }
-            return ids;
-        });
-    }
-
-    private MutableRootQueryImpl<Table<?>> ownershipQuery(ImmutableType type) {
-        return new MutableRootQueryImpl<>(client, type,
-                ExecutionPurpose.command(QueryReason.TARGET_NOT_TRANSFERABLE), FilterLevel.IGNORE_ALL);
-    }
-
-    private CompletionStage<Integer> detach(StatementExecution statements, long ownerId, Set<Long> stale) {
-        if (mode != AssociatedSaveMode.REPLACE || stale.isEmpty()) {
-            return CompletableFuture.completedFuture(0);
-        }
-        var strategy = client.getMetadataStrategy();
-        var type = list.getTargetType();
-        var fk = list.getMappedBy().<SingleColumn>getStorage(strategy).getName();
-        var sql = SqlBuilder.withVariablePositions(new AstContext(client));
-        sql.sql("update ").sql(type.getTableName(strategy)).sql(" set ").sql(fk)
-                .sql(" = null where ").sql(fk).sql(" = ").rawVariable(ownerId).sql(" and ");
-        ComparisonPredicates.renderIn(false, false, ValueGetter.valueGetters(client, type.getIdProp()), stale, sql);
-        var plan = sql.build();
-        return statements.update(plan.get_1(), plan.get_3(), plan.get_2());
     }
 
     private static <T> T edit(T original, Consumer<DraftSpi> change) {

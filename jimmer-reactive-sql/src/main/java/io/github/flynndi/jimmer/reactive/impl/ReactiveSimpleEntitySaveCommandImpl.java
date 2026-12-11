@@ -10,6 +10,7 @@ import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
+import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
 import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.CompletableFuture;
@@ -87,7 +88,10 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
                 statements.checkTransaction(options.transactionRequired());
                 return SaveErrors.execute(statements, execution.client(), diagnosticEntity, options.mode(),
                         options.constraintViolationTranslatable(), () -> {
-                            var saved = write.apply(statements);
+                            var saved = client.getIdOnlyTargetCheckingLevel() == IdOnlyTargetCheckingLevel.NONE ?
+                                    write.apply(statements) :
+                                    ReactiveIdOnlyTargetChecker.check(client, statements, (ImmutableSpi) entity)
+                                            .thenCompose(ignored -> write.apply(statements));
                             if (children != null) {
                                 saved = saved.thenCompose(result -> children.finish(statements, result));
                             }

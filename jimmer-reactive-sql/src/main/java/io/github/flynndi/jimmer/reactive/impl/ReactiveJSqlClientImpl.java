@@ -40,11 +40,11 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     ReactiveJSqlClientImpl(
             Dialect dialect, EntityManager entityManager, Collection<Filter<?>> filters,
-            Options options,
+            ReactiveJSqlClientBuilder.Options options,
             ReactiveConnectionManager manager, ReactiveExecutor executor,
-            ScalarProviderManager scalarProviders
+            ScalarProviderManager scalarProviders, MetadataStrategy metadataStrategy
     ) {
-        metadata = new Metadata(dialect, entityManager, filters, options, scalarProviders);
+        metadata = new Metadata(dialect, entityManager, filters, options, scalarProviders, metadataStrategy);
         readers = new ReaderManager(this);
         execution = new QueryExecution(this, manager, executor, null);
         entities = new ReactiveEntitiesImpl(execution);
@@ -181,62 +181,97 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     @Override
     public ReferenceFetchType getDefaultReferenceFetchType() {
-        return ReferenceFetchType.SELECT;
+        return metadata.options.defaultReferenceFetchType;
     }
 
     @Override
     public SqlFormatter getSqlFormatter() {
-        return SqlFormatter.SIMPLE;
+        return metadata.options.sqlFormatter;
+    }
+
+    @Override
+    public boolean isSqlLoggingEnabled() {
+        return metadata.options.sqlLoggingEnabled;
+    }
+
+    @Override
+    public List<String> getExecutorContextPrefixes() {
+        return metadata.options.executorContextPrefixes;
     }
 
     @Override
     public ZoneId getZoneId() {
-        return metadata.zoneId;
+        return metadata.options.zoneId;
     }
 
     @Override
     public int getMaxJoinFetchDepth() {
-        return metadata.options.maxJoinFetchDepth();
+        return metadata.options.maxJoinFetchDepth;
     }
 
     @Override
     public int getDefaultBatchSize() {
-        return metadata.options.defaultBatchSize();
+        return metadata.options.defaultBatchSize;
     }
 
     @Override
     public int getDefaultListBatchSize() {
-        return metadata.options.defaultListBatchSize();
+        return metadata.options.defaultListBatchSize;
     }
 
     @Override
     public int getOffsetOptimizingThreshold() {
-        return Integer.MAX_VALUE;
+        return metadata.options.offsetOptimizingThreshold;
     }
 
     @Override
     public boolean isMutationTransactionRequired() {
-        return metadata.options.mutationTransactionRequired();
+        return metadata.options.mutationTransactionRequired;
+    }
+
+    @Override
+    public boolean isDefaultDissociationActionCheckable() {
+        return metadata.options.defaultDissociationActionCheckable;
+    }
+
+    @Override
+    public boolean isDissociationLogicalDeleteEnabled() {
+        return metadata.options.dissociationLogicalDeleteEnabled;
+    }
+
+    @Override
+    public int getMaxCommandJoinCount() {
+        return metadata.options.maxCommandJoinCount;
+    }
+
+    @Override
+    public IdOnlyTargetCheckingLevel getIdOnlyTargetCheckingLevel() {
+        return metadata.options.idOnlyTargetCheckingLevel;
+    }
+
+    @Override
+    public boolean isTargetTransferable() {
+        return metadata.options.targetTransferable;
     }
 
     @Override
     public boolean isConstraintViolationTranslatable() {
-        return metadata.options.constraintViolationTranslatable();
+        return metadata.options.constraintViolationTranslatable;
     }
 
     @Override
     public boolean isReverseSortOptimizationEnabled() {
-        return false;
+        return metadata.options.reverseSortOptimizationEnabled;
     }
 
     @Override
     public boolean isInListPaddingEnabled() {
-        return metadata.options.inListPaddingEnabled();
+        return metadata.options.inListPaddingEnabled;
     }
 
     @Override
     public boolean isExpandedInListPaddingEnabled() {
-        return metadata.options.expandedInListPaddingEnabled();
+        return metadata.options.expandedInListPaddingEnabled;
     }
 
     @Override
@@ -244,16 +279,11 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         return "";
     }
 
-    record Options(int maxJoinFetchDepth, int defaultBatchSize, int defaultListBatchSize,
-                   boolean inListPaddingEnabled, boolean expandedInListPaddingEnabled,
-                   boolean mutationTransactionRequired, boolean constraintViolationTranslatable) {}
-
     private static final class Metadata {
 
         private final Dialect dialect;
         private final EntityManager entityManager;
-        private final Options options;
-        private final ZoneId zoneId = ZoneId.systemDefault();
+        private final ReactiveJSqlClientBuilder.Options options;
         private final FilterManager filterManager;
         private final ScalarProviderManager scalarProviders;
         private final MetadataStrategy metadataStrategy;
@@ -262,20 +292,16 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
         Metadata(
                 Dialect dialect, EntityManager entityManager, Collection<Filter<?>> filters,
-                Options options, ScalarProviderManager scalarProviders
+                ReactiveJSqlClientBuilder.Options options, ScalarProviderManager scalarProviders, MetadataStrategy metadataStrategy
         ) {
             this.dialect = dialect;
             this.entityManager = entityManager != null ? entityManager : EntityManager.fromResources(null, null);
             this.options = options;
             this.scalarProviders = scalarProviders;
-            metadataStrategy = new MetadataStrategy(
-                    DatabaseSchemaStrategy.IMPLICIT, DefaultDatabaseNamingStrategy.UPPER_CASE,
-                    dialect.isForeignKeySupported() ? ForeignKeyStrategy.REAL : ForeignKeyStrategy.FORCED_FAKE,
-                    dialect, scalarProviders, MetaStringResolver.NO_OP
-            );
+            this.metadataStrategy = metadataStrategy;
             this.entityManager.validate(metadataStrategy);
             filterManager = new FilterManager(
-                    new LogicalDeletedFilterProvider(LogicalDeletedBehavior.DEFAULT, Map.of(), Map.of(), ""),
+                    new LogicalDeletedFilterProvider(options.logicalDeletedBehavior, Map.of(), Map.of(), ""),
                     List.copyOf(filters), Set.of()
             );
             filterManager.validateAssociations(this.entityManager, "");

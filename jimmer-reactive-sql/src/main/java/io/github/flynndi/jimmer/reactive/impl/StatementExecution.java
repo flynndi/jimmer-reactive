@@ -6,6 +6,7 @@ import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import org.babyfish.jimmer.sql.ast.impl.mutation.InsertPlan;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -13,7 +14,8 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
 
 /** All statements of one operation share the same connection and cancellation signal. */
-record StatementExecution(ReactiveConnection connection, ReactiveExecutor executor, BooleanSupplier cancelled) {
+record StatementExecution(ReactiveConnection connection, ReactiveExecutor executor, BooleanSupplier cancelled,
+                          @Nullable ReactiveSqlLog log) {
 
     void checkTransaction(boolean required) {
         if (required && !connection.isTransactionActive()) {
@@ -28,6 +30,9 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
     CompletionStage<List<ReactiveResultSet>> insertBatch(InsertPlan.Template plan, List<List<Object>> rows) {
         checkCancelled();
         String sql = connection.renderSql(plan.sql(), plan.variablePositions(), rows.getFirst().size());
+        if (log != null) {
+            log.batch(plan.sql(), plan.variablePositions(), rows);
+        }
         return executor.selectBatch(connection, sql, rows).thenApply(results -> {
             checkCancelled();
             return results;
@@ -47,6 +52,9 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
     CompletionStage<ReactiveResultSet> select(String sql, List<Integer> positions, List<Object> variables) {
         checkCancelled();
         String rendered = connection.renderSql(sql, positions, variables.size());
+        if (log != null) {
+            log.statement(sql, positions, variables);
+        }
         // Drain the driver's stage before release, but do not map cancelled rows or schedule more SQL.
         return executor.select(connection, rendered, variables).thenApply(rows -> {
             checkCancelled();
@@ -57,6 +65,9 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
     CompletionStage<Integer> update(String sql, List<Integer> positions, List<Object> variables) {
         checkCancelled();
         String rendered = connection.renderSql(sql, positions, variables.size());
+        if (log != null) {
+            log.statement(sql, positions, variables);
+        }
         return executor.update(connection, rendered, variables).thenApply(count -> {
             checkCancelled();
             return count;

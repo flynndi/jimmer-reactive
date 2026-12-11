@@ -1,6 +1,7 @@
 // Jimmer Reactive: Keep query construction and rendering independent of JDBC execution.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import org.babyfish.jimmer.meta.EmbeddedLevel;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
@@ -13,8 +14,11 @@ import org.babyfish.jimmer.sql.ast.table.spi.KTable;
 import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
 import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
+import org.babyfish.jimmer.sql.fetcher.Field;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherImplementor;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
+import org.babyfish.jimmer.sql.fetcher.impl.JoinFetchFieldVisitor;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.TupleCreator;
 
 import java.util.Collections;
@@ -279,7 +283,7 @@ class TypedQueryData {
         );
     }
 
-    public PropExpressionImplementor<?> getIdOnlyExpression() {
+    public PropExpressionImplementor<?> getIdOnlyExpression(ReactiveJSqlClientImplementor sqlClient) {
         if (idOnlyExpressionResolved) {
             return idOnlyExpression;
         }
@@ -287,9 +291,8 @@ class TypedQueryData {
         if (selections.size() == 1) {
             Selection<?> selection = selections.get(0);
             Table<?> table = null;
-            if (selection instanceof FetcherSelection<?>) {
-                Fetcher<?> fetcher = ((FetcherSelection<?>) selection).getFetcher();
-                if (hasNonIdFieldOrTypeBranch(fetcher)) {
+            if (selection instanceof FetcherSelection<?> projection) {
+                if (projection.getEmbeddedPropExpression() == null && canOptimizeFetcher(projection.getFetcher(), sqlClient)) {
                     table = ((FetcherSelectionImpl<?>) selection).getTable();
                 }
             } else if (selection instanceof Table<?>){
@@ -297,7 +300,8 @@ class TypedQueryData {
             } else if (selection instanceof KTable) {
                 table = ((KTable<?>) selection).getImplementor();
             }
-            if (table != null && table.getImmutableType().getSelectableProps().size() > 1) {
+            if (table != null && table.getImmutableType().getInheritanceRoot() == null &&
+                    table.getImmutableType().getSelectableProps().size() > 1) {
                 idOnlyExpression = (PropExpressionImpl<?>)table.get(table.getImmutableType().getIdProp());
             }
         }
@@ -305,12 +309,19 @@ class TypedQueryData {
         return idOnlyExpression;
     }
 
-    private static boolean hasNonIdFieldOrTypeBranch(Fetcher<?> fetcher) {
-        if (fetcher.getFieldMap().size() > 1) {
-            return true;
+    private static boolean canOptimizeFetcher(Fetcher<?> fetcher, ReactiveJSqlClientImplementor sqlClient) {
+        // The outer select of the offset optimization can project only the root table's full columns.
+        if (fetcher.getFieldMap().size() <= 1 ||
+                fetcher instanceof FetcherImplementor<?> impl && !impl.__getTypeBranchFetcherMap().isEmpty()) {
+            return false;
         }
-        return fetcher instanceof FetcherImplementor<?> &&
-                !((FetcherImplementor<?>) fetcher).__getTypeBranchFetcherMap().isEmpty();
+        for (Field field : fetcher.getFieldMap().values()) {
+            if (JoinFetchFieldVisitor.isJoinField(field, sqlClient) ||
+                    field.getChildFetcher() != null && field.getProp().isEmbedded(EmbeddedLevel.SCALAR)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static List<Selection<?>> processSelections(List<Selection<?>> selections) {

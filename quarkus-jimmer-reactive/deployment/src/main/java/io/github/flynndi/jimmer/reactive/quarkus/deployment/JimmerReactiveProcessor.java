@@ -1,17 +1,24 @@
 package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveBuildTimeConfig;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveConfig;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveSqlClientCreator;
+import io.quarkus.arc.ActiveResult;
+import io.quarkus.arc.InjectableInstance;
 import io.quarkus.arc.deployment.SyntheticBeanBuildItem;
 import io.quarkus.datasource.common.runtime.DatabaseKind;
 import io.quarkus.deployment.annotations.BuildProducer;
 import io.quarkus.deployment.annotations.BuildStep;
 import io.quarkus.deployment.builditem.FeatureBuildItem;
+import io.quarkus.gizmo2.Const;
+import io.quarkus.gizmo2.desc.MethodDesc;
+import io.quarkus.reactive.datasource.deployment.ReactiveDataSourceBuildUtil;
 import io.quarkus.reactive.datasource.spi.ReactiveDataSourceBuildItem;
 import io.vertx.sqlclient.Pool;
 import jakarta.inject.Singleton;
 import org.jboss.jandex.ClassType;
+import org.jboss.jandex.ParameterizedType;
 
 import java.util.List;
 
@@ -23,21 +30,33 @@ class JimmerReactiveProcessor {
     }
 
     @BuildStep
-    void registerClient(List<ReactiveDataSourceBuildItem> dataSources,
-                        BuildProducer<SyntheticBeanBuildItem> beans) {
+    void registerClients(JimmerReactiveBuildTimeConfig config, List<ReactiveDataSourceBuildItem> dataSources,
+                         BuildProducer<SyntheticBeanBuildItem> beans) {
+        if (!config.enabled()) {
+            return;
+        }
         for (var dataSource : dataSources) {
-            if (dataSource.isDefault() && DatabaseKind.isPostgreSQL(dataSource.getDbKind())) {
-                beans.produce(SyntheticBeanBuildItem.configure(ReactiveJSqlClient.class)
-                        .scope(Singleton.class)
-                        .reserve(true)
-                        .priority(0)
-                        .unremovable()
-                        .addInjectionPoint(ClassType.create(Pool.class))
-                        .addInjectionPoint(ClassType.create(JimmerReactiveConfig.class))
-                        .creator(ReactiveSqlClientCreator.class)
-                        .done());
-                return;
+            if (!DatabaseKind.isPostgreSQL(dataSource.getDbKind())) {
+                continue;
             }
+            var name = dataSource.getName();
+            var qualifier = ReactiveDataSourceBuildUtil.qualifier(name);
+            beans.produce(SyntheticBeanBuildItem.configure(ReactiveJSqlClient.class)
+                    .scope(Singleton.class)
+                    .addQualifier(qualifier)
+                    .reserve(true)
+                    .priority(0)
+                    .unremovable()
+                    .param(ReactiveSqlClientCreator.DATA_SOURCE_NAME, name)
+                    .addInjectionPoint(ParameterizedType.create(InjectableInstance.class, ClassType.create(Pool.class)), qualifier)
+                    .addInjectionPoint(ClassType.create(JimmerReactiveConfig.class))
+                    .checkActive(generation -> {
+                        var body = generation.checkActiveMethod();
+                        body.return_(body.invokeStatic(MethodDesc.of(ReactiveSqlClientCreator.class, "checkActive",
+                                ActiveResult.class, String.class), Const.of(name)));
+                    })
+                    .creator(ReactiveSqlClientCreator.class)
+                    .done());
         }
     }
 }

@@ -342,7 +342,7 @@ CompletionStage<List<TreeNode>> roots = client.createQuery(node)
 | `saveCommand(entity).setMode(UPDATE_ONLY)` | 按 ID 或自然键定位行，仅更新已加载的列。显式 null 可以清空可空列；`inputNotNull = true` 的引用在首条 SQL 前报错。带版本号时将旧版本写入更新条件，冲突抛出 `SaveException.OptimisticLockError`。 |
 | `save(entity)` | 按 ID 或声明了 `@KeyUniqueConstraint` 的单列自然键，完整、无版本的输入可走 PostgreSQL 原生 `ON CONFLICT`。普通 `@Key` 先预查，命中后沿用已有 ID。跨事务并发写入同一自然键时，唯一性由数据库约束保证。 |
 | `saveEntitiesCommand(entities)` | 接受同类型的单表标量输入。`INSERT_ONLY` 复用 Jimmer 的 `Shape` 按已加载列分组，每组只渲染一次 SQL，每个输入独立绑定参数。Vert.x 批处理的每项必须返回一个 bigint ID。按输入顺序返回上游 `BatchSaveResult`。其他受支持的模式在同一连接上逐项执行。 |
-| 加载的一对多集合 | `APPEND` 等父 ID 返回后写新子项。已有子项可通过 ID 引用，必须已属于该父行。`REPLACE` 支持可空、声明 `@OnDissociate(SET_NULL)` 的外键，按差集解除关联。在外部事务内通过 Jimmer 查询的 `forUpdate()` 先锁住父行，再按外键读取旧集合。未加载集合保持原样。 |
+| 加载的一对多集合 | `APPEND` 等父 ID 返回后写新子项。ID 引用的跨父转移遵循关联和客户端的转移策略。`REPLACE` 按解关联动作检查遗留子项、保留现有关联、清空可空外键或删除叶子子项。在外部事务内先锁住父行。替换集合时由 `max-command-join-count` 和解关联动作决定是否先查子项 ID。 |
 | `saveCommand(entity).execute(fetcher)` | 用上游 `SaveShapeMatcher` 的内存匹配和裁剪规则投影已保存对象。关联过滤、排序、分页等条件由响应式保存命令检查。能确认字段覆盖和可见性时直接返回投影。否则在写入连接上按 ID 回查，忽略根用户过滤器，保留逻辑删除和关联过滤。原输入和写入影响行数保持不变。 |
 
 单条命令内的预查、写入和回查使用同一连接。需要让多条语句一起成功或回滚时，由调用方开启事务，并可用 `setTransactionRequired(true)` 检查。自动提交下发生错误，先前已提交的批组或父行会保留。
@@ -501,32 +501,68 @@ Future<ReactiveResultSet> result = pool.withTransaction(raw ->
 
 ## Quarkus 接入
 
-### 注入默认 PostgreSQL 客户端（K01–K02）
+### 注入默认与命名 PostgreSQL 客户端（K01–K02）
 
-应用引入扩展 runtime 和 `io.quarkus:quarkus-reactive-pg-client` 后，Quarkus 为默认响应式 PostgreSQL 数据源注册一个可由应用 Bean 覆盖的 `ReactiveJSqlClient`。应用可以直接注入客户端并使用 APT 生成的实体。
+应用引入扩展 runtime 和 `io.quarkus:quarkus-reactive-pg-client` 后，每个响应式 PostgreSQL 数据源都有独立的 `ReactiveJSqlClient`。命名客户端和同名连接池使用相同的 Quarkus 限定符。
 
 ```java
 @Inject ReactiveJSqlClient sqlClient;
+@Inject @io.quarkus.reactive.datasource.ReactiveDataSource("inventory")
+ReactiveJSqlClient inventory;
 
 CompletionStage<@Nullable Book> findBook(long id) {
     return sqlClient.findById(Book.class, id);
 }
 ```
 
-实体发现沿用 Jimmer 的 `META-INF/jimmer/entities`。客户端使用 `VertxPostgresDialect`，从 Quarkus 默认池借还连接，池由 Quarkus 关闭。应用仅配置命名数据源、其他数据库或没有安装驱动时，扩展不注册默认客户端。
+实体发现沿用 Jimmer 的 `META-INF/jimmer/entities`。每个客户端从对应的 Quarkus 池借还连接，池由 Quarkus 关闭。仅配置命名 PostgreSQL 数据源的应用按名称注入客户端。构建期 `quarkus.jimmer-reactive.enabled=false` 可关闭自动注册，APT 模型仍可供手工创建的客户端使用。
+
+```properties
+quarkus.datasource.db-kind=postgresql
+quarkus.datasource.reactive.url=postgresql://localhost:5432/catalog
+quarkus.datasource."inventory".db-kind=postgresql
+quarkus.datasource."inventory".reactive.url=postgresql://localhost:5432/inventory
+quarkus.jimmer-reactive.default-list-batch-size=16
+quarkus.jimmer-reactive."inventory".default-list-batch-size=32
+quarkus.jimmer-reactive."inventory".default-schema=stock
+```
+
+每个客户端独立解析配置。某一池或其 Jimmer 配置停用后，其他客户端继续使用各自的池。[双库查询与配置测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MultipleDataSourcesTest.java)
 
 `quarkus.jimmer-reactive.mutation-transaction-required` 默认为 `false`，允许自动提交。设为 `true` 后，缺少活动事务的写操作在首写前失败。当前可通过 `pool.withTransaction` 开启事务，在回调中用 `sqlClient.withConnection(new VertxReactiveConnection(connection), work)` 将该连接交给 Jimmer，提交与回滚由外层决定。声明式 `@Transactional` 的自动连接复用在 K05–K07 实现和验收。[PostgreSQL 事务用例](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutationTransactionTest.java)
 
-以下运行期配置使用 `quarkus.jimmer-reactive.` 前缀。直接创建 `ReactiveJSqlClient` 时，Builder 提供相同的设置。
+以下运行期配置的默认数据源前缀为 `quarkus.jimmer-reactive.`，命名数据源前缀为 `quarkus.jimmer-reactive."<name>".`。连接 URL、凭据及连接池容量仍用 `quarkus.datasource` 配置。
 
 | 配置 | 默认值 | 作用 |
 | --- | --- | --- |
+| `active` | `true` | 停用一个数据源的 Jimmer 客户端。客户端的可用性也取决于对应的 Quarkus 池。 |
+| `dialect` | `VertxPostgresDialect` | 自定义方言的完整类名，使用公开无参构造器。原生 PostgreSQL JSONB 的自定义扩展可继承 `VertxPostgresDialect`。 |
+| `default-schema` | 由映射和数据库决定 | 为没有显式 schema 的映射选择 schema。 |
+| `default-enum-strategy` | `NAME` | 未显式指定映射的枚举按 `NAME` 或 `ORDINAL` 转换。 |
+| `is-foreign-key-enabled-by-default` | `true` | 选择未显式标注的关联的外键策略，结合方言能力生效。 |
+| `default-reference-fetch-type` | `SELECT` | 引用字段使用默认抓取策略时，可选 `SELECT`、`JOIN_ALWAYS`、`JOIN_IF_NO_CACHE`。 |
 | `default-batch-size` | `128` | 加载单引用时每批最多查询的键数，最小为 1。Fetcher 字段的 `.batch(n)` 优先。 |
 | `default-list-batch-size` | `16` | 加载集合关联时每批最多查询的父键数，最小为 1。Fetcher 字段的 `.batch(n)` 优先。 |
 | `max-join-fetch-depth` | `3` | 一条查询以 JOIN 抓取嵌套单引用的最大层数。单条 `@ManyToOne` 链超出上限后按外键分批补查。递归集合的深度由 Fetcher 字段的 `.depth(n)` 控制。 |
 | `in-list-padding-enabled` | `false` | 重复末值以填充普通 IN 列表，减少不同占位符数量产生的 SQL 形态。PostgreSQL 单列采用 `= any($1)` 时始终绑定一个数组。 |
 | `expanded-in-list-padding-enabled` | `false` | 方言需要将元组 IN 展开为多组比较时，填充展开的条件。 |
 | `constraint-violation-translatable` | `true` | 保存时调查约束冲突并转换为具体的 Jimmer 保存异常。单个保存命令可以覆盖。 |
+| `offset-optimizing-threshold` | `2147483647` | 对支持的投影，offset 达到阈值时先分页查 ID 再读取完整行。 |
+| `reverse-sort-optimization-enabled` | `false` | 有排序的分页靠近末尾时反向读取，再恢复请求的顺序。 |
+| `mutation-transaction-required` | `false` | 写入前要求当前连接已开启事务。 |
+| `id-only-target-checking-level` | `NONE` | 保存时按 `NONE`、`FAKE` 或 `ALL` 检查仅提供 ID 的关联目标。 |
+| `default-dissociation-action-checkable` | `true` | 替换子集合时，对没有显式解关联动作的外键默认执行 `CHECK`，关闭后使用 `LAX`。 |
+| `target-transferable` | `false` | 控制集合保存时能否将已有子实体转给新父实体；关联显式指定的转移模式优先。 |
+| `dissociation-logical-delete-enabled` | `false` | 替换集合时，对具有逻辑删除元数据、映射为 `@OnDissociate(DELETE)` 的叶子记录选择逻辑删除。 |
+| `max-command-join-count` | `2` | 解关联命令的 JOIN 深度上限，范围 0–8。设为 0 时，先查询待处理的子项 ID。 |
+| `show-sql` | `false` | 以 INFO 级别在 `io.github.flynndi.jimmer.reactive.ReactiveExecutor` 类别输出查询、更新和批次。 |
+| `pretty-sql` | `false` | 使用 Jimmer 的多行 SQL 格式。 |
+| `inline-sql-variables` | `false` | 在 pretty SQL 日志中显示内联值。驱动仍使用预编译参数。 |
+| `executor-context-prefixes` | 空 | 在获取连接前捕获匹配包名或类名前缀的调用帧，保留在本次操作的 SQL 日志中。 |
+
+旧扩展的 26 个数据源运行期选项中，上表覆盖 24 个。另两个选项 `explicit-batch-enabled` 和 `dumb-batch-acceptable` 控制 JDBC 批处理驱动的限制。Vert.x 的批操作按输入逐项返回结果。
+
+Java 应用直接构建客户端时，还可通过 `setDatabaseNamingStrategy`、`setMetaStringResolver`、`setZoneId` 和 `setJsonCodec` 传入自己的策略。`setLogicalDeletedBehavior` 控制查询选择存活行、已删除行或所有行。这些入口沿用 Jimmer 的类型。
 
 ### 版本演进
 

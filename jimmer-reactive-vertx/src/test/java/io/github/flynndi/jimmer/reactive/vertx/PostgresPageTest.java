@@ -5,6 +5,7 @@ import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.model.Book;
+import io.github.flynndi.jimmer.reactive.vertx.model.BookFetcher;
 import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
 import io.vertx.pgclient.spi.PgDriver;
 import org.babyfish.jimmer.sql.ast.Expression;
@@ -28,8 +29,10 @@ class PostgresPageTest extends PostgresTestSupport {
 
     @BeforeEach
     void createBooks() throws Exception {
-        await(pool.query("create temporary table book as select generate_series(1, 8)::bigint as id").execute());
+        await(pool.query("create temporary table book as select i::bigint as id, 'book-' || i as name from generate_series(1, 8) i").execute());
         client = ReactiveJSqlClient.newBuilder()
+                .setOffsetOptimizingThreshold(4)
+                .setReverseSortOptimizationEnabled(true)
                 .setEntityManager(new EntityManager(Book.class))
                 .setDialect(new PostgresDialect())
                 .setConnectionManager(VertxReactiveConnection.manager(pool, PgDriver.INSTANCE))
@@ -71,7 +74,7 @@ class PostgresPageTest extends PostgresTestSupport {
 
     @Test
     void reversesOnlyThePartialTailAndPreservesTheRequestedOrder() throws Exception {
-        var page = await(ids.setReverseSortOptimizationEnabled(true).fetchPage(2, 3));
+        var page = await(ids.fetchPage(2, 3));
         assertEquals(List.of(7L, 8L), page.getRows());
         assertEquals(8, page.getTotalRowCount());
         assertEquals(2, calls.size());
@@ -81,6 +84,16 @@ class PostgresPageTest extends PostgresTestSupport {
         assertEquals(page, await(ids.setReverseSortOptimizationEnabled(false).fetchPage(2, 3)));
         assertTrue(calls.getLast().sql().endsWith("order by tb_1_.ID asc limit $1 offset $2"));
         assertEquals(List.of(3, 6L), calls.getLast().args());
+    }
+
+    @Test
+    void optimizesDeepEntityPagesAtTheConfiguredThreshold() throws Exception {
+        var book = BookTable.$;
+        var books = client.createQuery(book).orderBy(book.id()).select(book.fetch(BookFetcher.$.name()));
+        assertEquals("book-4", await(books.limit(1, 3).fetchOne()).name());
+        assertFalse(calls.getLast().sql().contains("optimize_core_id_"), calls.getLast().sql());
+        assertEquals("book-5", await(books.limit(1, 4).fetchOne()).name());
+        assertTrue(calls.getLast().sql().contains("optimize_core_id_"), calls.getLast().sql());
     }
 
     @Test

@@ -28,7 +28,12 @@ class PostgresScalarTypeTest extends PostgresTestSupport {
     private final List<String> statements = new ArrayList<>();
 
     private ReactiveJSqlClient client(Class<?> type) {
+        return client(type, null);
+    }
+
+    private ReactiveJSqlClient client(Class<?> type, ZoneId zoneId) {
         return ReactiveJSqlClient.newBuilder()
+                .setZoneId(zoneId)
                 .setEntityManager(new EntityManager(type))
                 .setDialect(new PostgresDialect())
                 .setConnectionManager(VertxReactiveConnection.manager(pool))
@@ -88,11 +93,13 @@ class PostgresScalarTypeTest extends PostgresTestSupport {
         var table = TimeRowTable.$;
         var instant = Expression.any().sql(Instant.class, "cast(%e as timestamptz)",
                 Expression.value(offset.toInstant()));
-        var row = await(client(TimeRow.class).createQuery(table)
-                .where(table.value7().eq(local), table.value8().eq(offset))
-                .select(table.value7(), table.value8(), instant).fetchOne());
-        assertEquals(local, row.get_1());
-        assertEquals(offset.toInstant().atZone(ZoneId.systemDefault()).toOffsetDateTime(), row.get_2());
-        assertEquals(offset.toInstant(), row.get_3());
+        for (var zone : java.util.Arrays.asList(null, ZoneId.of("America/Los_Angeles"))) {
+            var row = await(client(TimeRow.class, zone).createQuery(table)
+                    .where(table.value7().eq(local), table.value8().eq(offset))
+                    .select(table.value7(), table.value8(), instant).fetchOne());
+            assertEquals(local, row.get_1());
+            assertEquals(offset.atZoneSameInstant(zone != null ? zone : ZoneId.systemDefault()).toOffsetDateTime(), row.get_2());
+            assertEquals(offset.toInstant(), row.get_3());
+        }
     }
 }

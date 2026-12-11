@@ -78,7 +78,7 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
         AstContext astContext = visitor.getAstContext();
         astContext.pushStatement(getMutableQuery());
         try {
-            Selection<?> idOnlySelection = idOnlyPropExprByOffset();
+            Selection<?> idOnlySelection = idOnlyPropExprByOffset(astContext);
             if (idOnlySelection != null) {
                 mutableQuery.accept(visitor, Collections.singletonList(idOnlySelection), false);
             } else {
@@ -234,7 +234,7 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
                     (data.offset == 0 && data.limit == Integer.MAX_VALUE)) {
                 renderWithoutPaging(builder, null, render, renderCte);
             } else {
-                PropExpressionImplementor<?> idPropExpr = idOnlyPropExprByOffset();
+                PropExpressionImplementor<?> idPropExpr = idOnlyPropExprByOffset(astContext);
                 if (idPropExpr != null) {
                     renderIdOnlyQuery(idPropExpr, builder);
                 } else {
@@ -421,11 +421,13 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
         }
     }
 
-    private PropExpressionImplementor<?> idOnlyPropExprByOffset() {
-        if (data.offset >= mutableQuery.getSqlClient().getOffsetOptimizingThreshold()) {
-            return data.getIdOnlyExpression();
+    private PropExpressionImplementor<?> idOnlyPropExprByOffset(AstContext ctx) {
+        if (data.withoutSortingAndPaging || ctx.isQueryWithoutSortingAndPaging() ||
+                data.offset == 0 && data.limit == Integer.MAX_VALUE) {
+            return null;
         }
-        return null;
+        var client = mutableQuery.getSqlClient();
+        return data.offset >= client.getOffsetOptimizingThreshold() ? data.getIdOnlyExpression(client) : null;
     }
 
     private static void renderAllProps(TableSelection table, SqlBuilder builder) {

@@ -1,0 +1,35 @@
+package io.github.flynndi.jimmer.reactive.quarkus.it;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.QuarkusTestProfile;
+import io.quarkus.test.junit.TestProfile;
+import jakarta.enterprise.inject.Instance;
+import jakarta.inject.Inject;
+import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@QuarkusTest
+@TestProfile(DisabledExtensionTest.Disabled.class)
+class DisabledExtensionTest {
+
+    public static class Disabled implements QuarkusTestProfile {
+        @Override
+        public Map<String, String> getConfigOverrides() {
+            return Map.of("quarkus.jimmer-reactive.enabled", "false");
+        }
+    }
+
+    @Inject Instance<ReactiveJSqlClient> clients;
+
+    @Test
+    void manualClientsCanStillDiscoverEntities() {
+        assertTrue(clients.isUnsatisfied());
+        assertTrue(EntityManager.fromResources(null, null).getAllTypes("").contains(ImmutableType.get(Book.class)));
+    }
+}

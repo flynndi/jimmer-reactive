@@ -92,10 +92,11 @@ record QueryExecution(
     <R> CompletionStage<R> onConnection(
             @Nullable ReactiveConnection existing, Function<StatementExecution, CompletionStage<R>> work
     ) {
+        var log = ReactiveSqlLog.capture(client);
         return manager.executeCancellable(existing, (connection, cancelled) -> {
             BooleanSupplier signal = binding == null ? cancelled :
                     () -> cancelled.getAsBoolean() || binding.cancelled.getAsBoolean();
-            return work.apply(new StatementExecution(connection, executor, signal));
+            return work.apply(new StatementExecution(connection, executor, signal, log));
         });
     }
 }

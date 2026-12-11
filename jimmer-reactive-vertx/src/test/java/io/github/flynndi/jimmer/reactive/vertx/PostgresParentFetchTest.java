@@ -48,6 +48,7 @@ class PostgresParentFetchTest extends PostgresTestSupport {
         await(pool.query(INSERT).execute());
         return ReactiveJSqlClient.newBuilder().setDialect(new PostgresDialect())
                 .setMaxJoinFetchDepth(maxJoinDepth)
+                .setOffsetOptimizingThreshold(1)
                 .setEntityManager(new EntityManager(TreeNode.class)).addFilters(FILTER)
                 .setConnectionManager(VertxReactiveConnection.manager(pool, PgDriver.INSTANCE))
                 .setExecutor((c, sql, args) -> {
@@ -64,6 +65,15 @@ class PostgresParentFetchTest extends PostgresTestSupport {
                 .orderBy(NODE.id()).select(NODE.fetch(FETCH)).execute());
         assertEquals(List.of(List.of(11L, "hidden"), List.of(2L, 9L, "hidden")), bindings);
         assertEquals("[11:visible, 12:null, 13:visible, 14:null]", snapshot(nodes));
+    }
+
+    @Test
+    void preservesJoinedReferenceColumnsOnDeepOffsetPages() throws Exception {
+        var joined = TreeNodeFetcher.$.parent(ReferenceFetchType.JOIN_ALWAYS, TreeNodeFetcher.$.name());
+        var rows = await(client().createQuery(NODE).where(NODE.id().ge(11L))
+                .orderBy(NODE.id()).select(NODE.fetch(joined)).limit(2, 1).execute());
+        assertEquals("[12:null, 13:visible]", snapshot(rows));
+        assertEquals(1, statements.size());
     }
 
     @Test

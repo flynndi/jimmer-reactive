@@ -2,6 +2,7 @@ package io.github.flynndi.jimmer.reactive.impl;
 
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
+import org.babyfish.jimmer.sql.DissociateAction;
 import org.babyfish.jimmer.sql.ast.impl.mutation.SaveShapeMatcher;
 import org.babyfish.jimmer.sql.ast.impl.query.FilterLevel;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
@@ -53,7 +54,8 @@ record SaveResultFetch<E>(QueryExecution execution, Fetcher<E> fetcher, Associat
             return false;
         }
         return !prop.isReferenceList(TargetLevel.ENTITY) ||
-                associatedMode == AssociatedSaveMode.REPLACE && prop.getOrderedItems().isEmpty() &&
+                associatedMode == AssociatedSaveMode.REPLACE && prop.getMappedBy() != null &&
+                        ChildSaves.dissociation(execution.client(), prop) != DissociateAction.LAX && prop.getOrderedItems().isEmpty() &&
                         field.getLimit() == Integer.MAX_VALUE && field.getOffset() == 0;
     }
 }

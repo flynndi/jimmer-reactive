@@ -57,7 +57,14 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
             Dialect dialect, JsonCodec<?> jsonCodec, Map<Class<?>, ScalarProvider<?, ?>> typeProviders,
             Map<ImmutableProp, ScalarProvider<?, ?>> propProviders
     ) {
-        this(typeProviders, propProviders, null, jsonCodec, Map.of(), Map.of(), null, EnumType.Strategy.NAME, dialect);
+        this(dialect, jsonCodec, typeProviders, propProviders, EnumType.Strategy.NAME);
+    }
+
+    public ScalarProviderManager(
+            Dialect dialect, JsonCodec<?> jsonCodec, Map<Class<?>, ScalarProvider<?, ?>> typeProviders,
+            Map<ImmutableProp, ScalarProvider<?, ?>> propProviders, EnumType.Strategy defaultEnumStrategy
+    ) {
+        this(typeProviders, propProviders, null, jsonCodec, Map.of(), Map.of(), null, defaultEnumStrategy, dialect);
     }
 
     ScalarProviderManager(

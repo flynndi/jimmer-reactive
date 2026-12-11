@@ -1,8 +1,10 @@
 package io.github.flynndi.jimmer.reactive;
 
 import io.github.flynndi.jimmer.reactive.impl.ReactiveJSqlClientBuilder;
+import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TypedProp;
+import org.babyfish.jimmer.sql.EnumType;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.BatchSaveResult;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
@@ -11,11 +13,20 @@ import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
+import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.filter.Filter;
+import org.babyfish.jimmer.sql.meta.DatabaseNamingStrategy;
+import org.babyfish.jimmer.sql.meta.DatabaseSchemaStrategy;
+import org.babyfish.jimmer.sql.meta.MetaStringResolver;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
+import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
+import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 import org.jspecify.annotations.Nullable;
 
+import java.time.ZoneId;
+import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
@@ -88,8 +99,33 @@ public interface ReactiveJSqlClient {
 
         Builder setConnectionManager(ReactiveConnectionManager manager);
         Builder setExecutor(ReactiveExecutor executor);
+
+        /** Format generated SQL. Bound values are only substituted in diagnostic output. */
+        Builder setSqlFormatter(SqlFormatter formatter);
+
+        /** Emit SQL and bindings to the ReactiveExecutor INFO logger. Defaults to false. */
+        Builder setSqlLoggingEnabled(boolean enabled);
+
+        /** Capture matching application frames at the start of an operation for SQL logging. */
+        Builder setExecutorContextPrefixes(Collection<String> prefixes);
         Builder setDialect(Dialect dialect);
         Builder setEntityManager(EntityManager entityManager);
+        Builder setDefaultReferenceFetchType(ReferenceFetchType defaultReferenceFetchType);
+        Builder setDatabaseSchemaStrategy(@Nullable DatabaseSchemaStrategy strategy);
+
+        Builder setDatabaseNamingStrategy(@Nullable DatabaseNamingStrategy strategy);
+
+        Builder setMetaStringResolver(@Nullable MetaStringResolver resolver);
+
+        /** Zone used to interpret timestamps. Defaults to the system zone when the client is built. */
+        Builder setZoneId(@Nullable ZoneId zoneId);
+
+        /** Use this codec for serialized properties unless a custom scalar provider handles them. */
+        Builder setJsonCodec(@Nullable JsonCodec<?> jsonCodec);
+        Builder setDefaultEnumStrategy(EnumType.@Nullable Strategy strategy);
+        Builder setForeignKeyEnabledByDefault(boolean enabled);
+        Builder setOffsetOptimizingThreshold(int threshold);
+        Builder setReverseSortOptimizationEnabled(boolean enabled);
 
         /** Maximum number of nested to-one associations fetched by JOIN in one query. Defaults to 3. */
         Builder setMaxJoinFetchDepth(int maxJoinFetchDepth);
@@ -111,6 +147,24 @@ public interface ReactiveJSqlClient {
 
         /** Translate constraint violations by default. Individual save commands can override this setting. */
         Builder setConstraintViolationTranslatable(boolean translatable);
+
+        /** Check for detached children when no dissociation action is declared. Defaults to true. */
+        Builder setDefaultDissociateActionCheckable(boolean checkable);
+
+        /** Logically delete detached children when their entity type supports it. Defaults to false. */
+        Builder setDissociationLogicalDeleteEnabled(boolean enabled);
+
+        /** Maximum command subquery depth before selecting IDs to disconnect. Defaults to 2. */
+        Builder setMaxCommandJoinCount(int maxCommandJoinCount);
+
+        /** Verify ID-only association targets before saving. Defaults to NONE. */
+        Builder setIdOnlyTargetCheckingLevel(IdOnlyTargetCheckingLevel checkingLevel);
+
+        /** Allow moving existing children between owners by default. Association annotations take precedence. */
+        Builder setTargetTransferable(boolean targetTransferable);
+
+        /** Select active, deleted, or all rows for entities with a logical delete property. */
+        Builder setLogicalDeletedBehavior(@Nullable LogicalDeletedBehavior behavior);
 
         Builder addFilters(Filter<?>... filters);
         Builder addScalarProvider(ScalarProvider<?, ?> provider);

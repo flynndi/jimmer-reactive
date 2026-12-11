@@ -2,21 +2,32 @@ package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.*;
 import org.babyfish.jimmer.impl.util.Classes;
+import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TargetLevel;
+import org.babyfish.jimmer.sql.EnumType;
 import org.babyfish.jimmer.sql.ScalarProviderManager;
 import org.babyfish.jimmer.sql.dialect.DefaultDialect;
 import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.impl.FilterManager;
+import org.babyfish.jimmer.sql.meta.*;
+import org.babyfish.jimmer.sql.runtime.DefaultDatabaseNamingStrategy;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
+import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
+import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.ZoneId;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -24,7 +35,18 @@ import java.util.Set;
 public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Builder {
 
     private Dialect dialect = DefaultDialect.INSTANCE;
+    private DatabaseSchemaStrategy databaseSchemaStrategy = DatabaseSchemaStrategy.IMPLICIT;
+    private DatabaseNamingStrategy databaseNamingStrategy = DefaultDatabaseNamingStrategy.UPPER_CASE;
+    private MetaStringResolver metaStringResolver = MetaStringResolver.NO_OP;
+    private ZoneId zoneId;
+    private JsonCodec<?> jsonCodec;
+    private EnumType.Strategy defaultEnumStrategy = EnumType.Strategy.NAME;
+    private boolean foreignKeyEnabledByDefault = true;
+    private ReferenceFetchType defaultReferenceFetchType = ReferenceFetchType.SELECT;
+    private int offsetOptimizingThreshold = Integer.MAX_VALUE;
+    private boolean reverseSortOptimizationEnabled;
     private EntityManager entityManager;
+    private LogicalDeletedBehavior logicalDeletedBehavior = LogicalDeletedBehavior.DEFAULT;
     private int maxJoinFetchDepth = 3;
     private int defaultBatchSize = DEFAULT_BATCH_SIZE;
     private int defaultListBatchSize = DEFAULT_LIST_BATCH_SIZE;
@@ -32,11 +54,38 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     private boolean expandedInListPaddingEnabled;
     private boolean mutationTransactionRequired;
     private boolean constraintViolationTranslatable = true;
+    private boolean defaultDissociationActionCheckable = true;
+    private boolean dissociationLogicalDeleteEnabled;
+    private int maxCommandJoinCount = 2;
+    private IdOnlyTargetCheckingLevel idOnlyTargetCheckingLevel = IdOnlyTargetCheckingLevel.NONE;
+    private boolean targetTransferable;
     private final Set<Filter<?>> filters = new LinkedHashSet<>();
     private final Map<Class<?>, ScalarProvider<?, ?>> typeProviders = new HashMap<>();
     private final Map<ImmutableProp, ScalarProvider<?, ?>> propProviders = new HashMap<>();
     private ReactiveConnectionManager manager;
     private ReactiveExecutor executor = ReactiveExecutor.DEFAULT;
+    private SqlFormatter sqlFormatter = SqlFormatter.SIMPLE;
+    private boolean sqlLoggingEnabled;
+    private List<String> executorContextPrefixes = List.of();
+
+    @Override
+    public ReactiveJSqlClientBuilder setSqlFormatter(SqlFormatter formatter) {
+        sqlFormatter = formatter != null ? formatter : SqlFormatter.SIMPLE;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setSqlLoggingEnabled(boolean enabled) {
+        sqlLoggingEnabled = enabled;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setExecutorContextPrefixes(Collection<String> prefixes) {
+        executorContextPrefixes = prefixes == null ? List.of() : prefixes.stream()
+                .filter(prefix -> prefix != null && !prefix.isEmpty()).distinct().sorted().toList();
+        return this;
+    }
 
     @Override
     public ReactiveJSqlClientBuilder setConnectionManager(ReactiveConnectionManager manager) {
@@ -62,6 +111,72 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             throw new IllegalStateException("The entity manager can only be set once");
         }
         this.entityManager = entityManager;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setDatabaseSchemaStrategy(DatabaseSchemaStrategy strategy) {
+        databaseSchemaStrategy = strategy != null ? strategy : DatabaseSchemaStrategy.IMPLICIT;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setDatabaseNamingStrategy(DatabaseNamingStrategy strategy) {
+        databaseNamingStrategy = strategy != null ? strategy : DefaultDatabaseNamingStrategy.UPPER_CASE;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setMetaStringResolver(MetaStringResolver resolver) {
+        metaStringResolver = resolver != null ? resolver : MetaStringResolver.NO_OP;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setZoneId(ZoneId zoneId) {
+        this.zoneId = zoneId;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setJsonCodec(JsonCodec<?> jsonCodec) {
+        this.jsonCodec = jsonCodec;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setDefaultEnumStrategy(EnumType.Strategy strategy) {
+        defaultEnumStrategy = strategy != null ? strategy : EnumType.Strategy.NAME;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setForeignKeyEnabledByDefault(boolean enabled) {
+        foreignKeyEnabledByDefault = enabled;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setDefaultReferenceFetchType(ReferenceFetchType defaultReferenceFetchType) {
+        if (defaultReferenceFetchType == null || defaultReferenceFetchType == ReferenceFetchType.AUTO) {
+            throw new IllegalArgumentException("The default reference fetch type cannot be null or \"AUTO\"");
+        }
+        this.defaultReferenceFetchType = defaultReferenceFetchType;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setOffsetOptimizingThreshold(int threshold) {
+        if (threshold < 0) {
+            throw new IllegalArgumentException("`threshold` cannot be negative number");
+        }
+        offsetOptimizingThreshold = threshold;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setReverseSortOptimizationEnabled(boolean enabled) {
+        reverseSortOptimizationEnabled = enabled;
         return this;
     }
 
@@ -110,6 +225,45 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     @Override
     public ReactiveJSqlClientBuilder setConstraintViolationTranslatable(boolean translatable) {
         constraintViolationTranslatable = translatable;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setDefaultDissociateActionCheckable(boolean checkable) {
+        defaultDissociationActionCheckable = checkable;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setDissociationLogicalDeleteEnabled(boolean enabled) {
+        dissociationLogicalDeleteEnabled = enabled;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setMaxCommandJoinCount(int maxCommandJoinCount) {
+        if (maxCommandJoinCount < 0 || maxCommandJoinCount > 8) {
+            throw new IllegalArgumentException("maxCommandJoinCount must be between 0 and 8");
+        }
+        this.maxCommandJoinCount = maxCommandJoinCount;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setIdOnlyTargetCheckingLevel(IdOnlyTargetCheckingLevel checkingLevel) {
+        idOnlyTargetCheckingLevel = checkingLevel != null ? checkingLevel : IdOnlyTargetCheckingLevel.NONE;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setTargetTransferable(boolean targetTransferable) {
+        this.targetTransferable = targetTransferable;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setLogicalDeletedBehavior(LogicalDeletedBehavior behavior) {
+        logicalDeletedBehavior = behavior != null ? behavior : LogicalDeletedBehavior.DEFAULT;
         return this;
     }
 
@@ -174,13 +328,68 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
         if (manager == null) {
             throw new IllegalStateException("A reactive connection manager is required");
         }
-        return new ReactiveJSqlClientImpl(
-                dialect, entityManager, filters, new ReactiveJSqlClientImpl.Options(
-                        maxJoinFetchDepth, defaultBatchSize, defaultListBatchSize,
-                        inListPaddingEnabled, expandedInListPaddingEnabled,
-                        mutationTransactionRequired, constraintViolationTranslatable
-                ), manager, executor,
-                new ScalarProviderManager(dialect, new DeferredJsonCodec(), typeProviders, propProviders)
+        ForeignKeyStrategy foreignKeyStrategy;
+        if (!dialect.isForeignKeySupported()) {
+            foreignKeyStrategy = ForeignKeyStrategy.FORCED_FAKE;
+        } else {
+            foreignKeyStrategy = foreignKeyEnabledByDefault ? ForeignKeyStrategy.REAL : ForeignKeyStrategy.FAKE;
+        }
+        var codec = jsonCodec != null ? jsonCodec : new DeferredJsonCodec();
+        var scalarProviders = new ScalarProviderManager(dialect, codec, typeProviders, propProviders, defaultEnumStrategy);
+        var metadataStrategy = new MetadataStrategy(
+                databaseSchemaStrategy, databaseNamingStrategy, foreignKeyStrategy,
+                dialect, scalarProviders, metaStringResolver
         );
+        return new ReactiveJSqlClientImpl(
+                dialect, entityManager, filters, new Options(this), manager, executor,
+                scalarProviders, metadataStrategy
+        );
+    }
+
+    /** Settings shared by the root client and its connection-bound views. */
+    static final class Options {
+        final ReferenceFetchType defaultReferenceFetchType;
+        final int offsetOptimizingThreshold;
+        final boolean reverseSortOptimizationEnabled;
+        final int maxJoinFetchDepth;
+        final int defaultBatchSize;
+        final int defaultListBatchSize;
+        final boolean inListPaddingEnabled;
+        final boolean expandedInListPaddingEnabled;
+        final LogicalDeletedBehavior logicalDeletedBehavior;
+        final ZoneId zoneId;
+        final SqlFormatter sqlFormatter;
+        final boolean sqlLoggingEnabled;
+        final List<String> executorContextPrefixes;
+        final boolean mutationTransactionRequired;
+        final boolean constraintViolationTranslatable;
+        final boolean defaultDissociationActionCheckable;
+        final boolean dissociationLogicalDeleteEnabled;
+        final int maxCommandJoinCount;
+        final IdOnlyTargetCheckingLevel idOnlyTargetCheckingLevel;
+        final boolean targetTransferable;
+
+        private Options(ReactiveJSqlClientBuilder builder) {
+            defaultReferenceFetchType = builder.defaultReferenceFetchType;
+            offsetOptimizingThreshold = builder.offsetOptimizingThreshold;
+            reverseSortOptimizationEnabled = builder.reverseSortOptimizationEnabled;
+            maxJoinFetchDepth = builder.maxJoinFetchDepth;
+            defaultBatchSize = builder.defaultBatchSize;
+            defaultListBatchSize = builder.defaultListBatchSize;
+            inListPaddingEnabled = builder.inListPaddingEnabled;
+            expandedInListPaddingEnabled = builder.expandedInListPaddingEnabled;
+            logicalDeletedBehavior = builder.logicalDeletedBehavior;
+            zoneId = builder.zoneId != null ? builder.zoneId : ZoneId.systemDefault();
+            sqlFormatter = builder.sqlFormatter;
+            sqlLoggingEnabled = builder.sqlLoggingEnabled;
+            executorContextPrefixes = builder.executorContextPrefixes;
+            mutationTransactionRequired = builder.mutationTransactionRequired;
+            constraintViolationTranslatable = builder.constraintViolationTranslatable;
+            defaultDissociationActionCheckable = builder.defaultDissociationActionCheckable;
+            dissociationLogicalDeleteEnabled = builder.dissociationLogicalDeleteEnabled;
+            maxCommandJoinCount = builder.maxCommandJoinCount;
+            idOnlyTargetCheckingLevel = builder.idOnlyTargetCheckingLevel;
+            targetTransferable = builder.targetTransferable;
+        }
     }
 }

@@ -32,6 +32,8 @@ public interface ReactiveJSqlClientImplementor extends ReactiveJSqlClient {
     MetadataStrategy getMetadataStrategy();
     GeneratorContext getGeneratorContext();
     SqlFormatter getSqlFormatter();
+    boolean isSqlLoggingEnabled();
+    List<String> getExecutorContextPrefixes();
     ZoneId getZoneId();
     Filters getFilters();
     ReferenceFetchType getDefaultReferenceFetchType();
@@ -41,6 +43,11 @@ public interface ReactiveJSqlClientImplementor extends ReactiveJSqlClient {
     boolean isInListPaddingEnabled();
     boolean isExpandedInListPaddingEnabled();
     boolean isMutationTransactionRequired();
+    boolean isDefaultDissociationActionCheckable();
+    boolean isDissociationLogicalDeleteEnabled();
+    int getMaxCommandJoinCount();
+    IdOnlyTargetCheckingLevel getIdOnlyTargetCheckingLevel();
+    boolean isTargetTransferable();
     boolean isConstraintViolationTranslatable();
     List<EntityListener<ImmutableSpi>> getEntityListeners(ImmutableType type);
     String getMicroServiceName();
