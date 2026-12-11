@@ -46,13 +46,17 @@ abstract class TransactionRowsTestSupport {
     @ConfigProperty(name = "quarkus.jimmer-reactive.default-schema")
     @Inject String schema;
 
-    private SqlConnection observer;
+    SqlConnection observer;
     private boolean schemaCreated;
+
+    Pool observerPool() {
+        return pool;
+    }
 
     @BeforeEach
     void createSharedTable() throws Exception {
-        // Keep one physical connection checked out so all Jimmer writes must use the other.
-        observer = await(pool.getConnection().toCompletionStage());
+        // Keep an independent session for observing committed rows and acquiring conflicting locks.
+        observer = await(observerPool().getConnection().toCompletionStage());
         await(observer.query("create schema " + schema).execute().toCompletionStage());
         schemaCreated = true;
         await(observer.query("create table " + schema + ".jr_tx_entry(id bigint primary key)")

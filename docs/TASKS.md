@@ -428,18 +428,18 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
   内层成功返回后让外层失败，调用方收到原异常，独立连接查不到两行。在同一 duplicated context 随即执行下一笔嵌套事务，观察连接只读到新提交的两行。[回滚与恢复测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/NestedTransactionTest.java)
 - [x] **K09 验证回滚规则**（0 + 70 = 70 行）\
   对同一个带 `@Rollback(false)` 的受检异常，分别验证默认提交和方法级 `rollbackOn` 回滚。运行时异常匹配 `rollbackOn` 时回滚，同时匹配 `dontRollbackOn` 时提交。四笔事务均核对原异常和独立连接看到的数据。[回滚规则测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionRollbackRulesTest.java)
-- [ ] **K10 验证语句完成后取消**（0 + 70 = 70 行）\
-  在写入完成、下一段 Uni 等待时取消订阅。最终两行均回滚，大小为 1 的池能继续执行下一笔事务。
-- [ ] **K11 验证语句执行中取消**（30 + 80 = 110 行）\
-  用另一条连接持锁，确认目标语句已进入等待再取消。释放锁后检查后续写入为 0、事务已结束、连接可复用。单独记录驱动是否实际中断 SQL。
-- [ ] **K12 验证并发事务隔离**（0 + 85 = 85 行）\
-  两个独立上下文交错执行，一笔提交一笔回滚。各自看到自己的写入，最终只有提交方记录，状态不会串用。
+- [x] **K10 验证语句完成后取消**（0 + 70 = 70 行）\
+  在两行写完、下一段 Uni 等待时取消订阅。观察连接查到空表，同一上下文用大小为 1 的池在原 PostgreSQL 会话上提交下一笔事务。[取消测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionCancellationTest.java)
+- [x] **K11 验证语句执行中取消**（30 + 80 = 110 行）\
+  观察连接持表锁，`pg_blocking_pids` 确认首条 INSERT 已在等待。在原上下文取消后该语句仍在等锁，解锁后序列恰好递增一次，两行均未提交，后续写入回调未执行。单连接池可在相同后端会话提交下一笔事务。[锁等待和取消测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionCancellationTest.java)
+- [x] **K12 验证并发事务隔离**（0 + 85 = 85 行）\
+  两个独立的 duplicated context 同时写入，各自只读到自己的行。第三条连接在两笔事务都打开时、以及一笔回滚后均读到空表，另一笔提交后只读到已提交行。[并发事务测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ConcurrentTransactionTest.java)
 - [x] **K13 拒绝事务内跨库**（45 + 60 = 105 行）\
   随 K05 前置验收：Quarkus 的事务连接按上下文共享，首次借用时需要记录数据源身份。第二个库在发 SQL 前被拒绝；外层写入回滚后，同一上下文可以在命名库开启并提交新事务。[PostgreSQL 双库用例](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionalPoolTest.java)
-- [ ] **K14 检查资源冲突**（35 + 60 = 95 行）\
-  增加第二个资源策略的启动测试，要求明确选中兼容实现或报告歧义。不能静默跳过清理，也不据此宣称已兼容 Hibernate Reactive。
-- [ ] **K15 Native Image 冒烟验证**（50 + 65 = 115 行）\
-  接 T08。用单一测试应用构建原生可执行文件，确认内存读行无需注册 `ResultSet` 动态代理，跑一次生成模型查询和一次保存回滚。分别记录构建与运行结果，缺失的反射或代理注册按实际失败另拆。
+- [x] **K14 检查资源冲突**（35 + 60 = 95 行）\
+  在 ArC 构建期按拦截器的 `@Default ReactiveResource` 解析规则检查。低优先级备用资源可共存。普通 Bean 覆盖 Jimmer 或同优先级产生歧义时，构建失败并指出冲突资源。[资源选择](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) · [优先级](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/TransactionResourcePriorityTest.java) · [覆盖](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/TransactionResourceOverrideTest.java) · [歧义](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/TransactionResourceAmbiguityTest.java)
+- [x] **K15 Native Image 冒烟验证**（50 + 65 = 115 行）\
+  JDK 21 编译的集成应用已用 GraalVM 25 构建为 macOS arm64 可执行文件。连接 PostgreSQL 17.12 后，在同一事务保存 APT 实体并查询读回，主动失败后由独立连接确认回滚。静态内存读行沿用 T08。[冒烟入口](../quarkus-jimmer-reactive/integration-tests/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/it/NativeSmoke.java) · [构建和运行命令](#quarkus-native-image-冒烟)
 
 ## 验收方法
 
@@ -480,6 +480,29 @@ Quarkus 扩展可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-te
   ./gradlew :jimmer-reactive-vertx:test -PrequirePostgres
 )
 ```
+
+### Quarkus Native Image 冒烟
+
+在项目根目录运行。将 `JAVA_HOME` 指向 JDK 21，`GRAALVM_HOME` 指向安装了 `native-image` 的 GraalVM。本次使用 Oracle GraalVM 25.0.4.1.1 构建 macOS arm64 可执行文件。
+
+```sh
+./gradlew :quarkus-jimmer-reactive:integration-tests:quarkusBuild \
+  -Dquarkus.native.enabled=true -Dquarkus.package.jar.enabled=false \
+  -Dquarkus.package.main-class=native-smoke -Dquarkus.datasource.db-kind=postgresql \
+  -Dquarkus.native.additional-build-args=-Ob,-J-XX:ActiveProcessorCount=4 \
+  -Dquarkus.native.native-image-xmx=6g
+```
+
+将 `QUARKUS_DATASOURCE_REACTIVE_URL`、`QUARKUS_DATASOURCE_USERNAME`、`QUARKUS_DATASOURCE_PASSWORD` 指向允许创建 schema 的 PostgreSQL 测试库。冒烟程序用一条连接保持观察会话，另一条连接执行 Jimmer 事务。
+
+```sh
+QUARKUS_JIMMER_REACTIVE_DEFAULT_SCHEMA="jr_native_$(date +%s)_$$" \
+QUARKUS_DATASOURCE_REACTIVE_MAX_SIZE=2 \
+QUARKUS_JIMMER_REACTIVE_MUTATION_TRANSACTION_REQUIRED=true \
+  ./quarkus-jimmer-reactive/integration-tests/build/integration-tests-0.1-preview-runner
+```
+
+PostgreSQL 17.12 上，原生进程在事务中保存并用生成的 Table 读回 ID 为 1 的实体，收到预期异常后，观察连接查到零行。程序清理本次创建的 schema，输出 `Native generated-model query and PostgreSQL rollback passed` 并以 0 退出。用例覆盖 Java APT 标量实体。扩展登记实体清单及模型反射信息，将 Jimmer 的可选 JSON 探测延后到运行时，内存行适配器无需注册 `ResultSet` 动态代理。[原生元数据](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveNativeProcessor.java)
 
 ### Review 记录
 

@@ -622,18 +622,22 @@ Java 客户端已提供 `save(entity)` 和 `findById`。事务回调中通过绑
 
 两个返回 `Uni` 的 CDI 方法以 `REQUIRED` 嵌套时，共用同一个 PostgreSQL 连接和事务。内层可以读到外层刚写入的行，外层随后失败时两次写入一起回滚。[嵌套事务用例](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/NestedTransactionTest.java)
 
+并发请求各用独立的安全 duplicated context 时，两笔事务可以同时写同一张表。PostgreSQL 默认隔离级别下，每笔事务只读到自己尚未提交的行。用第三条连接观察，一笔回滚、另一笔提交后，表中只剩提交方的记录。[并发隔离用例](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ConcurrentTransactionTest.java)
+
 提交或回滚由 Quarkus 按 `@Transactional` 规则决定。方法级 `rollbackOn` 可以覆盖异常类的 `@Rollback(false)`；同一个异常同时符合方法的两组规则时，`dontRollbackOn` 优先。即使事务按规则提交，调用方的 Uni 仍然以原异常失败。[回滚规则用例](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionRollbackRulesTest.java)
 
 拦截器通过 `Instance<ReactiveResource>.get()` 查找唯一可解析的 CDI Bean。扩展启用且存在受支持的 PostgreSQL 数据源时，只注册一个优先级为 0 的 Singleton 后备资源。Jimmer 把 SQL 执行放入业务返回的 Uni 链，`beforeCommit()` 返回已完成的 Uni。[资源实现](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerReactiveResource.java)[资源解析](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/reactive-transactions/runtime/src/main/java/io/quarkus/reactive/transaction/runtime/TransactionalInterceptorRequired.java#L17)
 
-**`afterCommit()` 不能作为提交成功信号。** 4.0.1 的拦截器通过 `eventually` 调用它，回滚和取消也会触发。扩展在这里移除传入上下文上的 `TRANSACTIONAL_METHOD_KEY` 和 Jimmer 的数据源标记。底层连接由 Quarkus 的拦截器释放。若需要可靠的提交后缓存失效，可在业务事务内写入失效记录，再由独立任务处理已提交记录。与 Hibernate Reactive 同时启用时，还需验证资源策略选择和清理责任。[HibernateActionsStrategy](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/hibernate-reactive/runtime/src/main/java/io/quarkus/hibernate/reactive/runtime/transaction/HibernateActionsStrategy.java#L45)
+**`afterCommit()` 不能作为提交成功信号。** 4.0.1 的拦截器通过 `eventually` 调用它，回滚和取消也会触发。扩展在这里移除传入上下文上的 `TRANSACTIONAL_METHOD_KEY` 和 Jimmer 的数据源标记。底层连接由 Quarkus 的拦截器释放。若需要可靠的提交后缓存失效，可在业务事务内写入失效记录，再由独立任务处理已提交记录。扩展注册事务资源时，会在构建期用 ArC 解析拦截器实际注入的默认资源。优先级更低的备用资源可共存。如果其他 Bean 取代 Jimmer 的清理实现，或者默认资源存在歧义，构建会报告冲突 Bean。集成 Hibernate Reactive 仍需单独验证两个 ORM 的清理职责。[扩展验证逻辑](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) · [HibernateActionsStrategy](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/hibernate-reactive/runtime/src/main/java/io/quarkus/hibernate/reactive/runtime/transaction/HibernateActionsStrategy.java#L45)
 
 4.0.1 的声明式响应式路径有以下边界。[官方限制](https://github.com/quarkusio/quarkus/blob/4.0.1/docs/src/main/asciidoc/hibernate-reactive.adoc#L537)
 
 - 仅支持返回 `Uni` 的事务方法和 `REQUIRED` 传播。Jimmer 内部可以使用 `CompletionStage`，业务边界需要做延迟适配。
 - 同一事务限一个数据源，使用本地事务，无 XA。Quarkus 4.0.1 每个事务上下文只持有一个连接。扩展记下第一次借用的数据源和对应的连接 Future；若另一个 Jimmer 数据源尝试加入，或当前连接的归属无法验证，借用在发送 SQL 前失败。
 - 同一事务内的 SQL 顺序串联。避免默认线程池切换丢失上下文，以及多个并行分支共享同一事务。Panache 的 `@WithTransaction` 等机制与这里的声明式事务分开使用。
-- 取消 Uni 可以触发框架回滚。通用 `CompletionStage` 缺少统一的驱动取消协议，仍需单独验证正在执行的 SQL、后续批次停止和连接安全归还。
+- 在原事务的安全 duplicated context 上取消 Uni 订阅会触发回滚。在 PostgreSQL 实测中，已经送达且等待表锁的 INSERT 会在解锁后执行，随后随事务回滚。后续 `chain` 中的写入没有启动，池归还原连接后，可在同一上下文提交新事务。[取消用例](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionCancellationTest.java)
+
+Java APT 标量实体的查询、保存和声明式回滚也已在 macOS arm64 原生可执行文件和 PostgreSQL 上验证。[Native Image 冒烟与复现命令](TASKS.md#quarkus-native-image-冒烟)
 
 ## 实验记录
 

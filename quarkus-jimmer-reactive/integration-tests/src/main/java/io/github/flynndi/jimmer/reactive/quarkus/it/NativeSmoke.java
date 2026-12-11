@@ -1,0 +1,81 @@
+package io.github.flynndi.jimmer.reactive.quarkus.it;
+
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.quarkus.runtime.QuarkusApplication;
+import io.quarkus.runtime.annotations.QuarkusMain;
+import io.quarkus.vertx.core.runtime.context.VertxContextSafetyToggle;
+import io.smallrye.common.vertx.VertxContext;
+import io.smallrye.mutiny.Uni;
+import io.vertx.core.Vertx;
+import io.vertx.sqlclient.Pool;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.eclipse.microprofile.config.ConfigProvider;
+
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+@QuarkusMain(name = "native-smoke")
+public class NativeSmoke implements QuarkusApplication {
+
+    @Inject Instance<Pool> pools;
+    @Inject Vertx vertx;
+    @Inject Writer writer;
+
+    @Override
+    public int run(String... args) throws Exception {
+        // CREATE without IF NOT EXISTS ensures cleanup can only remove the schema this run created.
+        String schema = ConfigProvider.getConfig().getValue("quarkus.jimmer-reactive.default-schema", String.class);
+        if (!schema.matches("jr_native_[a-z0-9_]{1,48}")) {
+            throw new IllegalArgumentException("Expected a fresh schema named jr_native_<suffix>");
+        }
+        var observer = pools.get().getConnection().await();
+        try {
+            observer.query("create schema " + schema).execute().await();
+            try {
+                String table = schema + ".jr_tx_entry";
+                observer.query("create table " + table + " (id bigint primary key)").execute().await();
+                var completed = new CompletableFuture<Void>();
+                var context = VertxContext.getOrCreateDuplicatedContext(vertx);
+                VertxContextSafetyToggle.setContextSafe(context, true);
+                context.runOnContext(ignored -> Uni.createFrom().deferred(writer::writeAndFail)
+                        .onItem().failWith(unused -> new AssertionError("Expected rollback failure"))
+                        .onItem().failWith(ignoredItem -> new AssertionError("Expected the transaction to propagate its failure"))
+                        .onFailure(ExpectedRollback.class).recoverWithNull()
+                        .subscribe().with(completed::complete, completed::completeExceptionally));
+                completed.get(30, TimeUnit.SECONDS);
+                if (observer.query("select id from " + table).execute().await().size() != 0) {
+                    throw new IllegalStateException("Rolled-back row visible on the observer connection");
+                }
+            } finally {
+                observer.query("drop schema " + schema + " cascade").execute().await();
+            }
+        } finally {
+            observer.close().await();
+        }
+        System.out.println("Native generated-model query and PostgreSQL rollback passed");
+        return 0;
+    }
+
+    @ApplicationScoped
+    public static class Writer {
+        @Inject Instance<MutinyJSqlClient> clients;
+
+        @Transactional
+        public Uni<Void> writeAndFail() {
+            var sql = clients.get();
+            var model = TxEntryDraft.$.produce(draft -> draft.setId(1L));
+            var table = TxEntryTable.$;
+            return sql.saveCommand(model).setMode(SaveMode.INSERT_ONLY).execute()
+                    .chain(() -> sql.createQuery(table).where(table.id().eq(1L)).select(table).fetchOne())
+                    .chain(row -> row.id() == 1L
+                            ? Uni.createFrom().failure(new ExpectedRollback())
+                            : Uni.createFrom().failure(new IllegalStateException("Unexpected generated model ID")));
+        }
+    }
+
+    private static class ExpectedRollback extends RuntimeException {}
+}

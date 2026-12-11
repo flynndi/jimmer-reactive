@@ -10,6 +10,8 @@ import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveSqlClientCreato
 import io.quarkus.arc.ActiveResult;
 import io.quarkus.arc.InjectableInstance;
 import io.quarkus.arc.deployment.SyntheticBeanBuildItem;
+import io.quarkus.arc.deployment.ValidationPhaseBuildItem;
+import io.quarkus.arc.deployment.ValidationPhaseBuildItem.ValidationErrorBuildItem;
 import io.quarkus.datasource.common.runtime.DatabaseKind;
 import io.quarkus.deployment.annotations.BuildProducer;
 import io.quarkus.deployment.annotations.BuildStep;
@@ -21,7 +23,11 @@ import io.quarkus.reactive.datasource.deployment.ReactiveDataSourceBuildUtil;
 import io.quarkus.reactive.datasource.spi.ReactiveDataSourceBuildItem;
 import io.quarkus.reactive.transaction.runtime.ReactiveResource;
 import io.vertx.sqlclient.Pool;
+import jakarta.enterprise.inject.AmbiguousResolutionException;
+import jakarta.enterprise.inject.Default;
+import jakarta.enterprise.inject.spi.DeploymentException;
 import jakarta.inject.Singleton;
+import org.jboss.jandex.AnnotationInstance;
 import org.jboss.jandex.ClassType;
 import org.jboss.jandex.ParameterizedType;
 
@@ -49,6 +55,7 @@ class JimmerReactiveProcessor {
                 .scope(Singleton.class)
                 .reserve(true)
                 .priority(0)
+                .unremovable()
                 .creator(generation -> {
                     var body = generation.createMethod();
                     body.return_(body.new_(ConstructorDesc.of(JimmerReactiveResource.class)));
@@ -66,6 +73,30 @@ class JimmerReactiveProcessor {
                     .addInjectionPoint(ClassType.create(ReactiveJSqlClient.class), qualifier)
                     .creator(MutinyJSqlClientCreator.class)
                     .done());
+        }
+    }
+
+    @BuildStep
+    void validateTransactionResource(ValidationPhaseBuildItem validation, BuildProducer<ValidationErrorBuildItem> errors) {
+        // Match the unqualified Instance<ReactiveResource> used by Quarkus' transaction interceptor.
+        var resolver = validation.getBeanResolver();
+        var candidates = resolver.resolveBeans(ClassType.create(ReactiveResource.class),
+                AnnotationInstance.builder(Default.class).build());
+        var jimmerType = ClassType.create(JimmerReactiveResource.class);
+        if (candidates.stream().noneMatch(bean -> bean.isSynthetic() && bean.getProviderType().equals(jimmerType))) {
+            return;
+        }
+        try {
+            var selected = resolver.resolveAmbiguity(candidates);
+            if (!selected.getProviderType().equals(jimmerType)) {
+                errors.produce(new ValidationErrorBuildItem(new DeploymentException(
+                        "The default ReactiveResource resolves to " + selected +
+                        ". JimmerReactiveResource must be selected to clean up the transactional data source.")));
+            }
+        } catch (AmbiguousResolutionException ex) {
+            errors.produce(new ValidationErrorBuildItem(new DeploymentException(
+                    "Ambiguous default ReactiveResource beans " + candidates +
+                    ". JimmerReactiveResource must be selected to clean up the transactional data source.", ex)));
         }
     }
 
