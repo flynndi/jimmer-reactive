@@ -1,7 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.quarkus.MutinySqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
@@ -27,7 +27,7 @@ class DisabledExtensionTest {
     }
 
     @Inject Instance<ReactiveJSqlClient> clients;
-    @Inject Instance<MutinySqlClient> mutinyClients;
+    @Inject Instance<MutinyJSqlClient> mutinyClients;
 
     @Test
     void manualClientsCanStillDiscoverEntities() {

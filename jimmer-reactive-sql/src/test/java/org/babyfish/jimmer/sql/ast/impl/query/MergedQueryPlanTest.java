@@ -12,6 +12,10 @@ import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -44,5 +48,45 @@ class MergedQueryPlanTest {
         var third = MutableRootQueryImpl.forTable(client, book).where(book.name().eq("C")).select(book.name());
         var nested = QueryPlan.prepare(TypedRootQuery.union(query, third));
         assertEquals(List.of("A", 1, "B", 1, "C", 1), nested.variables());
+    }
+
+    @Test
+    void concurrentNestedUnionsPrepareEachSharedRootOnce() throws Exception {
+        var filters = new AtomicInteger();
+        var client = SqlTestClients.forPlanning(DefaultDialect.INSTANCE, null, new Filter<BookProps>() {
+            @Override
+            public void filter(FilterArgs<BookProps> args) {
+                filters.incrementAndGet();
+                args.where(args.getTable().edition().eq(1));
+            }
+        });
+        var book = BookTable.$;
+        var a = MutableRootQueryImpl.forTable(client, book).where(book.name().eq("A")).select(book.name());
+        var b = MutableRootQueryImpl.forTable(client, book).where(book.name().eq("B")).select(book.name());
+        var c = MutableRootQueryImpl.forTable(client, book).where(book.name().eq("C")).select(book.name());
+        var abc = TypedRootQuery.union(TypedRootQuery.unionAll(a, b), c);
+        var cba = TypedRootQuery.union(c, TypedRootQuery.unionAll(b, a));
+        var start = new CyclicBarrier(2);
+        var threads = Executors.newVirtualThreadPerTaskExecutor();
+        try {
+            var forward = threads.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return QueryPlan.prepare(abc);
+            });
+            var reverse = threads.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return QueryPlan.prepare(cba);
+            });
+            var forwardPlan = forward.get(5, TimeUnit.SECONDS);
+            var reversePlan = reverse.get(5, TimeUnit.SECONDS);
+            assertEquals(List.of("A", 1, "B", 1, "C", 1), forwardPlan.variables());
+            assertEquals(List.of("C", 1, "B", 1, "A", 1), reversePlan.variables());
+            assertTrue(forwardPlan.sql().contains(" union all "), forwardPlan::sql);
+            assertEquals(forwardPlan, QueryPlan.prepare(abc));
+            assertEquals(reversePlan, QueryPlan.prepare(cba));
+            assertEquals(3, filters.get());
+        } finally {
+            threads.shutdownNow();
+        }
     }
 }

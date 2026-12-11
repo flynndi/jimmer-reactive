@@ -1,10 +1,10 @@
 package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.quarkus.MutinySqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveBuildTimeConfig;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveConfig;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.MutinySqlClientCreator;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.MutinyJSqlClientCreator;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveSqlClientCreator;
 import io.quarkus.arc.ActiveResult;
 import io.quarkus.arc.InjectableInstance;
@@ -48,9 +48,9 @@ class JimmerReactiveProcessor {
                     .addInjectionPoint(ClassType.create(JimmerReactiveConfig.class))
                     .creator(ReactiveSqlClientCreator.class)
                     .done());
-            beans.produce(clientBean(MutinySqlClient.class, name)
+            beans.produce(clientBean(MutinyJSqlClient.class, name)
                     .addInjectionPoint(ClassType.create(ReactiveJSqlClient.class), qualifier)
-                    .creator(MutinySqlClientCreator.class)
+                    .creator(MutinyJSqlClientCreator.class)
                     .done());
         }
     }

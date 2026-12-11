@@ -15,8 +15,10 @@ import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
 import org.babyfish.jimmer.sql.runtime.*;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.TreeMap;
 
 public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>, TypedQueryImplementor {
 
@@ -123,26 +125,46 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
     }
 
     QueryPlan<R> preparePlan(QueryRenderMode mode) {
-        AstContext context = new AstContext(sqlClient, mode);
-        prepareBranches(context);
+        var branches = new ArrayList<ConfigurableRootQueryImpl<?, ?>>();
+        collectBranches(branches);
+        var roots = new TreeMap<Long, MutableRootQueryImpl<?>>();
+        for (var branch : branches) {
+            var root = branch.getMutableQuery();
+            roots.put(root.mergedRenderOrder(), root);
+        }
+        return preparePlan(mode, branches, List.copyOf(roots.values()), 0);
+    }
+
+    private void collectBranches(List<ConfigurableRootQueryImpl<?, ?>> branches) {
+        for (var branch : queries) {
+            if (branch instanceof ConfigurableRootQueryImpl<?, ?> configurable) {
+                branches.add(configurable);
+            } else if (branch instanceof MergedTypedRootQueryImpl<?> merged) {
+                merged.collectBranches(branches);
+            } else {
+                throw new IllegalArgumentException("Unsupported merged query branch");
+            }
+        }
+    }
+
+    private QueryPlan<R> preparePlan(
+            QueryRenderMode mode, List<ConfigurableRootQueryImpl<?, ?>> branches,
+            List<MutableRootQueryImpl<?>> roots, int index
+    ) {
+        if (index < roots.size()) {
+            synchronized (roots.get(index)) {
+                return preparePlan(mode, branches, roots, index + 1);
+            }
+        }
+        var context = new AstContext(sqlClient, mode);
+        for (var branch : branches) {
+            branch.prepareAnalyzer(context);
+        }
         var result = preExecute(SqlBuilder.withVariablePositions(context));
         return new QueryPlan<>(
                 result.get_1(), result.get_2(), result.get_3(),
                 selections, tupleCreator, ExecutionPurpose.QUERY, forUpdate
         );
-    }
-
-    // Merged rendering visits the operands directly. Prepare each root's filters before rendering.
-    private void prepareBranches(AstContext context) {
-        for (var branch : queries) {
-            if (branch instanceof ConfigurableRootQueryImpl<?, ?> root) {
-                root.prepareAnalyzer(context);
-            } else if (branch instanceof MergedTypedRootQueryImpl<?> merged) {
-                merged.prepareBranches(context);
-            } else {
-                throw new IllegalArgumentException("Unsupported merged query branch");
-            }
-        }
     }
 
     private Tuple3<String, List<Object>, List<Integer>> preExecute(SqlBuilder builder) {

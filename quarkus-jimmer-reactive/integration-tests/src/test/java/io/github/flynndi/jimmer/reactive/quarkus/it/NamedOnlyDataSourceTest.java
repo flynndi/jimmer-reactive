@@ -1,7 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.quarkus.MutinySqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
@@ -31,8 +31,8 @@ class NamedOnlyDataSourceTest {
 
     @Inject Instance<ReactiveJSqlClient> defaultClient;
     @Inject @ReactiveDataSource("inventory") ReactiveJSqlClient inventory;
-    @Inject Instance<MutinySqlClient> defaultMutiny;
-    @Inject @ReactiveDataSource("inventory") Instance<MutinySqlClient> inventoryMutiny;
+    @Inject Instance<MutinyJSqlClient> defaultMutiny;
+    @Inject @ReactiveDataSource("inventory") Instance<MutinyJSqlClient> inventoryMutiny;
 
     @Test
     void namedPoolGetsAClientWithJimmerDefaults() {

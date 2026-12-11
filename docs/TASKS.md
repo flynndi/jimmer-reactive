@@ -382,32 +382,39 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
   3. **保存关联。** [写入配置测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresMutationConfigTest.java) 覆盖目标 ID、默认解关联动作和跨父转移。[叶子删除测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresDissociationDeleteTest.java) 对照 FK 策略、命令 JOIN 上限、实际行数和回滚。
   4. **SQL 日志与校验。** [配置覆盖测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ReactiveConfigTest.java) 从 CDI 注入的客户端写入、查询并捕获日志，[无效配置测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/InvalidDataSourceConfigTest.java) 检查具体数据源的错误键。
 - [x] **K03 适配惰性查询**（45 + 55 = 100 行）\
-  默认及命名数据源均可注入 [MutinySqlClient](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/MutinySqlClient.java)。构建 Uni 时不借连接，同一 Uni 的两次并发订阅各自执行查询。[订阅测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinySubscriptionTest.java) · [双库路由](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MultipleDataSourcesTest.java)
+  默认及命名数据源均可注入 [MutinyJSqlClient](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/MutinyJSqlClient.java)。构建 Uni 时不借连接，同一 Uni 的两次并发订阅各自执行查询。[订阅测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinySubscriptionTest.java) · [双库路由](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MultipleDataSourcesTest.java)
 - [x] **K04 适配惰性保存**（40 + 55 = 95 行）\
   `save(entity)` 在订阅时执行。`chain` 只在保存成功后发起 `findById`，保存失败时查询次数为零。[订阅测试](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinySubscriptionTest.java) · [PostgreSQL 保存后回读](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyPostgresTest.java)
 
 ### Mutiny 业务 API 对齐
 
-接 K04，在 K05 前完成。K03–K04 已验证惰性订阅；这一组让业务代码只用 Mutiny 客户端即可完成相同操作，后续事务用例可以直接使用最终的公开 API。[设计约束](README.md#mutinysqlclient-的订阅语义) · [核心客户端接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveJSqlClient.java)
+接 K04，在 K05 前完成。K03–K04 已验证惰性订阅；这一组让业务代码只用 Mutiny 客户端即可完成相同操作，后续事务用例可以直接使用最终的公开 API。[设计约束](README.md#mutinyjsqlclient-的订阅语义) · [核心客户端接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveJSqlClient.java)
 
-- [ ] **K04a 根查询与子查询**（85 + 45 = 130 行）\
+- [x] **K04a 根查询与子查询**（85 + 45 = 130 行）\
   开放 `createQuery`、`where`、排序、分组、`having`、`exists` 和单项 `select(...).execute()`，保留构造方法的重载和链式返回类型。`createSubQuery` 复用现有类型。用同一个查询 Uni 交错完成两次订阅，验证结果独立。
-- [ ] **K04b 投影重载**（105 + 40 = 145 行）\
+- [x] **K04b 投影重载**（105 + 40 = 145 行）\
   补齐 `selectCount`、Tuple2 至 Tuple9 和 `TupleMapper`。用 APT 模型编译类型化投影，并在 PostgreSQL 回读一条多列结果。
-- [ ] **K04c 单行与组合查询**（70 + 50 = 120 行）\
+- [x] **K04c 单行与组合查询**（70 + 50 = 120 行）\
   对齐 `fetchOne`、`fetchFirst` 及其可空版本，验证空集和多行的行为。接入 `union`、`unionAll`、`reselect`，让组合结果和重新选择投影的回调都能继续使用 Mutiny API。
-- [ ] **K04d 分页与锁**（75 + 55 = 130 行）\
+- [x] **K04d 分页与锁**（75 + 55 = 130 行）\
   补齐 `limit`、`offset`、`distinct`、倒序优化和 `forUpdate` 的重载，以及 `fetchUnlimitedCount`、`fetchPage`、`fetchSlice`。验证自定义分页工厂能取得数据与总数，在显式事务里核对锁模式。
-- [ ] **K04e 实体入口与单条保存命令**（75 + 50 = 125 行）\
+- [x] **K04e 实体入口与单条保存命令**（75 + 50 = 125 行）\
   提供 `getEntities()` 和 `saveCommand`，让客户端已有的按 ID 查询和保存方法复用该实体入口。命令支持核心的全部选项及 `execute(fetcher)`，验证返回实体的已加载字段。
-- [ ] **K04f 批量保存**（55 + 50 = 105 行）\
+- [x] **K04f 批量保存**（55 + 50 = 105 行）\
   在客户端和实体入口补齐 `saveEntities`、`saveEntitiesCommand`。保留批量保存选项，断言配置命令时零 SQL、订阅后返回的 `BatchSaveResult` 中每个输入都有对应结果。
-- [ ] **K04g 直接更新、删除与触发器**（75 + 50 = 125 行）\
+- [x] **K04g 直接更新、删除与触发器**（75 + 50 = 125 行）\
   对齐 `createUpdate`、`createDelete` 的条件、赋值重载和删除模式，`execute()` 返回 `Uni<Integer>`。通过 `getTriggers()` 注册现有监听器，沿用核心的事件行为，核对写入结果及影响行数。
-- [ ] **K04h 显式连接作用域**（45 + 65 = 110 行）\
+- [x] **K04h 显式连接作用域**（45 + 65 = 110 行）\
   `withConnection` 接受返回 Uni 的工作回调，向其传入绑定的 Mutiny 客户端。测试覆盖回调成功、失败和取消，核对在途工作、回调外失效及外部连接的归属。
-- [ ] **K04i 公开 API 对照检查**（0 + 100 = 100 行）\
-  从 `ReactiveJSqlClient` 的公开实例方法递归核对实体、查询、组合查询和写命令的方法名、重载与返回类型，新增未对齐的业务方法时测试应指出具体签名。用只注入 `MutinySqlClient` 的业务代码编译并运行分页、批量保存和显式连接回调。Builder 沿用核心配置。
+- [x] **K04i 公开 API 对照检查**（0 + 100 = 100 行）\
+  从 `ReactiveJSqlClient` 的公开实例方法递归核对实体、查询、组合查询和写命令的方法名、重载与返回类型，新增未对齐的业务方法时测试应指出具体签名。用只注入 `MutinyJSqlClient` 的业务代码编译并运行分页、批量保存和显式连接回调。Builder 沿用核心配置。
+
+验收用例按 review 顺序分为四组。
+
+1. 查询、投影与分页见 [MutinyQueryTest](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyQueryTest.java)，同一查询的并发订阅见 [MutinySubscriptionTest](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinySubscriptionTest.java)，交错组合共享查询的并发 SQL 准备见 [MergedQueryPlanTest](../jimmer-reactive-sql/src/test/java/org/babyfish/jimmer/sql/ast/impl/query/MergedQueryPlanTest.java)。
+2. 单条及批量保存、直接 DML 和事务事件见 [MutinyMutationTest](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyMutationTest.java)。
+3. 显式连接的成功、失败、取消与订阅上下文见 [MutinyConnectionScopeTest](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyConnectionScopeTest.java)。
+4. 核心接口及其查询、命令的签名检查见 [MutinyApiParityTest](../quarkus-jimmer-reactive/integration-tests/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyApiParityTest.java)。扩展保留已有的 Stage 回调桥接入口，业务可全程直接调用 Mutiny DSL。
 
 ### 框架事务与 Native Image
 

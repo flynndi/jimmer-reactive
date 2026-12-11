@@ -38,10 +38,12 @@ public final class MutationQuerySupport {
 
     /** Freeze the user's DSL. Apply contextual filters only to the fresh execution query. */
     public static <T extends TableProxy<?>> MutableRootQueryImpl<T> executionQuery(MutableRootQueryImpl<T> template) {
-        var client = template.getSqlClient();
-        T table = template.getTable();
-        var query = new MutableRootQueryImpl<T>(client, table, template.getPurpose(), FilterLevel.DEFAULT);
-        return query.where(template.getPredicate(new AstContext(client)));
+        synchronized (template) {
+            var client = template.getSqlClient();
+            T table = template.getTable();
+            var query = new MutableRootQueryImpl<T>(client, table, template.getPurpose(), FilterLevel.DEFAULT);
+            return query.where(template.getPredicate(new AstContext(client)));
+        }
     }
 
     public static Tuple3<String, List<Object>, List<Integer>> render(

@@ -1,6 +1,6 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.quarkus.MutinySqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @QuarkusTest
 class MutinyPostgresTest extends BookTestSupport {
 
-    @Inject MutinySqlClient mutiny;
+    @Inject MutinyJSqlClient mutiny;
 
     @Test
     void readsTheSavedRowAndReexecutesTheDslOnResubscription() throws Exception {

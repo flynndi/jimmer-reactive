@@ -29,11 +29,24 @@ import org.babyfish.jimmer.sql.runtime.TupleMapper;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 public class MutableRootQueryImpl<T extends TableLike<?>>
         extends AbstractMutableQueryImpl
         implements MutableRootQuery<T> {
+
+    private static final AtomicLong NEXT_RENDER_ORDER = new AtomicLong();
+
+    private long renderOrder;
+
+    // Only roots used in a union need an order for locking shared operands.
+    synchronized long mergedRenderOrder() {
+        if (renderOrder == 0) {
+            renderOrder = NEXT_RENDER_ORDER.incrementAndGet();
+        }
+        return renderOrder;
+    }
 
     private final StatementContext ctx;
 

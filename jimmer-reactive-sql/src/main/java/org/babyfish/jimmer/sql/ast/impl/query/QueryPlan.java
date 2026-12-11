@@ -72,16 +72,25 @@ public record QueryPlan<R>(
 
     public static <R> QueryPlan<R> prepare(ConfigurableRootQuery<?, R> query, QueryRenderMode mode) {
         var impl = implementation(query);
-        var builder = builder(impl, mode);
-        impl.renderPreparedSql(builder);
-        var result = builder.build();
-        return new QueryPlan<>(
-                result.get_1(), result.get_2(), result.get_3(),
-                impl.getSelections(), impl.getTupleCreator(), impl.getMutableQuery().getPurpose(), impl.getForUpdate()
-        );
+        // Rendering applies filters and freezes the shared AST, including its joined tables.
+        synchronized (impl.getMutableQuery()) {
+            var builder = builder(impl, mode);
+            impl.renderPreparedSql(builder);
+            var result = builder.build();
+            return new QueryPlan<>(
+                    result.get_1(), result.get_2(), result.get_3(),
+                    impl.getSelections(), impl.getTupleCreator(), impl.getMutableQuery().getPurpose(), impl.getForUpdate()
+            );
+        }
     }
 
     public static QueryPlan<Long> unlimitedCount(ConfigurableRootQuery<?, ?> query) {
+        synchronized (implementation(query).getMutableQuery()) {
+            return prepareUnlimitedCount(query);
+        }
+    }
+
+    private static QueryPlan<Long> prepareUnlimitedCount(ConfigurableRootQuery<?, ?> query) {
         var unpaged = query.forUpdate(false).limit(Integer.MAX_VALUE, 0).withoutSortingAndPaging();
         var impl = implementation(unpaged);
         var data = impl.getData();

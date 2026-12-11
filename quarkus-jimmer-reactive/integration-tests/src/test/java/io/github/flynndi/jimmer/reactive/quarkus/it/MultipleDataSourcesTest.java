@@ -1,7 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.quarkus.MutinySqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.quarkus.arc.InactiveBeanException;
 import io.quarkus.arc.InjectableInstance;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
@@ -56,11 +56,11 @@ class MultipleDataSourcesTest extends BookTestSupport {
     @Inject @ReactiveDataSource("paused") InjectableInstance<ReactiveJSqlClient> paused;
     @Inject @ReactiveDataSource("paused") InjectableInstance<Pool> pausedPool;
     @Inject @ReactiveDataSource("offline") InjectableInstance<ReactiveJSqlClient> offline;
-    @Inject MutinySqlClient mutiny;
-    @Inject @ReactiveDataSource("inventory") MutinySqlClient inventoryMutiny;
-    @Inject @ReactiveDataSource("custom") MutinySqlClient customMutiny;
-    @Inject @ReactiveDataSource("paused") InjectableInstance<MutinySqlClient> pausedMutiny;
-    @Inject @ReactiveDataSource("offline") InjectableInstance<MutinySqlClient> offlineMutiny;
+    @Inject MutinyJSqlClient mutiny;
+    @Inject @ReactiveDataSource("inventory") MutinyJSqlClient inventoryMutiny;
+    @Inject @ReactiveDataSource("custom") MutinyJSqlClient customMutiny;
+    @Inject @ReactiveDataSource("paused") InjectableInstance<MutinyJSqlClient> pausedMutiny;
+    @Inject @ReactiveDataSource("offline") InjectableInstance<MutinyJSqlClient> offlineMutiny;
 
     @Test
     void eachClientUsesItsOwnDatabaseAndConfiguration() throws Exception {

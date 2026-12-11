@@ -4,7 +4,7 @@ import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
-import io.github.flynndi.jimmer.reactive.quarkus.MutinySqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.VertxPostgresDialect;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
@@ -21,7 +21,7 @@ class MutinySubscriptionTest {
     private final List<PendingConnection> borrowed = new ArrayList<>();
     private final List<String> statements = new ArrayList<>();
     private int released;
-    private final MutinySqlClient client = new MutinySqlClient(ReactiveJSqlClient.newBuilder()
+    private final MutinyJSqlClient client = new MutinyJSqlClient(ReactiveJSqlClient.newBuilder()
             .setDialect(new VertxPostgresDialect())
             .setEntityManager(new EntityManager(Book.class))
             .setConnectionManager(ReactiveConnectionManager.of(() -> {
@@ -37,7 +37,7 @@ class MutinySubscriptionTest {
     @Test
     void eachSubscriptionRunsItsOwnQuery() {
         var book = BookTable.$;
-        var names = client.execute(sql -> sql.createQuery(book).select(book.name()).execute());
+        var names = client.createQuery(book).select(book.name()).execute();
         assertTrue(borrowed.isEmpty());
         assertTrue(statements.isEmpty());
 
@@ -95,6 +95,26 @@ class MutinySubscriptionTest {
         borrowed.get(2).reply(7L, "read back");
         assertEquals("read back", retried.resultNow().name());
         assertEquals(3, released);
+    }
+
+    @Test
+    void batchCommandWaitsForSubscriptionAndStopsAfterFirstFailure() {
+        var first = BookDraft.$.produce(d -> d.setId(3L).setName("first"));
+        var second = BookDraft.$.produce(d -> d.setId(4L).setName("second"));
+        var batch = client.saveEntitiesCommand(List.of(first, second))
+                .setTransactionRequired(false)
+                .execute();
+        assertTrue(borrowed.isEmpty());
+        assertTrue(statements.isEmpty());
+
+        var result = batch.subscribeAsCompletionStage();
+        assertEquals(1, borrowed.size());
+        assertEquals(1, statements.size());
+        var failure = new IllegalStateException("first write failed");
+        borrowed.getFirst().result.completeExceptionally(failure);
+        assertSame(failure, result.exceptionNow());
+        assertEquals(1, statements.size());
+        assertEquals(1, released);
     }
 
     private final class PendingConnection implements ReactiveConnection {

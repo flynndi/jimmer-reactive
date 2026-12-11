@@ -1,0 +1,115 @@
+package io.github.flynndi.jimmer.reactive.quarkus;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
+import io.smallrye.mutiny.Uni;
+import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
+import org.babyfish.jimmer.sql.ast.mutation.BatchSaveResult;
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
+import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
+import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
+import org.babyfish.jimmer.sql.fetcher.Fetcher;
+import org.jspecify.annotations.Nullable;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
+
+/** Each subscription starts a new operation on the underlying data source's client. */
+public final class MutinyJSqlClient {
+
+    private final ReactiveJSqlClient client;
+
+    public MutinyJSqlClient(ReactiveJSqlClient client) {
+        this.client = Objects.requireNonNull(client, "client");
+    }
+
+    public <T extends TableProxy<?>> MutinyMutableRootQuery<T> createQuery(T table) {
+        return new MutinyMutableRootQuery<>(client.createQuery(table));
+    }
+
+    public <T extends TableProxy<?>> MutinyMutableUpdate<T> createUpdate(T table) {
+        return new MutinyMutableUpdate<>(client.createUpdate(table));
+    }
+
+    public <T extends TableProxy<?>> MutinyMutableDelete<T> createDelete(T table) {
+        return new MutinyMutableDelete<>(client.createDelete(table));
+    }
+
+    public MutableSubQuery createSubQuery(TableProxy<?> table) {
+        return client.createSubQuery(table);
+    }
+
+    public ReactiveTriggers getTriggers() {
+        return client.getTriggers();
+    }
+
+    public MutinyEntities getEntities() {
+        return new MutinyEntities(client.getEntities());
+    }
+
+    /** Build and execute a Jimmer query or command inside the callback on each subscription. */
+    public <R> Uni<R> execute(Function<? super ReactiveJSqlClient, ? extends CompletionStage<R>> operation) {
+        Objects.requireNonNull(operation, "operation");
+        return Uni.createFrom().completionStage(() -> operation.apply(client));
+    }
+
+    public <E> Uni<@Nullable E> findById(Class<E> type, Object id) {
+        return execute(sql -> sql.findById(type, id));
+    }
+
+    public <E> Uni<@Nullable E> findById(Fetcher<E> fetcher, Object id) {
+        return execute(sql -> sql.findById(fetcher, id));
+    }
+
+    public <E> Uni<List<E>> findByIds(Class<E> type, Iterable<?> ids) {
+        return execute(sql -> sql.findByIds(type, ids));
+    }
+
+    public <E> Uni<List<E>> findByIds(Fetcher<E> fetcher, Iterable<?> ids) {
+        return execute(sql -> sql.findByIds(fetcher, ids));
+    }
+
+    public <E> Uni<SimpleSaveResult<E>> save(E entity) {
+        return execute(sql -> sql.save(entity));
+    }
+
+    public <E> Uni<SimpleSaveResult<E>> save(E entity, SaveMode mode, AssociatedSaveMode associatedMode) {
+        return execute(sql -> sql.save(entity, mode, associatedMode));
+    }
+
+    public <E> MutinySimpleEntitySaveCommand<E> saveCommand(E entity) {
+        return new MutinySimpleEntitySaveCommand<>(client.saveCommand(entity));
+    }
+
+    public <E> MutinyBatchEntitySaveCommand<E> saveEntitiesCommand(Iterable<E> entities) {
+        return new MutinyBatchEntitySaveCommand<>(client.saveEntitiesCommand(entities));
+    }
+
+    public <E> Uni<BatchSaveResult<E>> saveEntities(Iterable<E> entities, SaveMode mode, AssociatedSaveMode associatedMode) {
+        return execute(sql -> sql.saveEntities(entities, mode, associatedMode));
+    }
+
+    /** The caller owns the connection and its transaction. Each subscription opens a new callback scope. */
+    public <R> Uni<R> withConnection(ReactiveConnection connection, Function<MutinyJSqlClient, Uni<R>> work) {
+        Objects.requireNonNull(connection, "connection");
+        Objects.requireNonNull(work, "work");
+        return Uni.createFrom().context(context -> {
+            var cancellation = new CompletableFuture<Void>();
+            return Uni.createFrom().completionStage(() -> client.withConnection(connection, bound -> {
+                if (cancellation.isDone()) {
+                    return CompletableFuture.<R>failedFuture(new CancellationException());
+                }
+                var result = work.apply(new MutinyJSqlClient(bound)).subscribeAsCompletionStage(context);
+                // The core isolates in-flight driver work. Also cancel the user's Uni if it is waiting elsewhere.
+                cancellation.thenRun(() -> result.cancel(false));
+                return result;
+            })).onCancellation().invoke(() -> cancellation.complete(null));
+        });
+    }
+}
