@@ -6,6 +6,7 @@ import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.VertxPostgresDialect;
+import org.babyfish.jimmer.sql.exception.EmptyResultException;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
@@ -65,6 +66,25 @@ class MutinySubscriptionTest {
         borrowed.getFirst().result.complete(new ReactiveResultSet(List.of()));
         assertNull(result.resultNow());
         assertEquals(1, released);
+    }
+
+    @Test
+    void requiredLookupAndMapWaitForEachSubscription() {
+        var lookup = client.findOneById(Book.class, 7L);
+        var books = client.getEntities().findMapByIds(BookFetcher.$.name(), List.of(7L, 7L));
+        assertTrue(borrowed.isEmpty());
+
+        var missing = lookup.subscribeAsCompletionStage();
+        borrowed.getFirst().result.complete(new ReactiveResultSet(List.of()));
+        assertInstanceOf(EmptyResultException.class, missing.exceptionNow());
+
+        var first = books.subscribeAsCompletionStage();
+        borrowed.getLast().reply(7L, "first");
+        assertEquals("first", first.resultNow().get(7L).name());
+        var second = books.subscribeAsCompletionStage();
+        borrowed.getLast().reply(7L, "second");
+        assertEquals("second", second.resultNow().get(7L).name());
+        assertEquals(3, released);
     }
 
     @Test

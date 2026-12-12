@@ -16,6 +16,7 @@ import org.babyfish.jimmer.sql.filter.Filters;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -79,12 +80,28 @@ public final class MutinyJSqlClient {
         return execute(sql -> sql.findById(fetcher, id));
     }
 
+    public <E> Uni<E> findOneById(Class<E> type, Object id) {
+        return execute(sql -> sql.findOneById(type, id));
+    }
+
+    public <E> Uni<E> findOneById(Fetcher<E> fetcher, Object id) {
+        return execute(sql -> sql.findOneById(fetcher, id));
+    }
+
     public <E> Uni<List<E>> findByIds(Class<E> type, Iterable<?> ids) {
         return execute(sql -> sql.findByIds(type, ids));
     }
 
     public <E> Uni<List<E>> findByIds(Fetcher<E> fetcher, Iterable<?> ids) {
         return execute(sql -> sql.findByIds(fetcher, ids));
+    }
+
+    public <ID, E> Uni<Map<ID, E>> findMapByIds(Class<E> type, Iterable<ID> ids) {
+        return execute(sql -> sql.findMapByIds(type, ids));
+    }
+
+    public <ID, E> Uni<Map<ID, E>> findMapByIds(Fetcher<E> fetcher, Iterable<ID> ids) {
+        return execute(sql -> sql.findMapByIds(fetcher, ids));
     }
 
     public <E> Uni<SimpleSaveResult<E>> save(E entity) {

@@ -37,7 +37,7 @@
 
 | Review 时跟踪的路径 | 可以复用的部分 | 此项目负责的部分 |
 | --- | --- | --- |
-| [Client](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveJSqlClient.java) → [实体入口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveEntities.java) | 实体、View、Fetcher、ID 规则及根过滤语义 | `getEntities()` 返回当前连接作用域的实体操作。Client 的 `findById(s)`、`saveCommand` 和显式模式 `save` 委托给它 |
+| [Client](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveJSqlClient.java) → [实体入口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveEntities.java) | 实体、View、Fetcher、ID 规则及根过滤语义 | `getEntities()` 返回当前连接作用域的实体操作。客户端的按 ID 查询、`saveCommand` 和显式模式 `save` 委托给它 |
 | [内部运行时契约](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/runtime/ReactiveJSqlClientImplementor.java) → [Client 实现](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveJSqlClientImpl.java) | 实体元数据、方言、过滤器、标量转换与 AST 构造 | 内部接口继承公开的 `ReactiveJSqlClient`，同一个实现同时提供业务入口和 SQL 运行时服务 |
 | [按 ID 加载](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveEntitiesImpl.java) | ID 类型、去重、View 投影和查询构造 | 实体入口负责作用域检查、空输入、根过滤规则和结果基数 |
 | [单实体保存](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveSimpleEntitySaveCommandImpl.java) → `InsertPlan` | `SaveMode`、`AssociatedSaveMode`、`SimpleSaveResult`、字段元数据和 SQL 计划 | 命令持有自己的配置快照，使用同一条响应式连接检查事务、等待生成主键、串行写入 |
@@ -375,8 +375,28 @@ CompletionStage<List<Tuple2<String, Long>>> repeated = reactiveClient.createQuer
 - `fetchOne` 和 `fetchOneOrNull` 遇到多行抛出 `TooManyResultsException`。`fetchFirst` 和 `fetchFirstOrNull` 只取首行。没有结果时，带 `OrNull` 的方法返回 null，另外两个以 `EmptyResultException` 结束。可配置查询没有显式上限时分别限制为两行和一行，已有上限原样保留。
 - `union` 去重，`unionAll` 保留重复行。两侧必须来自同一客户端和连接作用域，投影须兼容，自定义映射须共用同一个 `TupleMapper` 实例。合并结果只执行一条根 SQL，单结果检查在读取后进行，不改写分支上限。
 - 多列投影保留列顺序和 null。先完成关联回填，再转换 View，最后为每行调用一次 `TupleMapper`。一次投影中最多允许一个需要额外 SQL 的关联。
-- `findById` 和 `findByIds` 接受实体类型、生成的 View 类型或 Fetcher。[ReactiveEntitiesImpl](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveEntitiesImpl.java) 校验 ID、去重并构建查询。普通无缓存查询保留根用户过滤器、逻辑删除和关联过滤。单个 ID 缺失返回 null，批量查询忽略 null 和重复 ID，空集合不借连接。结果按数据库返回顺序排列，缺失项不占位。
 - `reselect` 只采用回调从当前视图构造的投影。分组查询和已重选的查询沿用上游限制。当前 `where` 只接受 `Predicate...`。A10 保留对 `Specification` 入口的限制，因为 [JSpecification.applyTo(SpecificationArgs)](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/query/specification/JSpecification.java#L47) 可通过 [getApplier()](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/query/specification/SpecificationArgs.java#L117) → [getQuery()](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/query/specification/PredicateApplier.java#L99) → [getSqlClient()](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/AbstractMutableStatementImpl.java#L480) 取得内部查询语句及其运行时客户端。开放该入口时须界定可修改的查询范围。
+
+### 实体查询
+
+[ReactiveEntities](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveEntities.java) 和 [MutinyEntities](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/MutinyEntities.java) 都通过 `getEntities()` 取得。按 ID 查询也可直接从 Java 客户端调用。普通查询沿用根用户过滤、逻辑删除和关联过滤。Mutiny 每次订阅才执行查询。
+
+| 调用 | 返回内容 |
+| --- | --- |
+| `findById(type, id)`、`findOneById(type, id)` | 支持实体类、生成的 View 类型或 Fetcher。行不存在或被过滤时，前者返回 null，后者以 `EmptyResultException` 失败。 |
+| `findByIds(type, ids)`、`findMapByIds(type, ids)` | 忽略 null、重复 ID 和缺行，空输入不借连接。列表和 `LinkedHashMap` 都按数据库返回顺序迭代。View 需包含 ID，Map 的键取自 `View.toEntity()`，例如 DTO 将 Long 转为 String 后键仍是 Long。 |
+| `findAll(type, sortedProps…)` | 接受实体类、View 类或 Fetcher。可按投影外的字段排序，支持多列、升降序和空值顺序。排序字段必须属于该实体或其父类型。 |
+| `findByExample(example, …)`、`findExample(viewType, example, …)` | 共用 Jimmer 的 `Example` 条件，前者返回实体或 Fetcher 投影，后者返回 View。示例与投影类型不匹配时在借连接前失败。 |
+
+```java
+var entities = sqlClient.getEntities();
+var example = Example.of(EmployeeDraft.$.produce(d -> d.setName(" al ")))
+        .trim().like(EmployeeProps.NAME, LikeMode.START);
+var employees = entities.findByExample(example, EmployeeFetcher.$.name(), EmployeeProps.ID.desc());
+var views = entities.findExample(EmployeeView.class, example, EmployeeProps.ID.desc());
+```
+
+**按 ID 加锁**　事务内使用 `bound.getEntities().forUpdate().findOneById(Store.class, id)`。派生入口只对按 ID 查询加行锁，沿用已有的绑定连接，未绑定时选择主库。原入口保持普通读。要让锁跨语句生效，由调用方或框架维持同一笔事务。条件查询需要加锁时使用根查询的 `forUpdate()`。[ID、过滤器与 View](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresIdQueryTest.java) · [排序与示例查询](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityExampleTest.java) · [并发行锁](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityLockTest.java)
 
 ### Fetcher 和 Save Command
 
@@ -764,7 +784,7 @@ DatabaseSchemaStrategy inventorySchema() {
 | 保存、异常和生命周期扩展点 | 三个 Provider、草稿预处理和拦截、业务异常翻译、Java/Kotlin 定制和初始化均已接入。 | 业务键关联短引用还不能通过命令开启。数据库结构校验见 DB。 |
 | 事件和缓存 | 直接 UPDATE 支持提交前实体监听。事务缓存支持记录、回滚、消费和失败重试。 | 缺每数据源的 `trigger-type`、完整实体与关联事件、CDI 广播、BinLog 输入，以及查询侧对象与属性缓存、`CacheFactory` 和缓存放弃回调。旧扩展的全局缓存重试默认 5 秒，响应式扩展按数据源定时消费，默认 1 秒。[事件接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveTriggers.java) · [事务缓存失效](#事务缓存失效) |
 | 数据库结构校验 | 启动时汇总所有活动库的客户端配置范围错误。 | 缺启动时通过响应式连接核对表、列和约束的 `database-validation-mode`（`NONE`、`WARNING`、`ERROR`）。旧扩展已废弃的 `database-validation.catalog/schema` 自身没有运行效果。 |
-| 上游 ORM 用户入口 | 已有按 ID 查询、单条与批量保存、直接 UPDATE/DELETE。 | 尚缺实体级 `deleteById(s)` 和删除命令、关联中间表命令、`findOneById` / `findMapByIds` / `findByExample` 等快捷查询、CTE，以及从查询结果执行 INSERT 或 UPSERT。[实体接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveEntities.java) |
+| 上游 ORM 用户入口 | 已有[实体查询](#实体查询)、按 ID 加锁、单条与批量保存、直接 UPDATE/DELETE。 | 尚缺实体级 `deleteById(s)` 和删除命令、关联中间表命令、CTE，以及从查询结果执行 INSERT 或 UPSERT。[实体接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveEntities.java) |
 | 上游 Builder 策略 | 已支持[生成器、转换器、JSON 与过滤器派生](#客户端策略与派生查询)，以及[保存结果和单表类型变更](#postgresql-实体保存)。 | [副库路由](#只读副库与事务归属)限独立客户端。Quarkus 固定使用对应数据源的事务池。 |
 
 旧扩展还提供 Repository 与派生查询、Redis 绑定、Jackson 模型模块注册、HTTP 异常映射、TS/OpenAPI、微服务交换和 Dev UI。它们各有独立的使用场景，当前响应式扩展尚未提供。上游 JDBC 的 `DataSource`、JTA 连接管理和两个 JDBC batch 开关对应的职责，在本项目中由响应式池、框架事务和驱动批操作承担。

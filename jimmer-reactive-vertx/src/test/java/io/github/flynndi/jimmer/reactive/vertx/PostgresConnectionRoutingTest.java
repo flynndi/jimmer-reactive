@@ -58,6 +58,12 @@ class PostgresConnectionRoutingTest extends PostgresSaveSupport {
             var second = client.createQuery(store).select(store.name());
             assertEquals("replica", await(names.union(second).fetchOne()));
             assertEquals(3, reads.get());
+
+            var entities = client.getEntities();
+            assertEquals("updated", await(entities.forUpdate().findOneById(Store.class, 101L)).name());
+            assertEquals("replica", await(entities.findOneById(Store.class, 101L)).name());
+            assertEquals(5, writes.get());
+            assertEquals(4, reads.get());
         } finally {
             await(primary.close());
         }

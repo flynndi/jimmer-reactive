@@ -42,6 +42,7 @@ import org.jspecify.annotations.Nullable;
 import java.time.ZoneId;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -78,12 +79,28 @@ public interface ReactiveJSqlClient {
         return getEntities().findById(fetcher, id);
     }
 
+    default <E> CompletionStage<E> findOneById(Class<E> type, Object id) {
+        return getEntities().findOneById(type, id);
+    }
+
+    default <E> CompletionStage<E> findOneById(Fetcher<E> fetcher, Object id) {
+        return getEntities().findOneById(fetcher, id);
+    }
+
     default <E> CompletionStage<List<E>> findByIds(Class<E> type, Iterable<?> ids) {
         return getEntities().findByIds(type, ids);
     }
 
     default <E> CompletionStage<List<E>> findByIds(Fetcher<E> fetcher, Iterable<?> ids) {
         return getEntities().findByIds(fetcher, ids);
+    }
+
+    default <ID, E> CompletionStage<Map<ID, E>> findMapByIds(Class<E> type, Iterable<ID> ids) {
+        return getEntities().findMapByIds(type, ids);
+    }
+
+    default <ID, E> CompletionStage<Map<ID, E>> findMapByIds(Fetcher<E> fetcher, Iterable<ID> ids) {
+        return getEntities().findMapByIds(fetcher, ids);
     }
 
     default <E> ReactiveBatchEntitySaveCommand<E> saveEntitiesCommand(Iterable<E> entities) {

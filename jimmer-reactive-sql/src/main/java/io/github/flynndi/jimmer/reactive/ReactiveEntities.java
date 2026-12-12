@@ -1,27 +1,60 @@
 package io.github.flynndi.jimmer.reactive;
 
+import org.babyfish.jimmer.View;
+import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.BatchSaveResult;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
+import org.babyfish.jimmer.sql.ast.query.Example;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletionStage;
 
 /** Entity operations within the connection scope of the owning reactive client. */
 public interface ReactiveEntities {
+
+    /** Lock rows selected by ID in the caller's transaction. Leaves the original accessor unchanged. */
+    ReactiveEntities forUpdate();
 
     /** Finds an entity or generated View by ID. Missing or filtered rows return null. */
     <E> CompletionStage<@Nullable E> findById(Class<E> type, Object id);
 
     <E> CompletionStage<@Nullable E> findById(Fetcher<E> fetcher, Object id);
 
+    /** Fails with EmptyResultException if no visible row has this ID. */
+    <E> CompletionStage<E> findOneById(Class<E> type, Object id);
+
+    <E> CompletionStage<E> findOneById(Fetcher<E> fetcher, Object id);
+
     /** Ignores null and duplicate IDs. Results follow query order and omit missing entities. */
     <E> CompletionStage<List<E>> findByIds(Class<E> type, Iterable<?> ids);
 
     <E> CompletionStage<List<E>> findByIds(Fetcher<E> fetcher, Iterable<?> ids);
+
+    /** Index visible results by their entity IDs in query order. The View must expose its ID. */
+    <ID, E> CompletionStage<Map<ID, E>> findMapByIds(Class<E> type, Iterable<ID> ids);
+
+    <ID, E> CompletionStage<Map<ID, E>> findMapByIds(Fetcher<E> fetcher, Iterable<ID> ids);
+
+    <E> CompletionStage<List<E>> findAll(Class<E> type);
+
+    <E> CompletionStage<List<E>> findAll(Class<E> type, TypedProp.Scalar<?, ?>... sortedProps);
+
+    <E> CompletionStage<List<E>> findAll(Fetcher<E> fetcher, TypedProp.Scalar<?, ?>... sortedProps);
+
+    <E> CompletionStage<List<E>> findByExample(Example<E> example, TypedProp.Scalar<?, ?>... sortedProps);
+
+    <E> CompletionStage<List<E>> findByExample(
+            Example<E> example, Fetcher<E> fetcher, TypedProp.Scalar<?, ?>... sortedProps
+    );
+
+    <E, V extends View<E>> CompletionStage<List<V>> findExample(
+            Class<V> viewType, Example<E> example, TypedProp.Scalar<?, ?>... sortedProps
+    );
 
     <E> ReactiveSimpleEntitySaveCommand<E> saveCommand(E entity);
 

@@ -648,16 +648,20 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 沿用 [ReactiveEntitiesImpl](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveEntitiesImpl.java) 的 `load`、`idQuery` 和已有 DTO 投影，客户端快捷入口委托 `getEntities()`。
 
-- [ ] **E01 必须命中的单条查询**（35 + 50 = 85 行）\
+- [x] **E01 必须命中的单条查询**（35 + 50 = 85 行）\
   用 `SingleResultMode.FIRST` 实现 `findOneById` 的 Class 和 Fetcher 重载。缺行抛 `EmptyResultException`，同一 ID 调 `findById` 仍返回空值。
-- [ ] **E02 按实际主键返回 Map**（50 + 60 = 110 行）\
+- [x] **E02 按实际主键返回 Map**（50 + 60 = 110 行）\
   实现 `findMapByIds`。输入重复 ID、缺失 ID 和空集合，用实体 ID 或 `View.toEntity()` 得到的 ID 建 `LinkedHashMap`，按查询结果迭代并跳过缺行。空集合不借连接。
-- [ ] **E03 全表查询与类型化排序**（50 + 60 = 110 行）\
+- [x] **E03 全表查询与类型化排序**（50 + 60 = 110 行）\
   在 `findAll` 中复用 `TypedProp.Scalar` 和 `Order`。验证降序、空值排末尾、Fetcher 投影和全局过滤，其他实体的排序属性在借连接前被拒绝。
-- [ ] **E04 按示例查询**（45 + 60 = 105 行）\
+- [x] **E04 按示例查询**（45 + 60 = 105 行）\
   复用 `ExampleImpl.toPredicate(table)` 构造条件，补齐 `findByExample` 和 View 入口 `findExample`。同一个示例分别查询实体和 DTO，断言过滤条件、参数及投影，类型不匹配时报告模型名。
-- [ ] **E05 按 ID 加锁**（40 + 70 = 110 行）\
+- [x] **E05 按 ID 加锁**（40 + 70 = 110 行）\
   提供 `getEntities().forUpdate()`，沿用 P 阶段锁定实现。两个事务争用同一行，确认被锁的是目标行，释放后第二笔写入完成，原实体入口不带锁。
+
+**E 验收结果**　JDK 21、PostgreSQL 17.12 上全量检查共 739 项通过，零失败、零跳过。两个独立事务通过 `pg_blocking_pids` 验证目标行实际阻塞，解锁后同一笔更新成功。Java [原生事务用例](../quarkus-jimmer-reactive/integration-tests-java/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/it/NativeSmoke.java) 在回滚前通过加锁查询、示例查询和 ID Map 读取同一行。Kotlin 原生程序验证具名库上的已有 KSP 查询，Kotlin 实体接口扩展仍归 KD08 和 MK03。
+
+**E 评审入口**　[接口与示例](README.md#实体查询) · [ID、过滤器与 View](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresIdQueryTest.java) · [空输入与返回顺序](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/IdQueryTest.java) · [排序与示例查询](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityExampleTest.java) · [并发行锁](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityLockTest.java) · [主库与副库](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresConnectionRoutingTest.java) · [Uni 订阅](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinySubscriptionTest.java)
 
 ### M 关联表操作
 

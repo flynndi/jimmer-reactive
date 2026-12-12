@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive.vertx;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.exception.EmptyResultException;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.FilterArgs;
 import org.babyfish.jimmer.sql.model.hr.*;
@@ -14,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -40,14 +42,14 @@ class PostgresIdQueryTest extends PostgresTestSupport {
         }
     };
 
-    @Test
-    void appliesRootAndAssociationFiltersToIdLookups() throws Exception {
+    private final List<String> statements = new ArrayList<>();
+    private final List<List<Object>> bindings = new ArrayList<>();
+
+    private ReactiveJSqlClient client() throws Exception {
         for (String sql : SETUP) {
             await(pool.query(sql).execute());
         }
-        var statements = new ArrayList<String>();
-        var bindings = new ArrayList<List<Object>>();
-        var client = ReactiveJSqlClient.newBuilder().setDialect(new PostgresDialect())
+        return ReactiveJSqlClient.newBuilder().setDialect(new PostgresDialect())
                 .setEntityManager(new EntityManager(Department.class, Employee.class))
                 .addFilters(DEPARTMENTS, EMPLOYEES)
                 .setConnectionManager(VertxReactiveConnection.manager(pool))
@@ -56,7 +58,41 @@ class PostgresIdQueryTest extends PostgresTestSupport {
                     bindings.add(args);
                     return ReactiveExecutor.DEFAULT.select(connection, sql, args);
                 }).build();
+    }
 
+    @Test
+    void requiredLookupsRejectMissingAndFilteredRows() throws Exception {
+        var client = client();
+        assertEquals("sales", await(client.findOneById(Department.class, 1L)).name());
+        var fetched = await(client.findOneById(FETCH, 1L));
+        assertEquals(List.of("Amy"), fetched.employees().stream().map(Employee::name).toList());
+        assertFilteredView(List.of(await(client.findOneById(DepartmentCompositeView.class, 1L))));
+        for (long id : List.of(2L, 3L, 99L)) {
+            assertNull(await(client.findById(FETCH, id)));
+            var plain = assertThrows(ExecutionException.class, () -> await(client.findOneById(Department.class, id)));
+            var projected = assertThrows(ExecutionException.class, () -> await(client.findOneById(FETCH, id)));
+            assertInstanceOf(EmptyResultException.class, plain.getCause());
+            assertInstanceOf(EmptyResultException.class, projected.getCause());
+        }
+    }
+
+    @Test
+    void mapUsesEntityIdsEvenWhenTheViewDisplaysStrings() throws Exception {
+        var client = client();
+        var entities = await(client.findMapByIds(Department.class, IDS));
+        assertEquals(Set.of(1L, 4L), entities.keySet());
+        assertEquals("ops", entities.get(4L).name());
+        var fetched = await(client.getEntities().findMapByIds(FETCH, IDS));
+        assertEquals("[1:sales[Amy], 4:ops[]]", snapshot(List.copyOf(fetched.values())));
+        var views = await(client.findMapByIds(DepartmentCompositeView.class, singlePassIds()));
+        assertEquals(Set.of(1L), views.keySet());
+        assertFilteredView(List.of(views.get(1L)));
+        assertEquals(5, statements.size());
+    }
+
+    @Test
+    void appliesRootAndAssociationFiltersToIdLookups() throws Exception {
+        var client = client();
         var single = await(client.findById(FETCH, 1L));
         assertEquals(List.of("Amy"), single.employees().stream().map(Employee::name).toList());
         assertEquals(2, statements.size());

@@ -13,8 +13,10 @@ import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.babyfish.jimmer.sql.ast.query.Example;
 import org.eclipse.microprofile.config.ConfigProvider;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -72,6 +74,16 @@ public class NativeSmoke implements QuarkusApplication {
             return sql.saveCommand(model).setMode(SaveMode.INSERT_ONLY).execute()
                     .chain(saved -> sql.createQuery(table).where(table.id().eq(saved.getModifiedEntity().id()))
                             .select(table.fetch(TxEntryFetcher.$.label())).fetchOne())
+                    // Each lookup must see the uncommitted row on the transaction connection.
+                    .call(row -> sql.getEntities().forUpdate().findOneById(TxEntry.class, row.id()))
+                    .call(row -> sql.getEntities().findByExample(Example.of(row)).invoke(rows -> {
+                        if (rows.size() != 1 || rows.getFirst().id() != row.id()) {
+                            throw new AssertionError("Example query lost the uncommitted entry");
+                        }
+                    }))
+                    .call(row -> sql.findMapByIds(TxEntryFetcher.$, List.of(row.id())).invoke(rows -> {
+                        if (!rows.containsKey(row.id())) throw new AssertionError("Missing entry in ID map");
+                    }))
                     .chain(row -> row.id() == 301L && row.label().equals("entry-301")
                             ? Uni.createFrom().failure(new ExpectedRollback())
                             : Uni.createFrom().failure(new IllegalStateException("Unexpected generated ID or transient label")));

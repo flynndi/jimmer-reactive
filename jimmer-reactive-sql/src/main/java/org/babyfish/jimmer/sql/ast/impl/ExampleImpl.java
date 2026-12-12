@@ -1,3 +1,4 @@
+// Jimmer Reactive: Expose the example type for query validation in ReactiveEntitiesImpl.
 package org.babyfish.jimmer.sql.ast.impl;
 
 import org.babyfish.jimmer.lang.NewChain;
@@ -169,7 +170,7 @@ public class ExampleImpl<E> implements Example<E> {
         return new ExampleImpl<>(this, data);
     }
 
-    ImmutableType type() {
+    public ImmutableType type() {
         return spi.__type();
     }
 
