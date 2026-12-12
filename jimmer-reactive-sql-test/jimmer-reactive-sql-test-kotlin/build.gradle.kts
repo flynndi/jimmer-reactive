@@ -13,6 +13,7 @@ dependencies {
         exclude(group = "org.babyfish.jimmer", module = "jimmer-sql")
     }
     ksp(libs.jimmer.ksp)
+    compileOnly(libs.jackson2.databind) // KSP Input builder annotations
 
     testImplementation(project(":jimmer-reactive-sql-kotlin"))
     testImplementation(project(":jimmer-reactive-vertx"))

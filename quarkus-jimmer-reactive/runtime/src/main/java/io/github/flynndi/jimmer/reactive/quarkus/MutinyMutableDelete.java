@@ -5,11 +5,11 @@ import io.smallrye.mutiny.Uni;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
 import org.babyfish.jimmer.sql.ast.query.Filterable;
-import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
+import org.babyfish.jimmer.sql.ast.table.Table;
 
 import java.util.function.Supplier;
 
-public final class MutinyMutableDelete<T extends TableProxy<?>> implements Filterable {
+public final class MutinyMutableDelete<T extends Table<?>> implements Filterable {
 
     private final ReactiveMutableDelete<T> delegate;
 

@@ -1,3 +1,4 @@
+// Jimmer Reactive: Give variadic concat arguments an explicit SQL type when the driver requires it.
 package org.babyfish.jimmer.sql.ast.impl;
 
 import org.babyfish.jimmer.sql.ast.Expression;
@@ -31,12 +32,24 @@ class ConcatExpression
     @Override
     public void renderTo(@NotNull AbstractSqlBuilder<?> builder) {
         builder.sql("concat(");
-        renderChild((Ast) first, builder);
+        renderArgument(first, builder);
         for (Expression<?> other : others) {
             builder.sql(", ");
-            renderChild((Ast) other, builder);
+            renderArgument(other, builder);
         }
         builder.sql(")");
+    }
+
+    private void renderArgument(Expression<?> argument, AbstractSqlBuilder<?> builder) {
+        String cast = argument instanceof LiteralExpressionImplementor<?> ?
+                builder.sqlClient().getDialect().getUntypedParameterCastType(String.class) : null;
+        if (cast != null) {
+            builder.sql("cast(");
+        }
+        renderChild((Ast) argument, builder);
+        if (cast != null) {
+            builder.sql(" as ").sql(cast).sql(")");
+        }
     }
 
     @Override

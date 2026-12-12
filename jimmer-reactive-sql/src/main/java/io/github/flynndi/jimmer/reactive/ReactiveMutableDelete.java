@@ -3,7 +3,7 @@ package io.github.flynndi.jimmer.reactive;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
 import org.babyfish.jimmer.sql.ast.query.Filterable;
-import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
+import org.babyfish.jimmer.sql.ast.table.Table;
 
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
@@ -12,7 +12,7 @@ import java.util.function.Supplier;
  * Deletes matching entities and reports the total number of rows changed across all affected tables.
  * An empty predicate matches every root row allowed by the filters.
  */
-public interface ReactiveMutableDelete<T extends TableProxy<?>> extends Filterable {
+public interface ReactiveMutableDelete<T extends Table<?>> extends Filterable {
 
     T getTable();
 

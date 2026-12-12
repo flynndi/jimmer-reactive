@@ -3,6 +3,8 @@ package io.github.flynndi.jimmer.reactive.vertx;
 import io.github.flynndi.jimmer.reactive.*;
 import io.vertx.pgclient.PgException;
 import io.vertx.sqlclient.Tuple;
+import org.babyfish.jimmer.sql.ast.Expression;
+import org.babyfish.jimmer.sql.ast.table.AssociationTable;
 import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
 import org.babyfish.jimmer.sql.model.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,16 +31,16 @@ class PostgresAssociationsTest extends PostgresSaveSupport {
     @BeforeEach
     void createMapping() throws Exception {
         await(observer.query("""
-                create table book(id uuid primary key);
-                create table author(id uuid primary key);
+                create table book(id uuid primary key, name text);
+                create table author(id uuid primary key, first_name text);
                 create table book_author_mapping(
                     book_id uuid references book,
                     author_id uuid references author,
                     primary key(book_id, author_id)
                 )
                 """).execute());
-        await(observer.preparedQuery("insert into book values ($1), ($2)").execute(Tuple.of(B1, B2)));
-        await(observer.preparedQuery("insert into author values ($1), ($2), ($3)").execute(Tuple.of(A7, A8, A9)));
+        await(observer.preparedQuery("insert into book values ($1, 'One'), ($2, 'Two')").execute(Tuple.of(B1, B2)));
+        await(observer.preparedQuery("insert into author values ($1, 'A'), ($2, 'B'), ($3, 'C')").execute(Tuple.of(A7, A8, A9)));
         client = clientBuilder(false, Book.class, BookStore.class, Author.class, Country.class)
                 .setDefaultBatchSize(2)
                 .setExecutor(new ReactiveExecutor() {
@@ -168,6 +170,52 @@ class PostgresAssociationsTest extends PostgresSaveSupport {
         await(links.insertAll(List.of(B1, B2), List.of(A7, A8, A9)));
         assertEquals(3, await(links.replaceAll(List.of(pair(B1, A8), pair(B2, A9), pair(B1, A7)))));
         assertEquals(List.of(pair(B1, A7), pair(B1, A8), pair(B2, A9)), rows());
+    }
+
+    @Test
+    void associationRootsReadBothDirectionsAndEmptySources() throws Exception {
+        await(links.insertAll(List.of(pair(B1, A7), pair(B1, A8))));
+        var books = AssociationTable.of(BookTableEx.class, BookTableEx::authors);
+        var authors = AssociationTable.of(AuthorTableEx.class, AuthorTableEx::books);
+        assertEquals(List.of(new Tuple2<>(A7, "A"), new Tuple2<>(A8, "B")),
+                await(client.createQuery(books).where(books.<UUID>sourceId().eq(B1))
+                        .orderBy(books.target().firstName())
+                        .select(books.<UUID>targetId(), books.target().firstName()).execute()));
+        assertTrue(await(client.createQuery(books).where(books.<UUID>sourceId().eq(B2))
+                .select(books.<UUID>targetId()).execute()).isEmpty());
+        assertEquals(List.of(new Tuple2<>(B1, "One")),
+                await(client.createQuery(authors).where(authors.<UUID>sourceId().eq(A8))
+                        .select(authors.<UUID>targetId(), authors.target().name()).execute()));
+    }
+
+    @Test
+    void insertSelectCopiesOnlyTheFilteredPairsAndRollsBackBothColumns() throws Exception {
+        await(links.insertAll(List.of(pair(B1, A7), pair(B1, A8), pair(B1, A9))));
+        var rollback = new IllegalStateException("rollback");
+        var failure = assertThrows(ExecutionException.class, () -> transaction(client, bound -> {
+            var mapping = AssociationTable.of(BookTableEx.class, BookTableEx::authors);
+            var selected = bound.createBaseQuery(mapping)
+                    .where(mapping.<UUID>sourceId().eq(B1), mapping.<UUID>targetId().ne(A9))
+                    .addSelect(Expression.value(B2)).addSelect(mapping.<UUID>targetId()).asBaseTable();
+            var target = AssociationTable.of(BookTableEx.class, BookTableEx::authors);
+            var command = bound.createInsert(target, selected)
+                    .set(target.sourceId(), selected.get_1())
+                    .set(target.targetId(), selected.get_2())
+                    .onConflictDoNothing(target.sourceId(), target.targetId());
+            return command.execute().thenCompose(count -> {
+                assertEquals(2, count);
+                return command.execute();
+            }).thenCompose(count -> {
+                assertEquals(0, count);
+                return bound.createQuery(target).where(target.<UUID>sourceId().eq(B2))
+                        .orderBy(target.targetId()).select(target.<UUID>targetId()).execute();
+            }).thenApply(ids -> {
+                assertEquals(List.of(A7, A8), ids);
+                throw rollback;
+            });
+        }));
+        assertSame(rollback, failure.getCause());
+        assertEquals(List.of(pair(B1, A7), pair(B1, A8), pair(B1, A9)), rows());
     }
 
     private static Tuple2<UUID, UUID> pair(UUID book, UUID author) {

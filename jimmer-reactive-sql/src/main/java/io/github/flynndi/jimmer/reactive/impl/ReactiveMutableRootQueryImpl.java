@@ -3,16 +3,15 @@ package io.github.flynndi.jimmer.reactive.impl;
 import io.github.flynndi.jimmer.reactive.*;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
-import org.babyfish.jimmer.sql.ast.impl.query.QueryRenderMode;
 import org.babyfish.jimmer.sql.ast.query.MutableRootQuery;
 import org.babyfish.jimmer.sql.ast.query.Order;
-import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
+import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.runtime.TupleMapper;
 
 import java.util.List;
 import java.util.concurrent.CompletionStage;
 
-final class ReactiveMutableRootQueryImpl<T extends TableProxy<?>> extends ReactiveRootSelectableImpl<T> implements ReactiveMutableRootQuery<T> {
+final class ReactiveMutableRootQueryImpl<T extends TableLike<?>> extends ReactiveRootSelectableImpl<T> implements ReactiveMutableRootQuery<T> {
 
     ReactiveMutableRootQueryImpl(QueryExecution execution, MutableRootQuery<T> query) {
         super(execution, query);
@@ -56,8 +55,7 @@ final class ReactiveMutableRootQueryImpl<T extends TableProxy<?>> extends Reacti
 
     @Override
     public CompletionStage<Boolean> exists() {
-        var probe = query.select(Expression.constant(1)).limit(1);
-        return execution.execute(probe, QueryRenderMode.WITHOUT_ROOT_SORTING, rows -> !rows.isEmpty());
+        return execution.exists(query.select(Expression.constant(1)));
     }
 
     @Override

@@ -18,6 +18,9 @@ public interface ReactiveConfigurableRootQuery<R> extends ReactiveTypedRootQuery
 
     ReactiveConfigurableRootQuery<R> distinct();
 
+    /** Check for matching rows, ignoring the current limit and offset. */
+    CompletionStage<Boolean> exists();
+
     CompletionStage<Long> fetchUnlimitedCount();
 
     default CompletionStage<Page<R>> fetchPage(int pageIndex, int pageSize) {

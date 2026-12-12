@@ -1,3 +1,4 @@
+// Jimmer Reactive: Recursive CTEs join an entity to a base table for both class and lambda joins.
 package org.babyfish.jimmer.sql.ast.impl.table;
 
 import org.babyfish.jimmer.impl.util.ClassCache;
@@ -65,7 +66,7 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
             }
             WeakJoinMetadata metadata = parser.parse(weakJoinType);
             if (metadata != null) {
-                if (metadata.isSourceBaseTable() && metadata.isTargetBaseTable()) {
+                if (metadata.isTargetBaseTable()) {
                     return new BaseTableHandleImpl(null, createWeakJoin(weakJoinType));
                 }
                 return new EntityTableHandleImpl(
@@ -85,7 +86,7 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
         }
         Type sourceTableType = typeArguments[0];
         Type targetTableType = typeArguments[1];
-        if (isBaseTable(sourceTableType) && isBaseTable(targetTableType)) {
+        if (isBaseTable(targetTableType)) {
             return new BaseTableHandleImpl(null, createWeakJoin(weakJoinType));
         }
         Type sourceType = Generics.getTypeArguments(sourceTableType, TableLike.class)[0];

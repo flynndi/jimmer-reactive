@@ -30,12 +30,26 @@ class KotlinQueryCompilationTest {
         compile("client.executeQuery(Book::class) { select(table.subtitle) }", "ILLEGAL_SUSPEND_FUNCTION_CALL", suspendCaller = false)
         compile("client.executeQuery(Book::class) { select(table.subtitle).also { it.execute() } }",
             "UNRESOLVED_REFERENCE")
-        compile("client.executeQuery(Book::class, jdbc) { select(table.subtitle) }", "TOO_MANY_ARGUMENTS")
+        compile("client.executeQuery(Book::class, jdbc) { select(table.subtitle) }", "ARGUMENT_TYPE_MISMATCH")
     }
 
     @Test
     fun queryScopeCannotRunAnArbitrarySpecification() {
-        compile("client.executeQuery(Book::class) { where(spec); select(table.subtitle) }", "ARGUMENT_TYPE_MISMATCH")
+        compile("client.executeQuery(Book::class) { where(spec); select(table.subtitle) }", "NONE_APPLICABLE")
+    }
+
+    @Test
+    fun businessCodeReusesKspTablesAndJimmerMutationResults() {
+        compile("""
+            val page: org.babyfish.jimmer.Page<Book> = client.createQuery(Book::class) {
+                byName(null)
+                select(table.fetchBy { name(); subtitle() })
+            }.fetchPage(0, 20)
+            val names: List<String?> = client.executeQuery(Book::class) { select(table.subtitle) }
+            val saved = client.saveCommand(page.rows.first()) { setSaveReturningEnabled() }.execute()
+            val affected: Int = saved.affectedRowCount(Book::class)
+        """.trimIndent())
+        compile("client.createUpdate(Book::class) { set(table.name, null) }", "NONE_APPLICABLE")
     }
 
     private fun compile(statement: String, expectedError: String? = null, suspendCaller: Boolean = true) {

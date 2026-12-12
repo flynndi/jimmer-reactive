@@ -5,7 +5,6 @@ import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
-import org.babyfish.jimmer.sql.ast.impl.query.QueryRenderMode;
 import org.babyfish.jimmer.sql.ast.impl.query.TypedQueryImplementor;
 import org.babyfish.jimmer.sql.ast.query.ConfigurableRootQuery;
 import org.babyfish.jimmer.sql.ast.query.TypedRootQuery;
@@ -54,18 +53,12 @@ record QueryExecution(
     }
 
     <R, X> CompletionStage<X> execute(TypedRootQuery<R> query, Function<List<R>, X> finish) {
-        return execute(query, QueryRenderMode.NORMAL, finish);
-    }
-
-    <R, X> CompletionStage<X> execute(
-            TypedRootQuery<R> query, QueryRenderMode mode, Function<List<R>, X> finish
-    ) {
         try {
             var existing = binding != null ? binding.get() : null;
             if (QueryPlan.isLimitZero(query)) {
                 return CompletableFuture.completedFuture(finish.apply(List.of()));
             }
-            var plan = QueryPlan.prepare(query, mode);
+            var plan = QueryPlan.prepare(query);
             var rows = rowsFor(query);
             return onQueryConnection(existing, query, statements ->
                     rows.forRead(canCache(query, statements)).select(statements, plan).thenApply(finish));
@@ -89,6 +82,17 @@ record QueryExecution(
 
     QueryRows rowsFor(TypedRootQuery<?> query) {
         return new QueryRows(client, ((TypedQueryImplementor) query).getSelections());
+    }
+
+    CompletionStage<Boolean> exists(ConfigurableRootQuery<?, ?> query) {
+        try {
+            var existing = binding != null ? binding.get() : null;
+            var plan = QueryPlan.exists(query);
+            return onQueryConnection(existing, query, statements ->
+                    statements.select(plan).thenApply(result -> !result.rows().isEmpty()));
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
     }
 
     CompletionStage<Long> unlimitedCount(ConfigurableRootQuery<?, ?> query) {

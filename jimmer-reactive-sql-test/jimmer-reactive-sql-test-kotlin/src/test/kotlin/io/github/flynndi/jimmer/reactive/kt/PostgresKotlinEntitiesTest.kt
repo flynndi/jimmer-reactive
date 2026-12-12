@@ -56,6 +56,13 @@ class PostgresKotlinEntitiesTest : KotlinPostgresTestSupport() {
             assertNull(book)
             assertNull(javaClient.findById(Book::class.java, id).await())
         }
+        val ids = listOf(1L, null, 2L, 99L)
+        val names = newFetcher(Book::class).by { name() }
+        assertEquals("visible", client.entities.findOneById(names, 1L).name)
+        assertEquals(listOf(1L), client.findByIds(Book::class, ids).map { it.id })
+        assertEquals(listOf(1L), client.entities.findByIds(names, ids).map { it.id })
+        assertEquals(setOf(1L), client.findMapByIds(names, ids).keys)
+        assertEquals(setOf(1L), client.entities.findMapByIds(Book::class, ids).keys)
         val includeHidden: KFilterDsl.() -> Unit = { disableByTypes(Filter::class) }
         val unfiltered = client.filters(includeHidden)
         assertEquals("hidden", unfiltered.findById(Book::class, 2L)?.name)

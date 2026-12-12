@@ -27,7 +27,7 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
     private final E entity;
     private final ReactiveSaveOptions options;
 
-    private ReactiveSimpleEntitySaveCommandImpl(QueryExecution execution, E entity, ReactiveSaveOptions options) {
+    ReactiveSimpleEntitySaveCommandImpl(QueryExecution execution, E entity, ReactiveSaveOptions options) {
         this.execution = execution;
         this.entity = entity;
         this.options = options;
@@ -94,37 +94,57 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
     public CompletionStage<SimpleSaveResult<E>> execute(@Nullable Fetcher<E> fetcher) {
         try {
             var existing = execution.binding() != null ? execution.binding().get() : null;
-            var projection = SaveResultFetch.of(execution, options, ((ImmutableSpi) entity).__type(), fetcher);
-            var client = execution.client();
-            E input = SavePreProcessors.process(client, List.of(entity), options).getFirst();
-            var children = ChildSaves.prepare(client, input, options);
-            E root = children != null ? children.root() : input;
-            var parent = options.parent((ImmutableSpi) root);
-            var type = ((ImmutableSpi) root).__type();
-            boolean trigger = client.hasTransactionListeners(type);
-            boolean transaction = options.transactionRequired() || trigger ||
-                    parent != null && client.hasTransactionListeners(parent.getTargetType()) ||
-                    children != null && children.table().trigger();
-            boolean loadOriginal = options.mode() != SaveMode.INSERT_ONLY && (trigger || client.getDraftInterceptor(type) != null);
-            E prepared = options.mode() == SaveMode.INSERT_ONLY ?
-                    SaveInterceptors.inserts(client, List.of(root)).getFirst() : root;
-            var write = loadOriginal ? null : prepareRoot(prepared, parent, projection);
+            E input = SavePreProcessors.process(execution.client(), List.of(entity), options).getFirst();
+            var plan = prepare(input, fetcher);
             return execution.onMutationConnection(existing, options.exceptionTranslator(), statements -> {
-                statements.checkTransaction(transaction);
-                if (write != null) {
-                    return save(statements, prepared, options.mode(), parent, children, projection, trigger, null, write);
-                }
-                return SaveInterceptors.prepare(client, statements, List.of(root), options, trigger).thenCompose(changes -> {
-                    var change = changes.getFirst();
-                    var mode = change.writeMode(options.mode());
-                    var plan = ScalarSaves.prepare(client, change.entity(), options.withMode(mode), projection);
-                    return save(statements, change.entity(), mode, null, children, projection, trigger, change.original(),
-                            st -> plan.executeIntercepted(st, change));
-                });
+                statements.checkTransaction(plan.transactionRequired());
+                return plan.write().apply(statements);
             });
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
         }
+    }
+
+    record Prepared<E>(
+            boolean transactionRequired, Function<StatementExecution, CompletionStage<SimpleSaveResult<E>>> write
+    ) {}
+
+    // Prepare each graph before borrowing. A batch or nested write reuses the caller's statement scope.
+    Prepared<E> prepare(E input, @Nullable Fetcher<E> fetcher) {
+        return prepare(input, fetcher, null);
+    }
+
+    Prepared<E> prepare(E input, @Nullable Fetcher<E> fetcher, @Nullable ImmutableProp backReference) {
+        var projection = SaveResultFetch.of(execution, options, ((ImmutableSpi) entity).__type(), fetcher);
+        var client = execution.client();
+        var children = ChildSaves.prepare(execution, input, options);
+        E root = children != null ? children.root() : input;
+        var parent = options.parent((ImmutableSpi) root);
+        var type = ((ImmutableSpi) root).__type();
+        boolean trigger = client.hasTransactionListeners(type);
+        boolean transaction = options.transactionRequired() || trigger ||
+                parent != null && client.hasTransactionListeners(parent.getTargetType()) ||
+                children != null && children.table().trigger();
+        boolean loadOriginal = options.mode() != SaveMode.INSERT_ONLY && (trigger || client.getDraftInterceptor(type) != null);
+        E prepared = options.mode() == SaveMode.INSERT_ONLY ?
+                SaveInterceptors.inserts(client, List.of(root)).getFirst() : root;
+        var write = loadOriginal ? null : prepareRoot(prepared, parent, projection);
+        return new Prepared<>(transaction, statements -> {
+            if (write != null) {
+                return save(statements, prepared, options.mode(), parent, children, projection, trigger, null, write);
+            }
+            return SaveInterceptors.prepare(client, statements, List.of(root), options, trigger).thenCompose(changes -> {
+                var change = changes.getFirst();
+                if (backReference != null) {
+                    ChildSaves.checkBackReference((ImmutableSpi) change.entity(), backReference,
+                            ((ImmutableSpi) root).__get(backReference.getId()));
+                }
+                var mode = change.writeMode(options.mode());
+                var plan = ScalarSaves.prepare(client, change.entity(), options.withMode(mode), projection);
+                return save(statements, change.entity(), mode, null, children, projection, trigger, change.original(),
+                        st -> plan.executeIntercepted(st, change));
+            });
+        });
     }
 
     private CompletionStage<SimpleSaveResult<E>> save(

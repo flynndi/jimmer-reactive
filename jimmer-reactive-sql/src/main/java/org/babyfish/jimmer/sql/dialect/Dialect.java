@@ -1,4 +1,4 @@
-// Jimmer Reactive: Omit DDL for the JDBC transaction cache.
+// Jimmer Reactive: Omit JDBC cache DDL and support typed parameters in polymorphic expressions.
 package org.babyfish.jimmer.sql.dialect;
 
 import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
@@ -153,6 +153,12 @@ public interface Dialect extends SqlTypeStrategy {
     @Nullable
     default String getRootlessSelectionCastType(Class<?> javaType) {
         return isRootlessSelectionCastRequired() ? sqlType(javaType) : null;
+    }
+
+    /** A parameter in a derived projection or a variadic function has no column to infer its SQL type from. */
+    @Nullable
+    default String getUntypedParameterCastType(Class<?> javaType) {
+        return null;
     }
 
     default InsertFromSelectRenderer getInsertFromSelectRenderer() {

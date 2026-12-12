@@ -6,21 +6,22 @@ import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.impl.ExpressionImplementor;
 import org.babyfish.jimmer.sql.ast.impl.mutation.UpdatePlan;
-import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
+import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
+import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
-final class ReactiveMutableUpdateImpl<T extends TableProxy<?>> implements ReactiveMutableUpdate<T> {
+final class ReactiveMutableUpdateImpl<T extends Table<?>> implements ReactiveMutableUpdate<T> {
 
     private final QueryExecution execution;
     private final UpdatePlan<T> plan;
 
-    ReactiveMutableUpdateImpl(QueryExecution execution, T table) {
+    ReactiveMutableUpdateImpl(QueryExecution execution, MutableRootQueryImpl<T> template) {
         this.execution = execution;
-        this.plan = new UpdatePlan<>(execution.client(), table);
+        this.plan = new UpdatePlan<>(template);
     }
 
     @Override

@@ -12,7 +12,9 @@ import java.util.List;
 import java.util.concurrent.ExecutionException;
 
 import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.MERGE;
 import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresCascadeInterceptorTest extends PostgresSaveSupport {
@@ -53,6 +55,35 @@ class PostgresCascadeInterceptorTest extends PostgresSaveSupport {
         assertEquals(List.of("A-101", "B-101"), result.books().stream().map(StoreBook::name).toList());
         var rows = await(observer.query("select name from store_book order by id").execute());
         assertEquals(List.of("A-101", "B-101"), rows.stream().map(row -> row.getString(0)).toList());
+    }
+
+    @Test
+    void mergeSuppliesAndProtectsTheOwningReferenceDuringChildUpdates() throws Exception {
+        await(observer.query("insert into store(name) values ('owner'),('other')").execute());
+        await(observer.query("insert into store_book(name, store_id) values ('old',101)").execute());
+        var client = clientBuilder(false).addDraftInterceptor(new DraftInterceptor<StoreBook, StoreBookDraft>() {
+            @Override public void beforeSave(StoreBookDraft draft, StoreBook original) {
+                assertNotNull(original);
+                assertEquals(101L, draft.store().id());
+                if (draft.name().equals("move")) {
+                    draft.setStore(StoreDraft.$.produce(d -> d.setId(102L)));
+                } else {
+                    draft.setName(draft.name() + "-" + draft.store().id());
+                }
+            }
+        }).build();
+        var change = StoreDraft.$.produce(d -> d.setId(101L)
+                .addIntoBooks(b -> b.setId(501L).setName("edited")));
+        var result = await(client.save(change, UPDATE_ONLY, MERGE));
+        assertEquals("edited-101", result.getModifiedEntity().books().getFirst().name());
+
+        var move = StoreDraft.$.produce(d -> d.setId(101L)
+                .addIntoBooks(b -> b.setId(501L).setName("move")));
+        var failure = assertThrows(ExecutionException.class, () -> await(client.save(move, UPDATE_ONLY, MERGE)));
+        assertInstanceOf(IllegalArgumentException.class, failure.getCause());
+        var row = await(observer.query("select store_id, name from store_book where id=501").execute()).iterator().next();
+        assertEquals(101L, row.getLong(0));
+        assertEquals("edited-101", row.getString(1));
     }
 
     @Test

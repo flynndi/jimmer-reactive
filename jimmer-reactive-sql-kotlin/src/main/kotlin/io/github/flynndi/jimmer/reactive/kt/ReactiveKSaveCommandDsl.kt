@@ -1,33 +1,57 @@
 package io.github.flynndi.jimmer.reactive.kt
 
-import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand
 import org.babyfish.jimmer.kt.DslScope
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 
-/** Configure the immutable reactive command with the supported subset of Jimmer's KSaveCommandDsl. */
+/** One configuration block for single and batch commands. Unset options inherit the Java client's policy. */
 @DslScope
-class ReactiveKSaveCommandDsl<E : Any> internal constructor(command: ReactiveSimpleEntitySaveCommand<E>) {
-    internal var command = command
+class ReactiveKSaveCommandDsl internal constructor() : ReactiveKSaveCommandPartialDsl() {
+    internal var mode: SaveMode? = null
+        private set
+    internal var associatedModeAll: AssociatedSaveMode? = null
         private set
 
     fun setMode(mode: SaveMode) {
-        command = command.setMode(mode)
+        this.mode = mode
     }
 
     fun setAssociatedModeAll(mode: AssociatedSaveMode) {
-        command = command.setAssociatedModeAll(mode)
+        this.associatedModeAll = mode
     }
+}
+
+/** Explicit-mode overloads already have their save and association modes. */
+@DslScope
+sealed class ReactiveKSaveCommandPartialDsl {
+    internal var typeChangeAllowed: Boolean? = null
+        private set
+    internal var saveReturningEnabled: Boolean? = null
+        private set
+    internal var saveResultReadsAllProperties: Boolean? = null
+        private set
+    internal var transactionRequired: Boolean? = null
+        private set
+    internal var constraintViolationTranslatable: Boolean? = null
+        private set
 
     fun setTypeChangeAllowed(allowed: Boolean = true) {
-        command = command.setTypeChangeAllowed(allowed)
+        this.typeChangeAllowed = allowed
     }
 
     fun setSaveReturningEnabled(enabled: Boolean = true) {
-        command = command.setSaveReturningEnabled(enabled)
+        this.saveReturningEnabled = enabled
     }
 
     fun setSaveResultReadsAllProperties(readsAllProperties: Boolean = true) {
-        command = command.setSaveResultReadsAllProperties(readsAllProperties)
+        this.saveResultReadsAllProperties = readsAllProperties
+    }
+
+    fun setTransactionRequired(required: Boolean) {
+        this.transactionRequired = required
+    }
+
+    fun setConstraintViolationTranslatable(translatable: Boolean = true) {
+        this.constraintViolationTranslatable = translatable
     }
 }

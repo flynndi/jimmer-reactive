@@ -36,6 +36,7 @@ public class MergedTypedSubQueryImpl<R> extends AbstractExpression<R> implements
         TypedQueryImplementor[] arr = new TypedQueryImplementor[queries.length];
         for (int i = 0; i < queries.length; i++) {
             arr[i] = (TypedQueryImplementor) queries[i];
+            AbstractMutableQueryImpl.requireSameClient(sqlClient, arr[i].getSqlClient());
         }
         this.queries = arr;
         selections = mergedSelections(this.queries);

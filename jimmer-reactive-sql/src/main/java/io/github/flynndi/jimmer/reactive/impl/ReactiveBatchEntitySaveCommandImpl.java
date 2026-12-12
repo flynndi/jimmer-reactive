@@ -98,13 +98,29 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
             var type = ((ImmutableSpi) entities.getFirst()).__type();
             boolean trigger = client.hasTransactionListeners(type);
             var inputs = SavePreProcessors.process(client, entities, options);
+            boolean graph = false;
             for (E entity : inputs) {
                 var spi = (ImmutableSpi) entity;
                 for (var prop : spi.__type().getProps().values()) {
                     if (prop.isAssociation(TargetLevel.ENTITY) && spi.__isLoaded(prop.getId())) {
-                        throw new UnsupportedOperationException("Batch saving associations is unsupported: " + prop);
+                        if (!prop.isReferenceList(TargetLevel.ENTITY)) {
+                            throw new UnsupportedOperationException("Batch saving associations is unsupported: " + prop);
+                        }
+                        graph = true;
                     }
                 }
+            }
+            if (graph) {
+                var writes = new ArrayList<ReactiveSimpleEntitySaveCommandImpl.Prepared<E>>(inputs.size());
+                for (int i = 0; i < inputs.size(); i++) {
+                    writes.add(new ReactiveSimpleEntitySaveCommandImpl<>(execution, entities.get(i), options)
+                            .prepare(inputs.get(i), fetcher));
+                }
+                boolean required = writes.stream().anyMatch(ReactiveSimpleEntitySaveCommandImpl.Prepared::transactionRequired);
+                return execution.onMutationConnection(existing, options.exceptionTranslator(), statements -> {
+                    statements.checkTransaction(required);
+                    return writeRows(writes.size(), i -> writes.get(i).write().apply(statements));
+                });
             }
             boolean loadOriginals = options.mode() != SaveMode.INSERT_ONLY && (trigger || client.getDraftInterceptor(type) != null);
             var projection = SaveResultFetch.of(execution, options, type, fetcher);
@@ -137,31 +153,39 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
     private CompletionStage<BatchSaveResult<E>> writeRows(StatementExecution statements, List<ScalarSaves<E>> plans,
             List<SaveInterceptors.Change<E>> changes, boolean trigger) {
         var snapshots = trigger ? new HashMap<Object, ImmutableSpi>() : null;
-        var items = new ArrayList<BatchSaveResult.Item<E>>();
+        return writeRows(plans.size(), i -> {
+            var plan = plans.get(i);
+            var change = changes != null ? changes.get(i) : null;
+            var saved = change == null ? plan.execute(statements) : plan.executeIntercepted(statements, change);
+            return saved.thenApply(result -> {
+                if (trigger && result.getTotalAffectedRowCount() != 0) {
+                    // Multiple inputs can target the same row, even with different lookup keys.
+                    var row = (ImmutableSpi) result.getModifiedEntity();
+                    var id = row.__get(row.__type().getIdProp().getId());
+                    var before = snapshots.getOrDefault(id, change.original());
+                    ReactiveMutationTrigger.fire(statements, execution.client(), before, row);
+                    snapshots.put(id, before != null && before.__type() == row.__type() ?
+                            ImmutableObjects.merge(before, row) : row);
+                }
+                return result;
+            });
+        });
+    }
+
+    private CompletionStage<BatchSaveResult<E>> writeRows(
+            int size, java.util.function.IntFunction<CompletionStage<SimpleSaveResult<E>>> write
+    ) {
+        var items = new ArrayList<BatchSaveResult.Item<E>>(size);
         var counts = new LinkedHashMap<AffectedTable, Integer>();
         CompletionStage<Void> stage = CompletableFuture.completedFuture(null);
-        for (int i = 0; i < plans.size(); i++) {
-            var plan = plans.get(i);
+        for (int i = 0; i < size; i++) {
+            int index = i;
             E original = entities.get(i);
-            var change = changes != null ? changes.get(i) : null;
-            stage = stage.thenCompose(ignored -> {
-                var saved = change == null ? plan.execute(statements) :
-                        plan.executeIntercepted(statements, change);
-                return saved.thenAccept(result -> {
-                    if (trigger && result.getTotalAffectedRowCount() != 0) {
-                        // Multiple inputs can target the same row, even with different lookup keys.
-                        var row = (ImmutableSpi) result.getModifiedEntity();
-                        var id = row.__get(row.__type().getIdProp().getId());
-                        var before = snapshots.getOrDefault(id, change.original());
-                        ReactiveMutationTrigger.fire(statements, execution.client(), before, row);
-                        snapshots.put(id, before != null && before.__type() == row.__type() ?
-                                ImmutableObjects.merge(before, row) : row);
-                    }
-                    items.add(new BatchSaveResult.Item<>(original,
-                            result.isAccepted() ? result.getModifiedEntity() : original, result.isAccepted()));
-                    result.getAffectedRowCountMap().forEach((table, count) -> counts.merge(table, count, Integer::sum));
-                });
-            });
+            stage = stage.thenCompose(ignored -> write.apply(index).thenAccept(result -> {
+                items.add(new BatchSaveResult.Item<>(original,
+                        result.isAccepted() ? result.getModifiedEntity() : original, result.isAccepted()));
+                result.getAffectedRowCountMap().forEach((table, count) -> counts.merge(table, count, Integer::sum));
+            }));
         }
         return stage.thenApply(ignored -> new BatchSaveResult<>(counts, items));
     }

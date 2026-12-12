@@ -4,7 +4,13 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
 }
 
+// Keep the source-compatibility compiler out of the Quarkus application and its platform BOM.
+val consumerCompiler by configurations.creating {
+    isCanBeConsumed = false
+}
+
 dependencies {
+    consumerCompiler(libs.kotlin.compiler.embeddable)
     implementation(enforcedPlatform(libs.quarkus.bom))
     implementation(project(":quarkus-jimmer-reactive:runtime"))
     implementation(project(":jimmer-reactive-sql-kotlin"))
@@ -19,5 +25,10 @@ dependencies {
 }
 
 tasks.test {
+    inputs.files(consumerCompiler).withNormalizer(ClasspathNormalizer::class)
+    val compilerPath = consumerCompiler
+    doFirst {
+        systemProperty("jimmer.test.consumerCompiler", compilerPath.asPath)
+    }
     systemProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager")
 }

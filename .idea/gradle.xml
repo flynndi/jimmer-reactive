@@ -10,10 +10,17 @@
           <set>
             <option value="$PROJECT_DIR$" />
             <option value="$PROJECT_DIR$/jimmer-reactive-sql" />
-            <option value="$PROJECT_DIR$/jimmer-reactive-vertx" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-sql-kotlin" />
             <option value="$PROJECT_DIR$/jimmer-reactive-sql-test" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin" />
             <option value="$PROJECT_DIR$/jimmer-reactive-sql-test/jimmer-reactive-sql-test-model" />
             <option value="$PROJECT_DIR$/jimmer-reactive-sql-test/jimmer-reactive-sql-test-model-base" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-vertx" />
+            <option value="$PROJECT_DIR$/quarkus-jimmer-reactive" />
+            <option value="$PROJECT_DIR$/quarkus-jimmer-reactive/deployment" />
+            <option value="$PROJECT_DIR$/quarkus-jimmer-reactive/integration-tests-java" />
+            <option value="$PROJECT_DIR$/quarkus-jimmer-reactive/integration-tests-kotlin" />
+            <option value="$PROJECT_DIR$/quarkus-jimmer-reactive/runtime" />
           </set>
         </option>
         <option name="myGradleHome" value="/opt/homebrew/opt/gradle/libexec" />

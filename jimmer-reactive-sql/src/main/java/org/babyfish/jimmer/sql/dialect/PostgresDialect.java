@@ -147,6 +147,11 @@ public class PostgresDialect extends DefaultDialect {
     }
 
     @Override
+    public String getUntypedParameterCastType(Class<?> javaType) {
+        return sqlType(Classes.primitiveTypeOf(javaType));
+    }
+
+    @Override
     public String sqlType(Class<?> elementType) {
         if (elementType == byte[].class) {
             return "bytea";

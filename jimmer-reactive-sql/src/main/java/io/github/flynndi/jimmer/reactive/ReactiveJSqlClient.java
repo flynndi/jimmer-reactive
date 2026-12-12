@@ -1,3 +1,4 @@
+// Jimmer Reactive: Adapt Jimmer base queries and insert-select factories to the reactive client.
 package io.github.flynndi.jimmer.reactive;
 
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
@@ -23,7 +24,15 @@ import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
 import org.babyfish.jimmer.sql.ast.mutation.DeleteResult;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
+import org.babyfish.jimmer.sql.ast.query.MutableBaseQuery;
+import org.babyfish.jimmer.sql.ast.query.MutableRecursiveBaseQuery;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
+import org.babyfish.jimmer.sql.ast.table.AssociationTable;
+import org.babyfish.jimmer.sql.ast.table.BaseTable;
+import org.babyfish.jimmer.sql.ast.table.RecursiveRef;
+import org.babyfish.jimmer.sql.ast.table.Table;
+import org.babyfish.jimmer.sql.ast.table.WeakJoin;
+import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
 import org.babyfish.jimmer.sql.di.AopProxyProvider;
@@ -64,6 +73,37 @@ public interface ReactiveJSqlClient {
     }
 
     <T extends TableProxy<?>> ReactiveMutableRootQuery<T> createQuery(T table);
+
+    <SE, ST extends Table<SE>, TE, TT extends Table<TE>>
+    ReactiveMutableRootQuery<AssociationTable<SE, ST, TE, TT>> createQuery(AssociationTable<SE, ST, TE, TT> table);
+
+    <T extends BaseTable> ReactiveMutableRootQuery<T> createQuery(T baseTable);
+
+    MutableBaseQuery createBaseQuery();
+
+    MutableBaseQuery createBaseQuery(TableProxy<?> table);
+
+    MutableBaseQuery createBaseQuery(AssociationTable<?, ?, ?, ?> table);
+
+    MutableBaseQuery createBaseQuery(BaseTable table);
+
+    <T extends TableProxy<?>, R extends TableLike<?>> MutableRecursiveBaseQuery<R> createBaseQuery(
+            T table,
+            RecursiveRef<R> recursiveRef,
+            WeakJoin<T, R> weakJoinLambda
+    );
+
+    <T extends TableProxy<?>, R extends TableLike<?>> MutableRecursiveBaseQuery<R> createBaseQuery(
+            T table,
+            RecursiveRef<R> recursiveRef,
+            Class<? extends WeakJoin<T, R>> weakJoinType
+    );
+
+    <S extends TableLike<?>> ReactiveMutableInsert<S> createInsert(TableProxy<?> target, S source);
+
+    <S extends TableLike<?>> ReactiveMutableInsert<S> createInsert(AssociationTable<?, ?, ?, ?> target, S source);
+
+    <S extends TableLike<?>> ReactiveMutableUpsert<S> createUpsert(TableProxy<?> target, S source);
 
     <T extends TableProxy<?>> ReactiveMutableUpdate<T> createUpdate(T table);
 

@@ -31,7 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-public final class UpdatePlan<T extends TableProxy<?>> {
+public final class UpdatePlan<T extends Table<?>> {
 
     private record Assignment(ImmutableProp prop, Expression<?> value) {}
 
@@ -39,9 +39,9 @@ public final class UpdatePlan<T extends TableProxy<?>> {
     private final MutableRootQueryImpl<T> template;
     private final Map<String, Assignment> assignments = new LinkedHashMap<>();
 
-    public UpdatePlan(ReactiveJSqlClientImplementor client, T table) {
-        this.client = client;
-        template = MutationQuerySupport.query(client, table, ExecutionPurpose.UPDATE);
+    public UpdatePlan(MutableRootQueryImpl<T> template) {
+        this.client = template.getSqlClient();
+        this.template = template;
     }
 
     public T table() {
@@ -111,13 +111,18 @@ public final class UpdatePlan<T extends TableProxy<?>> {
 
     public QueryPlan<?> newRows(Collection<?> ids) {
         var query = byIds(ids);
-        query.orderBy(table().getId().asc());
-        return QueryPlan.prepare(query.select((Table<?>) table()));
+        T table = query.getTable();
+        query.orderBy(table.getId().asc());
+        return QueryPlan.prepare(query.select((Table<?>) table));
     }
 
     public Tuple3<String, List<Object>, List<Integer>> render(@Nullable Collection<?> ids) {
-        var query = ids == null ? MutationQuerySupport.executionQuery(template) : byIds(ids);
-        return MutationQuerySupport.render(query, assignmentValues(), (builder, alias) -> {
+        // The SET expressions of a KSP statement are bound to its original table.
+        // Once the matching rows are locked, only their IDs belong in the update predicate.
+        boolean bound = ids != null && !(table() instanceof TableProxy<?>);
+        var query = ids == null || bound ? MutationQuerySupport.executionQuery(template) : byIds(ids);
+        var lockedIds = bound ? table().getId().in(new ArrayList<>(ids)) : null;
+        return MutationQuerySupport.render(query, assignmentValues(), lockedIds, (builder, alias) -> {
             builder.sql("update ").sql(type().getTableName(client.getMetadataStrategy()))
                     .sql(client.getDialect().isUpdateNeedsAsKeyword() ? " as " : " ").sql(alias);
             builder.enter(SqlBuilder.ScopeType.SET);
@@ -138,8 +143,11 @@ public final class UpdatePlan<T extends TableProxy<?>> {
     }
 
     private MutableRootQueryImpl<T> byIds(Collection<?> ids) {
-        var query = new MutableRootQueryImpl<T>(client, table(), ExecutionPurpose.UPDATE, FilterLevel.IGNORE_ALL);
-        query.where(table().getId().in(new ArrayList<>(ids)));
+        MutableRootQueryImpl<T> query = table() instanceof TableProxy<?> proxy ?
+                new MutableRootQueryImpl<>(client, proxy, ExecutionPurpose.UPDATE, FilterLevel.IGNORE_ALL) :
+                new MutableRootQueryImpl<>(client, type(), ExecutionPurpose.UPDATE, FilterLevel.IGNORE_ALL);
+        T table = query.getTable();
+        query.where(table.getId().in(new ArrayList<>(ids)));
         return query;
     }
 }

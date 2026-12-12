@@ -14,7 +14,15 @@ import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
 import org.babyfish.jimmer.sql.ast.mutation.DeleteResult;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
+import org.babyfish.jimmer.sql.ast.query.MutableBaseQuery;
+import org.babyfish.jimmer.sql.ast.query.MutableRecursiveBaseQuery;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
+import org.babyfish.jimmer.sql.ast.table.AssociationTable;
+import org.babyfish.jimmer.sql.ast.table.BaseTable;
+import org.babyfish.jimmer.sql.ast.table.RecursiveRef;
+import org.babyfish.jimmer.sql.ast.table.Table;
+import org.babyfish.jimmer.sql.ast.table.WeakJoin;
+import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.event.TriggerType;
 import org.babyfish.jimmer.sql.event.binlog.BinLog;
@@ -43,6 +51,59 @@ public final class MutinyJSqlClient {
 
     public <T extends TableProxy<?>> MutinyMutableRootQuery<T> createQuery(T table) {
         return new MutinyMutableRootQuery<>(client.createQuery(table));
+    }
+
+    public <SE, ST extends Table<SE>, TE, TT extends Table<TE>>
+    MutinyMutableRootQuery<AssociationTable<SE, ST, TE, TT>> createQuery(AssociationTable<SE, ST, TE, TT> table) {
+        return new MutinyMutableRootQuery<>(client.createQuery(table));
+    }
+
+    public <T extends BaseTable> MutinyMutableRootQuery<T> createQuery(T baseTable) {
+        return new MutinyMutableRootQuery<>(client.createQuery(baseTable));
+    }
+
+    public MutableBaseQuery createBaseQuery() {
+        return client.createBaseQuery();
+    }
+
+    public MutableBaseQuery createBaseQuery(TableProxy<?> table) {
+        return client.createBaseQuery(table);
+    }
+
+    public MutableBaseQuery createBaseQuery(AssociationTable<?, ?, ?, ?> table) {
+        return client.createBaseQuery(table);
+    }
+
+    public MutableBaseQuery createBaseQuery(BaseTable table) {
+        return client.createBaseQuery(table);
+    }
+
+    public <T extends TableProxy<?>, R extends TableLike<?>> MutableRecursiveBaseQuery<R> createBaseQuery(
+            T table,
+            RecursiveRef<R> recursiveRef,
+            WeakJoin<T, R> weakJoinLambda
+    ) {
+        return client.createBaseQuery(table, recursiveRef, weakJoinLambda);
+    }
+
+    public <T extends TableProxy<?>, R extends TableLike<?>> MutableRecursiveBaseQuery<R> createBaseQuery(
+            T table,
+            RecursiveRef<R> recursiveRef,
+            Class<? extends WeakJoin<T, R>> weakJoinType
+    ) {
+        return client.createBaseQuery(table, recursiveRef, weakJoinType);
+    }
+
+    public <S extends TableLike<?>> MutinyMutableInsert<S> createInsert(TableProxy<?> target, S source) {
+        return new MutinyMutableInsert<>(client.createInsert(target, source));
+    }
+
+    public <S extends TableLike<?>> MutinyMutableInsert<S> createInsert(AssociationTable<?, ?, ?, ?> target, S source) {
+        return new MutinyMutableInsert<>(client.createInsert(target, source));
+    }
+
+    public <S extends TableLike<?>> MutinyMutableUpsert<S> createUpsert(TableProxy<?> target, S source) {
+        return new MutinyMutableUpsert<>(client.createUpsert(target, source));
     }
 
     public <T extends TableProxy<?>> MutinyMutableUpdate<T> createUpdate(T table) {

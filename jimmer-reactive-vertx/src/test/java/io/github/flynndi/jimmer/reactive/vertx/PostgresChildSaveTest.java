@@ -91,6 +91,49 @@ class PostgresChildSaveTest extends PostgresSaveSupport {
         assertEquals(2, await(client.save(replacement, UPDATE_ONLY, REPLACE)).getAffectedRowCount(Folder.class));
     }
 
+    @Test
+    void mergeRetainsOmittedChildrenWhileReplaceDetachesThem() throws Exception {
+        var client = folders();
+        var input = FolderDraft.$.produce(d -> d.setId(1L).addIntoChildren(c -> c.setId(2L)));
+        assertEquals(0, transaction(client, sql -> sql.save(input, UPDATE_ONLY, MERGE)).getTotalAffectedRowCount());
+        assertEquals(2, await(observer.query("select id from folder where parent_id=1").execute()).size());
+        assertEquals(1, transaction(client, sql -> sql.save(input, UPDATE_ONLY, REPLACE)).getTotalAffectedRowCount());
+        assertEquals(2L, await(observer.query("select id from folder where parent_id=1").execute()).iterator().next().getLong(0));
+    }
+
+    @Test
+    void mergeUpdatesAndInsertsInTheParentsTransaction() throws Exception {
+        var client = client(true);
+        await(observer.query("insert into store(name) values ('branch')").execute());
+        await(observer.query("insert into store_book(name, store_id) values ('one',101),('two',101)").execute());
+        var input = StoreDraft.$.produce(d -> d.setId(101L).setName("changed")
+                .addIntoBooks(b -> b.setId(501L).setName("renamed")).addIntoBooks(b -> b.setName("three")));
+        var result = transaction(client, sql -> sql.save(input, UPDATE_ONLY, MERGE));
+        assertEquals(1, result.getAffectedRowCount(Store.class));
+        assertEquals(2, result.getAffectedRowCount(StoreBook.class));
+        assertEquals(503L, result.getModifiedEntity().books().getLast().id());
+        assertEquals(101L, result.getModifiedEntity().books().getFirst().store().id());
+        var conflict = StoreDraft.$.produce(d -> d.setId(101L).setName("rolled back")
+                .addIntoBooks(b -> b.setId(501L).setName("lost")).addIntoBooks(b -> b.setName("two")));
+        var failure = assertThrows(Exception.class, () -> transaction(client, sql -> sql.save(conflict, UPDATE_ONLY, MERGE)));
+        assertTrue(failure.toString().contains("duplicate key"), failure::toString);
+        assertEquals("changed", await(observer.query("select name from store").execute()).iterator().next().getString(0));
+        var rows = await(observer.query("select name from store_book where store_id=101 order by id").execute());
+        assertEquals(List.of("renamed", "two", "three"), rows.stream().map(row -> row.getString(0)).toList());
+    }
+
+    @Test
+    void missingPatchTargetIsDetectedBeforeAnEarlierInsertStarts() throws Exception {
+        await(observer.query("insert into store(name) values ('branch')").execute());
+        var input = StoreDraft.$.produce(d -> d.setId(101L)
+                .addIntoBooks(b -> b.setName("must not run"))
+                .addIntoBooks(b -> b.setId(999L).setName("missing")));
+        var failure = assertThrows(CompletionException.class,
+                () -> client(false).save(input, UPDATE_ONLY, MERGE).toCompletableFuture().join());
+        assertInstanceOf(IllegalArgumentException.class, failure.getCause());
+        assertTrue(statements.stream().noneMatch(sql -> sql.startsWith("insert")));
+    }
+
     private ReactiveJSqlClient folders() throws Exception {
         await(observer.query("create table folder (id bigint generated always as identity primary key, " +
                 "name text not null, parent_id bigint references folder)").execute());

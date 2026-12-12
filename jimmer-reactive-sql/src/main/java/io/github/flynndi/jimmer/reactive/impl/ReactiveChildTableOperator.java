@@ -92,7 +92,8 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
                 query.where(id.in(retained));
             }
             var selected = query.select(id);
-            return statements.select(QueryPlan.prepare(trigger ? selected.forUpdate() : selected)).thenApply(result -> {
+            boolean lockChildren = trigger || !retained.isEmpty() && statements.connection().isTransactionActive();
+            return statements.select(QueryPlan.prepare(lockChildren ? selected.forUpdate() : selected)).thenApply(result -> {
                 Set<Long> ids = new LinkedHashSet<>();
                 for (var row : result.rows()) {
                     ids.add((Long) row.get(0));

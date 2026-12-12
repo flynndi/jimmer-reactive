@@ -2,6 +2,7 @@ package io.github.flynndi.jimmer.reactive.quarkus.it
 
 import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider
 import io.github.flynndi.jimmer.reactive.kt.model.*
+import io.github.flynndi.jimmer.reactive.kt.model.dto.BookInput
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyKSqlClient
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection
@@ -17,6 +18,7 @@ import jakarta.inject.Singleton
 import org.babyfish.jimmer.kt.isLoaded
 import org.babyfish.jimmer.kt.new
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
+import org.babyfish.jimmer.sql.kt.ast.expression.eq
 import org.babyfish.jimmer.sql.kt.fetcher.newFetcher
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
@@ -167,6 +169,73 @@ class KotlinClientTest {
         assertSame(rollback, assertThrows(IllegalStateException::class.java) { tx.await(timeout) })
         assertThrows(IllegalStateException::class.java) { leaked.findById(Book::class, saved.id).result() }
         assertNull(sql.findById(Book::class, saved.id).result())
+    }
+
+    @Test
+    fun entitiesAndMutationsRemainColdAndStopAfterFailure() {
+        pool.createBook("catalog")
+        assertNull(sql.entities.findById(Book::class, 8L).result())
+        val names = newFetcher(Book::class).by { name() }
+        assertEquals("catalog", sql.findOneById(names, 7L).result().name)
+        val ids = listOf(7L, null, 8L)
+        assertEquals(setOf(7L), sql.entities.findMapByIds(names, ids).result().keys)
+        assertEquals(7L, sql.findByIds(Book::class, ids).result().single().id)
+
+        var subscriptions = 0
+        val update = sql.createUpdate(Book::class) {
+            set(table.name, "revised-" + ++subscriptions)
+            where(table.id eq 7L)
+        }.execute()
+        assertEquals(0, subscriptions)
+        repeat(2) {
+            assertEquals(1, update.result())
+            assertEquals("revised-" + (it + 1), sql.findOneById(Book::class, 7L).result().name)
+        }
+        val save = sql.save(BookInput("new")) { setMode(SaveMode.INSERT_ONLY) }.map { it.modifiedEntity }
+        val book = save.result()
+        val remove = sql.createDelete(Book::class) { where(table.id eq book.id) }.execute()
+        var chained = false
+        val failed = save.chain { _ ->
+            chained = true
+            remove
+        }
+        assertThrows(RuntimeException::class.java) { failed.result() }
+        assertFalse(chained)
+        assertEquals("new", sql.entities.findOneById(Book::class, book.id).result().name)
+        assertEquals(1, remove.result())
+        assertEquals(0, remove.result())
+    }
+
+    @Test
+    fun batchSaveAndCommandDefaultsMatchKotlin() {
+        pool.createBook("one")
+        pool.query("create temporary table book_store(id bigint primary key)").execute().await(timeout)
+        try {
+            pool.query("insert into pg_temp.book_store values (10)").execute().await(timeout)
+            pool.query("insert into pg_temp.book(id, name) values (8, 'two')").execute().await(timeout)
+            pool.query("update pg_temp.book set store_id=10").execute().await(timeout)
+            val input = new(BookStore::class).by {
+                id = 10L
+                books = listOf(new(Book::class).by { id = 7L })
+            }
+            val fetcher = newFetcher(BookStore::class).by { books { name() } }
+            fun size() = sql.entities.findOneById(fetcher, 10L).result().books.size
+            var configurations = 0
+            val merge = sql.saveEntities(listOf(input), SaveMode.UPDATE_ONLY) { configurations++ }
+            val replace = sql.saveEntitiesCommand(listOf(input), SaveMode.UPDATE_ONLY).execute()
+            assertEquals(0, configurations)
+            repeat(2) { assertEquals(0, merge.result().totalAffectedRowCount) }
+            assertEquals(2, configurations)
+            assertEquals(2, size())
+            assertEquals(1, replace.result().affectedRowCount(Book::class))
+            assertEquals(1, size())
+            assertEquals(0, replace.result().affectedRowCount(Book::class))
+            val inserted = sql.saveInputs(listOf(BookInput("three"), BookInput("four")), SaveMode.INSERT_ONLY).result()
+            assertEquals(listOf("three", "four"), inserted.items.map { it.modifiedEntity.name })
+            assertEquals(2, inserted.totalAffectedRowCount)
+        } finally {
+            pool.query("drop table pg_temp.book_store").execute().await(timeout)
+        }
     }
 
     private fun <T> Uni<T>.result(): T = await().atMost(timeout)

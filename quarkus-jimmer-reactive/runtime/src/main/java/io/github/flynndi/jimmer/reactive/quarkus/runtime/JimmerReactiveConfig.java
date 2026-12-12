@@ -5,15 +5,21 @@ import io.quarkus.runtime.annotations.ConfigDocMapKey;
 import io.quarkus.runtime.annotations.ConfigPhase;
 import io.quarkus.runtime.annotations.ConfigRoot;
 import io.smallrye.config.ConfigMapping;
+import io.smallrye.config.WithDefault;
 import io.smallrye.config.WithDefaults;
 import io.smallrye.config.WithParentName;
 import io.smallrye.config.WithUnnamedKey;
+import org.babyfish.jimmer.sql.runtime.DatabaseValidationMode;
 
 import java.util.Map;
 
 @ConfigMapping(prefix = "quarkus.jimmer-reactive")
 @ConfigRoot(phase = ConfigPhase.RUN_TIME)
 public interface JimmerReactiveConfig {
+
+    /** Check mapped PostgreSQL tables on all active data sources before transaction-cache initialization. */
+    @WithDefault("NONE")
+    DatabaseValidationMode databaseValidationMode();
 
     /** Reactive SQL client settings for the default and named data sources. */
     @ConfigDocMapKey("datasource-name")

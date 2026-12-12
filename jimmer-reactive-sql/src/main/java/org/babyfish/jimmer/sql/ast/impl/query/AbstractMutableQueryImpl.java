@@ -65,6 +65,14 @@ public abstract class AbstractMutableQueryImpl
     }
 
     void bindParent(AbstractMutableStatementImpl parent) {
+        requireSameClient(parent.getSqlClient(), getSqlClient());
+    }
+
+    // Filters and the connection scope both belong to the client that created the AST.
+    static void requireSameClient(ReactiveJSqlClientImplementor owner, ReactiveJSqlClientImplementor branch) {
+        if (owner != branch) {
+            throw new IllegalArgumentException("Nested queries must share the same client and connection scope");
+        }
     }
 
     @Override

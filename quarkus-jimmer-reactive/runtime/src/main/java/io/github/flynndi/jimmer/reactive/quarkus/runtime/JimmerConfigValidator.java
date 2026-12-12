@@ -1,9 +1,11 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.ReactiveDatabaseValidators;
 import io.quarkus.arc.InjectableInstance;
 import io.quarkus.datasource.common.runtime.DataSourceUtil;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
+import io.quarkus.reactive.datasource.runtime.ReactiveDataSourceUtil;
 import io.quarkus.runtime.StartupEvent;
 import io.quarkus.runtime.configuration.ConfigurationException;
 import jakarta.annotation.Priority;
@@ -12,14 +14,20 @@ import jakarta.enterprise.inject.Any;
 import jakarta.inject.Singleton;
 import jakarta.interceptor.Interceptor;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
+import org.babyfish.jimmer.sql.runtime.DatabaseValidationMode;
+import org.jboss.logging.Logger;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.StringJoiner;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 @Singleton
 public class JimmerConfigValidator {
+
+    private static final Logger LOG = Logger.getLogger(JimmerConfigValidator.class);
 
     public static String property(String name, String setting) {
         String prefix = "quarkus.jimmer-reactive.";
@@ -32,7 +40,13 @@ public class JimmerConfigValidator {
     // Validate every managed client before transaction-cache startup can touch a database.
     void validate(@Observes @Priority(Interceptor.Priority.LIBRARY_BEFORE - 1) StartupEvent event,
                   @Any InjectableInstance<ReactiveJSqlClient> clients, JimmerReactiveConfig config) {
+        validateRuntime(config, clients);
+    }
+
+    /** Validate active client settings and, if requested, wait for schema checks on the lifecycle thread. */
+    public static void validateRuntime(JimmerReactiveConfig config, InjectableInstance<ReactiveJSqlClient> clients) {
         var problems = new LinkedHashMap<String, String>();
+        var active = new LinkedHashMap<String, Supplier<ReactiveJSqlClient>>();
         for (var handle : clients.handles()) {
             var bean = handle.getBean();
             if (!bean.isActive()) {
@@ -43,11 +57,38 @@ public class JimmerConfigValidator {
                     .map(q -> ((ReactiveDataSource) q).value())
                     .findFirst().orElse(DataSourceUtil.DEFAULT_DATASOURCE_NAME);
             validate(name, config.dataSources().get(name), problems);
+            if (config.databaseValidationMode() != DatabaseValidationMode.NONE) {
+                active.put(name, handle::get);
+            }
         }
         if (!problems.isEmpty()) {
             String message = problems.entrySet().stream().map(entry -> entry.getKey() + " " + entry.getValue())
                     .collect(Collectors.joining("\n"));
             throw new ConfigurationException(message, Set.copyOf(problems.keySet()));
+        }
+        if (!active.isEmpty()) {
+            validateDatabases(config.databaseValidationMode(), active);
+        }
+    }
+
+    private static void validateDatabases(DatabaseValidationMode mode,
+                                          Map<String, Supplier<ReactiveJSqlClient>> active) {
+        var failures = new StringJoiner("\n");
+        for (var entry : active.entrySet()) {
+            var client = entry.getValue().get();
+            var pool = ReactiveDataSourceUtil.dataSourceInstance(entry.getKey()).get();
+            try {
+                // Wait on the lifecycle thread. Release each lease before the cache schema is initialized.
+                pool.withConnection(connection -> ReactiveDatabaseValidators.validate(client, connection)).await();
+            } catch (RuntimeException ex) {
+                failures.add("Jimmer data source '" + entry.getKey() + "': " + ex);
+            }
+        }
+        if (failures.length() != 0) {
+            if (mode == DatabaseValidationMode.ERROR) {
+                throw new ConfigurationException(failures.toString());
+            }
+            LOG.warn(failures.toString());
         }
     }
 

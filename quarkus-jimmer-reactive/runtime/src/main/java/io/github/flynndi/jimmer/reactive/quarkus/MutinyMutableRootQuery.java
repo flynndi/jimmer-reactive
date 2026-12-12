@@ -6,13 +6,13 @@ import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.query.MutableQuery;
 import org.babyfish.jimmer.sql.ast.query.Order;
-import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
+import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.runtime.TupleMapper;
 
 import java.util.List;
 import java.util.function.Supplier;
 
-public final class MutinyMutableRootQuery<T extends TableProxy<?>> extends MutinyRootSelectable implements MutableQuery {
+public final class MutinyMutableRootQuery<T extends TableLike<?>> extends MutinyRootSelectable implements MutableQuery {
 
     private final ReactiveMutableRootQuery<T> query;
 

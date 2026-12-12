@@ -15,6 +15,29 @@ class MutinyPostgresTest extends BookTestSupport {
     @Inject MutinyJSqlClient mutiny;
 
     @Test
+    void insertFromSelectAndReturningAreColdAcrossSubscriptions() throws Exception {
+        await(pool.query("alter table pg_temp.jimmer_book add primary key (id)").execute().toCompletionStage());
+        var book = BookTable.$;
+        var source = mutiny.createBaseQuery(book).where(book.id().eq(1L))
+                .addSelect(book.id().plus(1L)).addSelect(book.name()).asBaseTable();
+        var copy = mutiny.createInsert(book, source)
+                .set(book.id(), source.get_1()).set(book.name(), source.get_2())
+                .onConflictDoNothing(book.id()).returning(book.id()).execute();
+
+        assertNull(await(mutiny.findById(Book.class, 2L).subscribeAsCompletionStage()));
+        assertEquals(List.of(2L), await(copy.subscribeAsCompletionStage()));
+        assertTrue(await(copy.subscribeAsCompletionStage()).isEmpty());
+        var updated = mutiny.createBaseQuery(book).where(book.id().eq(2L))
+                .addSelect(book.id()).addSelect(book.name().upper()).asBaseTable();
+        var upsert = mutiny.createUpsert(book, updated).key(book.id(), updated.get_1())
+                .merge(book.name(), updated.get_2()).execute();
+        assertEquals(1, await(upsert.subscribeAsCompletionStage()));
+        var rows = mutiny.createBaseQuery(book).addSelect(book.name()).asCteBaseTable();
+        assertEquals(List.of("ORIGINAL"), await(mutiny.createQuery(rows).where(rows.get_1().eq("ORIGINAL"))
+                .select(rows.get_1()).execute().subscribeAsCompletionStage()));
+    }
+
+    @Test
     void readsTheSavedRowAndReexecutesTheDslOnResubscription() throws Exception {
         await(pool.query("alter table pg_temp.jimmer_book add primary key (id)").execute().toCompletionStage());
         var book = BookTable.$;

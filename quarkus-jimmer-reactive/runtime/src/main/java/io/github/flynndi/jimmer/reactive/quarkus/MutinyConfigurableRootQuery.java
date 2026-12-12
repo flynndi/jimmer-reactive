@@ -35,6 +35,10 @@ public final class MutinyConfigurableRootQuery<R> extends MutinyTypedRootQuery<R
         return new MutinyConfigurableRootQuery<>(query.distinct());
     }
 
+    public Uni<Boolean> exists() {
+        return Uni.createFrom().completionStage(query::exists);
+    }
+
     public Uni<Long> fetchUnlimitedCount() {
         return Uni.createFrom().completionStage(query::fetchUnlimitedCount);
     }

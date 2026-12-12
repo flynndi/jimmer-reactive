@@ -99,6 +99,27 @@ public record QueryPlan<R>(
         }
     }
 
+    public static QueryPlan<?> exists(ConfigurableRootQuery<?, ?> query) {
+        var limited = query.limit(1, 0L);
+        var impl = implementation(limited);
+        synchronized (impl.getMutableQuery()) {
+            // Preserve grouping and computed projections (e.g. count(*) returns a row even on empty input).
+            if (!canReselect(impl)) {
+                return prepare(limited, QueryRenderMode.WITHOUT_ROOT_SORTING);
+            }
+            impl.prepareAnalyzer(new AstContext(impl.getSqlClient()));
+            var probe = limited.reselect((root, table) -> root.select(Expression.constant(1)));
+            return prepare(probe, QueryRenderMode.WITHOUT_ROOT_SORTING);
+        }
+    }
+
+    private static boolean canReselect(ConfigurableRootQueryImpl<?, ?> impl) {
+        var data = impl.getData();
+        return data.oldSelections == null && !impl.getMutableQuery().isGroupByClauseUsed() &&
+                data.selections.stream().allMatch(s -> s instanceof PropExpression<?> ||
+                        s instanceof Table<?> || s instanceof FetcherSelection<?>);
+    }
+
     public static QueryPlan<Long> unlimitedCount(ConfigurableRootQuery<?, ?> query) {
         synchronized (implementation(query).getMutableQuery()) {
             return prepareUnlimitedCount(query);
@@ -108,11 +129,8 @@ public record QueryPlan<R>(
     private static QueryPlan<Long> prepareUnlimitedCount(ConfigurableRootQuery<?, ?> query) {
         var unpaged = query.forUpdate(false).limit(Integer.MAX_VALUE, 0).withoutSortingAndPaging();
         var impl = implementation(unpaged);
-        var data = impl.getData();
         // Regular entity/column queries can use Jimmer's reselect and discard projection-only joins.
-        if (!data.distinct && data.oldSelections == null && !impl.getMutableQuery().isGroupByClauseUsed() &&
-                data.selections.stream().allMatch(s -> s instanceof PropExpression<?> ||
-                        s instanceof Table<?> || s instanceof FetcherSelection<?>)) {
+        if (!impl.getData().distinct && canReselect(impl)) {
             // Filters on joins referenced only by the data projection must be applied before reselect freezes the root.
             impl.prepareAnalyzer(new AstContext(impl.getSqlClient()));
             ConfigurableRootQuery<?, Long> count = unpaged.<Long>reselect((root, table) -> root.select(Expression.rowCount()));

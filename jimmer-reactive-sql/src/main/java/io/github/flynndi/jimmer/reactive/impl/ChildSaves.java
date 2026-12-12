@@ -12,6 +12,7 @@ import org.babyfish.jimmer.sql.OneToMany;
 import org.babyfish.jimmer.sql.ast.impl.mutation.InsertPlan;
 import org.babyfish.jimmer.sql.ast.mutation.AffectedTable;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.exception.SaveException;
@@ -23,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 /** One loaded inverse FK collection. Intercepted child shapes depend on the saved parent ID. */
@@ -30,9 +32,13 @@ record ChildSaves<E>(
         E original, E root, ImmutableProp list, List<Child> children, Set<Long> retained,
         AssociatedSaveMode mode, ReactiveChildTableOperator table
 ) {
-    private record Child(ImmutableSpi entity, @Nullable InsertPlan insert) {}
+    private record Child(
+            ImmutableSpi entity, @Nullable InsertPlan insert,
+            @Nullable BiFunction<StatementExecution, Object, CompletionStage<SimpleSaveResult<ImmutableSpi>>> update
+    ) {}
 
-    static <E> @Nullable ChildSaves<E> prepare(ReactiveJSqlClientImplementor client, E original, ReactiveSaveOptions options) {
+    static <E> @Nullable ChildSaves<E> prepare(QueryExecution execution, E original, ReactiveSaveOptions options) {
+        var client = execution.client();
         var owner = (ImmutableSpi) original;
         ImmutableProp list = null;
         for (var prop : owner.__type().getProps().values()) {
@@ -49,9 +55,9 @@ record ChildSaves<E>(
         }
         var fk = list.getMappedBy();
         var mode = options.associatedMode();
-        var action = mode == AssociatedSaveMode.APPEND ? DissociateAction.LAX : dissociation(client, list);
-        if (mode != AssociatedSaveMode.APPEND && (mode != AssociatedSaveMode.REPLACE ||
-                action == DissociateAction.SET_NULL && !fk.isNullable())) {
+        var action = mode == AssociatedSaveMode.REPLACE ? dissociation(client, list) : DissociateAction.LAX;
+        if (mode != AssociatedSaveMode.APPEND && mode != AssociatedSaveMode.MERGE && mode != AssociatedSaveMode.REPLACE ||
+                action == DissociateAction.SET_NULL && !fk.isNullable()) {
             throw new UnsupportedOperationException("Unsupported child save mode or dissociation action for " + list);
         }
         var type = list.getTargetType();
@@ -81,27 +87,42 @@ record ChildSaves<E>(
             if (child.__type() != type) {
                 throw new UnsupportedOperationException("Unsupported child type " + child.__type());
             }
-            if (child.__isLoaded(type.getIdProp().getId())) {
-                if (!ImmutableObjects.isIdOnly(child) || !retained.add((Long) child.__get(type.getIdProp().getId()))) {
-                    throw new UnsupportedOperationException("Expected a distinct ID-only existing child for " + list);
-                }
-                children.add(new Child(child, null));
-                continue;
-            }
             for (var prop : type.getProps().values()) {
                 if (prop.isAssociation(TargetLevel.ENTITY) && child.__isLoaded(prop.getId())) {
                     throw new UnsupportedOperationException("The child back-reference is supplied by its parent: " + prop);
                 }
             }
-            if (intercepted) {
-                children.add(new Child(child, null));
+            if (child.__isLoaded(type.getIdProp().getId())) {
+                if (!retained.add((Long) child.__get(type.getIdProp().getId()))) {
+                    throw new IllegalArgumentException("Duplicate child ID for " + list);
+                }
+                if (ImmutableObjects.isIdOnly(child)) {
+                    children.add(new Child(child, null, null));
+                } else if (mode == AssociatedSaveMode.MERGE) {
+                    var command = new ReactiveSimpleEntitySaveCommandImpl<>(execution, child, options.withMode(SaveMode.UPDATE_ONLY));
+                    if (intercepted) {
+                        // Saver.setBackReference runs after the parent ID is known, before child interception.
+                        children.add(new Child(child, null, (statements, parent) -> {
+                            var input = edit(child, d -> d.__set(fk.getId(), parent));
+                            return command.prepare(input, null, fk).write().apply(statements);
+                        }));
+                    } else {
+                        var plan = command.prepare(child, null);
+                        children.add(new Child(child, null, (statements, parent) -> plan.write().apply(statements)));
+                    }
+                } else {
+                    throw new UnsupportedOperationException("Expected an ID-only existing child for " + list);
+                }
+            } else if (intercepted) {
+                children.add(new Child(child, null, null));
             } else {
                 ImmutableSpi pending = edit(child, d -> d.__set(fk.getId(), placeholder));
-                children.add(new Child(child, InsertPlan.prepare(client, pending, fk)));
+                children.add(new Child(child, InsertPlan.prepare(client, pending, fk), null));
             }
         }
         boolean observesWrites = (action == DissociateAction.DELETE || action == DissociateAction.SET_NULL ||
-                children.size() > retained.size() || !retained.isEmpty() && isTransferable(client, list)) &&
+                children.size() > retained.size() || children.stream().anyMatch(child -> child.update() != null) ||
+                !retained.isEmpty() && isTransferable(client, list)) &&
                 client.hasTransactionListeners(type);
         var prop = list;
         return new ChildSaves<>(original, edit(original, d -> d.__unload(prop.getId())), prop,
@@ -149,6 +170,16 @@ record ChildSaves<E>(
 
     private CompletionStage<SimpleSaveResult<E>> writeChildren(StatementExecution statements, SimpleSaveResult<E> saved,
             long parentId, Set<Long> old, Set<Long> transferred, Set<Long> stale) {
+        // Validate the entire patch before scheduling the first async insert.
+        for (var child : children) {
+            if (child.update() != null) {
+                var id = (Long) child.entity().__get(list.getTargetType().getIdProp().getId());
+                if (!old.contains(id) && !transferred.contains(id)) {
+                    throw new IllegalArgumentException("Missing child " + list + " with ID " + id);
+                }
+            }
+        }
+        var counts = new LinkedHashMap<>(saved.getAffectedRowCountMap());
         var modified = new ArrayList<ImmutableSpi>(children.size());
         var parent = (ImmutableSpi) saved.getModifiedEntity();
         Object backReference = ImmutableObjects.makeIdOnly(parent.__type(), parentId);
@@ -172,12 +203,21 @@ record ChildSaves<E>(
                 if (!old.contains(id) && !transferred.contains(id)) {
                     continue;
                 }
+                if (child.update() != null) {
+                    stage = stage.thenCompose(ignored -> child.update().apply(statements, backReference).thenAccept(result -> {
+                        if (!result.isAccepted()) {
+                            throw new IllegalStateException("Child update rejected for " + list + " with ID " + id);
+                        }
+                        result.getAffectedRowCountMap().forEach((target, count) -> counts.merge(target, count, Integer::sum));
+                        modified.add(edit(result.getModifiedEntity(), draft -> draft.__set(list.getMappedBy().getId(), backReference)));
+                    }));
+                    continue;
+                }
             }
             stage = stage.thenCompose(ignored -> saveChild(statements, child, parentId, backReference)
                     .thenAccept(modified::add));
         }
         return stage.thenCompose(ignored -> table.disconnect(statements, parentId, stale, modified)).thenApply(detached -> {
-            var counts = new LinkedHashMap<>(saved.getAffectedRowCountMap());
             int writes = children.size() - retained.size() + transferred.size() + detached;
             if (writes > 0) {
                 counts.merge(AffectedTable.of(list.getTargetType()), writes, Integer::sum);
@@ -200,11 +240,15 @@ record ChildSaves<E>(
         }
         var results = SaveInterceptors.inserts(client, inputs);
         for (var result : results) {
-            if (!result.__isLoaded(fk) || !backReference.equals(result.__get(fk))) {
-                throw new IllegalArgumentException("DraftInterceptor cannot change " + list.getMappedBy());
-            }
+            checkBackReference(result, list.getMappedBy(), backReference);
         }
         return results;
+    }
+
+    static void checkBackReference(ImmutableSpi child, ImmutableProp fk, Object parent) {
+        if (!child.__isLoaded(fk.getId()) || !parent.equals(child.__get(fk.getId()))) {
+            throw new IllegalArgumentException("DraftInterceptor cannot change " + fk);
+        }
     }
 
     private CompletionStage<ImmutableSpi> saveChild(StatementExecution statements, Child child, long parentId, Object backReference) {

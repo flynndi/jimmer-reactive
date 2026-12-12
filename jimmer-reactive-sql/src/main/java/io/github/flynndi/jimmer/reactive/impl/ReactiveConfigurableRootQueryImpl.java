@@ -61,6 +61,11 @@ final class ReactiveConfigurableRootQueryImpl<T extends TableLike<?>, R> extends
     }
 
     @Override
+    public CompletionStage<Boolean> exists() {
+        return execution.exists(query);
+    }
+
+    @Override
     public CompletionStage<Long> fetchUnlimitedCount() {
         return execution.unlimitedCount(query);
     }

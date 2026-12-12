@@ -1,3 +1,4 @@
+// Jimmer Reactive: Adapt Jimmer base queries and insert-select factories to the reactive client.
 package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.*;
@@ -11,17 +12,33 @@ import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.sql.DraftInterceptor;
 import org.babyfish.jimmer.sql.DraftPreProcessor;
 import org.babyfish.jimmer.sql.GeneratorManager;
+import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ScalarProviderManager;
 import org.babyfish.jimmer.sql.Transient;
 import org.babyfish.jimmer.sql.association.meta.AssociationType;
-import org.babyfish.jimmer.sql.ast.Selection;
+import org.babyfish.jimmer.sql.ast.impl.base.BaseTableProxies;
+import org.babyfish.jimmer.sql.ast.impl.base.BaseTableSymbols;
+import org.babyfish.jimmer.sql.ast.impl.mutation.MutationQuerySupport;
 import org.babyfish.jimmer.sql.ast.impl.query.FilterLevel;
+import org.babyfish.jimmer.sql.ast.impl.query.MutableBaseQueryImpl;
+import org.babyfish.jimmer.sql.ast.impl.query.MutableRecursiveBaseQueryImpl;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableSubQueryImpl;
+import org.babyfish.jimmer.sql.ast.impl.table.JWeakJoinLambdaFactory;
+import org.babyfish.jimmer.sql.ast.impl.table.WeakJoinHandle;
+import org.babyfish.jimmer.sql.ast.impl.table.WeakJoinLambda;
+import org.babyfish.jimmer.sql.ast.query.MutableBaseQuery;
+import org.babyfish.jimmer.sql.ast.query.MutableRecursiveBaseQuery;
+import org.babyfish.jimmer.sql.ast.mutation.QueryReason;
 import org.babyfish.jimmer.sql.ast.query.MutableRootQuery;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.table.AssociationTable;
+import org.babyfish.jimmer.sql.ast.table.BaseTable;
+import org.babyfish.jimmer.sql.ast.table.RecursiveRef;
+import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.TableEx;
+import org.babyfish.jimmer.sql.ast.table.WeakJoin;
+import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.event.TriggerType;
@@ -43,6 +60,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -113,21 +132,140 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     }
 
     @Override
-    public <R> CompletionStage<List<R>> executeQuery(
-            ImmutableType type, Function<MutableRootQuery<?>, Selection<R>> block
+    public <R> R createQuery(
+            ImmutableType type, BiFunction<MutableRootQuery<?>, ReactiveMutableRootQuery<?>, R> block
     ) {
         var query = new MutableRootQueryImpl<>(this, type, ExecutionPurpose.QUERY, FilterLevel.DEFAULT);
-        return execution.execute(query.select(block.apply(query)));
+        return block.apply(query, new ReactiveMutableRootQueryImpl<>(execution, query));
+    }
+
+    @Override
+    public <SE, ST extends Table<SE>, TE, TT extends Table<TE>>
+    ReactiveMutableRootQuery<AssociationTable<SE, ST, TE, TT>> createQuery(
+            AssociationTable<SE, ST, TE, TT> table
+    ) {
+        if (!(table instanceof TableProxy<?>)) {
+            throw new IllegalArgumentException("The argument \"table\" must be proxy");
+        }
+        return new ReactiveMutableRootQueryImpl<>(execution, new MutableRootQueryImpl<>(
+                this, (TableProxy<?>) table, ExecutionPurpose.QUERY, FilterLevel.DEFAULT
+        ));
+    }
+
+    @Override
+    public <T extends BaseTable> ReactiveMutableRootQuery<T> createQuery(T baseTable) {
+        return new ReactiveMutableRootQueryImpl<>(execution, new MutableRootQueryImpl<>(
+                this, baseTable, ExecutionPurpose.QUERY, FilterLevel.DEFAULT
+        ));
+    }
+
+    @Override
+    public MutableBaseQuery createBaseQuery() {
+        return new MutableBaseQueryImpl(this);
+    }
+
+    @Override
+    public MutableBaseQuery createBaseQuery(TableProxy<?> table) {
+        return new MutableBaseQueryImpl(this, table);
+    }
+
+    @Override
+    public MutableBaseQuery createBaseQuery(AssociationTable<?, ?, ?, ?> table) {
+        if (!(table instanceof TableProxy<?>)) {
+            throw new IllegalArgumentException("The association table must be a table proxy");
+        }
+        return new MutableBaseQueryImpl(this, (TableProxy<?>) table);
+    }
+
+    @Override
+    public MutableBaseQuery createBaseQuery(BaseTable table) {
+        return new MutableBaseQueryImpl(this, table);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    public <T extends TableProxy<?>, R extends TableLike<?>> MutableRecursiveBaseQuery<R> createBaseQuery(
+            T table,
+            RecursiveRef<R> recursiveRef,
+            WeakJoin<T, R> weakJoinLambda
+    ) {
+        WeakJoinLambda lambda = JWeakJoinLambdaFactory.get(weakJoinLambda);
+        WeakJoinHandle handle = WeakJoinHandle.of(
+                lambda,
+                true,
+                true,
+                (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda
+        );
+        R recursiveTable = BaseTableProxies.wrap(
+                BaseTableSymbols.of(recursiveRef, table, handle, JoinType.INNER)
+        );
+        return new MutableRecursiveBaseQueryImpl<>(this, table, recursiveTable);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    public <T extends TableProxy<?>, R extends TableLike<?>> MutableRecursiveBaseQuery<R> createBaseQuery(
+            T table,
+            RecursiveRef<R> recursiveRef,
+            Class<? extends WeakJoin<T, R>> weakJoinType
+    ) {
+        WeakJoinHandle handle = WeakJoinHandle.of(weakJoinType);
+        R recursiveTable = BaseTableProxies.wrap(
+                BaseTableSymbols.of(recursiveRef, table, handle, JoinType.INNER)
+        );
+        return new MutableRecursiveBaseQueryImpl<>(this, table, recursiveTable);
+    }
+
+    @Override
+    public <S extends TableLike<?>> ReactiveMutableInsert<S> createInsert(TableProxy<?> target, S source) {
+        return new ReactiveMutableInsertImpl<>(execution, target, source);
+    }
+
+    @Override
+    public <S extends TableLike<?>> ReactiveMutableInsert<S> createInsert(
+            AssociationTable<?, ?, ?, ?> target,
+            S source
+    ) {
+        if (!(target instanceof TableProxy<?>)) {
+            throw new IllegalArgumentException("The association target must be a table proxy");
+        }
+        return new ReactiveMutableInsertImpl<>(execution, (TableProxy<?>) target, source);
+    }
+
+    @Override
+    public <S extends TableLike<?>> ReactiveMutableUpsert<S> createUpsert(TableProxy<?> target, S source) {
+        return new ReactiveMutableUpsertImpl<>(execution, target, source);
     }
 
     @Override
     public <T extends TableProxy<?>> ReactiveMutableUpdate<T> createUpdate(T table) {
-        return new ReactiveMutableUpdateImpl<>(execution, table);
+        return new ReactiveMutableUpdateImpl<>(execution, MutationQuerySupport.query(this, table, ExecutionPurpose.UPDATE));
     }
 
     @Override
     public <T extends TableProxy<?>> ReactiveMutableDelete<T> createDelete(T table) {
-        return new ReactiveMutableDeleteImpl<>(execution, table);
+        var query = MutationQuerySupport.query(this, table, ExecutionPurpose.delete(QueryReason.NONE));
+        return new ReactiveMutableDeleteImpl<>(execution, query);
+    }
+
+    @Override
+    public CompletionStage<Integer> executeUpdate(
+            ImmutableType type, BiConsumer<MutableRootQuery<?>, ReactiveMutableUpdate<?>> block
+    ) {
+        var query = MutationQuerySupport.query(this, type, ExecutionPurpose.UPDATE);
+        var update = new ReactiveMutableUpdateImpl<>(execution, query);
+        block.accept(query, update);
+        return update.execute();
+    }
+
+    @Override
+    public CompletionStage<Integer> executeDelete(
+            ImmutableType type, BiConsumer<MutableRootQuery<?>, ReactiveMutableDelete<?>> block
+    ) {
+        var query = MutationQuerySupport.query(this, type, ExecutionPurpose.delete(QueryReason.NONE));
+        var delete = new ReactiveMutableDeleteImpl<>(execution, query);
+        block.accept(query, delete);
+        return delete.execute();
     }
 
     @Override

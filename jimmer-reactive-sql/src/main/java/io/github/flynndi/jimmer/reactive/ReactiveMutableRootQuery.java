@@ -4,14 +4,14 @@ import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.query.MutableQuery;
 import org.babyfish.jimmer.sql.ast.query.Order;
-import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
+import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.runtime.TupleMapper;
 
 import java.util.List;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
 
-public interface ReactiveMutableRootQuery<T extends TableProxy<?>> extends MutableQuery, ReactiveRootSelectable {
+public interface ReactiveMutableRootQuery<T extends TableLike<?>> extends MutableQuery, ReactiveRootSelectable {
 
     @Override
     ReactiveMutableRootQuery<T> where(Predicate... predicates);

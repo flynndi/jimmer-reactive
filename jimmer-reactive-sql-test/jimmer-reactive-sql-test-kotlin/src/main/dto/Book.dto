@@ -1,0 +1,15 @@
+export io.github.flynndi.jimmer.reactive.kt.model.Book
+
+BookSummary {
+    id
+    name
+    subtitle
+    store {
+        id
+    }
+}
+
+input BookInput {
+    name
+    subtitle
+}

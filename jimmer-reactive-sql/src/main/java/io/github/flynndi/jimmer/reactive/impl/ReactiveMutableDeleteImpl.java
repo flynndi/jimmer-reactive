@@ -6,9 +6,7 @@ import org.babyfish.jimmer.sql.ast.impl.mutation.MutationQuerySupport;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
 import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
 import org.babyfish.jimmer.sql.ast.mutation.DeleteResult;
-import org.babyfish.jimmer.sql.ast.mutation.QueryReason;
-import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
-import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
+import org.babyfish.jimmer.sql.ast.table.Table;
 
 import java.util.Map;
 import java.util.Objects;
@@ -16,15 +14,15 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
 /** Freeze the predicate template and share the execution path with entity deletion. */
-final class ReactiveMutableDeleteImpl<T extends TableProxy<?>> implements ReactiveMutableDelete<T> {
+final class ReactiveMutableDeleteImpl<T extends Table<?>> implements ReactiveMutableDelete<T> {
 
     private final QueryExecution execution;
     private final MutableRootQueryImpl<T> template;
     private DeleteMode mode = DeleteMode.AUTO;
 
-    ReactiveMutableDeleteImpl(QueryExecution execution, T table) {
+    ReactiveMutableDeleteImpl(QueryExecution execution, MutableRootQueryImpl<T> template) {
         this.execution = execution;
-        template = MutationQuerySupport.query(execution.client(), table, ExecutionPurpose.delete(QueryReason.NONE));
+        this.template = template;
     }
 
     @Override

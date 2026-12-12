@@ -6,12 +6,12 @@ import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.query.Filterable;
-import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
+import org.babyfish.jimmer.sql.ast.table.Table;
 import org.jspecify.annotations.Nullable;
 
 import java.util.function.Supplier;
 
-public final class MutinyMutableUpdate<T extends TableProxy<?>> implements Filterable {
+public final class MutinyMutableUpdate<T extends Table<?>> implements Filterable {
 
     private final ReactiveMutableUpdate<T> delegate;
 

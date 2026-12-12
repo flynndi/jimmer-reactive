@@ -1,3 +1,4 @@
+// Jimmer Reactive: Type literal projections even when a derived table has a FROM clause.
 package org.babyfish.jimmer.sql.ast.impl.base;
 
 import org.babyfish.jimmer.impl.util.Classes;
@@ -5,6 +6,7 @@ import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
 import org.babyfish.jimmer.sql.ast.impl.ExpressionImplementor;
+import org.babyfish.jimmer.sql.ast.impl.LiteralExpressionImplementor;
 import org.babyfish.jimmer.sql.ast.impl.query.ConfigurableBaseQueryImpl;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
@@ -59,6 +61,11 @@ final class BaseSelectionAliasRenderer implements BaseSelectionAliasRender {
             if (rootless) {
                 castType = builder.sqlClient().getDialect().getRootlessSelectionCastType(
                         Classes.primitiveTypeOf(((ExpressionImplementor<?>) selection).getType())
+                );
+            }
+            if (castType == null && selection instanceof LiteralExpressionImplementor<?>) {
+                castType = builder.sqlClient().getDialect().getUntypedParameterCastType(
+                        ((ExpressionImplementor<?>) selection).getType()
                 );
             }
             if (castType != null) {

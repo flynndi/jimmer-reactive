@@ -177,6 +177,7 @@ public class MutableBaseQueryImpl extends AbstractMutableQueryImpl implements Mu
 
     @Override
     void bindParent(AbstractMutableStatementImpl parent) {
+        super.bindParent(parent);
         if (this.parent == null) {
             this.parent = parent;
             ctx = parent.getContext();

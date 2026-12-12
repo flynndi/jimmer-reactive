@@ -98,10 +98,6 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
             TypedBaseQuery<T>[] queries,
             RecursiveBaseQueryCreator<T>[] recursiveBaseQueryCreators
     ) {
-        for (TypedBaseQuery<?> query : queries) {
-            ((TypedBaseQueryImplementor<T>) query).setMergedBy(this);
-        }
-
         this.sqlClient = sqlClient;
         this.operator = operator;
 
@@ -120,6 +116,7 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
         BaseTableFactory<?, ?> baseTableFactory = queryArr[0].getBaseTableFactory();
         for (int i = 1; i < queryArr.length; i++) {
             queryArr[i] = (TypedBaseQueryImplementor<T>) queries[i];
+            AbstractMutableQueryImpl.requireSameClient(sqlClient, queryArr[i].getSqlClient());
             if (queryArr[i].getBaseTableFactory() != baseTableFactory) {
                 throw new IllegalArgumentException(
                         "Cannot merge base queries with different base table factories"
@@ -129,6 +126,10 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
                     queryArr[0].getSelections(),
                     queryArr[i].getSelections()
             );
+        }
+        // Validate all operands before assigning an owner to any of them.
+        for (var branch : queryArr) {
+            branch.setMergedBy(this);
         }
         this.queries = queryArr;
         this.baseTableFactory = baseTableFactory;
@@ -154,6 +155,7 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
             TypedBaseQueryImplementor<T> query = (TypedBaseQueryImplementor<T>) creator.create(
                     BaseTableSymbols.recursive(baseTable)
             );
+            AbstractMutableQueryImpl.requireSameClient(sqlClient, query.getSqlClient());
             validateSelections(
                     queries[0].getSelections(),
                     query.getSelections()
