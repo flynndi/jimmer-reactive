@@ -24,6 +24,7 @@ class MutinyApiParityTest {
             entry(ReactiveAssociations.class, MutinyAssociations.class),
             entry(ReactiveAssociationSaveCommand.class, MutinyAssociationSaveCommand.class),
             entry(ReactiveExecutable.class, MutinyExecutable.class),
+            entry(ReactiveDeleteCommand.class, MutinyDeleteCommand.class),
             entry(ReactiveSimpleEntitySaveCommand.class, MutinySimpleEntitySaveCommand.class),
             entry(ReactiveBatchEntitySaveCommand.class, MutinyBatchEntitySaveCommand.class),
             entry(ReactiveMutableUpdate.class, MutinyMutableUpdate.class),

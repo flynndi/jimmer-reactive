@@ -4,12 +4,9 @@ package io.github.flynndi.jimmer.reactive.impl;
 import io.github.flynndi.jimmer.reactive.ReactiveAssociationSaveCommand;
 import io.github.flynndi.jimmer.reactive.ReactiveAssociations;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutable;
-import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.sql.association.meta.AssociationType;
 import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
-import org.babyfish.jimmer.sql.runtime.Converters;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -107,15 +104,7 @@ record ReactiveAssociationsImpl(
 
     private Object convert(Object id, boolean source) {
         var endpoint = source != reversed ? type.getSourceType() : type.getTargetType();
-        var expected = endpoint.getIdProp().getElementClass();
-        if (Classes.boxTypeOf(expected).isInstance(id)) return id;
-        // Converters also accepts narrowing conversions. A truncated ID would change a different link.
-        if (id instanceof Number && Converters.tryConvert(id, expected) instanceof Number converted &&
-                new BigDecimal(id.toString()).compareTo(new BigDecimal(converted.toString())) == 0) {
-            return converted;
-        }
-        throw new IllegalArgumentException((source ? "sourceId" : "targetId") +
-                " must match " + endpoint + " ID type " + expected.getName());
+        return ReactiveEntitiesImpl.convertId(endpoint, id, source ? "sourceId" : "targetId");
     }
 
     CompletionStage<Integer> execute(

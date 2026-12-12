@@ -110,9 +110,7 @@ record ChildSaves<E>(
     }
 
     static DissociateAction dissociation(ReactiveJSqlClientImplementor client, ImmutableProp list) {
-        var action = list.getMappedBy().getDissociateAction();
-        return action != DissociateAction.NONE ? action :
-                client.isDefaultDissociationActionCheckable() ? DissociateAction.CHECK : DissociateAction.LAX;
+        return ReactiveChildTableOperator.dissociation(client, list.getMappedBy().getDissociateAction());
     }
 
     static boolean isTransferable(ReactiveJSqlClientImplementor client, ImmutableProp list) {

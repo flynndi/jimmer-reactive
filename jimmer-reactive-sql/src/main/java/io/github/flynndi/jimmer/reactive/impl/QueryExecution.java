@@ -101,16 +101,8 @@ record QueryExecution(
             @Nullable ReactiveConnection existing, @Nullable ReactiveExceptionTranslator<Exception> translator,
             Function<StatementExecution, CompletionStage<R>> work
     ) {
-        var operator = client.getTransactionCacheOperator();
-        if (operator == null) return onConnection(manager, existing, translator, work);
-        return onConnection(manager, existing, translator, statements -> {
-            statements.checkCancelled();
-            // Record first: cancellation or a listener failure can occur after the driver has changed a row.
-            return operator.recordAll(statements.connection()).thenCompose(ignored -> {
-                statements.checkCancelled();
-                return work.apply(statements);
-            });
-        });
+        return onConnection(manager, existing, translator, statements ->
+                statements.mutate(client, () -> work.apply(statements)));
     }
 
     <R> CompletionStage<R> onConnection(

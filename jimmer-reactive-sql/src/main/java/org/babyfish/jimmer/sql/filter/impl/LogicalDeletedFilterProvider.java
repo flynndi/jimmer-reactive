@@ -1,3 +1,4 @@
+// Jimmer Reactive: Share the logical deletion predicate between query filters and mutation guards.
 package org.babyfish.jimmer.sql.filter.impl;
 
 import org.babyfish.jimmer.impl.util.PropCache;
@@ -6,6 +7,7 @@ import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.LogicalDeletedInfo;
 import org.babyfish.jimmer.sql.association.meta.AssociationType;
+import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.table.Props;
 import org.babyfish.jimmer.sql.event.EntityEvent;
@@ -175,6 +177,20 @@ public class LogicalDeletedFilterProvider {
 
     public interface Internal {}
 
+    /** A mutation must never overwrite a historical marker, even when queries include deleted rows. */
+    public static Predicate notDeleted(Props table, LogicalDeletedInfo info) {
+        return predicate(table, info, info.getAction());
+    }
+
+    private static Predicate predicate(Props table, LogicalDeletedInfo info, LogicalDeletedInfo.Action action) {
+        PropExpression<Object> expr = table.get(info.getProp().getName());
+        if (action instanceof LogicalDeletedInfo.Action.Eq eq) return expr.eq(eq.getValue());
+        if (action instanceof LogicalDeletedInfo.Action.Ne ne) return expr.ne(ne.getValue());
+        if (action instanceof LogicalDeletedInfo.Action.IsNull) return expr.isNull();
+        if (action instanceof LogicalDeletedInfo.Action.IsNotNull) return expr.isNotNull();
+        throw new IllegalArgumentException("Unsupported logical deletion action: " + action);
+    }
+
     static class DefaultFilter implements CacheableFilter<Props>, FilterWrapper, Internal {
 
         protected final LogicalDeletedInfo info;
@@ -195,19 +211,7 @@ public class LogicalDeletedFilterProvider {
 
         @Override
         public void filter(FilterArgs<Props> args) {
-            PropExpression<Object> expr = args.getTable().get(info.getProp().getName());
-            LogicalDeletedInfo.Action action = info.getAction();
-            if (action instanceof LogicalDeletedInfo.Action.Eq) {
-                LogicalDeletedInfo.Action.Eq eq = (LogicalDeletedInfo.Action.Eq) action;
-                args.where(expr.eq(eq.getValue()));
-            } else if (action instanceof LogicalDeletedInfo.Action.Ne) {
-                LogicalDeletedInfo.Action.Ne ne = (LogicalDeletedInfo.Action.Ne) action;
-                args.where(expr.ne(ne.getValue()));
-            } else if (action instanceof LogicalDeletedInfo.Action.IsNull) {
-                args.where(expr.isNull());
-            } else if (action instanceof LogicalDeletedInfo.Action.IsNotNull) {
-                args.where(expr.isNotNull());
-            }
+            args.where(notDeleted(args.getTable(), info));
         }
 
         @Override
@@ -263,19 +267,7 @@ public class LogicalDeletedFilterProvider {
 
         @Override
         public void filter(FilterArgs<Props> args) {
-            PropExpression<Object> expr = args.getTable().get(info.getProp().getName());
-            LogicalDeletedInfo.Action action = info.getAction().reversed();
-            if (action instanceof LogicalDeletedInfo.Action.Eq) {
-                LogicalDeletedInfo.Action.Eq eq = (LogicalDeletedInfo.Action.Eq) action;
-                args.where(expr.eq(eq.getValue()));
-            } else if (action instanceof LogicalDeletedInfo.Action.Ne) {
-                LogicalDeletedInfo.Action.Ne ne = (LogicalDeletedInfo.Action.Ne) action;
-                args.where(expr.ne(ne.getValue()));
-            } else if (action instanceof LogicalDeletedInfo.Action.IsNull) {
-                args.where(expr.isNull());
-            } else if (action instanceof LogicalDeletedInfo.Action.IsNotNull) {
-                args.where(expr.isNotNull());
-            }
+            args.where(predicate(args.getTable(), info, info.getAction().reversed()));
         }
     }
 }

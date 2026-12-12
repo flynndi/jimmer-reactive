@@ -8,7 +8,10 @@ import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
 
-/** A single-table physical delete. An empty predicate deletes every row allowed by the filters. */
+/**
+ * Deletes matching entities and reports the total number of rows changed across all affected tables.
+ * An empty predicate matches every root row allowed by the filters.
+ */
 public interface ReactiveMutableDelete<T extends TableProxy<?>> extends Filterable {
 
     T getTable();

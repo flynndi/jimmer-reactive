@@ -6,6 +6,8 @@ import org.babyfish.jimmer.View;
 import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.BatchSaveResult;
+import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
+import org.babyfish.jimmer.sql.ast.mutation.DeleteResult;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.ast.query.Example;
@@ -15,7 +17,10 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 import java.util.Map;
 
-/** Entity operations on the owning client's connection scope. */
+/**
+ * Entity operations in the owning client's connection scope.
+ * ID lookups apply user filters. ID deletions require IDs already authorized by the caller.
+ */
 public final class MutinyEntities {
 
     private final ReactiveEntities delegate;
@@ -107,5 +112,33 @@ public final class MutinyEntities {
 
     public <E> Uni<SimpleSaveResult<E>> save(E entity, SaveMode mode, AssociatedSaveMode associatedMode) {
         return Uni.createFrom().completionStage(() -> delegate.save(entity, mode, associatedMode));
+    }
+
+    public Uni<DeleteResult> delete(Class<?> type, Object id) {
+        return Uni.createFrom().completionStage(() -> delegate.delete(type, id));
+    }
+
+    public Uni<DeleteResult> delete(Class<?> type, Object id, DeleteMode mode) {
+        return Uni.createFrom().completionStage(() -> delegate.delete(type, id, mode));
+    }
+
+    public MutinyDeleteCommand deleteCommand(Class<?> type, Object id) {
+        return new MutinyDeleteCommand(delegate.deleteCommand(type, id));
+    }
+
+    public MutinyDeleteCommand deleteCommand(Class<?> type, Object id, DeleteMode mode) {
+        return new MutinyDeleteCommand(delegate.deleteCommand(type, id, mode));
+    }
+
+    public Uni<DeleteResult> deleteAll(Class<?> type, Iterable<?> ids) {
+        return Uni.createFrom().completionStage(() -> delegate.deleteAll(type, ids));
+    }
+
+    public Uni<DeleteResult> deleteAll(Class<?> type, Iterable<?> ids, DeleteMode mode) {
+        return Uni.createFrom().completionStage(() -> delegate.deleteAll(type, ids, mode));
+    }
+
+    public MutinyDeleteCommand deleteAllCommand(Class<?> type, Iterable<?> ids) {
+        return new MutinyDeleteCommand(delegate.deleteAllCommand(type, ids));
     }
 }

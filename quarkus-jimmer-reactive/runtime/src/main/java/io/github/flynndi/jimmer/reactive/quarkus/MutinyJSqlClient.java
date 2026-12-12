@@ -9,6 +9,8 @@ import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.association.meta.AssociationType;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.BatchSaveResult;
+import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
+import org.babyfish.jimmer.sql.ast.mutation.DeleteResult;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
@@ -137,6 +139,24 @@ public final class MutinyJSqlClient {
 
     public <E> Uni<BatchSaveResult<E>> saveEntities(Iterable<E> entities, SaveMode mode, AssociatedSaveMode associatedMode) {
         return execute(sql -> sql.saveEntities(entities, mode, associatedMode));
+    }
+
+    /** Bypasses user filters, including tenant filters. Use createDelete for a filtered root selection. */
+    public Uni<DeleteResult> deleteById(Class<?> type, Object id) {
+        return execute(sql -> sql.deleteById(type, id));
+    }
+
+    public Uni<DeleteResult> deleteById(Class<?> type, Object id, DeleteMode mode) {
+        return execute(sql -> sql.deleteById(type, id, mode));
+    }
+
+    /** Bypasses user filters, including tenant filters. Use createDelete for a filtered root selection. */
+    public Uni<DeleteResult> deleteByIds(Class<?> type, Iterable<?> ids) {
+        return execute(sql -> sql.deleteByIds(type, ids));
+    }
+
+    public Uni<DeleteResult> deleteByIds(Class<?> type, Iterable<?> ids, DeleteMode mode) {
+        return execute(sql -> sql.deleteByIds(type, ids, mode));
     }
 
     /** The caller owns the connection and its transaction. Each subscription opens a new callback scope. */

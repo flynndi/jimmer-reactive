@@ -10,9 +10,11 @@ import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.ast.impl.render.ComparisonPredicates;
 import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
+import org.babyfish.jimmer.sql.ast.mutation.QueryReason;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.exception.SaveException;
 import org.babyfish.jimmer.sql.fetcher.impl.Ids;
+import org.babyfish.jimmer.sql.filter.impl.LogicalDeletedFilterProvider;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
 import org.babyfish.jimmer.sql.runtime.*;
 
@@ -20,8 +22,52 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
-/** SQL for a single inverse FK association. The owner and child IDs are bigint. */
+/** Child-table operations for entity deletion and for bigint collection saves. */
 record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, ImmutableProp list, DissociateAction action) {
+
+    static DissociateAction dissociation(ReactiveJSqlClientImplementor client, DissociateAction action) {
+        return action != DissociateAction.NONE ? action :
+                client.isDefaultDissociationActionCheckable() ? DissociateAction.CHECK : DissociateAction.LAX;
+    }
+
+    static QueryPlan<Object> findDisconnectingIds(
+            ReactiveJSqlClientImplementor client, ImmutableProp backProp, List<Object> parentIds,
+            boolean checking, boolean logical, boolean lock
+    ) {
+        var query = new MutableRootQueryImpl<Table<?>>(client, backProp.getDeclaringType(),
+                ExecutionPurpose.delete(checking ? QueryReason.CHECKING : QueryReason.NONE),
+                FilterLevel.IGNORE_ALL);
+        Table<?> table = query.getTable();
+        if (logical) {
+            query.where(LogicalDeletedFilterProvider.notDeleted(table, backProp.getDeclaringType().getLogicalDeletedInfo()));
+        }
+        var fk = table.getAssociatedId(backProp);
+        query.where(parentIds.size() == 1 ? fk.eq(parentIds.getFirst()) : fk.in(parentIds));
+        var ids = query.select(table.<Object>getId());
+        if (checking) return QueryPlan.prepare(ids.limit(1));
+        return QueryPlan.prepare(lock ? ids.forUpdate() : ids);
+    }
+
+    static SqlBuilder setNull(
+            ReactiveJSqlClientImplementor client, ImmutableProp backProp, List<Object> parentIds, boolean parentLogical
+    ) {
+        if (!backProp.isNullable() || backProp.isInputNotNull()) {
+            throw new IllegalArgumentException("SET_NULL requires a nullable reference accepting null input: " + backProp);
+        }
+        var type = backProp.getDeclaringType();
+        var fk = ValueGetter.valueGetters(client, backProp);
+        var sql = SqlBuilder.withVariablePositions(new AstContext(client));
+        sql.sql("update ").sql(type.getTableName(client.getMetadataStrategy())).enter(SqlBuilder.ScopeType.SET);
+        for (var column : fk) sql.separator().sql(column).sql(" = null");
+        sql.leave().enter(SqlBuilder.ScopeType.WHERE);
+        ComparisonPredicates.renderIn(false, false, fk, parentIds, sql);
+        // Historical rows still hold a real FK, so a physical parent delete must detach those too.
+        if (type.getLogicalDeletedInfo() != null &&
+                (parentLogical || !backProp.isTargetForeignKeyReal(client.getMetadataStrategy()))) {
+            sql.separator().logicalDeleteFilter(type.getLogicalDeletedInfo(), null);
+        }
+        return sql.leave();
+    }
 
     CompletionStage<Set<Long>> existingChildren(StatementExecution statements, long owner, Set<Long> retained,
                                                boolean replace) {

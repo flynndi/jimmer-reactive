@@ -113,7 +113,10 @@ class PostgresGeneratorProviderTest extends PostgresSaveSupport {
         var table = ArchivableItemTable.$;
         assertEquals(1, await(client.createDelete(table).where(table.id().eq(2L)).execute()));
         assertEquals(0, await(client.createDelete(table).where(table.id().eq(2L)).execute()));
+        assertNotNull(await(client.findById(ArchivableItem.class, 1L)));
+        assertEquals(1, await(client.deleteById(ArchivableItem.class, 1L)).getAffectedRowCount(ArchivableItem.class));
+        assertNull(await(client.findById(ArchivableItem.class, 1L)));
         var rows = await(observer.query("select deleted from archivable_item order by id").execute());
-        assertEquals(List.of(0L,129L), rows.stream().map(row -> row.getLong(0)).toList());
+        assertEquals(List.of(129L, 129L), rows.stream().map(row -> row.getLong(0)).toList());
     }
 }

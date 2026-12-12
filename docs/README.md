@@ -401,6 +401,33 @@ var views = entities.findExample(EmployeeView.class, example, EmployeeProps.ID.d
 
 **按 ID 加锁**　事务内使用 `bound.getEntities().forUpdate().findOneById(Store.class, id)`。派生入口只对按 ID 查询加行锁，沿用已有的绑定连接，未绑定时选择主库。原入口保持普通读。要让锁跨语句生效，由调用方或框架维持同一笔事务。条件查询需要加锁时使用根查询的 `forUpdate()`。[ID、过滤器与 View](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresIdQueryTest.java) · [排序与示例查询](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityExampleTest.java) · [并发行锁](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityLockTest.java)
 
+### 实体删除
+
+Java 客户端的 `deleteById` 和 `deleteByIds` 对应 `getEntities().delete` 和 `deleteAll`。它们接受实体类型或生成的 View 类型、实体主键及可选的 `DeleteMode`。需要覆盖解关联动作时，用 `deleteCommand` 或 `deleteAllCommand`。命令在构造时固定并去重 ID，空集合返回零计数，不借连接。[ReactiveDeleteCommand](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveDeleteCommand.java) 返回 `CompletionStage<DeleteResult>`，[MutinyDeleteCommand](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/MutinyDeleteCommand.java) 每次订阅 `Uni<DeleteResult>` 才执行。
+
+**按 ID 删除会跳过用户过滤器，包括租户过滤器。** 调用方应先确认有权删除这些 ID。需要用当前过滤器限定根记录时，用 `createDelete(table).where(...)`。条件筛选保留根实体和参与条件的关联过滤器。选定根 ID 后，检查和处理入向引用时不使用用户过滤器，避免漏掉隐藏的外键引用。
+
+```java
+// Quarkus CDI 方法，sqlClient 为注入的 MutinyJSqlClient
+@Transactional
+public Uni<DeleteResult> deleteCountry(long id) {
+    return sqlClient.getEntities().deleteCommand(Country.class, id)
+            .setDissociateAction(ProvinceProps.COUNTRY, DissociateAction.SET_NULL)
+            .setTransactionRequired(true)
+            .execute();
+}
+```
+
+若有两条省份记录引用该国家，`result.getAffectedRowCount(Province.class)` 为 2，`result.getAffectedRowCount(Country.class)` 为 1，`result.getTotalAffectedRowCount()` 为 3。中间表可按关联属性读取计数，正反向共用同一项。`createDelete(...).execute()` 返回所有表的合计。只统计客户端发出的写入，数据库自行级联的行数不计入结果。
+
+- `AUTO` 在实体有逻辑删除标记时更新标记，否则物理删除。`LOGICAL` 要求待删除类型声明标记。逻辑删除只处理有效行，即使查询允许读取历史行也不会重复改写。`PHYSICAL` 按 ID 可清理历史行，按条件删除仍遵守查询可见性。
+- 外键动作优先采用命令覆盖，其次采用 `@OnDissociate`。未指定时由 `default-dissociation-action-checkable` 决定执行 `CHECK` 或 `LAX`。`CHECK` 命中时在写入和记录缓存失效前抛出带路径的 `SaveException.CannotDissociateTarget`。`LAX` 将约束交给数据库。`SET_NULL` 只接受允许写入空值的外键。`DELETE` 先删后代再删父行，遇到循环引用时在写入前抛出 `CircularDeletionException`。物理删除父行时，真实外键引用的历史行也要处理。
+- 从任一端删除实体时，按中间表元数据处理该端的关系，包括仅声明单向属性的映射。逻辑删除按映射保留、归档或移除有效关系，物理删除会清除该端对应的历史关系。跳过只读映射和由数据库级联清理的关系，拒绝配置了删除保护的清理操作。
+
+**多条语句的原子性由外部事务保证。** 无依赖时直接写单表。有依赖时先筛选根 ID，再逐层检查引用，在同一连接上依次写入。事务内对待删除的根行和递归删除的子行使用 `FOR UPDATE`。`setTransactionRequired(true)` 只检查已有事务。未开启事务时，后续失败或取消无法撤销已提交的语句。取消后等待在途语句结束，停止调度后续写入。
+
+本阶段覆盖 Java 与 Mutiny Java。实体继承和事务删除监听器暂不支持。继承匹配选项 `setTypeMatchMode` 暂未开放。删除命令逐层查 ID，未按 JOIN 深度合并语句，因此也未开放 `setMaxCommandJoinCount`。JDBC 批处理选项 `setDumbBatchAcceptable` 不适用于响应式连接。[按 ID 删除测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityDeleteTest.java) · [级联与外部事务测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresCascadeDeleteTest.java)
+
 ### 关联表操作
 
 通过 `getAssociations(BookProps.AUTHORS)` 直接维护多对多关系。入口也接受 `ImmutableProp` 和 `AssociationType`。`mappedBy` 自动决定源端和目标端，`reverse()` 再交换两端。普通外键和只读中间表会在构造时被拒绝。连接由客户端的 `withConnection` 绑定，关联接口省去上游的 JDBC `forConnection` 和 `setDumbBatchAcceptable`。Java [ReactiveAssociations](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveAssociations.java) 返回 `CompletionStage<Integer>`，Quarkus [MutinyAssociations](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/MutinyAssociations.java) 在每次订阅 `Uni<Integer>` 时执行。以下写法适用于两个 Java 客户端。
@@ -542,7 +569,7 @@ builder.addDraftPreProcessor(new DraftPreProcessor<StoreDraft>() {
 
 ### 单表直接更新、删除与事务事件
 
-通过 `createUpdate` 和 `createDelete` 构造命令。普通更新、删除各执行一条写入语句。每次执行都会重新读取当前全局过滤条件。省略 `where` 会作用于过滤器允许的所有行。命令支持根表列上的表达式和谓词，需要跨表 JOIN、子查询或实体继承映射的命令会在发出写入前报错。直接删除支持模型允许的单表物理删除，以及带逻辑删除标记的叶子实体。后者通过 UPDATE 写入模型指定的删除值。需要 ORM 处理依赖关联或发送删除事件的形状仍会在写入前报错。
+通过 `createUpdate` 和 `createDelete` 构造命令。每次执行都会重新读取当前全局过滤条件。省略 `where` 会作用于过滤器允许的所有行。直接单表路径支持根表列上的表达式和谓词，需要跨表 JOIN、子查询或实体继承映射时会在写入前报错。普通更新和无依赖的删除各执行一条写入语句。带逻辑删除标记的实体通过 UPDATE 写入模型指定的删除值。需要处理关联时，`createDelete` 先按条件查询 ID，再复用[实体删除](#实体删除)流程。
 
 ```java
 var book = StoreBookTable.$;
@@ -556,7 +583,7 @@ CompletionStage<Integer> renamed = client.createUpdate(book)
 
 事件按主键顺序交付，同一行的监听器按注册顺序调用。只有持久化列的值发生变化才产生 `EntityEvent`；给列赋相同值仍可返回非零的 PostgreSQL 影响行数。回调在事务完成前运行，适合检查变更。监听器抛错会使返回的 Stage 失败，调用方可据此回滚。已经调用的监听器仍然观察过这次变更，对外发布消息需要另行协调提交时机。
 
-当前事件覆盖单表直接 UPDATE。保存或物理删除若会写入已注册监听器的类型，会在首写前报错。未涉及该类型的写入可继续执行。[单表删除用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresDeleteTest.java) · [事务内事件用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresUpdateTriggerTest.java)
+当前事件覆盖单表直接 UPDATE。保存或删除若会写入已注册监听器的类型，会在首写前报错。未涉及该类型的写入可继续执行。[单表删除用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresDeleteTest.java) · [事务内事件用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresUpdateTriggerTest.java)
 
 ## 事务契约
 
@@ -747,7 +774,7 @@ quarkus.jimmer-reactive."inventory".default-schema=stock
 | `reverse-sort-optimization-enabled` | `false` | 有排序的分页靠近末尾时反向读取，再恢复请求的顺序。 |
 | `mutation-transaction-required` | `false` | 写入前要求当前连接已开启事务。 |
 | `id-only-target-checking-level` | `NONE` | 保存时按 `NONE`、`FAKE` 或 `ALL` 检查仅提供 ID 的关联目标。 |
-| `default-dissociation-action-checkable` | `true` | 替换子集合时，对没有显式解关联动作的外键默认执行 `CHECK`，关闭后使用 `LAX`。 |
+| `default-dissociation-action-checkable` | `true` | 替换子集合或删除实体时，对没有显式解关联动作的外键默认执行 `CHECK`，关闭后使用 `LAX`。 |
 | `target-transferable` | `false` | 控制集合保存时能否将已有子实体转给新父实体；关联显式指定的转移模式优先。 |
 | `dissociation-logical-delete-enabled` | `false` | 替换集合时，对具有逻辑删除元数据、映射为 `@OnDissociate(DELETE)` 的叶子记录选择逻辑删除。 |
 | `max-command-join-count` | `2` | 解关联命令的 JOIN 深度上限，范围 0–8。设为 0 时，先查询待处理的子项 ID。 |
@@ -816,7 +843,7 @@ DatabaseSchemaStrategy inventorySchema() {
 | 保存、异常和生命周期扩展点 | 三个 Provider、草稿预处理和拦截、业务异常翻译、Java/Kotlin 定制和初始化均已接入。 | 业务键关联短引用还不能通过命令开启。数据库结构校验见 DB。 |
 | 事件和缓存 | 直接 UPDATE 支持提交前实体监听。事务缓存支持记录、回滚、消费和失败重试。 | 缺每数据源的 `trigger-type`、完整实体与关联事件、CDI 广播、BinLog 输入，以及查询侧对象与属性缓存、`CacheFactory` 和缓存放弃回调。旧扩展的全局缓存重试默认 5 秒，响应式扩展按数据源定时消费，默认 1 秒。[事件接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveTriggers.java) · [事务缓存失效](#事务缓存失效) |
 | 数据库结构校验 | 启动时汇总所有活动库的客户端配置范围错误。 | 缺启动时通过响应式连接核对表、列和约束的 `database-validation-mode`（`NONE`、`WARNING`、`ERROR`）。旧扩展已废弃的 `database-validation.catalog/schema` 自身没有运行效果。 |
-| 上游 ORM 用户入口 | 已有[实体查询](#实体查询)、按 ID 加锁、单条与批量保存、[关联表操作](#关联表操作)、直接 UPDATE/DELETE。 | 尚缺实体级 `deleteById(s)` 和删除命令、CTE，以及从查询结果执行 INSERT 或 UPSERT。[实体接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveEntities.java) |
+| 上游 ORM 用户入口 | 已有[实体查询](#实体查询)、按 ID 加锁、单条与批量保存、[实体删除](#实体删除)、[关联表操作](#关联表操作)、直接 UPDATE/DELETE。 | 尚缺 CTE，以及从查询结果执行 INSERT 或 UPSERT。[实体接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveEntities.java) |
 | 上游 Builder 策略 | 已支持[生成器、转换器、JSON 与过滤器派生](#客户端策略与派生查询)，以及[保存结果和单表类型变更](#postgresql-实体保存)。 | [副库路由](#只读副库与事务归属)限独立客户端。Quarkus 固定使用对应数据源的事务池。 |
 
 旧扩展还提供 Repository 与派生查询、Redis 绑定、Jackson 模型模块注册、HTTP 异常映射、TS/OpenAPI、微服务交换和 Dev UI。它们各有独立的使用场景，当前响应式扩展尚未提供。上游 JDBC 的 `DataSource`、JTA 连接管理和两个 JDBC batch 开关对应的职责，在本项目中由响应式池、框架事务和驱动批操作承担。
@@ -826,7 +853,7 @@ DatabaseSchemaStrategy inventorySchema() {
 | Builder 入口 | 模型声明与运行行为 |
 | --- | --- |
 | `setUserIdGeneratorProvider` | 沿用 `@GeneratedValue(generatorType = …)` 或 `generatorRef` 和原生 `UserIdGenerator<T>`。显式 ID 优先，按业务键 upsert 命中现有记录时返回原 ID。 |
-| `setLogicalDeletedValueGeneratorProvider` | 沿用 `@LogicalDeleted(generatorType = …)` 或 `generatorRef` 和原生 `LogicalDeletedValueGenerator<T>`。直接逻辑删除与启用逻辑删除的集合解离使用相同的生成器解析规则。 |
+| `setLogicalDeletedValueGeneratorProvider` | 沿用 `@LogicalDeleted(generatorType = …)` 或 `generatorRef` 和原生 `LogicalDeletedValueGenerator<T>`。按 ID 或条件逻辑删除与启用逻辑删除的集合解离使用相同的生成器解析规则。 |
 | `setTransientResolverProvider` | `@Transient(MyResolver.class)` 或 `@Transient(ref = "entryLabel")` 对应 `ReactiveTransientResolver<ID, V>`。Fetcher 去重后按批传入父键和绑定客户端，等待 `CompletionStage<Map<ID, V>>`，再填充投影。关联值返回目标 ID 或 ID 列表。临时字段上的过滤、分页、递归配置和多态分支在构建加载计划时报错。 |
 
 三个 Provider 和共享的策略查找接口位于 `io.github.flynndi.jimmer.reactive.di`，业务实现的 `ReactiveTransientResolver` 与原生 Jimmer 的 Resolver 一样放在客户端的根包。独立客户端默认按类调用公开无参构造器。按名称解析或需要构造器注入时，通过上述 Builder 入口提供策略。Quarkus 管理的客户端优先使用带 `@ReactiveDataSource("inventory")` 等数据源限定符的 Provider，随后查找默认 Provider。内置 CDI 适配器同样按数据源优先选取具体实现，支持按类型或 `@Named` 引用。生成器与 Provider 在调用线程同步执行，应只做内存计算或实例解析。临时字段需要访问数据库时，在返回的异步链上使用传入的客户端，即可看见同一事务尚未提交的行。[多数据源用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ProviderIntegrationTest.java) · [批量 Fetcher 用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresTransientResolverTest.java)
@@ -868,7 +895,7 @@ quarkus.jimmer-reactive."inventory".transaction-cache.flush-interval=1s
 
 Table、Predicate、Fetcher、子查询、触发器、分页工厂及保存结果沿用原类型，配置沿用核心 Builder 和 Quarkus 的数据源配置。扩展测试逐项核对客户端及其查询、实体和写命令的公开方法，包括投影重载和回调的泛型签名。[Mutiny API 对齐任务](TASKS.md#mutiny-业务-api-对齐)
 
-默认数据源直接注入 `MutinyJSqlClient`，命名数据源加上 `@ReactiveDataSource("inventory")`。`getEntities()`、单条与批量保存命令、直接更新和删除均委托给同一数据源的核心客户端。[Mutiny 客户端](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/MutinyJSqlClient.java)
+默认数据源直接注入 `MutinyJSqlClient`，命名数据源加上 `@ReactiveDataSource("inventory")`。`getEntities()`、单条与批量保存命令、实体删除命令、直接更新和删除均委托给同一数据源的核心客户端。[Mutiny 客户端](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/MutinyJSqlClient.java)
 
 ```java
 @Inject

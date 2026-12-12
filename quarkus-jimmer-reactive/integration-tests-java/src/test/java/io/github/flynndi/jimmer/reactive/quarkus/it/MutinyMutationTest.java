@@ -58,6 +58,21 @@ class MutinyMutationTest extends BookTestSupport {
     }
 
     @Test
+    void batchDeleteIsColdAndCommandOptionsDoNotLeak() throws Exception {
+        var command = mutiny.getEntities().deleteAllCommand(Book.class, List.of(1L, 1L, 99L))
+                .setMode(DeleteMode.PHYSICAL);
+        var strict = command.setTransactionRequired(true).execute();
+        var delete = command.execute();
+        var failure = assertThrows(ExecutionException.class, () -> await(strict.subscribeAsCompletionStage()));
+        var cause = assertInstanceOf(IllegalStateException.class, failure.getCause());
+        assertTrue(cause.getMessage().contains("requires an active transaction"), cause::getMessage);
+        assertNotNull(await(client.findById(Book.class, 1L)));
+
+        assertEquals(1, await(delete.subscribeAsCompletionStage()).getAffectedRowCount(Book.class));
+        assertEquals(0, await(delete.subscribeAsCompletionStage()).getTotalAffectedRowCount());
+    }
+
+    @Test
     void updateFiresATransactionListenerAndDeleteReportsAffectedRowsOnEverySubscription() throws Exception {
         var book = BookTable.$;
         var events = new ArrayList<EntityEvent<Book>>();

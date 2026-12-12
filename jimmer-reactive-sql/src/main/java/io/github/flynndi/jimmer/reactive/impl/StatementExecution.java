@@ -8,6 +8,7 @@ import org.babyfish.jimmer.sql.ast.impl.mutation.InsertPlan;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionStage;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /** All statements of one operation share the same connection and cancellation signal. */
 record StatementExecution(ReactiveConnection connection, ReactiveExecutor executor, BooleanSupplier cancelled,
@@ -23,6 +25,17 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
     // Investigation must preserve the failed write as the translator's SQL, including for UNION plans.
     StatementExecution forInvestigation() {
         return translation == null ? this : new StatementExecution(connection, executor, cancelled, log, null);
+    }
+
+    <R> CompletionStage<R> mutate(ReactiveJSqlClientImplementor client, Supplier<CompletionStage<R>> work) {
+        checkCancelled();
+        var operator = client.getTransactionCacheOperator();
+        if (operator == null) return work.get();
+        // Cancellation or a listener failure can occur after the driver has changed a row.
+        return operator.recordAll(connection).thenCompose(ignored -> {
+            checkCancelled();
+            return work.get();
+        });
     }
 
     void checkTransaction(boolean required) {

@@ -40,6 +40,7 @@ public class NativeSmoke implements QuarkusApplication {
             try {
                 String table = schema + ".jr_tx_entry";
                 observer.query("create table " + table + " (id bigint primary key)").execute().await();
+                observer.query("insert into " + table + " values (300)").execute().await();
                 String links = schema + ".jr_member_follow";
                 observer.query("create table " + links +
                         " (member_id bigint, followed_id bigint, primary key(member_id, followed_id))").execute().await();
@@ -52,9 +53,10 @@ public class NativeSmoke implements QuarkusApplication {
                         .onFailure(ExpectedRollback.class).recoverWithNull()
                         .subscribe().with(completed::complete, completed::completeExceptionally));
                 completed.get(30, TimeUnit.SECONDS);
-                if (observer.query("select id from " + table).execute().await().size() != 0 ||
+                var entries = observer.query("select id from " + table).execute().await();
+                if (entries.size() != 1 || entries.iterator().next().getLong(0) != 300L ||
                         observer.query("select member_id from " + links).execute().await().size() != 0) {
-                    throw new IllegalStateException("Rolled-back entity or link visible on the observer connection");
+                    throw new IllegalStateException("Expected only the original entry and no links after rollback");
                 }
             } finally {
                 observer.query("drop schema " + schema + " cascade").execute().await();
@@ -75,7 +77,13 @@ public class NativeSmoke implements QuarkusApplication {
             var sql = clients.get();
             var model = TxEntryDraft.$.produce(draft -> {});
             var table = TxEntryTable.$;
-            return sql.saveCommand(model).setMode(SaveMode.INSERT_ONLY).execute()
+            return sql.deleteById(TxEntry.class, 300L)
+                    .invoke(deleted -> {
+                        if (deleted.getAffectedRowCount(TxEntry.class) != 1) {
+                            throw new AssertionError("Expected to delete the original entry");
+                        }
+                    })
+                    .chain(ignored -> sql.saveCommand(model).setMode(SaveMode.INSERT_ONLY).execute())
                     .chain(saved -> sql.createQuery(table).where(table.id().eq(saved.getModifiedEntity().id()))
                             .select(table.fetch(TxEntryFetcher.$.label())).fetchOne())
                     // Each lookup must see the uncommitted row on the transaction connection.

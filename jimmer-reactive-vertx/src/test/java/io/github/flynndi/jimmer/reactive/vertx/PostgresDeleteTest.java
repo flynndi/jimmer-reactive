@@ -3,19 +3,11 @@ package io.github.flynndi.jimmer.reactive.vertx;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookProps;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
 import io.vertx.pgclient.PgException;
 import io.vertx.sqlclient.SqlConnection;
 import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.FilterArgs;
-import org.babyfish.jimmer.sql.model.fetcher.Issue1434Department;
-import org.babyfish.jimmer.sql.model.fetcher.Issue1434DepartmentTable;
-import org.babyfish.jimmer.sql.model.fetcher.Issue1434User;
-import org.babyfish.jimmer.sql.model.hr.Department;
-import org.babyfish.jimmer.sql.model.hr.DepartmentTable;
-import org.babyfish.jimmer.sql.model.hr.Employee;
-import org.babyfish.jimmer.sql.model.hr.EmployeeTable;
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.CompletableFuture;
@@ -89,13 +81,7 @@ class PostgresDeleteTest extends PostgresSaveSupport {
     void guardsUnsupportedOperationsBeforeDeletingRows() throws Exception {
         var client = client(false);
         var book = StoreBookTable.$;
-        assertFailure(UnsupportedOperationException.class, client.createDelete(StoreTable.$).execute());
         assertFailure(UnsupportedOperationException.class, client.createDelete(book).setMode(DeleteMode.LOGICAL).execute());
-        var otherModels = clientBuilder(false, Department.class, Employee.class,
-                Issue1434User.class, Issue1434Department.class).build();
-        assertFailure(UnsupportedOperationException.class, otherModels.createDelete(DepartmentTable.$).execute());
-        assertFailure(UnsupportedOperationException.class, otherModels.createDelete(EmployeeTable.$).setMode(DeleteMode.PHYSICAL).execute());
-        assertFailure(UnsupportedOperationException.class, otherModels.createDelete(Issue1434DepartmentTable.$).execute());
         assertFailure(UnsupportedOperationException.class,
                 client.createDelete(book).where(book.name().length().plus(book.store().name().length()).gt(2)).execute());
         assertFailure(IllegalStateException.class, client(true).createDelete(book).execute());

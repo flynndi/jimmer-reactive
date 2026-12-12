@@ -1,10 +1,12 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreDraft;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
 import io.vertx.core.Future;
+import org.babyfish.jimmer.sql.exception.SaveException;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -18,6 +20,32 @@ import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresTransactionCacheOperatorTest extends PostgresSaveSupport {
+
+    @Test
+    void deleteRecordsInvalidationOnlyAfterResolvingReferences() throws Exception {
+        var operator = new ReactiveTransactionCacheOperator(null, 8, () -> CompletableFuture.completedFuture(null));
+        await(pool.withTransaction(c -> Future.fromCompletionStage(operator.initialize(new VertxReactiveConnection(c)))));
+        await(observer.query("""
+                insert into store(name) values ('referenced'), ('free');
+                insert into store_book(name, store_id) values ('book', 101)
+                """).execute());
+        var client = clientBuilder(true).setTransactionCacheOperator(operator).build();
+        var connection = new VertxReactiveConnection(observer);
+        var transaction = await(observer.begin());
+        try {
+            var failed = client.withConnection(connection, sql -> sql.deleteById(Store.class, 101L));
+            var error = assertThrows(ExecutionException.class, () -> await(failed));
+            assertInstanceOf(SaveException.CannotDissociateTarget.class, error.getCause());
+            await(client.withConnection(connection, sql -> sql.createDelete(StoreTable.$)
+                    .where(StoreTable.$.id().eq(999L)).execute()));
+            assertEquals(0L, pending());
+            await(client.withConnection(connection, sql -> sql.deleteById(Store.class, 102L)));
+            assertEquals(1L, pending());
+        } finally {
+            await(transaction.rollback());
+        }
+        assertEquals(0L, pending());
+    }
 
     @Test
     void allMutationPathsShareTheCallersTransactionAndRetriesRetainTheLog() throws Exception {

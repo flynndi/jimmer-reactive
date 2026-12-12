@@ -31,17 +31,22 @@ class MutinyAssociationTest {
     @Inject TransactionTestSupport.Boundary boundary;
 
     @BeforeEach
-    void createTable() throws Exception {
+    void createTables() throws Exception {
         await(pool.query("""
+                create temporary table jr_reading_member(id bigint primary key);
+                insert into pg_temp.jr_reading_member values (1), (2), (7), (8);
                 create temporary table jr_member_follow(
-                    member_id bigint, followed_id bigint, primary key(member_id, followed_id)
+                    member_id bigint references pg_temp.jr_reading_member,
+                    followed_id bigint references pg_temp.jr_reading_member,
+                    primary key(member_id, followed_id)
                 )
                 """).execute().toCompletionStage());
     }
 
     @AfterEach
-    void dropTable() throws Exception {
-        await(pool.query("drop table if exists pg_temp.jr_member_follow").execute().toCompletionStage());
+    void dropTables() throws Exception {
+        await(pool.query("drop table if exists pg_temp.jr_member_follow, pg_temp.jr_reading_member")
+                .execute().toCompletionStage());
     }
 
     @Test
@@ -84,7 +89,23 @@ class MutinyAssociationTest {
         assertEquals(2, inTransaction(follows.deleteAllCommand(List.of(1L, 2L), List.of(7L, 8L)).execute()));
     }
 
-    private int inTransaction(Uni<Integer> operation) throws Exception {
+    @Test
+    void deletingAMemberRollsBackBothDirectionsAndCanBeResubscribed() throws Exception {
+        var follows = client.getAssociations(ReadingMemberProps.FOLLOWING);
+        assertEquals(2, inTransaction(follows.insertAll(List.of(new Tuple2<>(1L, 7L), new Tuple2<>(8L, 1L)))));
+        var delete = client.deleteByIds(ReadingMember.class, List.of(1L, 1L));
+        var rollback = new IllegalStateException("rollback member deletion");
+        var failure = assertThrows(ExecutionException.class, () -> inTransaction(delete.invoke(result -> {
+            assertEquals(1, result.getAffectedRowCount(ReadingMember.class));
+            assertEquals(2, result.getAffectedRowCount(ReadingMemberProps.FOLLOWING));
+            throw rollback;
+        })));
+        assertSame(rollback, failure.getCause());
+        assertEquals(3, inTransaction(delete).getTotalAffectedRowCount());
+        assertEquals(0, inTransaction(delete).getTotalAffectedRowCount());
+    }
+
+    private <T> T inTransaction(Uni<T> operation) throws Exception {
         return await(onContext(safeContext(vertx), () -> boundary.run(() -> operation)));
     }
 }

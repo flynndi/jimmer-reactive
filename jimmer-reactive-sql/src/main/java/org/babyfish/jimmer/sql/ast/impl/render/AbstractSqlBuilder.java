@@ -220,7 +220,10 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
         if (generatedValue == null) {
             sql("null");
         } else {
-            generatedValue = Variables.process(generatedValue, logicalDeletedInfo.getType(), sqlClient());
+            // Entity markers can have a property-specific ScalarProvider. A join-table marker has no scalar prop.
+            generatedValue = logicalDeletedInfo.getColumnName() == null ?
+                    Variables.process(generatedValue, logicalDeletedInfo.getProp(), sqlClient()) :
+                    Variables.process(generatedValue, logicalDeletedInfo.getType(), sqlClient());
             rawVariable(generatedValue);
         }
         return (T) this;

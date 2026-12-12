@@ -704,26 +704,41 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 ### X 实体删除
 
-从 [直接 DELETE](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMutableDeleteImpl.java) 的保护条件逐个扩展。X01–X06 可先做，X07 接 M06。首个用例从无依赖的实体开始，按 `EntityManager` 的反向关联信息决定后续动作。
+从[直接 DELETE](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMutableDeleteImpl.java) 扩展到按 ID 和按条件删除。无依赖时保留单条写入。有关联时，按 `EntityManager` 的正向和入向元数据处理依赖。
 
-- [ ] **X01 复用实体删除结果**（45 + 50 = 95 行）\
+- [x] **X01 复用实体删除结果**（45 + 50 = 95 行）\
   移入 `DeleteResult`，沿用 `AffectedTable` 和 `AbstractMutationResult`。构造两张表的计数，验证总数、按实体读数、按关联属性读数和未涉及表返回 0。
-- [ ] **X01a 复用单表删除路径**（50 + 55 = 105 行）\
+- [x] **X01a 复用单表删除路径**（50 + 55 = 105 行）\
   从直接 DELETE 中提取单表校验和渲染，先在内部执行按 ID 删除。对照 D03 检查物理与逻辑删除的 SQL、绑定值和拒绝条件。
-- [ ] **X02 按主键删除叶子实体**（55 + 65 = 120 行）\
+- [x] **X02 按主键删除叶子实体**（55 + 65 = 120 行）\
   开放 `deleteCommand`、`getEntities().delete` 与 `deleteById`。核对命中、缺失、重复删除的结果。存在待解关联记录的模型仍在首写前被拦截。
-- [ ] **X03 批量删除与模式选择**（45 + 60 = 105 行）\
+- [x] **X03 批量删除与模式选择**（45 + 60 = 105 行）\
   加入 `deleteAllCommand`、`deleteAll`、`deleteByIds` 以及 `DeleteMode` 覆盖。空集合不借连接，重复 ID 只计一次。另用逻辑删除模型核对生成值、物理行及查询可见性。
-- [ ] **X04 在删除前检查引用**（50 + 65 = 115 行）\
+- [x] **X04 在删除前检查引用**（50 + 65 = 115 行）\
   参照上游 `Deleter`，用 [子表操作](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveChildTableOperator.java) 的元数据确定入向外键。`CHECK` 命中时带关联路径失败，核对父子行与首条写入计数。
-- [ ] **X05 解关联后删除父行**（50 + 65 = 115 行）\
+- [x] **X05 解关联后删除父行**（50 + 65 = 115 行）\
   支持可空外键的 `SET_NULL` 和命令级 `setDissociateAction`。两个子项、一个父项分别计 2 和 1。不可空外键在执行前拒绝，父删除失败时外层能回滚子更新。
-- [ ] **X06 递归删除子行**（60 + 60 = 120 行）\
+- [x] **X06 递归删除子行**（60 + 60 = 120 行）\
   先验证一条父、子、孙链的 `DELETE`，按依赖顺序逐层执行。核对三张表的计数和 SQL 顺序。构造循环引用，验证能终止或在写前明确拒绝。
-- [ ] **X07 清理中间表**（55 + 65 = 120 行）\
+- [x] **X07 清理中间表**（55 + 65 = 120 行）\
   接 M06、M09。删除关联任一端时，先清理关系再删实体。通过入向元数据找到没有声明反向属性的中间表。断言中间表计数只记一次，另一端实体保留。
-- [ ] **X08 从条件删除复用实体删除计划**（50 + 65 = 115 行）\
+- [x] **X08 从条件删除复用实体删除计划**（50 + 65 = 115 行）\
   对需要解关联的 `createDelete` 先按条件取 ID，再在同一连接调用实体删除计划。验证空集、关联过滤、外层回滚，以及级联路径返回 `DeleteResult.getTotalAffectedRowCount()` 的约定。
+
+**X 复用检查**　沿用上游 [DeleteResult](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/mutation/DeleteResult.java)、`AffectedTable`、`DeleteMode`、`DissociateAction` 和 `MutationPath`。上游 `DeleteCommand` 同步返回结果，`Deleter` 在 JDBC 连接上同步读取依赖并写入。响应式命令共享 D 阶段的 `MutationQuerySupport`、子表和中间表操作，使用 `QueryPlan` 读取 ID。`ReactiveDeleter` 在同一连接上完成引用检查、顺序写入和计数。Mutiny 只包装订阅和命令选项。
+
+**X 验收结果**　JDK 21 与 PostgreSQL 17.12 全量检查 782 项通过，零失败、零跳过。覆盖复合主键、属性级转换、逻辑删除历史行、单向中间表、引用检查、树和真实循环、条件过滤及外部事务回滚。校验失败时尚未写入缓存失效记录，取消时等在途子表语句结束后归还连接。Java 原生程序验证删除、保存与关联写入一起回滚。Kotlin 原生程序回归具名库的 KSP 查询与过滤。本阶段新增 Java 和 Mutiny Java 删除入口，事务删除事件留给 G 阶段。
+
+**X 评审入口**　先看[用法和过滤边界](README.md#实体删除)。`ReactiveDeleter` 可按下面的顺序分段看。
+
+| 任务 | 实现 | 对应测试 |
+| --- | --- | --- |
+| X01、X01a | [单表渲染](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveDeleter.java) 的 `deleteFromSingleTable`，以及 `executeMutations` 按表合并行数 | [按表计数、校验和取消](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveDeleteCommandTest.java) |
+| X02、X03 | [ID 去重](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveEntitiesImpl.java)、[不可变命令](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveDeleteCommandImpl.java) 和 `byIds` | [单表、复合主键和历史行](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityDeleteTest.java) |
+| X04、X05 | `disconnectChildren` 调用[子表操作](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveChildTableOperator.java) 做引用检查或清空外键 | [外键校验与回滚](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresCascadeDeleteTest.java)、[缓存记录时机](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresTransactionCacheOperatorTest.java) |
+| X06 | `prepare` 递归收集操作，`flush` 在全部检查通过后写入 | `PostgresCascadeDeleteTest` 的三级级联、自引用树与循环引用 |
+| X07 | [中间表操作](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMiddleTableOperator.java) 的 `disconnect` | `PostgresEntityDeleteTest` 的单向、双端和历史关系，[Quarkus 事务回滚](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyAssociationTest.java) |
+| X08 | [条件删除](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMutableDeleteImpl.java) 进入 `ReactiveDeleter.execute` | [过滤器](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/JavaFilterTest.java)、[Uni 重复订阅](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyMutationTest.java) |
 
 ### G 变更事件
 
@@ -960,7 +975,7 @@ QUARKUS_JIMMER_REACTIVE_MUTATION_TRANSACTION_REQUIRED=true \
   ./quarkus-jimmer-reactive/integration-tests-java/build/integration-tests-java-0.1-preview-runner
 ```
 
-PostgreSQL 17.12 上，原生进程在事务中调用模型指定的主键生成器，使用生成的 Table 读回 ID 301，由临时字段 Resolver 计算 `entry-301`，再用 `insertIfAbsent` 写入一条关注关系。触发预期异常后，独立观察连接确认实体表和中间表均为空。程序清理本次创建的 schema，输出 `Native generated-model query and PostgreSQL entity and association rollback passed` 并以 0 退出。用例覆盖 Java APT 模型、按类创建的 Provider 策略和响应式临时字段。扩展登记实体清单及模型反射信息，将 Jimmer 的可选 JSON 探测延后到运行时，内存行适配器无需注册 `ResultSet` 动态代理。[原生元数据](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveNativeProcessor.java)
+PostgreSQL 17.12 上，原生进程在同一事务中先按 ID 删除预置记录 300，再调用模型指定的主键生成器，使用生成的 Table 读回 ID 301，由临时字段 Resolver 计算 `entry-301`，再用 `insertIfAbsent` 写入一条关注关系。触发预期异常后，独立观察连接确认记录 300 已恢复，记录 301 和新增的中间表关系均不存在。程序清理本次创建的 schema，输出 `Native generated-model query and PostgreSQL entity and association rollback passed` 并以 0 退出。用例覆盖 Java APT 模型、按类创建的 Provider 策略和响应式临时字段。扩展登记实体清单及模型反射信息，将 Jimmer 的可选 JSON 探测延后到运行时，内存行适配器无需注册 `ResultSet` 动态代理。[原生元数据](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveNativeProcessor.java)
 
 **L06 · Kotlin 具名客户端**　使用上面的 GraalVM 和 `QUARKUS_DATASOURCE__INVENTORY__*` 环境变量。测试应用配置 inventory 池大小为 1，在临时表中插入两行，验证 KSP 实体查询和属性投影使用同一库，且都应用了该库的 Kotlin 过滤器。[原生入口](../quarkus-jimmer-reactive/integration-tests-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinNativeSmoke.kt)
 

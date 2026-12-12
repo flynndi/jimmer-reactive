@@ -7,6 +7,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import io.vertx.sqlclient.Pool;
 import jakarta.inject.Inject;
+import org.babyfish.jimmer.sql.DissociateAction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,6 +67,19 @@ class JavaFilterTest {
         assertEquals(List.of("catalog", "hidden", "visible"), childNames(query.await().atMost(TIMEOUT)));
         assertEquals(List.of("visible"), childNames(inventoryMutiny.findById(TREE, 1L).await().atMost(TIMEOUT)));
         assertEquals(List.of("catalog", "hidden", "visible"), childNames(query.await().atMost(TIMEOUT)));
+    }
+
+    @Test
+    void deletingFromTheNamedDataSourceDetachesEvenFilteredChildren() throws Exception {
+        var delete = inventoryMutiny.getEntities().deleteCommand(FilterFolder.class, 1L)
+                .setDissociateAction(FilterFolderProps.PARENT, DissociateAction.SET_NULL)
+                .execute();
+        assertEquals(4, await(delete.subscribeAsCompletionStage()).getAffectedRowCount(FilterFolder.class));
+        var children = inventoryPool.query("select id from pg_temp.jr_filter_folder where parent_id is null")
+                .execute().await(TIMEOUT);
+        assertEquals(3, children.size());
+        assertNull(await(inventory.findById(FilterFolder.class, 1L)));
+        assertEquals(List.of("catalog", "visible"), childNames(await(client.findById(TREE, 1L))));
     }
 
     @Test

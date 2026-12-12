@@ -1,9 +1,11 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.ReactiveBatchEntitySaveCommand;
+import io.github.flynndi.jimmer.reactive.ReactiveDeleteCommand;
 import io.github.flynndi.jimmer.reactive.ReactiveEntities;
 import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand;
 import org.babyfish.jimmer.View;
+import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
@@ -26,6 +28,7 @@ import org.babyfish.jimmer.sql.runtime.Converters;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.jspecify.annotations.Nullable;
 
+import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -150,6 +153,39 @@ final class ReactiveEntitiesImpl implements ReactiveEntities {
     @Override
     public <E> ReactiveSimpleEntitySaveCommand<E> saveCommand(E entity) {
         return ReactiveSimpleEntitySaveCommandImpl.of(execution, entity);
+    }
+
+    @Override
+    public ReactiveDeleteCommand deleteCommand(Class<?> type, Object id) {
+        if (id instanceof Iterable<?>) {
+            throw new IllegalArgumentException("Use deleteAllCommand for multiple IDs");
+        }
+        return deleteAllCommand(type, Collections.singleton(id));
+    }
+
+    @Override
+    public ReactiveDeleteCommand deleteAllCommand(Class<?> type, Iterable<?> ids) {
+        var view = viewOf(type);
+        var entityType = view != null ? view.getFetcher().getImmutableType() : ImmutableType.get(type);
+        if (!entityType.isEntity()) {
+            throw new IllegalArgumentException("Expected an entity type for deletion: " + entityType);
+        }
+        var unique = new LinkedHashSet<Object>();
+        for (Object id : ids) {
+            unique.add(convertId(entityType, id, "id"));
+        }
+        return new ReactiveDeleteCommandImpl(execution, entityType, List.copyOf(unique));
+    }
+
+    static Object convertId(ImmutableType type, Object id, String argument) {
+        var expected = type.getIdProp().getElementClass();
+        if (Classes.boxTypeOf(expected).isInstance(id)) return id;
+        // A narrowing conversion must never change the entity or association targeted by a write.
+        if (id instanceof Number && Converters.tryConvert(id, expected) instanceof Number converted &&
+                new BigDecimal(id.toString()).compareTo(new BigDecimal(converted.toString())) == 0) {
+            return converted;
+        }
+        throw new IllegalArgumentException(argument + " must match " + type + " ID type " + expected.getName());
     }
 
     private <E> CompletionStage<E> one(

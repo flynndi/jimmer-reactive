@@ -19,6 +19,7 @@ import org.babyfish.jimmer.sql.meta.MiddleTable;
 import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -38,7 +39,8 @@ final class ReactiveMiddleTableOperator {
     ReactiveMiddleTableOperator(ReactiveJSqlClientImplementor sqlClient, AssociationType type, boolean reversed) {
         this.sqlClient = sqlClient;
         // AssociationType already resolves mappedBy. reverse() swaps the caller's two endpoints once more.
-        this.middleTable = type.getMiddleTable(sqlClient.getMetadataStrategy());
+        var table = type.getMiddleTable(sqlClient.getMetadataStrategy());
+        this.middleTable = reversed ? table.getInverse() : table;
         sourceGetters = ValueGetter.valueGetters(sqlClient, reversed ? type.getTargetProp() : type.getSourceProp());
         targetGetters = ValueGetter.valueGetters(sqlClient, reversed ? type.getSourceProp() : type.getTargetProp());
         referenceGetters = ValueGetter.tupleGetters(sourceGetters, targetGetters);
@@ -105,11 +107,39 @@ final class ReactiveMiddleTableOperator {
         return builder.leave();
     }
 
+    // Physical removal of an endpoint also removes historical references to its key.
+    @Nullable SqlBuilder disconnect(Collection<?> ids, boolean logical) {
+        var deleted = middleTable.getLogicalDeletedInfo();
+        if (middleTable.isReadonly() || (!logical && middleTable.isCascadeDeletedBySource()) ||
+                (logical && !middleTable.isDeletedWhenEndpointIsLogicallyDeleted() && deleted == null)) {
+            return null;
+        }
+        if (middleTable.isDeletionBySourcePrevented()) {
+            throw new UnsupportedOperationException("Endpoint deletion is prevented by " + middleTable.getTableName());
+        }
+        var builder = SqlBuilder.withVariablePositions(new AstContext(sqlClient));
+        if (logical && !middleTable.isDeletedWhenEndpointIsLogicallyDeleted()) {
+            builder.sql("update ").sql(middleTable.getTableName()).sql(" set ")
+                    .logicalDeleteAssignment(deleted, null, null);
+        } else {
+            builder.sql("delete from ").sql(middleTable.getTableName());
+        }
+        builder.enter(ScopeType.WHERE);
+        addFilters(builder, logical);
+        ComparisonPredicates.renderIn(false, false, sourceGetters, ids, builder.separator());
+        return builder.leave();
+    }
+
     private SqlBuilder deleteBuilder() {
         var builder = SqlBuilder.withVariablePositions(new AstContext(sqlClient));
         builder.sql("delete from ").sql(middleTable.getTableName()).enter(ScopeType.WHERE);
         // Explicit dissociation removes live links only, even when a derived client can query history.
-        if (middleTable.getLogicalDeletedInfo() != null) {
+        addFilters(builder, true);
+        return builder.separator();
+    }
+
+    private void addFilters(SqlBuilder builder, boolean liveOnly) {
+        if (liveOnly && middleTable.getLogicalDeletedInfo() != null) {
             JoinTableFilters.render(
                     LogicalDeletedBehavior.DEFAULT, middleTable.getLogicalDeletedInfo(), null, builder.separator()
             );
@@ -117,7 +147,6 @@ final class ReactiveMiddleTableOperator {
         if (middleTable.getFilterInfo() != null) {
             JoinTableFilters.render(middleTable.getFilterInfo(), null, builder.separator());
         }
-        return builder.separator();
     }
 
     private List<ValueGetter> insertColumns() {

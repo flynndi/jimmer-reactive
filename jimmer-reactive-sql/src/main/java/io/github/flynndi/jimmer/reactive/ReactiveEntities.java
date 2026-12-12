@@ -4,6 +4,8 @@ import org.babyfish.jimmer.View;
 import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.BatchSaveResult;
+import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
+import org.babyfish.jimmer.sql.ast.mutation.DeleteResult;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.ast.query.Example;
@@ -14,7 +16,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionStage;
 
-/** Entity operations within the connection scope of the owning reactive client. */
+/**
+ * Entity operations in the owning client's connection scope.
+ * ID lookups apply user filters. ID deletions require IDs already authorized by the caller.
+ */
 public interface ReactiveEntities {
 
     /** Lock rows selected by ID in the caller's transaction. Leaves the original accessor unchanged. */
@@ -73,4 +78,30 @@ public interface ReactiveEntities {
     default <E> CompletionStage<SimpleSaveResult<E>> save(E entity, SaveMode mode, AssociatedSaveMode associatedMode) {
         return saveCommand(entity).setMode(mode).setAssociatedModeAll(associatedMode).execute();
     }
+
+    default CompletionStage<DeleteResult> delete(Class<?> type, Object id) {
+        return deleteCommand(type, id).execute();
+    }
+
+    default CompletionStage<DeleteResult> delete(Class<?> type, Object id, DeleteMode mode) {
+        return deleteCommand(type, id).setMode(mode).execute();
+    }
+
+    /** Accepts an entity or generated View type and the underlying entity ID. */
+    ReactiveDeleteCommand deleteCommand(Class<?> type, Object id);
+
+    default ReactiveDeleteCommand deleteCommand(Class<?> type, Object id, DeleteMode mode) {
+        return deleteCommand(type, id).setMode(mode);
+    }
+
+    default CompletionStage<DeleteResult> deleteAll(Class<?> type, Iterable<?> ids) {
+        return deleteAllCommand(type, ids).execute();
+    }
+
+    default CompletionStage<DeleteResult> deleteAll(Class<?> type, Iterable<?> ids, DeleteMode mode) {
+        return deleteAllCommand(type, ids).setMode(mode).execute();
+    }
+
+    /** Snapshots distinct IDs once. Empty commands return zero counts without borrowing a connection. */
+    ReactiveDeleteCommand deleteAllCommand(Class<?> type, Iterable<?> ids);
 }

@@ -17,6 +17,8 @@ import org.babyfish.jimmer.sql.EnumType;
 import org.babyfish.jimmer.sql.association.meta.AssociationType;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.BatchSaveResult;
+import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
+import org.babyfish.jimmer.sql.ast.mutation.DeleteResult;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
@@ -132,6 +134,24 @@ public interface ReactiveJSqlClient {
 
     default <E> CompletionStage<SimpleSaveResult<E>> save(E entity, SaveMode mode, AssociatedSaveMode associatedMode) {
         return getEntities().save(entity, mode, associatedMode);
+    }
+
+    /** Bypasses user filters, including tenant filters. Use createDelete for a filtered root selection. */
+    default CompletionStage<DeleteResult> deleteById(Class<?> type, Object id) {
+        return getEntities().delete(type, id);
+    }
+
+    default CompletionStage<DeleteResult> deleteById(Class<?> type, Object id, DeleteMode mode) {
+        return getEntities().delete(type, id, mode);
+    }
+
+    /** Bypasses user filters, including tenant filters. Use createDelete for a filtered root selection. */
+    default CompletionStage<DeleteResult> deleteByIds(Class<?> type, Iterable<?> ids) {
+        return getEntities().deleteAll(type, ids);
+    }
+
+    default CompletionStage<DeleteResult> deleteByIds(Class<?> type, Iterable<?> ids, DeleteMode mode) {
+        return getEntities().deleteAll(type, ids, mode);
     }
 
     /** The callback's client uses the supplied connection until its stage settles.
