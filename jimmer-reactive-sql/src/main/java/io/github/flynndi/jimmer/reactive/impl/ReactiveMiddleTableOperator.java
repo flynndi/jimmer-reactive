@@ -1,0 +1,250 @@
+// Jimmer Reactive: Adapt MiddleTableOperator and ExclusiveIdPairPredicates for multi-row SQL and reactive execution.
+package io.github.flynndi.jimmer.reactive.impl;
+
+import org.babyfish.jimmer.meta.ImmutableProp;
+import org.babyfish.jimmer.sql.association.meta.AssociationType;
+import org.babyfish.jimmer.sql.ast.impl.AstContext;
+import org.babyfish.jimmer.sql.ast.impl.Variables;
+import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
+import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder.ScopeType;
+import org.babyfish.jimmer.sql.ast.impl.render.ComparisonPredicates;
+import org.babyfish.jimmer.sql.ast.impl.table.JoinTableFilters;
+import org.babyfish.jimmer.sql.ast.impl.value.GetterMetadata;
+import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
+import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
+import org.babyfish.jimmer.sql.ast.tuple.Tuple3;
+import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.meta.MiddleTable;
+import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.SqlBuilder;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.function.Supplier;
+
+/** Renders one command without acquiring a connection or retaining a draft context. */
+final class ReactiveMiddleTableOperator {
+
+    private final ReactiveJSqlClientImplementor sqlClient;
+    private final MiddleTable middleTable;
+    private final List<ValueGetter> sourceGetters;
+    private final List<ValueGetter> targetGetters;
+    private final List<ValueGetter> referenceGetters;
+    private final List<ValueGetter> getters;
+
+    ReactiveMiddleTableOperator(ReactiveJSqlClientImplementor sqlClient, AssociationType type, boolean reversed) {
+        this.sqlClient = sqlClient;
+        // AssociationType already resolves mappedBy. reverse() swaps the caller's two endpoints once more.
+        this.middleTable = type.getMiddleTable(sqlClient.getMetadataStrategy());
+        sourceGetters = ValueGetter.valueGetters(sqlClient, reversed ? type.getTargetProp() : type.getSourceProp());
+        targetGetters = ValueGetter.valueGetters(sqlClient, reversed ? type.getSourceProp() : type.getTargetProp());
+        referenceGetters = ValueGetter.tupleGetters(sourceGetters, targetGetters);
+        getters = insertColumns();
+    }
+
+    List<Tuple3<String, List<Object>, List<Integer>>> render(
+            List<Tuple2<Object, Object>> pairs, boolean delete, boolean ignoreConflict, boolean deleteUnnecessary
+    ) {
+        var statements = new ArrayList<Tuple3<String, List<Object>, List<Integer>>>();
+        if (deleteUnnecessary) {
+            // Never split the retained targets of a source across DELETE predicates.
+            Tuple2.toMultiMap(pairs).forEach((source, retained) ->
+                    statements.add(disconnectExcept(source, retained).build())
+            );
+        }
+        int batchSize = sqlClient.getDefaultBatchSize();
+        for (int start = 0; start < pairs.size(); ) {
+            int end = start + Math.min(batchSize, pairs.size() - start);
+            var batch = pairs.subList(start, end);
+            SqlBuilder builder;
+            if (delete) {
+                builder = disconnect(batch);
+            } else if (ignoreConflict) {
+                builder = connectIfNecessary(batch);
+            } else {
+                builder = connect(batch);
+            }
+            statements.add(builder.build());
+            start = end;
+        }
+        return statements;
+    }
+
+    private SqlBuilder connect(List<Tuple2<Object, Object>> pairs) {
+        var builder = SqlBuilder.withVariablePositions(new AstContext(sqlClient));
+        var ctx = new UpsertContextImpl(builder, pairs);
+        ctx.sql("insert into ").appendTableName().enter(ScopeType.TUPLE).appendInsertedColumns("").leave();
+        ctx.sql(" values").appendInsertingRows();
+        return builder;
+    }
+
+    private SqlBuilder connectIfNecessary(List<Tuple2<Object, Object>> pairs) {
+        var dialect = sqlClient.getDialect();
+        if (!(dialect instanceof PostgresDialect) || !dialect.isUpsertSupported()) {
+            throw new UnsupportedOperationException("Association conflict handling requires PostgreSQL");
+        }
+        var builder = SqlBuilder.withVariablePositions(new AstContext(sqlClient));
+        dialect.upsert(new UpsertContextImpl(builder, pairs));
+        return builder;
+    }
+
+    private SqlBuilder disconnect(List<Tuple2<Object, Object>> pairs) {
+        var builder = deleteBuilder();
+        // Compare complete pairs so a diagonal selection never deletes the cross pairs.
+        ComparisonPredicates.renderIn(false, false, referenceGetters, pairs, builder);
+        return builder.leave();
+    }
+
+    private SqlBuilder disconnectExcept(Object sourceId, Collection<?> targetIds) {
+        var builder = deleteBuilder();
+        ComparisonPredicates.renderCmp("=", sourceGetters, sourceId, builder);
+        ComparisonPredicates.renderIn(false, true, targetGetters, targetIds, builder.separator());
+        return builder.leave();
+    }
+
+    private SqlBuilder deleteBuilder() {
+        var builder = SqlBuilder.withVariablePositions(new AstContext(sqlClient));
+        builder.sql("delete from ").sql(middleTable.getTableName()).enter(ScopeType.WHERE);
+        // Explicit dissociation removes live links only, even when a derived client can query history.
+        if (middleTable.getLogicalDeletedInfo() != null) {
+            JoinTableFilters.render(
+                    LogicalDeletedBehavior.DEFAULT, middleTable.getLogicalDeletedInfo(), null, builder.separator()
+            );
+        }
+        if (middleTable.getFilterInfo() != null) {
+            JoinTableFilters.render(middleTable.getFilterInfo(), null, builder.separator());
+        }
+        return builder.separator();
+    }
+
+    private List<ValueGetter> insertColumns() {
+        var deleted = middleTable.getLogicalDeletedInfo();
+        var filter = middleTable.getFilterInfo();
+        if (deleted == null && filter == null) return referenceGetters;
+        var columns = new ArrayList<>(referenceGetters);
+        if (deleted != null) {
+            columns.add(new ExtraColumn(deleted.getColumnName(), deleted.getType(), deleted::allocateInitializedValue));
+        }
+        if (filter != null) {
+            columns.add(new ExtraColumn(filter.getColumnName(), filter.getType(), filter.getValues()::getFirst));
+        }
+        return List.copyOf(columns);
+    }
+
+    // The full link key is the conflict target. Other unique and foreign key violations must still fail.
+    private final class UpsertContextImpl implements Dialect.UpsertContext {
+        private final SqlBuilder builder;
+        private final List<Tuple2<Object, Object>> rows;
+
+        UpsertContextImpl(SqlBuilder builder, List<Tuple2<Object, Object>> rows) {
+            this.builder = builder;
+            this.rows = rows;
+        }
+
+        @Override public boolean hasUpdatedColumns() { return false; }
+        @Override public boolean hasUpdateCondition() { return false; }
+        @Override public boolean hasGeneratedId() { return false; }
+        @Override public boolean isFakeUpdateRequired() { return false; }
+        @Override public boolean isUpdateIgnored() { return true; }
+        @Override public boolean isComplete() { return true; }
+        @Override public boolean isIdInteger() { return false; }
+        @Override public boolean hasConflictPredicate() { return false; }
+        @Override public List<ValueGetter> getConflictGetters() { return getters; }
+
+        @Override public UpsertContextImpl sql(String sql) { builder.sql(sql); return this; }
+        @Override public UpsertContextImpl sql(ValueGetter getter) { builder.sql(getter); return this; }
+        @Override public UpsertContextImpl enter(ScopeType type) { builder.enter(type); return this; }
+        @Override public UpsertContextImpl separator() { builder.separator(); return this; }
+        @Override public UpsertContextImpl leave() { builder.leave(); return this; }
+        @Override public UpsertContextImpl appendTableName() { return sql(middleTable.getTableName()); }
+        @Override public UpsertContextImpl appendConflictColumns() { return appendInsertedColumns(""); }
+
+        @Override
+        public UpsertContextImpl appendInsertedColumns(String prefix) {
+            for (var column : getters) separator().sql(prefix).sql(column);
+            return this;
+        }
+
+        @Override
+        public UpsertContextImpl appendInsertingRows() {
+            enter(ScopeType.COMMA);
+            for (var row : rows) {
+                separator().enter(ScopeType.TUPLE);
+                appendValues(row);
+                leave();
+            }
+            return leave();
+        }
+
+        @Override
+        public UpsertContextImpl appendInsertingValues() {
+            appendValues(rows.getFirst());
+            return this;
+        }
+
+        private void appendValues(Tuple2<?, ?> row) {
+            for (var column : getters) builder.separator().rawVariable(column.get(row));
+        }
+
+        @Override public UpsertContextImpl appendConflictPredicate(String alias) { return this; }
+        @Override public UpsertContextImpl appendGeneratedId() { return this; }
+        @Override public UpsertContextImpl appendId() { return this; }
+        @Override public UpsertContextImpl appendFakeUpdateAssignment(String prefix, String suffix) { return this; }
+
+        @Override
+        public UpsertContextImpl appendUpdatingAssignments(
+                String targetPrefix, String targetSuffix, String sourcePrefix, String sourceSuffix
+        ) {
+            return this;
+        }
+
+        @Override
+        public UpsertContextImpl appendConditionalUpdatingAssignments(
+                String sourcePrefix, String sourceSuffix, String valuePrefix, String valueSuffix
+        ) {
+            return this;
+        }
+
+        @Override
+        public UpsertContextImpl appendUpdateCondition(
+                String targetPrefix, String targetSuffix, String sourcePrefix, String sourceSuffix
+        ) {
+            return this;
+        }
+    }
+
+    // Like MiddleTableOperator's DeletedGetter and FilterGetter, these columns also participate
+    // in the conflict key but have no corresponding property on either endpoint.
+    private final class ExtraColumn implements ValueGetter, GetterMetadata {
+        private final String name;
+        private final Class<?> type;
+        private final Supplier<?> value;
+
+        ExtraColumn(String name, Class<?> type, Supplier<?> value) {
+            this.name = name;
+            this.type = type;
+            this.value = value;
+        }
+
+        @Override public Object get(Object pair) { return Variables.process(value.get(), type, sqlClient); }
+        @Override public GetterMetadata metadata() { return this; }
+        @Override public ImmutableProp getValueProp() { return null; }
+        @Override public String getColumnName() { return name; }
+        @Override public boolean isForeignKey() { return false; }
+        @Override public boolean isNullable() { return false; }
+        @Override public boolean isJson() { return false; }
+        @Override public boolean hasDefaultValue() { return false; }
+        @Override public Object getDefaultValue() { return null; }
+        @Override public Class<?> getSqlType() {
+            var provider = sqlClient.getScalarProvider(type);
+            return provider != null ? provider.getSqlType() : type;
+        }
+        @Override public String getSqlTypeName() {
+            return sqlClient.getMetadataStrategy().getSqlTypeStrategy().sqlType(getSqlType());
+        }
+        @Override public void renderTo(AbstractSqlBuilder<?> builder) { builder.sql(name); }
+    }
+}

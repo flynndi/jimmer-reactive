@@ -13,6 +13,7 @@ import org.babyfish.jimmer.sql.DraftPreProcessor;
 import org.babyfish.jimmer.sql.GeneratorManager;
 import org.babyfish.jimmer.sql.ScalarProviderManager;
 import org.babyfish.jimmer.sql.Transient;
+import org.babyfish.jimmer.sql.association.meta.AssociationType;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.query.FilterLevel;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
@@ -156,6 +157,11 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     @Override
     public List<EntityListener<ImmutableSpi>> getEntityListeners(ImmutableType type) {
         return metadata.triggers.listeners(type);
+    }
+
+    @Override
+    public ReactiveAssociations getAssociations(AssociationType associationType) {
+        return new ReactiveAssociationsImpl(execution, associationType);
     }
 
     @Override

@@ -14,6 +14,7 @@ import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.DraftInterceptor;
 import org.babyfish.jimmer.sql.DraftPreProcessor;
 import org.babyfish.jimmer.sql.EnumType;
+import org.babyfish.jimmer.sql.association.meta.AssociationType;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.BatchSaveResult;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
@@ -70,6 +71,16 @@ public interface ReactiveJSqlClient {
     MutableSubQuery createSubQuery(TableProxy<?> table);
 
     ReactiveEntities getEntities();
+
+    default ReactiveAssociations getAssociations(TypedProp.Association<?, ?> prop) {
+        return getAssociations(prop.unwrap());
+    }
+
+    default ReactiveAssociations getAssociations(ImmutableProp prop) {
+        return getAssociations(AssociationType.of(prop));
+    }
+
+    ReactiveAssociations getAssociations(AssociationType associationType);
 
     default <E> CompletionStage<@Nullable E> findById(Class<E> type, Object id) {
         return getEntities().findById(type, id);

@@ -25,6 +25,8 @@
 
 为了让已有 Jimmer 用户沿用熟悉的类型、DSL 写法和查询行为，每项新功能都应先检查上游是否已有语义相符的类、接口或扩展点。公共 API 优先接收原生 Table、Predicate、Fetcher、View 等类型。只构造查询的接口可以直接继承，例如响应式根查询继承 `MutableQuery`，已有接收该接口的业务方法即可用于两种客户端。链式方法保留响应式返回类型。
 
+**每轮任务都要核对上游实现。** 从公开入口追到实际执行，先确认能直接复用的类型、接口和方法。需要适配时，优先沿用上游的职责划分、方法名和内部类归属。只有一处使用的私有实现留在所属类内。遇到契约不兼容时，在该轮评审说明中写明具体原因、保留的上游行为及验证用例。[每轮设计检查](TASKS.md#每轮设计检查)
+
 **上游兼容的默认范围是模型生成。** 官方 Java APT 覆盖实体、Draft、Table、Fetcher 和使用到的 DTO。官方 KSP 在独立 Kotlin 消费模块中生成实体的 Draft、属性表达式和 Fetcher DSL。生成物依赖的包名、类型及方法签名需要保留。复用官方预编译 Kotlin DSL 时，也需要保留已接入的查询与表达式实际调用的 JVM 签名。上游 JDBC 测试可以帮助理解预期行为；本项目将相关断言写到响应式用例中，独立决定内部类、方法签名和执行流程。
 
 复用以行为和类型契约兼容为前提。遇到同步返回值、显式 JDBC 连接、依赖当前线程的草稿上下文，或必须等待上一条 SQL 才能安排下一步的操作，可以采用独立的响应式接口与实现。连接借还、取消和外部事务都按响应式连接的真实生命周期处理。
@@ -41,6 +43,7 @@
 | [内部运行时契约](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/runtime/ReactiveJSqlClientImplementor.java) → [Client 实现](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveJSqlClientImpl.java) | 实体元数据、方言、过滤器、标量转换与 AST 构造 | 内部接口继承公开的 `ReactiveJSqlClient`，同一个实现同时提供业务入口和 SQL 运行时服务 |
 | [按 ID 加载](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveEntitiesImpl.java) | ID 类型、去重、View 投影和查询构造 | 实体入口负责作用域检查、空输入、根过滤规则和结果基数 |
 | [单实体保存](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveSimpleEntitySaveCommandImpl.java) → `InsertPlan` | `SaveMode`、`AssociatedSaveMode`、`SimpleSaveResult`、字段元数据和 SQL 计划 | 命令持有自己的配置快照，使用同一条响应式连接检查事务、等待生成主键、串行写入 |
+| [关联表写入](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMiddleTableOperator.java) | `AssociationType`、`ValueGetter`、`ComparisonPredicates`、`JoinTableFilters` 和 `Dialect.UpsertContext` | 沿用 `MiddleTableOperator` 的 `connect`、`connectIfNecessary`、`disconnect` 和 `disconnectExcept` 分工。私有 `UpsertContextImpl` 向方言提供多行参数，执行交给当前响应式连接 |
 | Reader、Dialect、Filter 和回调 | 已取回的行可用内存 `ResultSet` 适配器交给原生 Reader。可继续使用不访问数据库的值转换 | 需要 JDBC Connection 的钩子、可取回同步 Client 的回调及依赖 JDBC 缓存加载的功能，各自在开放前验证。静态行适配器按索引读取已物化的值，访问 JDBC Statement 会明确失败 |
 
 公开入口 `ReactiveJSqlClient` 供应用注入。内部 AST、Fetcher 和 Reader 通过它的子接口 `ReactiveJSqlClientImplementor` 访问方言、实体映射和过滤规则。Builder 创建一个 `ReactiveJSqlClientImpl`。内部查询计划由 `MutableRootQueryImpl.forTable(client, table)` 构造，公开的 `createQuery(table)` 始终返回响应式 DSL。绑定外部连接时，回调获得该实现的另一个实例。两个实例复用同一份私有 `Metadata`、连接管理器和执行器。每个实例有自己的实体入口，回调实例另外持有本次回调的连接绑定。
@@ -397,6 +400,35 @@ var views = entities.findExample(EmployeeView.class, example, EmployeeProps.ID.d
 ```
 
 **按 ID 加锁**　事务内使用 `bound.getEntities().forUpdate().findOneById(Store.class, id)`。派生入口只对按 ID 查询加行锁，沿用已有的绑定连接，未绑定时选择主库。原入口保持普通读。要让锁跨语句生效，由调用方或框架维持同一笔事务。条件查询需要加锁时使用根查询的 `forUpdate()`。[ID、过滤器与 View](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresIdQueryTest.java) · [排序与示例查询](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityExampleTest.java) · [并发行锁](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityLockTest.java)
+
+### 关联表操作
+
+通过 `getAssociations(BookProps.AUTHORS)` 直接维护多对多关系。入口也接受 `ImmutableProp` 和 `AssociationType`。`mappedBy` 自动决定源端和目标端，`reverse()` 再交换两端。普通外键和只读中间表会在构造时被拒绝。连接由客户端的 `withConnection` 绑定，关联接口省去上游的 JDBC `forConnection` 和 `setDumbBatchAcceptable`。Java [ReactiveAssociations](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveAssociations.java) 返回 `CompletionStage<Integer>`，Quarkus [MutinyAssociations](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/MutinyAssociations.java) 在每次订阅 `Uni<Integer>` 时执行。以下写法适用于两个 Java 客户端。
+
+```java
+var links = sqlClient.getAssociations(BookProps.AUTHORS);
+
+// 两个集合生成四个配对。构造命令时不执行 SQL。
+var all = links.saveAllCommand(List.of(bookId1, bookId2), List.of(authorId7, authorId8));
+
+// 只保留这两本书各自指定的作者。其他书的关联保持原状。
+List<Tuple2<?, ?>> pairs = List.of(new Tuple2<>(bookId1, authorId7), new Tuple2<>(bookId2, authorId8));
+return links.replaceAll(pairs);
+```
+
+| 操作 | 对中间表的影响 |
+| --- | --- |
+| `insert`、`insertAll` | 插入配对。输入先去重，数据库中已存在的配对仍会引发唯一约束冲突。 |
+| `insertIfAbsent`、`insertAllIfAbsent` | 只跳过指定关联键的冲突。外键错误和其他唯一约束冲突仍然失败。 |
+| `replace`、`replaceAll` | 按本次涉及的每个源 ID 汇总全部目标，先移除多余关系，再分批补齐缺少的关系。返回删除与插入的总行数。 |
+| `save`、`saveAll` | 沿用 `links.ignoreConflict().deleteUnnecessary()` 等派生入口的选项，两项默认均关闭。命令可单独覆盖选项，传 `null` 恢复继承值。 |
+| `delete`、`deleteAll` | 只移除匹配的完整配对，保留两端实体。`deleteCommand` 和 `deleteAllCommand` 返回可延后执行的命令。 |
+
+**空输入返回 0**，包括 `replaceAll(sourceIds, List.of())`。清空指定关系请显式传入要删除的配对。构造命令时固定输入，拒绝空 ID、类型不匹配、数值截断和溢出。执行前通过 Jimmer 的 `ValueGetter`、`ComparisonPredicates` 和 `SqlBuilder` 展开复合键、转换参数并生成各批 SQL。`setDefaultBatchSize` 控制每批插入或按配对删除的数量，同一源的保留集合始终完整参与替换判断。
+
+**批量和替换的原子性由外部事务保证。** 用 `withConnection` 绑定已处于事务中的连接，或在 Quarkus 的 `@Transactional` 方法里返回 Uni。可开启 `setMutationTransactionRequired(true)` 防止意外自动提交。取消时等待在途语句结束并停止后续写入，已执行的变更由事务方回滚。
+
+**带附加列的中间表**　上游 `MiddleTableOperator` 显式解除关系时走物理删除，只在逻辑删除路径追加逻辑删除条件。为避免删除同一对 ID 的历史记录，本项目用 `JoinTableFilters` 将物理删除限制在当前关系类型的有效行，保留其他类型和已逻辑删除的历史行。重新关联会插入新的有效行。PostgreSQL 的忽略冲突和替换使用 `Dialect.upsert`，需要覆盖两端外键、逻辑删除列及过滤列的匹配唯一约束。若有效值为 SQL NULL，需让空值也参与判重，例如 `UNIQUE NULLS NOT DISTINCT (perm_id, role_id, deleted_at)`。当前不推断部分唯一索引的谓词。关联变更事件归 G08a。
 
 ### Fetcher 和 Save Command
 
@@ -784,7 +816,7 @@ DatabaseSchemaStrategy inventorySchema() {
 | 保存、异常和生命周期扩展点 | 三个 Provider、草稿预处理和拦截、业务异常翻译、Java/Kotlin 定制和初始化均已接入。 | 业务键关联短引用还不能通过命令开启。数据库结构校验见 DB。 |
 | 事件和缓存 | 直接 UPDATE 支持提交前实体监听。事务缓存支持记录、回滚、消费和失败重试。 | 缺每数据源的 `trigger-type`、完整实体与关联事件、CDI 广播、BinLog 输入，以及查询侧对象与属性缓存、`CacheFactory` 和缓存放弃回调。旧扩展的全局缓存重试默认 5 秒，响应式扩展按数据源定时消费，默认 1 秒。[事件接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveTriggers.java) · [事务缓存失效](#事务缓存失效) |
 | 数据库结构校验 | 启动时汇总所有活动库的客户端配置范围错误。 | 缺启动时通过响应式连接核对表、列和约束的 `database-validation-mode`（`NONE`、`WARNING`、`ERROR`）。旧扩展已废弃的 `database-validation.catalog/schema` 自身没有运行效果。 |
-| 上游 ORM 用户入口 | 已有[实体查询](#实体查询)、按 ID 加锁、单条与批量保存、直接 UPDATE/DELETE。 | 尚缺实体级 `deleteById(s)` 和删除命令、关联中间表命令、CTE，以及从查询结果执行 INSERT 或 UPSERT。[实体接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveEntities.java) |
+| 上游 ORM 用户入口 | 已有[实体查询](#实体查询)、按 ID 加锁、单条与批量保存、[关联表操作](#关联表操作)、直接 UPDATE/DELETE。 | 尚缺实体级 `deleteById(s)` 和删除命令、CTE，以及从查询结果执行 INSERT 或 UPSERT。[实体接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveEntities.java) |
 | 上游 Builder 策略 | 已支持[生成器、转换器、JSON 与过滤器派生](#客户端策略与派生查询)，以及[保存结果和单表类型变更](#postgresql-实体保存)。 | [副库路由](#只读副库与事务归属)限独立客户端。Quarkus 固定使用对应数据源的事务池。 |
 
 旧扩展还提供 Repository 与派生查询、Redis 绑定、Jackson 模型模块注册、HTTP 异常映射、TS/OpenAPI、微服务交换和 Dev UI。它们各有独立的使用场景，当前响应式扩展尚未提供。上游 JDBC 的 `DataSource`、JTA 连接管理和两个 JDBC batch 开关对应的职责，在本项目中由响应式池、框架事务和驱动批操作承担。
@@ -884,7 +916,7 @@ Java 客户端已提供 `save(entity)` 和 `findById`。事务回调中通过绑
 - 同一事务内的 SQL 顺序串联。避免默认线程池切换丢失上下文，以及多个并行分支共享同一事务。Panache 的 `@WithTransaction` 等机制与这里的声明式事务分开使用。
 - 在原事务的安全 duplicated context 上取消 Uni 订阅会触发回滚。在 PostgreSQL 实测中，已经送达且等待表锁的 INSERT 会在解锁后执行，随后随事务回滚。后续 `chain` 中的写入没有启动，池归还原连接后，可在同一上下文提交新事务。[取消用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionCancellationTest.java)
 
-Java APT 标量实体的查询、保存和声明式回滚也已在 macOS arm64 原生可执行文件和 PostgreSQL 上验证。[Native Image 冒烟与复现命令](TASKS.md#quarkus-native-image-冒烟)
+Java APT 实体查询、保存、关联写入和声明式回滚也已在 macOS arm64 原生可执行文件和 PostgreSQL 上验证。[Native Image 冒烟与复现命令](TASKS.md#quarkus-native-image-冒烟)
 
 ## 实验记录
 

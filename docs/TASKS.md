@@ -14,6 +14,14 @@
 | KT | 分开验证 Kotlin 调用 Java API、KSP 模型与 `ReactiveKSqlClient` 的挂起执行 |
 | K | 在独立扩展验证 Mutiny 业务 API 与核心客户端对齐、惰性订阅、声明式事务、资源释放和 Native Image |
 
+## 每轮设计检查
+
+每轮实现、重构和修复都遵守[优先复用 Jimmer 的类与接口](README.md#设计约束--优先复用-jimmer-的类与接口)和[命名与源码边界](README.md#命名与源码边界)。
+
+1. 开工前对照上游入口、实现类和扩展点，确认可以直接复用的类型与行为。涉及 Quarkus 时同时核对原扩展。
+2. 提交前逐一检查新增类型。能复用现有实现的就复用。必须适配的部分沿用上游职责、命名和内部类归属，保留响应式连接、取消和框架事务的生命周期。
+3. 在本轮评审说明中列出复用点、必要差异和对应测试。按改动范围核对模型生成、Java 与 Mutiny API 对齐、Kotlin 调用体验及真实数据库行为，再勾选任务。
+
 ## 如何控制每次 Review 的大小
 
 - 括号内是**实现与构建配置 + 测试与夹具 = 预计总变更行数**。新增和删除都计入，含手写 SQL、测试模型、快照及新文件。生成源码、构建产物不计入。这里只给预算，实际以本次 diff 为准。
@@ -667,26 +675,32 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 接 W 的保存与冲突处理。先用一张普通多对多中间表。沿用 `AssociationType`、`MiddleTable`、`Tuple2` 和上游 `Associations` 的参数语义，所有写入走 [QueryExecution](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/QueryExecution.java) 的变更连接入口。
 
-- [ ] **M01 定位中间表的两端**（45 + 60 = 105 行）\
+- [x] **M01 定位中间表的两端**（45 + 60 = 105 行）\
   从 `TypedProp`、`ImmutableProp` 和 `AssociationType` 定位同一映射，处理 `mappedBy` 和 `reverse()`。核对反向操作交换源列与目标列，普通外键属性在发 SQL 前报错。
-- [ ] **M02 展开输入和去重**（40 + 60 = 100 行）\
+- [x] **M02 展开输入和去重**（40 + 60 = 100 行）\
   两个 ID 集合分别为 [1,2] 与 [7,8] 时得到 4 对，传入 [(1,7),(2,8)] 时只有 2 对。覆盖重复项、空集合与错误类型，先完成校验再执行首条 SQL。
-- [ ] **M02a 生成单对关联的写入计划**（50 + 55 = 105 行）\
+- [x] **M02a 生成单对关联的写入计划**（50 + 55 = 105 行）\
   用映射的表名、列名及标量转换器绑定两个 ID。检查正向及反向的 SQL、参数顺序和占位符位置，渲染期间不获取连接。
-- [ ] **M03 写入一对关联**（60 + 60 = 120 行）\
+- [x] **M03 写入一对关联**（60 + 60 = 120 行）\
   开放 `getAssociations` 的首个可执行入口和 `insert`。验证新关联影响 1 行，重复插入报告约束冲突，外部回滚后表为空。
-- [ ] **M04 忽略指定关联冲突**（55 + 60 = 115 行）\
+- [x] **M04 忽略指定关联冲突**（55 + 60 = 115 行）\
   接入 `saveCommand`、`ignoreConflict` 与 `insertIfAbsent`。同一对重复写入分别返回 1、0。另一条外键违规仍失败，检查命令派生前后的选项互不影响。
-- [ ] **M05 批量保存关联**（55 + 60 = 115 行）\
+- [x] **M05 批量保存关联**（55 + 60 = 115 行）\
   接 M02、M04。分批执行 `saveAllCommand` 和对应快捷方法。核对按对输入与两个集合输入各自的行集和总计数。第二批失败后调用方回滚，观察连接读不到首批写入。
-- [ ] **M06 删除指定关系**（55 + 60 = 115 行）\
+- [x] **M06 删除指定关系**（55 + 60 = 115 行）\
   实现单对和批量删除命令，核对未匹配时返回 0、反向删除和重复 ID。只删除指定配对，两端实体及交叉配对仍存在。
-- [ ] **M07 替换一组关系**（55 + 65 = 120 行）\
+- [x] **M07 替换一组关系**（55 + 65 = 120 行）\
   按 `deleteUnnecessary` 计算本次涉及的源 ID。把 1 的目标从 [7,8] 改为 [8,9]，只删 7、补 9，2 的关系完整保留。挂起删除后取消，确认没有继续写入。
-- [ ] **M08 处理复合键和带转换器的键**（50 + 65 = 115 行）\
+- [x] **M08 处理复合键和带转换器的键**（50 + 65 = 115 行）\
   按元数据展开两端的物理列，复用已有属性 getter 及元组比较。用复合主键及自定义标量键完成写入、反查和删除，检查绑定顺序和参数类型。
-- [ ] **M09 处理有附加列的中间表**（55 + 60 = 115 行）\
+- [x] **M09 处理有附加列的中间表**（55 + 60 = 115 行）\
   按 `MiddleTable` 的过滤值和逻辑删除定义限定读写。让两种关联共用表和相同两端 ID，断言替换、删除或恢复其中一种关系时另一种仍可见。
+
+**M 复用检查**　[ReactiveMiddleTableOperator](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMiddleTableOperator.java) 复用 Jimmer 的关联元数据、取值器、比较谓词和方言。上游 `MiddleTableOperator.UpsertContextImpl` 是依附同步执行器的私有内部类。这里在对应位置实现 `Dialect.UpsertContext`，用 `SqlBuilder` 生成带参数位置的多行 `VALUES`，沿用 `Dialect.upsert` 的冲突处理。显式解关联只删除有效行，差异和约束见[关联表操作](README.md#关联表操作)。
+
+**M 验收结果**　JDK 21 和 PostgreSQL 17.12 全量检查共 758 项通过，零失败、零跳过。其中 19 项是新增的关联表用例。第二批写入失败后，调用方回滚首批写入。替换时，任一批 ID 转换失败都会在首条 DELETE 前终止。Java [原生事务用例](../quarkus-jimmer-reactive/integration-tests-java/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/it/NativeSmoke.java) 验证实体与中间表写入随 Quarkus 事务一起回滚。Kotlin 原生程序回归了具名库的 KSP 查询与过滤。本阶段只新增 Java 与 Mutiny Java 关联表入口。
+
+**M 评审入口**　[接口与示例](README.md#关联表操作) · [输入、选项和连接](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveAssociationsImpl.java) · [中间表与冲突键](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMiddleTableOperator.java) · [校验与取消](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveAssociationsTest.java) · [分批与回滚](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresAssociationsTest.java) · [复合键、转换与历史行](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresAssociationMappingTest.java) · [Uni 订阅与事务](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyAssociationTest.java)
 
 ### X 实体删除
 
@@ -946,7 +960,7 @@ QUARKUS_JIMMER_REACTIVE_MUTATION_TRANSACTION_REQUIRED=true \
   ./quarkus-jimmer-reactive/integration-tests-java/build/integration-tests-java-0.1-preview-runner
 ```
 
-PostgreSQL 17.12 上，原生进程在事务中调用模型指定的主键生成器，使用生成的 Table 读回 ID 301，并由临时字段 Resolver 计算 `entry-301`，收到预期异常后，观察连接查到零行。程序清理本次创建的 schema，输出 `Native generated-model query and PostgreSQL rollback passed` 并以 0 退出。用例覆盖 Java APT 模型、按类创建的 Provider 策略和响应式临时字段。扩展登记实体清单及模型反射信息，将 Jimmer 的可选 JSON 探测延后到运行时，内存行适配器无需注册 `ResultSet` 动态代理。[原生元数据](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveNativeProcessor.java)
+PostgreSQL 17.12 上，原生进程在事务中调用模型指定的主键生成器，使用生成的 Table 读回 ID 301，由临时字段 Resolver 计算 `entry-301`，再用 `insertIfAbsent` 写入一条关注关系。触发预期异常后，独立观察连接确认实体表和中间表均为空。程序清理本次创建的 schema，输出 `Native generated-model query and PostgreSQL entity and association rollback passed` 并以 0 退出。用例覆盖 Java APT 模型、按类创建的 Provider 策略和响应式临时字段。扩展登记实体清单及模型反射信息，将 Jimmer 的可选 JSON 探测延后到运行时，内存行适配器无需注册 `ResultSet` 动态代理。[原生元数据](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveNativeProcessor.java)
 
 **L06 · Kotlin 具名客户端**　使用上面的 GraalVM 和 `QUARKUS_DATASOURCE__INVENTORY__*` 环境变量。测试应用配置 inventory 池大小为 1，在临时表中插入两行，验证 KSP 实体查询和属性投影使用同一库，且都应用了该库的 Kotlin 过滤器。[原生入口](../quarkus-jimmer-reactive/integration-tests-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinNativeSmoke.kt)
 

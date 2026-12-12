@@ -4,6 +4,7 @@ import io.github.flynndi.jimmer.reactive.*;
 import io.github.flynndi.jimmer.reactive.quarkus.*;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import io.smallrye.mutiny.Uni;
+import org.babyfish.jimmer.lang.Generics;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.*;
@@ -20,6 +21,9 @@ class MutinyApiParityTest {
     private static final Map<Class<?>, Class<?>> BUSINESS_TYPES = Map.ofEntries(
             entry(ReactiveJSqlClient.class, MutinyJSqlClient.class),
             entry(ReactiveEntities.class, MutinyEntities.class),
+            entry(ReactiveAssociations.class, MutinyAssociations.class),
+            entry(ReactiveAssociationSaveCommand.class, MutinyAssociationSaveCommand.class),
+            entry(ReactiveExecutable.class, MutinyExecutable.class),
             entry(ReactiveSimpleEntitySaveCommand.class, MutinySimpleEntitySaveCommand.class),
             entry(ReactiveBatchEntitySaveCommand.class, MutinyBatchEntitySaveCommand.class),
             entry(ReactiveMutableUpdate.class, MutinyMutableUpdate.class),
@@ -43,10 +47,10 @@ class MutinyApiParityTest {
             assertEquals(bounds(core, expectedTypes), bounds(mutiny, Map.of()), core::getName);
             var actual = Arrays.stream(mutiny.getMethods())
                     .filter(MutinyApiParityTest::businessMethod)
-                    .map(method -> signature(method, Map.of()))
+                    .map(method -> signature(mutiny, method, Map.of()))
                     .collect(Collectors.toSet());
             for (var method : core.getMethods()) {
-                if (businessMethod(method) && !actual.contains(signature(method, expectedTypes))) {
+                if (businessMethod(method) && !actual.contains(signature(core, method, expectedTypes))) {
                     missing.add(mutiny.getSimpleName() + " is missing a counterpart for " + method.toGenericString());
                 }
             }
@@ -59,9 +63,15 @@ class MutinyApiParityTest {
                 method.getDeclaringClass() != Object.class;
     }
 
-    private static String signature(Method method, Map<Class<?>, Class<?>> replacements) {
-        return bounds(method, replacements) + " " + type(method.getGenericReturnType(), replacements) + " " +
-                method.getName() + types(method.getGenericParameterTypes(), replacements) +
+    private static String signature(Class<?> api, Method method, Map<Class<?>, Class<?>> replacements) {
+        // Resolve inherited parameters in the concrete API, e.g. ReactiveExecutable<Integer>.execute().
+        var declaring = method.getDeclaringClass();
+        var result = Generics.resolve(method.getGenericReturnType(), api, declaring);
+        var parameters = Arrays.stream(method.getGenericParameterTypes())
+                .map(t -> Generics.resolve(t, api, declaring))
+                .toArray(Type[]::new);
+        return bounds(method, replacements) + " " + type(result, replacements) + " " +
+                method.getName() + types(parameters, replacements) +
                 (method.isVarArgs() ? "..." : "");
     }
 

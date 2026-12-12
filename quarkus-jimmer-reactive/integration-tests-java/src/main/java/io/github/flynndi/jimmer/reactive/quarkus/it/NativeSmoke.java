@@ -40,6 +40,9 @@ public class NativeSmoke implements QuarkusApplication {
             try {
                 String table = schema + ".jr_tx_entry";
                 observer.query("create table " + table + " (id bigint primary key)").execute().await();
+                String links = schema + ".jr_member_follow";
+                observer.query("create table " + links +
+                        " (member_id bigint, followed_id bigint, primary key(member_id, followed_id))").execute().await();
                 var completed = new CompletableFuture<Void>();
                 var context = VertxContext.getOrCreateDuplicatedContext(vertx);
                 VertxContextSafetyToggle.setContextSafe(context, true);
@@ -49,8 +52,9 @@ public class NativeSmoke implements QuarkusApplication {
                         .onFailure(ExpectedRollback.class).recoverWithNull()
                         .subscribe().with(completed::complete, completed::completeExceptionally));
                 completed.get(30, TimeUnit.SECONDS);
-                if (observer.query("select id from " + table).execute().await().size() != 0) {
-                    throw new IllegalStateException("Rolled-back row visible on the observer connection");
+                if (observer.query("select id from " + table).execute().await().size() != 0 ||
+                        observer.query("select member_id from " + links).execute().await().size() != 0) {
+                    throw new IllegalStateException("Rolled-back entity or link visible on the observer connection");
                 }
             } finally {
                 observer.query("drop schema " + schema + " cascade").execute().await();
@@ -58,7 +62,7 @@ public class NativeSmoke implements QuarkusApplication {
         } finally {
             observer.close().await();
         }
-        System.out.println("Native generated-model query and PostgreSQL rollback passed");
+        System.out.println("Native generated-model query and PostgreSQL entity and association rollback passed");
         return 0;
     }
 
@@ -84,6 +88,10 @@ public class NativeSmoke implements QuarkusApplication {
                     .call(row -> sql.findMapByIds(TxEntryFetcher.$, List.of(row.id())).invoke(rows -> {
                         if (!rows.containsKey(row.id())) throw new AssertionError("Missing entry in ID map");
                     }))
+                    .call(row -> sql.getAssociations(ReadingMemberProps.FOLLOWING)
+                            .insertIfAbsent(1L, 7L).invoke(count -> {
+                                if (count != 1) throw new AssertionError("Missing link insert");
+                            }))
                     .chain(row -> row.id() == 301L && row.label().equals("entry-301")
                             ? Uni.createFrom().failure(new ExpectedRollback())
                             : Uni.createFrom().failure(new IllegalStateException("Unexpected generated ID or transient label")));

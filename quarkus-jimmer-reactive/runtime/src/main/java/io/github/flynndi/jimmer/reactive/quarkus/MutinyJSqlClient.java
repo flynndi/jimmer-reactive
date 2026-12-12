@@ -4,6 +4,9 @@ import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
 import io.smallrye.mutiny.Uni;
+import org.babyfish.jimmer.meta.ImmutableProp;
+import org.babyfish.jimmer.meta.TypedProp;
+import org.babyfish.jimmer.sql.association.meta.AssociationType;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.BatchSaveResult;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
@@ -64,6 +67,18 @@ public final class MutinyJSqlClient {
 
     public MutinyEntities getEntities() {
         return new MutinyEntities(client.getEntities());
+    }
+
+    public MutinyAssociations getAssociations(TypedProp.Association<?, ?> prop) {
+        return new MutinyAssociations(client.getAssociations(prop));
+    }
+
+    public MutinyAssociations getAssociations(ImmutableProp prop) {
+        return new MutinyAssociations(client.getAssociations(prop));
+    }
+
+    public MutinyAssociations getAssociations(AssociationType associationType) {
+        return new MutinyAssociations(client.getAssociations(associationType));
     }
 
     /** Build and execute a Jimmer query or command inside the callback on each subscription. */
