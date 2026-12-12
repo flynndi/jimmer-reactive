@@ -144,6 +144,7 @@ class JimmerReactiveProcessor {
             beans.produce(clientBean(ReactiveJSqlClient.class, name)
                     .addInjectionPoint(pool, qualifier)
                     .addInjectionPoint(flusher, qualifier)
+                    .addInjectionPoint(ClassType.create(JimmerReactiveBuildTimeConfig.class))
                     .addInjectionPoint(ClassType.create(JimmerLanguageBeans.class))
                     .addInjectionPoint(ClassType.create(JimmerExecutionBeans.class))
                     .addInjectionPoint(ClassType.create(SqlClientBeans.Dependencies.class))

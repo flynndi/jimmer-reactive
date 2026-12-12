@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive.vertx;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import io.vertx.core.Future;
 import io.vertx.pgclient.PgConnectOptions;
 import io.vertx.sqlclient.PoolOptions;
 import io.vertx.sqlclient.SqlConnection;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.BeforeEach;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 
 abstract class PostgresSaveSupport extends PostgresTestSupport {
 
@@ -80,6 +83,11 @@ abstract class PostgresSaveSupport extends PostgresTestSupport {
                     statements.add(sql);
                     return ReactiveExecutor.DEFAULT.select(connection, sql, args);
                 });
+    }
+
+    <R> R transaction(ReactiveJSqlClient client, Function<ReactiveJSqlClient, CompletionStage<R>> work) throws Exception {
+        return await(pool.withTransaction(raw -> Future.fromCompletionStage(
+                client.withConnection(new VertxReactiveConnection(raw), work))));
     }
 
     static StoreBook book(String name) {

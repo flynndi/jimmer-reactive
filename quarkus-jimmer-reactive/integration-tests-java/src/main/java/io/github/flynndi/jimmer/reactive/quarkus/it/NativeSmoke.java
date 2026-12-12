@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.quarkus.arc.properties.IfBuildProperty;
 import io.quarkus.runtime.QuarkusApplication;
 import io.quarkus.runtime.annotations.QuarkusMain;
 import io.quarkus.vertx.core.runtime.context.VertxContextSafetyToggle;
@@ -9,13 +10,18 @@ import io.smallrye.mutiny.Uni;
 import io.vertx.core.Vertx;
 import io.vertx.sqlclient.Pool;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
 import jakarta.transaction.Transactional;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.query.Example;
+import org.babyfish.jimmer.sql.event.AssociationEvent;
+import org.babyfish.jimmer.sql.event.EntityEvent;
 import org.eclipse.microprofile.config.ConfigProvider;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -26,6 +32,21 @@ public class NativeSmoke implements QuarkusApplication {
     @Inject Instance<Pool> pools;
     @Inject Vertx vertx;
     @Inject Writer writer;
+    @Inject Instance<Events> events;
+
+    @Singleton
+    @IfBuildProperty(name = "quarkus.package.main-class", stringValue = "native-smoke")
+    public static class Events {
+        final List<String> changes = new ArrayList<>();
+
+        void entry(@Observes EntityEvent<TxEntry> event) {
+            changes.add(event.getType() + " " + event.getId());
+        }
+
+        void association(@Observes AssociationEvent event) {
+            changes.add(event.getType() + " " + event.getAttachedTargetId());
+        }
+    }
 
     @Override
     public int run(String... args) throws Exception {
@@ -53,6 +74,10 @@ public class NativeSmoke implements QuarkusApplication {
                         .onFailure(ExpectedRollback.class).recoverWithNull()
                         .subscribe().with(completed::complete, completed::completeExceptionally));
                 completed.get(30, TimeUnit.SECONDS);
+                var changes = events.get().changes;
+                if (!changes.equals(List.of("DELETE 300", "INSERT 301", "ATTACH 7"))) {
+                    throw new AssertionError("Unexpected pre-commit events " + changes);
+                }
                 var entries = observer.query("select id from " + table).execute().await();
                 if (entries.size() != 1 || entries.iterator().next().getLong(0) != 300L ||
                         observer.query("select member_id from " + links).execute().await().size() != 0) {

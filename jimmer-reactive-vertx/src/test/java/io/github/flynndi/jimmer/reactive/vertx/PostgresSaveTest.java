@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class PostgresSaveTest extends PostgresSaveSupport {
 
     @Test
-    void savesCheckListenersForEachEntityTypeTheyCanWrite() throws Exception {
+    void listenersRequireTransactionsOnlyForTypesTheSaveCanWrite() throws Exception {
         var client = client(false);
         Store store = StoreDraft.$.produce(d -> d.setName("listened"));
         EntityListener<Store> storeListener = event -> fail("Unexpected save event");
@@ -26,14 +26,14 @@ class PostgresSaveTest extends PostgresSaveSupport {
         var newParent = client.saveCommand(book("child")).setMode(INSERT_ONLY).setAssociatedModeAll(APPEND);
         for (var command : List.of(single.execute(), batch.execute(), newParent.execute())) {
             var failure = assertThrows(CompletionException.class, () -> command.toCompletableFuture().join());
-            assertInstanceOf(UnsupportedOperationException.class, failure.getCause());
+            assertInstanceOf(IllegalStateException.class, failure.getCause());
         }
         client.getTriggers().removeEntityListener(Store.class, storeListener);
         client.getTriggers().addEntityListener(StoreBook.class, event -> fail("Unexpected child event"));
         Store withChild = StoreDraft.$.produce(d -> d.setName("with child").addIntoBooks(b -> b.setName("new")));
         var failure = assertThrows(CompletionException.class,
                 () -> client.save(withChild, INSERT_ONLY, APPEND).toCompletableFuture().join());
-        assertInstanceOf(UnsupportedOperationException.class, failure.getCause());
+        assertInstanceOf(IllegalStateException.class, failure.getCause());
         assertTrue(statements.isEmpty());
 
         Store emptyChildren = StoreDraft.$.produce(store, d -> d.setBooks(List.of()));

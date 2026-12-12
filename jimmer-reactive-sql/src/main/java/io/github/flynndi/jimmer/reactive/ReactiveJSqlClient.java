@@ -25,6 +25,9 @@ import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.babyfish.jimmer.sql.event.TriggerType;
+import org.babyfish.jimmer.sql.event.binlog.BinLog;
+import org.babyfish.jimmer.sql.event.binlog.BinLogPropReader;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.filter.Filter;
@@ -63,7 +66,17 @@ public interface ReactiveJSqlClient {
 
     <T extends TableProxy<?>> ReactiveMutableDelete<T> createDelete(T table);
 
-    ReactiveTriggers getTriggers();
+    TriggerType getTriggerType();
+
+    /** The external source when enabled, otherwise the transaction source. */
+    default ReactiveTriggers getTriggers() {
+        return getTriggers(false);
+    }
+
+    ReactiveTriggers getTriggers(boolean transaction);
+
+    /** Accept externally captured changes when BINLOG_ONLY or BOTH is selected. */
+    BinLog getBinLog();
 
     Filters getFilters();
 
@@ -200,7 +213,16 @@ public interface ReactiveJSqlClient {
         /** Zone used to interpret timestamps. Defaults to the system zone when the client is built. */
         Builder setZoneId(@Nullable ZoneId zoneId);
 
-        /** Fallback codec for serialized values without a more specific configuration. */
+        /** Omit this option to keep transaction listeners enabled without an external source. */
+        Builder setTriggerType(@Nullable TriggerType triggerType);
+        Builder setDefaultBinLogJsonCodec(@Nullable JsonCodec<?> jsonCodec);
+        Builder setBinLogPropReader(ImmutableProp prop, BinLogPropReader reader);
+        default Builder setBinLogPropReader(TypedProp.Scalar<?, ?> prop, BinLogPropReader reader) {
+            return setBinLogPropReader(prop.unwrap(), reader);
+        }
+        Builder setBinLogPropReader(Class<?> propType, BinLogPropReader reader);
+
+        /** Fallback codec for serialized values and binlog parsing. */
         Builder setJsonCodec(@Nullable JsonCodec<?> jsonCodec);
         Builder setDefaultSerializedTypeJsonCodec(@Nullable JsonCodec<?> jsonCodec);
         Builder setSerializedTypeJsonCodec(@Nullable Class<?> type, @Nullable JsonCodec<?> jsonCodec);

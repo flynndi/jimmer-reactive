@@ -34,11 +34,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Supplier;
 
 /** One execution only. Resolve every CHECK and dependency before issuing the first mutation. */
 final class ReactiveDeleter {
 
-    private record Mutation(AffectedTable table, Tuple3<String, List<Object>, List<Integer>> sql) {}
+    private record Mutation(AffectedTable table, Supplier<CompletionStage<Integer>> execute) {}
 
     private final ReactiveJSqlClientImplementor client;
     private final StatementExecution statements;
@@ -75,9 +76,10 @@ final class ReactiveDeleter {
         var entities = client.getEntityManager();
         var info = entities.getDissociationInfo(type);
         // getDissociationInfo alone misses incoming associations without an inverse property.
-        if ((info == null || info.getProps().isEmpty()) && entities.getAllBackProps(type).stream()
+        if (!client.hasTransactionListeners(type) && (info == null || info.getProps().isEmpty()) &&
+                entities.getAllBackProps(type).stream()
                 .noneMatch(p -> p.isMiddleTableDefinition() || p.isColumnDefinition())) {
-            deleteFromSingleTable(query, logical);
+            deleteFromSingleTable(query, logical, List.of());
             return flush();
         }
         Table<?> table = query.getTable();
@@ -97,8 +99,8 @@ final class ReactiveDeleter {
         if (type.getInheritanceInfo() != null) {
             throw new UnsupportedOperationException("Deletion requires a single entity table: " + type);
         }
-        if (!client.getEntityListeners(type).isEmpty()) {
-            throw new UnsupportedOperationException("Transactional delete events are unsupported for " + type);
+        if (client.hasTransactionListeners(type)) {
+            statements.checkTransaction(true);
         }
     }
 
@@ -142,14 +144,18 @@ final class ReactiveDeleter {
         }
         return ready.thenRun(() -> {
             active.remove(group);
-            deleteFromSingleTable(byIds(type, ids, logical), logical);
+            deleteFromSingleTable(byIds(type, ids, logical), logical, ids);
         });
     }
 
     private void disconnectMiddleTable(ImmutableProp prop, boolean inverse, List<Object> ids, boolean logical) {
         var operator = new ReactiveMiddleTableOperator(client, AssociationType.of(prop), inverse);
         var sql = operator.disconnect(ids, logical);
-        if (sql != null) mutations.add(new Mutation(AffectedTable.of(prop), sql.build()));
+        if (sql != null) {
+            var command = operator.command(sql, false, !logical);
+            if (client.hasTransactionListeners(prop)) statements.checkTransaction(true);
+            mutations.add(new Mutation(AffectedTable.of(prop), () -> command.apply(statements)));
+        }
     }
 
     private CompletionStage<Void> disconnectChildren(
@@ -161,15 +167,15 @@ final class ReactiveDeleter {
         if (action == DissociateAction.LAX) return CompletableFuture.completedFuture(null);
         var child = path.backFrom(backProp);
         var type = child.getType();
-        if (action == DissociateAction.SET_NULL) {
-            validate(type);
-            var sql = ReactiveChildTableOperator.setNull(client, backProp, ids, parentLogical);
-            mutations.add(new Mutation(AffectedTable.of(type), sql.build()));
+        boolean checking = action == DissociateAction.CHECK;
+        boolean detach = action == DissociateAction.SET_NULL;
+        if (!checking) validate(type);
+        if (detach && !client.hasTransactionListeners(type)) {
+            addMutation(type, ReactiveChildTableOperator.setNull(client, backProp, ids, parentLogical, null).build(),
+                    List.of(), false);
             return CompletableFuture.completedFuture(null);
         }
-        boolean checking = action == DissociateAction.CHECK;
-        if (!checking) validate(type);
-        boolean logical = (checking ? type.getLogicalDeletedInfo() != null : logical(type)) &&
+        boolean logical = (checking || detach ? type.getLogicalDeletedInfo() != null : logical(type)) &&
                 (parentLogical || !backProp.isTargetForeignKeyReal(client.getMetadataStrategy()));
         var plan = ReactiveChildTableOperator.findDisconnectingIds(
                 client, backProp, ids, checking, logical, statements.connection().isTransactionActive()
@@ -179,11 +185,17 @@ final class ReactiveDeleter {
             if (checking) {
                 throw new SaveException.CannotDissociateTarget(child, "Cannot dissociate target of " + backProp);
             }
-            return prepare(child, QueryRows.read(client, plan, rows), logical);
+            var childIds = QueryRows.read(client, plan, rows);
+            if (detach) {
+                var sql = ReactiveChildTableOperator.setNull(client, backProp, ids, parentLogical, childIds);
+                addMutation(type, sql.build(), childIds, false);
+                return CompletableFuture.completedFuture(null);
+            }
+            return prepare(child, childIds, logical);
         });
     }
 
-    private void deleteFromSingleTable(MutableRootQueryImpl<?> query, boolean logical) {
+    private void deleteFromSingleTable(MutableRootQueryImpl<?> query, boolean logical, List<Object> ids) {
         var type = query.getType();
         var table = type.getTableName(client.getMetadataStrategy());
         var dialect = client.getDialect();
@@ -197,7 +209,22 @@ final class ReactiveDeleter {
                 builder.from().sql(table).sql(dialect.isDeleteNeedsAsKeyword() ? " as " : " ").sql(alias);
             }
         });
-        mutations.add(new Mutation(AffectedTable.of(type), sql));
+        addMutation(type, sql, ids, !logical);
+    }
+
+    private void addMutation(
+            ImmutableType type, Tuple3<String, List<Object>, List<Integer>> sql, List<Object> ids, boolean physical
+    ) {
+        Supplier<CompletionStage<Integer>> write = () -> statements.update(
+                sql.get_1(), sql.get_3(), sql.get_2(), ExecutionPurpose.delete(QueryReason.NONE)
+        );
+        var table = AffectedTable.of(type);
+        if (ids.isEmpty() || !client.hasTransactionListeners(type)) {
+            mutations.add(new Mutation(table, write));
+            return;
+        }
+        mutations.add(new Mutation(table, () ->
+                ReactiveMutationTrigger.disconnect(statements, client, type, ids, physical, write)));
     }
 
     private CompletionStage<DeleteResult> flush() {
@@ -210,10 +237,7 @@ final class ReactiveDeleter {
         Map<AffectedTable, Integer> counts = new LinkedHashMap<>();
         CompletionStage<Void> done = CompletableFuture.completedFuture(null);
         for (var mutation : mutations) {
-            var sql = mutation.sql();
-            done = done.thenCompose(ignored -> statements.update(
-                    sql.get_1(), sql.get_3(), sql.get_2(), ExecutionPurpose.delete(QueryReason.NONE)
-            ).thenAccept(count -> {
+            done = done.thenCompose(ignored -> mutation.execute().get().thenAccept(count -> {
                 if (count != 0) counts.merge(mutation.table(), count, Math::addExact);
             }));
         }

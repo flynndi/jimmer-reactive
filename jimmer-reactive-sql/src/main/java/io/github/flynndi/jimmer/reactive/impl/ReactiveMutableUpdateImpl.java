@@ -54,14 +54,13 @@ final class ReactiveMutableUpdateImpl<T extends TableProxy<?>> implements Reacti
                 return CompletableFuture.completedFuture(0);
             }
             var client = execution.client();
-            var listeners = client.getEntityListeners(plan.type());
-            if (!listeners.isEmpty()) {
+            if (client.hasTransactionListeners(plan.type())) {
                 if (plan.updatesId()) {
                     throw new IllegalArgumentException("A transaction listener requires unchanged entity IDs");
                 }
                 var oldRows = plan.oldRows();
                 return execution.onMutationConnection(existing, statements ->
-                        ReactiveMutationTrigger.execute(statements, client, plan, oldRows, listeners));
+                        ReactiveMutationTrigger.execute(statements, client, plan, oldRows));
             }
             var sql = plan.render(null);
             return execution.onMutationConnection(existing, statements -> {

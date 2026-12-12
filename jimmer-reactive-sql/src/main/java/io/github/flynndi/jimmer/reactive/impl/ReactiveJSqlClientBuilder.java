@@ -10,6 +10,7 @@ import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
+import org.babyfish.jimmer.meta.EmbeddedLevel;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.sql.DraftInterceptor;
@@ -19,9 +20,12 @@ import org.babyfish.jimmer.sql.DraftPreProcessorManager;
 import org.babyfish.jimmer.sql.EnumType;
 import org.babyfish.jimmer.sql.ScalarProviderManager;
 import org.babyfish.jimmer.sql.Serialized;
+import org.babyfish.jimmer.sql.association.meta.AssociationProp;
 import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.dialect.DefaultDialect;
 import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.babyfish.jimmer.sql.event.TriggerType;
+import org.babyfish.jimmer.sql.event.binlog.BinLogPropReader;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.filter.Filter;
@@ -58,6 +62,10 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     private MetaStringResolver metaStringResolver = MetaStringResolver.NO_OP;
     private ReactiveTransientResolverProvider transientResolverProvider = new ReactiveTransientResolverProvider() {};
     private ZoneId zoneId;
+    private TriggerType triggerType;
+    private JsonCodec<?> binLogJsonCodec;
+    private final Map<ImmutableProp, BinLogPropReader> binLogPropReaders = new HashMap<>();
+    private final Map<Class<?>, BinLogPropReader> binLogTypeReaders = new HashMap<>();
     private JsonCodec<?> jsonCodec;
     private JsonCodec<?> serializedJsonCodec;
     private final Map<Class<?>, JsonCodec<?>> serializedTypeJsonCodecMap = new HashMap<>();
@@ -219,6 +227,35 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     @Override
     public ReactiveJSqlClientBuilder setZoneId(ZoneId zoneId) {
         this.zoneId = zoneId;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setTriggerType(TriggerType triggerType) {
+        this.triggerType = triggerType;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setDefaultBinLogJsonCodec(JsonCodec<?> jsonCodec) {
+        binLogJsonCodec = jsonCodec;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setBinLogPropReader(ImmutableProp prop, BinLogPropReader reader) {
+        if (prop.isEmbedded(EmbeddedLevel.BOTH) || !prop.isScalar(TargetLevel.ENTITY) ||
+                !prop.isColumnDefinition() || prop instanceof AssociationProp) {
+            throw new IllegalArgumentException("Expected a scalar column for a binlog reader: " + prop);
+        }
+        binLogPropReaders.put(prop, Objects.requireNonNull(reader, "reader"));
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setBinLogPropReader(Class<?> propType, BinLogPropReader reader) {
+        if (propType == void.class) throw new IllegalArgumentException("Cannot register a binlog reader for void");
+        binLogTypeReaders.put(Objects.requireNonNull(propType, "propType"), Objects.requireNonNull(reader, "reader"));
         return this;
     }
 
@@ -628,6 +665,10 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
 
     /** Settings shared by the root client and its connection-bound views. */
     static final class Options {
+        final TriggerType triggerType;
+        final JsonCodec<?> binLogJsonCodec;
+        final Map<ImmutableProp, BinLogPropReader> binLogPropReaders;
+        final Map<Class<?>, BinLogPropReader> binLogTypeReaders;
         final ReactiveTransactionCacheOperator transactionCacheOperator;
         final ReferenceFetchType defaultReferenceFetchType;
         final int offsetOptimizingThreshold;
@@ -660,7 +701,13 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
         final ReactiveTransientResolverProvider transientResolverProvider;
         final boolean targetTransferable;
 
+        @SuppressWarnings("deprecation")
         private Options(ReactiveJSqlClientBuilder builder) {
+            triggerType = builder.triggerType != null ? builder.triggerType : TriggerType.TRANSACTION_ONLY;
+            var codec = builder.binLogJsonCodec != null ? builder.binLogJsonCodec : builder.jsonCodec;
+            binLogJsonCodec = codec != null ? codec : new DeferredJsonCodec();
+            binLogPropReaders = Map.copyOf(builder.binLogPropReaders);
+            binLogTypeReaders = Map.copyOf(builder.binLogTypeReaders);
             transactionCacheOperator = builder.transactionCacheOperator;
             defaultReferenceFetchType = builder.defaultReferenceFetchType;
             offsetOptimizingThreshold = builder.offsetOptimizingThreshold;

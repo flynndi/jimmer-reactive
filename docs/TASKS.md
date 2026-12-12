@@ -742,30 +742,45 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 ### G 变更事件
 
-接 D04–D06。Jimmer 0.12.6 的 `TriggerType.TRANSACTION_ONLY` 与 `BOTH` 已标为弃用，旧扩展默认 `BINLOG_ONLY`。建议保留当前未配置时的 UPDATE 监听行为，对显式选择的来源再按上游分流。BinLog 入口消费应用传入的变更，数据库日志采集由外部系统负责。
+接 D04–D06。Jimmer 0.12.6 的 `TriggerType.TRANSACTION_ONLY` 与 `BOTH` 已标为弃用，旧扩展默认 `BINLOG_ONLY`。未配置时保留原有事务监听行为，显式选择来源后按上游分流。BinLog 入口消费应用传入的变更，数据库日志采集由外部系统负责。
 
-- [ ] **G01 固定现有监听契约**（10 + 75 = 85 行）\
+- [x] **G01 固定现有监听契约**（10 + 75 = 85 行）\
   沿用 [ReactiveMutationTrigger](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMutationTrigger.java)。无配置时核对直接 UPDATE 的旧值、新值、无变化零事件，以及监听失败后的回滚。下列每个新分支通过后再移除对应拒绝条件。
-- [ ] **G02 区分事件来源**（50 + 60 = 110 行）\
+- [x] **G02 区分事件来源**（50 + 60 = 110 行）\
   用现有 `ReactiveTriggers` 拆分事务与外部变更两组监听。验证只启用外部来源时请求事务监听器会失败，双来源分别收到对应事件，注册外部监听器不会触发写前快照。
-- [ ] **G03 解析外部实体变更**（55 + 60 = 115 行）\
+- [x] **G03 解析外部实体变更**（55 + 60 = 115 行）\
   按 `EntityManager` 和映射策略将传入表名、旧行和新行还原为 `EntityEvent`。用插入、修改、删除三种输入验证空值与缺列的区别，未知表不能投递给其他实体。
-- [ ] **G04 扩展外部值解析**（50 + 60 = 110 行）\
+- [x] **G04 扩展外部值解析**（50 + 60 = 110 行）\
   参照 `setDefaultBinLogJsonCodec` 与 `setBinLogPropReader`，用数据库列名、JSON 和自定义主键回放同一行。解码失败时本条变更不派发半成品。
-- [ ] **G05 保存时发出实体事件**（55 + 60 = 115 行）\
+- [x] **G05 保存时发出实体事件**（55 + 60 = 115 行）\
   接 H07 的旧值读取。INSERT 使用返回的生成 ID，更新复用已读取的旧行。按实际变更构造快照，验证未注册监听器时保留原有单语句路径。
-- [ ] **G06 验证批量与级联的事件顺序**（50 + 65 = 115 行）\
+- [x] **G06 验证批量与级联的事件顺序**（50 + 65 = 115 行）\
   对同一对象图的父、子写入追踪事件及主键，确认没有因保存回读再次通知。监听器失败时停止后续 SQL，事务回滚后独立连接看不到写入。
-- [ ] **G07 删除时发出实体事件**（55 + 60 = 115 行）\
+- [x] **G07 删除时发出实体事件**（55 + 60 = 115 行）\
   接 X03、X06。分别固定直接删除、逻辑删除和级联删除的旧值与新值，对照上游事件类型。未命中的 ID 不产生事件。
-- [ ] **G08 让关联两端收到变化**（55 + 60 = 115 行）\
+- [x] **G08 让关联两端收到变化**（55 + 60 = 115 行）\
   外键从父 A 移到父 B，使用已有 `AssociationEvent` 核对旧父移除、新父增加及源端替换。
-- [ ] **G08a 交付中间表变更事件**（50 + 60 = 110 行）\
+- [x] **G08a 交付中间表变更事件**（50 + 60 = 110 行）\
   接 M07。对事务写入和外部变更分别验证中间表正反向事件，未发生变化的配对不通知，同一对关系只处理一次。
-- [ ] **G09 按库配置事件来源**（50 + 60 = 110 行）\
+- [x] **G09 按库配置事件来源**（50 + 60 = 110 行）\
   将 `trigger-type` 接到每个数据源的构建配置。测试默认库只消费外部输入、具名库消费事务事件，另测省略配置时 G01 通过。显式配置不能悄悄改变事务缓存开关。
-- [ ] **G10 向 CDI 发布带限定符的事件**（45 + 65 = 110 行）\
+- [x] **G10 向 CDI 发布带限定符的事件**（45 + 65 = 110 行）\
   参照旧 `JimmerEventProcessor` 绑定实体和关联观察者。两个库修改同一 ID，各观察者只收到本库事件。验证提交前通知与实际提交的时序，监听器收到事件后外层仍可回滚。
+
+**G 复用检查**　沿用上游 `TriggerType`、`EntityListener`、`AssociationListener`、`EntityEvent`、`AssociationEvent`、`ChangedRef`、`BinLog` 和 `BinLogPropReader`。`Triggers` 的派发方法带 JDBC 连接，`ReactiveTriggers` 保留监听器注册方式，交由响应式写入路径在调用方事务中取快照和派发。保存与 `DraftInterceptor` 共用旧行查询。中间表监听通过 PostgreSQL `RETURNING` 与 Jimmer `Reader.tuple` 读取实际改变的配对。Quarkus 沿用原扩展的 `QuarkusEventDispatcher.initializer`，按实体类型和数据源限定符向 ArC 查询同步观察者，只注册匹配的监听器。
+
+**G 验收结果**　JDK 21、PostgreSQL 17.12 全量检查 806 项通过，零失败、零跳过。新增 24 项，覆盖外部变更、事务快照、保存与删除顺序、关联两端和按库分发。Java 原生程序核对提交前的 `DELETE 300`、`INSERT 301`、`ATTACH 7` 及事务回滚后的实际数据。Kotlin 原生程序回归具名库的 KSP 查询与过滤。
+
+**G 评审入口**　[来源、事务要求和 CDI 示例](README.md#变更事件)
+
+| 任务 | 主要改动 | 行为验证 |
+| --- | --- | --- |
+| G01、G02 | [来源选择](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveJSqlClientImpl.java) 和 [监听器注册](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveTriggersImpl.java) | [原有 UPDATE 契约](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresUpdateTriggerTest.java)、[来源隔离](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresTriggerSourceTest.java) |
+| G03、G04 | [表映射与派发](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/event/binlog/impl/BinLogImpl.java)、[行解析](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/event/binlog/impl/BinLogParser.java)、[值转换](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/event/binlog/impl/ValueParser.java) | [缺列、空值、读取器、复合主键](../jimmer-reactive-sql/src/test/java/org/babyfish/jimmer/sql/binlog/BinLogTest.java) |
+| G05、G06 | [共用旧行](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/InterceptorOriginals.java)、[单条](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveSimpleEntitySaveCommandImpl.java)、[批量](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveBatchEntitySaveCommandImpl.java) | [主键、投影、重复输入、父子写入和失败回滚](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTriggerTest.java) |
+| G07、G08 | [删除计划](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveDeleter.java) 和 [快照及通知](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMutationTrigger.java) | [级联、逻辑删除与清空外键](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresDeleteTriggerTest.java)、`PostgresTriggerSourceTest` 的双向外键转移 |
+| G08a | [中间表写入](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMiddleTableOperator.java) 和 `BinLogImpl.middleChanges` | [冲突、反向、替换与历史关系](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresMiddleTableTriggerTest.java)、`BinLogTest` 的外部变更 |
+| G09、G10 | [按库配置](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerDataSourceBuildTimeConfig.java) 和 [CDI 分发](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/event/QuarkusEventDispatcher.java) | [默认库、具名库、双来源与回滚](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutationEventTest.java) |
 
 ### RC 查询缓存与事务失效
 
@@ -975,7 +990,7 @@ QUARKUS_JIMMER_REACTIVE_MUTATION_TRANSACTION_REQUIRED=true \
   ./quarkus-jimmer-reactive/integration-tests-java/build/integration-tests-java-0.1-preview-runner
 ```
 
-PostgreSQL 17.12 上，原生进程在同一事务中先按 ID 删除预置记录 300，再调用模型指定的主键生成器，使用生成的 Table 读回 ID 301，由临时字段 Resolver 计算 `entry-301`，再用 `insertIfAbsent` 写入一条关注关系。触发预期异常后，独立观察连接确认记录 300 已恢复，记录 301 和新增的中间表关系均不存在。程序清理本次创建的 schema，输出 `Native generated-model query and PostgreSQL entity and association rollback passed` 并以 0 退出。用例覆盖 Java APT 模型、按类创建的 Provider 策略和响应式临时字段。扩展登记实体清单及模型反射信息，将 Jimmer 的可选 JSON 探测延后到运行时，内存行适配器无需注册 `ResultSet` 动态代理。[原生元数据](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveNativeProcessor.java)
+PostgreSQL 17.12 上，原生进程在同一事务中先按 ID 删除预置记录 300，再调用模型指定的主键生成器，使用生成的 Table 读回 ID 301，由临时字段 Resolver 计算 `entry-301`，再用 `insertIfAbsent` 写入一条关注关系。CDI 观察者依次收到 `DELETE 300`、`INSERT 301` 和 `ATTACH 7`。触发预期异常后，独立观察连接确认记录 300 已恢复，记录 301 和新增的中间表关系均不存在。程序清理本次创建的 schema，输出 `Native generated-model query and PostgreSQL entity and association rollback passed` 并以 0 退出。用例覆盖 Java APT 模型、按类创建的 Provider 策略和响应式临时字段。扩展登记实体清单及模型反射信息，将 Jimmer 的可选 JSON 探测延后到运行时，内存行适配器无需注册 `ResultSet` 动态代理。[原生元数据](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveNativeProcessor.java)
 
 **L06 · Kotlin 具名客户端**　使用上面的 GraalVM 和 `QUARKUS_DATASOURCE__INVENTORY__*` 环境变量。测试应用配置 inventory 池大小为 1，在临时表中插入两行，验证 KSP 实体查询和属性投影使用同一库，且都应用了该库的 Kotlin 过滤器。[原生入口](../quarkus-jimmer-reactive/integration-tests-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinNativeSmoke.kt)
 

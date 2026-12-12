@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive.impl;
 import io.github.flynndi.jimmer.reactive.ReactiveBatchEntitySaveCommand;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.runtime.DraftSpi;
@@ -95,7 +96,7 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
             }
             var client = execution.client();
             var type = ((ImmutableSpi) entities.getFirst()).__type();
-            ReactiveSaveOptions.validateEntityListeners(client, type);
+            boolean trigger = client.hasTransactionListeners(type);
             var inputs = SavePreProcessors.process(client, entities, options);
             for (E entity : inputs) {
                 var spi = (ImmutableSpi) entity;
@@ -105,16 +106,16 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
                     }
                 }
             }
-            boolean loadOriginals = options.mode() != SaveMode.INSERT_ONLY && client.getDraftInterceptor(type) != null;
+            boolean loadOriginals = options.mode() != SaveMode.INSERT_ONLY && (trigger || client.getDraftInterceptor(type) != null);
             var projection = SaveResultFetch.of(execution, options, type, fetcher);
-            var work = loadOriginals ? null : prepare(inputs, projection);
+            var work = loadOriginals ? null : prepare(inputs, projection, trigger);
             return execution.onMutationConnection(existing, options.exceptionTranslator(), statements -> {
-                statements.checkTransaction(options.transactionRequired());
+                statements.checkTransaction(options.transactionRequired() || trigger);
                 return SaveErrors.execute(statements, execution.client(), null, options.mode(), options.constraintViolationTranslatable(),
                         () -> {
                             var saved = work != null ? work.apply(statements) :
-                                    SaveInterceptors.prepare(client, statements, inputs, options)
-                                            .thenCompose(changes -> intercepted(changes, statements, projection));
+                                    SaveInterceptors.prepare(client, statements, inputs, options, trigger)
+                                            .thenCompose(changes -> intercepted(changes, statements, projection, trigger));
                             return projection == null ? saved : saved.thenCompose(result -> projection.finish(statements, result));
                         });
             });
@@ -124,16 +125,18 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
     }
 
     private CompletionStage<BatchSaveResult<E>> intercepted(
-            List<SaveInterceptors.Change<E>> changes, StatementExecution statements, @Nullable SaveResultFetch<E> projection
+            List<SaveInterceptors.Change<E>> changes, StatementExecution statements, @Nullable SaveResultFetch<E> projection,
+            boolean trigger
     ) {
         var plans = changes.stream().map(change ->
                 ScalarSaves.prepare(execution.client(), change.entity(), options.withMode(change.writeMode(options.mode())), projection)
         ).toList();
-        return writeRows(statements, plans, changes);
+        return writeRows(statements, plans, changes, trigger);
     }
 
     private CompletionStage<BatchSaveResult<E>> writeRows(StatementExecution statements, List<ScalarSaves<E>> plans,
-            List<SaveInterceptors.Change<E>> changes) {
+            List<SaveInterceptors.Change<E>> changes, boolean trigger) {
+        var snapshots = trigger ? new HashMap<Object, ImmutableSpi>() : null;
         var items = new ArrayList<BatchSaveResult.Item<E>>();
         var counts = new LinkedHashMap<AffectedTable, Integer>();
         CompletionStage<Void> stage = CompletableFuture.completedFuture(null);
@@ -145,6 +148,15 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
                 var saved = change == null ? plan.execute(statements) :
                         plan.executeIntercepted(statements, change);
                 return saved.thenAccept(result -> {
+                    if (trigger && result.getTotalAffectedRowCount() != 0) {
+                        // Multiple inputs can target the same row, even with different lookup keys.
+                        var row = (ImmutableSpi) result.getModifiedEntity();
+                        var id = row.__get(row.__type().getIdProp().getId());
+                        var before = snapshots.getOrDefault(id, change.original());
+                        ReactiveMutationTrigger.fire(statements, execution.client(), before, row);
+                        snapshots.put(id, before != null && before.__type() == row.__type() ?
+                                ImmutableObjects.merge(before, row) : row);
+                    }
                     items.add(new BatchSaveResult.Item<>(original,
                             result.isAccepted() ? result.getModifiedEntity() : original, result.isAccepted()));
                     result.getAffectedRowCountMap().forEach((table, count) -> counts.merge(table, count, Integer::sum));
@@ -155,17 +167,19 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
     }
 
     private Function<StatementExecution, CompletionStage<BatchSaveResult<E>>> prepare(
-            List<E> inputs, @Nullable SaveResultFetch<E> projection
+            List<E> inputs, @Nullable SaveResultFetch<E> projection, boolean trigger
     ) {
         if (options.mode() != SaveMode.INSERT_ONLY) {
             var plans = inputs.stream().map(e -> ScalarSaves.prepare(execution.client(), e, options, projection)).toList();
-            return statements -> writeRows(statements, plans, null);
+            return statements -> writeRows(statements, plans, null, false);
         }
         var processed = SaveInterceptors.inserts(execution.client(), inputs);
         var client = execution.client();
         var type = ((ImmutableSpi) entities.getFirst()).__type();
         var full = Shape.fullOf(client, type.getJavaClass());
         var groups = new LinkedHashMap<Shape, Batch<E>>();
+        // With listeners a failure must prevent the next write, including across different shapes.
+        var ordered = trigger ? new ArrayList<Batch<E>>() : null;
         var assignedIds = new HashSet<>();
         for (int i = 0; i < entities.size(); i++) {
             E entity = processed.get(i);
@@ -181,12 +195,14 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
             var batch = groups.computeIfAbsent(shape,
                     key -> new Batch<>(InsertPlan.batchTemplate(client, key,
                             projection != null ? projection.returning() : List.of()), new ArrayList<>()));
-            batch.rows().add(new Row<>(i, entity, spi, batch.template().mapper().variables(spi)));
+            var row = new Row<>(i, entity, spi, batch.template().mapper().variables(spi));
+            if (trigger) ordered.add(new Batch<>(batch.template(), List.of(row)));
+            else batch.rows().add(row);
         }
         return statements -> {
             List<BatchSaveResult.Item<E>> items = new ArrayList<>(Collections.nCopies(entities.size(), null));
             CompletionStage<Void> stage = CompletableFuture.completedFuture(null);
-            for (var batch : groups.values()) {
+            for (var batch : trigger ? ordered : groups.values()) {
                 var group = batch.rows();
                 stage = stage.thenCompose(ignored -> statements.insertBatch(batch.template(),
                         group.stream().map(Row::variables).toList()).thenAccept(rows -> {
@@ -196,7 +212,9 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
                     }
                     for (int i = 0; i < rows.size(); i++) {
                         var row = group.get(i);
-                        items.set(row.index(), row.finish(entities.get(row.index()), rows.get(i), projection));
+                        var item = row.finish(entities.get(row.index()), rows.get(i), projection);
+                        if (trigger) ReactiveMutationTrigger.fire(statements, client, null, (ImmutableSpi) item.getModifiedEntity());
+                        items.set(row.index(), item);
                     }
                 }));
             }

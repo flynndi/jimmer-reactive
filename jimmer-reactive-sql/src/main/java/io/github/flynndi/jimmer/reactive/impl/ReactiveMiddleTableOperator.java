@@ -1,6 +1,7 @@
 // Jimmer Reactive: Adapt MiddleTableOperator and ExclusiveIdPairPredicates for multi-row SQL and reactive execution.
 package io.github.flynndi.jimmer.reactive.impl;
 
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.association.meta.AssociationType;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
@@ -12,18 +13,23 @@ import org.babyfish.jimmer.sql.ast.impl.table.JoinTableFilters;
 import org.babyfish.jimmer.sql.ast.impl.value.GetterMetadata;
 import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
 import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
-import org.babyfish.jimmer.sql.ast.tuple.Tuple3;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.meta.MiddleTable;
+import org.babyfish.jimmer.sql.runtime.Reader;
+import org.babyfish.jimmer.sql.runtime.Readers;
 import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jspecify.annotations.Nullable;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** Renders one command without acquiring a connection or retaining a draft context. */
@@ -31,6 +37,8 @@ final class ReactiveMiddleTableOperator {
 
     private final ReactiveJSqlClientImplementor sqlClient;
     private final MiddleTable middleTable;
+    private final ImmutableProp prop;
+    private final boolean reversed;
     private final List<ValueGetter> sourceGetters;
     private final List<ValueGetter> targetGetters;
     private final List<ValueGetter> referenceGetters;
@@ -38,6 +46,8 @@ final class ReactiveMiddleTableOperator {
 
     ReactiveMiddleTableOperator(ReactiveJSqlClientImplementor sqlClient, AssociationType type, boolean reversed) {
         this.sqlClient = sqlClient;
+        this.prop = type.getBaseProp();
+        this.reversed = reversed;
         // AssociationType already resolves mappedBy. reverse() swaps the caller's two endpoints once more.
         var table = type.getMiddleTable(sqlClient.getMetadataStrategy());
         this.middleTable = reversed ? table.getInverse() : table;
@@ -47,14 +57,14 @@ final class ReactiveMiddleTableOperator {
         getters = insertColumns();
     }
 
-    List<Tuple3<String, List<Object>, List<Integer>>> render(
+    List<Function<StatementExecution, CompletionStage<Integer>>> render(
             List<Tuple2<Object, Object>> pairs, boolean delete, boolean ignoreConflict, boolean deleteUnnecessary
     ) {
-        var statements = new ArrayList<Tuple3<String, List<Object>, List<Integer>>>();
+        var statements = new ArrayList<Function<StatementExecution, CompletionStage<Integer>>>();
         if (deleteUnnecessary) {
             // Never split the retained targets of a source across DELETE predicates.
             Tuple2.toMultiMap(pairs).forEach((source, retained) ->
-                    statements.add(disconnectExcept(source, retained).build())
+                    statements.add(command(disconnectExcept(source, retained), false, false))
             );
         }
         int batchSize = sqlClient.getDefaultBatchSize();
@@ -69,10 +79,55 @@ final class ReactiveMiddleTableOperator {
             } else {
                 builder = connect(batch);
             }
-            statements.add(builder.build());
+            statements.add(command(builder, !delete, false));
             start = end;
         }
         return statements;
+    }
+
+    Function<StatementExecution, CompletionStage<Integer>> command(
+            SqlBuilder builder, boolean insert, boolean includeHistory
+    ) {
+        if (!sqlClient.hasTransactionListeners(prop)) {
+            var sql = builder.build();
+            return statements -> statements.update(sql.get_1(), sql.get_3(), sql.get_2());
+        }
+        if (!(sqlClient.getDialect() instanceof PostgresDialect)) {
+            throw new UnsupportedOperationException("Middle-table transaction triggers require PostgreSQL RETURNING");
+        }
+        // RETURNING reports exactly what this statement changed, including ON CONFLICT DO NOTHING.
+        builder.sql(" returning ").enter(ScopeType.COMMA);
+        // Return columns in property order, even for reverse() and incoming endpoint deletions.
+        for (var column : reversed ? targetGetters : sourceGetters) builder.separator().sql(column);
+        for (var column : reversed ? sourceGetters : targetGetters) builder.separator().sql(column);
+        var marker = includeHistory ? middleTable.getLogicalDeletedInfo() : null;
+        if (marker != null) {
+            JoinTableFilters.render(LogicalDeletedBehavior.DEFAULT, marker, null, builder.separator());
+        }
+        var sql = builder.leave().build();
+        var source = sqlClient.getReader(prop.getDeclaringType().getIdProp());
+        var target = sqlClient.getReader(prop.getTargetType().getIdProp());
+        var reader = Reader.tuple(source, target);
+        return statements -> {
+            statements.checkTransaction(true);
+            return statements.select(sql.get_1(), sql.get_3(), sql.get_2()).thenApply(result -> {
+                // Hard deletion clears archived links too. Only live pairs were still attached.
+                var live = marker == null ? result : new ReactiveResultSet(result.rows().stream()
+                        .filter(row -> Boolean.TRUE.equals(row.get(referenceGetters.size()))).toList());
+                var triggers = sqlClient.getTriggers(true);
+                try {
+                    var rows = MemoryResultSet.open(live, sqlClient.getZoneId());
+                    for (var pair : Readers.readRows(sqlClient, reader, rows)) {
+                        statements.checkCancelled();
+                        if (insert) triggers.fireMiddleTableInsert(prop, pair.get_1(), pair.get_2(), null);
+                        else triggers.fireMiddleTableDelete(prop, pair.get_1(), pair.get_2(), null);
+                    }
+                } catch (SQLException ex) {
+                    throw new ExecutionException("Cannot read changed associations for " + prop, ex);
+                }
+                return result.rows().size();
+            });
+        };
     }
 
     private SqlBuilder connect(List<Tuple2<Object, Object>> pairs) {

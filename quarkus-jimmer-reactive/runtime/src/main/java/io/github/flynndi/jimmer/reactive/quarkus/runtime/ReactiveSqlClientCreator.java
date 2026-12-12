@@ -7,6 +7,7 @@ import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerLanguageBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerMetadataBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerProviderBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.SqlClientBeans;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.event.QuarkusEventDispatcher;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.arc.ActiveResult;
 import io.quarkus.arc.Arc;
@@ -48,6 +49,9 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
             var pool = pool(context, name);
             var builder = ReactiveJSqlClient.newBuilder();
             configure(builder, config);
+            context.getInjectedReference(JimmerReactiveBuildTimeConfig.class).dataSources().get(name)
+                    .triggerType().ifPresent(builder::setTriggerType);
+            builder.addInitializers(QuarkusEventDispatcher.initializer(beans));
             JimmerMetadataBeans.configure(beans, builder, config);
             JimmerProviderBeans.configure(beans, builder);
             context.getInjectedReference(JimmerLanguageBeans.class).configure(beans, builder);

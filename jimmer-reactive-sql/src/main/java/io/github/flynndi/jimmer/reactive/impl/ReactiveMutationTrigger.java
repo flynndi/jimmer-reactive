@@ -3,26 +3,29 @@ package io.github.flynndi.jimmer.reactive.impl;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ast.impl.mutation.UpdatePlan;
+import org.babyfish.jimmer.sql.ast.impl.query.FilterLevel;
+import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
-import org.babyfish.jimmer.sql.event.EntityEvent;
-import org.babyfish.jimmer.sql.event.EntityListener;
+import org.babyfish.jimmer.sql.ast.mutation.QueryReason;
+import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
+import java.util.Collection;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Supplier;
 
-/** Transaction triggers for direct updates, following MutableUpdateImpl's old/write/new sequence. */
+/** Transaction snapshots and delivery on the mutation connection. */
 final class ReactiveMutationTrigger {
 
     static CompletionStage<Integer> execute(
             StatementExecution statements, ReactiveJSqlClientImplementor client,
-            UpdatePlan<?> plan, QueryPlan<?> oldRows, List<EntityListener<ImmutableSpi>> listeners
+            UpdatePlan<?> plan, QueryPlan<?> oldRows
     ) {
         statements.checkTransaction(true);
         var type = plan.type();
@@ -40,17 +43,7 @@ final class ReactiveMutationTrigger {
                     if (!after.keySet().equals(ids)) {
                         throw new ExecutionException("The updated rows no longer match the locked IDs of " + type);
                     }
-                    // Validate and materialize every snapshot before a listener observes the first event.
-                    var events = new ArrayList<EntityEvent<ImmutableSpi>>();
-                    for (var entry : before.entrySet()) {
-                        var event = new EntityEvent<>(entry.getValue(), after.get(entry.getKey()), null);
-                        if (type.getSelectableProps().values().stream().anyMatch(event::isChanged)) {
-                            events.add(event);
-                        }
-                    }
-                    for (var event : events) {
-                        notifyListeners(statements, listeners, event);
-                    }
+                    before.forEach((id, oldRow) -> fire(statements, client, oldRow, after.get(id)));
                     return count;
                 });
             });
@@ -73,25 +66,60 @@ final class ReactiveMutationTrigger {
         });
     }
 
-    /** Jimmer delivers one event to its listeners in registration order and propagates the first failure. */
-    private static void notifyListeners(StatementExecution statements,
-            List<EntityListener<ImmutableSpi>> listeners, EntityEvent<ImmutableSpi> event) {
-        Throwable first = null;
-        for (var listener : listeners) {
-            statements.checkCancelled();
-            try {
-                listener.onChange(event);
-            } catch (RuntimeException | Error ex) {
-                if (first == null) {
-                    first = ex;
-                }
+    // Entity deletion and collection replacement can both detach, archive or physically remove children.
+    static CompletionStage<Integer> disconnect(
+            StatementExecution statements, ReactiveJSqlClientImplementor client, ImmutableType type,
+            Collection<?> ids, boolean physical, Supplier<CompletionStage<Integer>> write
+    ) {
+        // A preceding cascade may already have removed overlapping IDs. Read just before this write.
+        return readRows(statements, client, type, ids, true).thenCompose(before ->
+                write.get().thenCompose(count -> {
+                    if (count == 0) return CompletableFuture.completedFuture(0);
+                    if (physical) {
+                        if (count != before.size()) {
+                            throw new ExecutionException("Delete count does not match locked rows of " + type);
+                        }
+                        before.values().forEach(row -> fire(statements, client, row, null));
+                        return CompletableFuture.completedFuture(count);
+                    }
+                    return fireChanges(statements, client, type, before, before.keySet()).thenApply(unused -> count);
+                }));
+    }
+
+    static CompletionStage<Void> fireChanges(
+            StatementExecution statements, ReactiveJSqlClientImplementor client, ImmutableType type,
+            Map<Object, ImmutableSpi> before, Collection<?> ids
+    ) {
+        return readRows(statements, client, type, ids, false).thenAccept(after -> {
+            if (after.size() != ids.size() || !after.keySet().containsAll(ids)) {
+                throw new ExecutionException("Missing updated rows in transaction snapshot of " + type);
             }
-        }
-        if (first instanceof RuntimeException failure) {
-            throw failure;
-        }
-        if (first instanceof Error error) {
-            throw error;
-        }
+            ids.forEach(id -> fire(statements, client, before.get(id), after.get(id)));
+        });
+    }
+
+    static void fire(
+            StatementExecution statements, ReactiveJSqlClientImplementor client,
+            ImmutableSpi oldRow, ImmutableSpi newRow
+    ) {
+        if (!client.hasTransactionListeners((oldRow != null ? oldRow : newRow).__type())) return;
+        statements.checkCancelled();
+        client.getTriggers(true).fireEntityTableChange(oldRow, newRow, null);
+    }
+
+    // Snapshot by primary key, including rows hidden by filters after a foreign key or marker changes.
+    static CompletionStage<Map<Object, ImmutableSpi>> readRows(
+            StatementExecution statements, ReactiveJSqlClientImplementor client,
+            ImmutableType type, Collection<?> ids, boolean lock
+    ) {
+        statements.checkTransaction(true);
+        if (ids.isEmpty()) return CompletableFuture.completedFuture(Map.of());
+        var query = new MutableRootQueryImpl<Table<?>>(client, type,
+                ExecutionPurpose.command(QueryReason.TRIGGER), FilterLevel.IGNORE_ALL);
+        Table<?> table = query.getTable();
+        var id = table.<Object>getId();
+        query.where(id.in(new ArrayList<>(ids))).orderBy(id.asc());
+        var selection = query.select(table);
+        return readRows(statements, client, lock ? QueryPlan.prepare(selection.forUpdate()) : QueryPlan.prepare(selection), type);
     }
 }

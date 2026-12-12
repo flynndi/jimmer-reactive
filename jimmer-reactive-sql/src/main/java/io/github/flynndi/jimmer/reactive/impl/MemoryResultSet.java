@@ -65,6 +65,11 @@ final class MemoryResultSet extends AbstractResultSet {
     }
 
     @Override
+    public boolean getBoolean(int index) throws SQLException {
+        return Boolean.TRUE.equals(getObject(index, Boolean.class));
+    }
+
+    @Override
     public int getInt(int index) {
         var value = (Number) getObject(index);
         return value == null ? 0 : value.intValue();

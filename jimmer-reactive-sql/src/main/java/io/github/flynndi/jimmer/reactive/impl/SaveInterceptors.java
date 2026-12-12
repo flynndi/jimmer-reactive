@@ -26,19 +26,19 @@ final class SaveInterceptors {
 
     private SaveInterceptors() {}
 
-    record Change<E>(E entity, @Nullable Object existingId, boolean rejected) {
-        Change(E entity, @Nullable Object existingId) {
-            this(entity, existingId, false);
+    record Change<E>(E entity, @Nullable ImmutableSpi original, boolean rejected) {
+        @Nullable Object existingId() {
+            return original != null ? original.__get(original.__type().getIdProp().getId()) : null;
         }
 
         SaveMode writeMode(SaveMode requested) {
-            if (existingId == null) return requested == SaveMode.UPDATE_ONLY ? requested : SaveMode.INSERT_ONLY;
+            if (original == null) return requested == SaveMode.UPDATE_ONLY ? requested : SaveMode.INSERT_ONLY;
             return requested == SaveMode.INSERT_IF_ABSENT ? requested : SaveMode.UPDATE_ONLY;
         }
     }
 
     static <E> CompletionStage<List<Change<E>>> prepare(ReactiveJSqlClientImplementor client,
-            StatementExecution statements, List<E> inputs, ReactiveSaveOptions options) {
+            StatementExecution statements, List<E> inputs, ReactiveSaveOptions options, boolean trigger) {
         var type = ((ImmutableSpi) inputs.getFirst()).__type();
         var interceptor = client.getDraftInterceptor(type);
         var changes = new ArrayList<Change<E>>(inputs.size());
@@ -46,10 +46,18 @@ final class SaveInterceptors {
         for (int start = 0; start < inputs.size();) {
             int end = start + Math.min(client.getDefaultBatchSize(), inputs.size() - start);
             var batch = inputs.subList(start, end);
-            stage = stage.thenCompose(unused -> InterceptorOriginals.load(client, statements, batch, interceptor, options.mode())
+            stage = stage.thenCompose(unused -> InterceptorOriginals.load(client, statements, batch, interceptor, options.mode(), trigger)
                     .thenAccept(originals -> {
                         statements.checkCancelled();
-                        changes.addAll(apply(client, interceptor, batch, originals, options.mode(), options.typeChangeAllowed()));
+                        if (interceptor == null) {
+                            for (int i = 0; i < batch.size(); i++) {
+                                var row = originals.get(i);
+                                var rejected = row != null && row.__type() != type && !options.typeChangeAllowed();
+                                changes.add(new Change<>(batch.get(i), row, rejected));
+                            }
+                        } else {
+                            changes.addAll(apply(client, interceptor, batch, originals, options.mode(), options.typeChangeAllowed()));
+                        }
                     }));
             start = end;
         }
@@ -116,10 +124,9 @@ final class SaveInterceptors {
                 var input = (ImmutableSpi) inputs.get(i);
                 var base = bases.get(i);
                 var original = originals.get(i);
-                var matched = original != null ? original.__get(id.getId()) : null;
                 if (base == null) {
                     boolean rejected = original != null && original.__type() != type && !typeChangeAllowed;
-                    changes.add(new Change<>(inputs.get(i), matched, rejected));
+                    changes.add(new Change<>(inputs.get(i), original, rejected));
                     continue;
                 }
                 int first = firstIndex.get(base);
@@ -129,7 +136,7 @@ final class SaveInterceptors {
                 }
                 DraftSpi draft = ctx.toDraftObject(base);
                 boolean byKey = !input.__isLoaded(id.getId());
-                if (byKey && matched != null) {
+                if (byKey && original != null) {
                     checkUnchanged(original, draft, id);
                     // Keep the natural key predicate on UPDATE in case the owner changed concurrently.
                     draft.__unload(id.getId());
@@ -139,7 +146,7 @@ final class SaveInterceptors {
                 if (byKey) {
                     for (var key : type.getKeyMatcher().matchedKeyProps(input)) checkUnchanged(input, draft, key);
                 }
-                changes.add(new Change<>((E) ctx.resolveObject(base), matched));
+                changes.add(new Change<>((E) ctx.resolveObject(base), original, false));
             }
             return changes;
         });

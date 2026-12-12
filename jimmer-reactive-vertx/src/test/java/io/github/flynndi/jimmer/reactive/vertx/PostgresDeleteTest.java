@@ -91,8 +91,8 @@ class PostgresDeleteTest extends PostgresSaveSupport {
         assertFailure(IllegalStateException.class, leaked.execute());
 
         var prepared = client.createDelete(book);
-        client.getTriggers().addEntityListener(StoreBook.class, event -> fail("DELETE must first support entity events"));
-        assertFailure(UnsupportedOperationException.class, prepared.execute());
+        client.getTriggers().addEntityListener(StoreBook.class, event -> fail("An observed DELETE requires a transaction"));
+        assertFailure(IllegalStateException.class, prepared.execute());
     }
 
     @Test

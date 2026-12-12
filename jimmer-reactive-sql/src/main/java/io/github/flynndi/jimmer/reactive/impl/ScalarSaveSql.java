@@ -134,6 +134,12 @@ final class ScalarSaveSql {
         inserted = List.copyOf(columns);
         // As in SaveReturningFactory.unresolvedFetcherProps, only a direct assignment
         // makes a value known. A key used for matching or an incremented version does not.
+        // A narrow Fetcher must not leave the pre-update version in a transaction event.
+        if (version != null && !returning.isEmpty() && client.hasTransactionListeners(type) &&
+                returning.stream().noneMatch(column -> column.prop() == versionProp)) {
+            returning = new ArrayList<>(returning);
+            returning.add(version);
+        }
         if (returning.isEmpty() || options.saveResultReadsAllProperties() || mode == SaveMode.INSERT_ONLY) {
             this.returning = returning;
         } else {

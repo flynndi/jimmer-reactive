@@ -29,11 +29,17 @@ public final class Readers {
     public static List<?> readRows(
             ReactiveJSqlClientImplementor client, QueryPlan<?> plan, ResultSet rows
     ) throws SQLException {
+        return readRows(client, createReader(client, plan), rows);
+    }
+
+    /** Use the same materialization scope for DML RETURNING without a query AST. */
+    public static <R> List<R> readRows(
+            ReactiveJSqlClientImplementor client, Reader<R> reader, ResultSet rows
+    ) throws SQLException {
         try (rows) {
-            Reader<?> reader = createReader(client, plan);
             return Internal.usingSqlDraftContext(draft -> {
                 Reader.Context context = new Reader.Context(draft, client);
-                List<Object> values = new ArrayList<>();
+                List<R> values = new ArrayList<>();
                 while (rows.next()) {
                     values.add(reader.read(rows, context));
                     context.resetCol();

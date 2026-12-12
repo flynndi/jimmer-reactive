@@ -19,7 +19,7 @@ class MemoryResultSetTest {
 
     @Test
     void distinguishesNullFromZeroAndUsesOneBasedIndices() throws SQLException {
-        Object[] values = {0, null, 0L, "Jimmer"};
+        Object[] values = {0, null, 0L, "Jimmer", false, true};
         var result = new ReactiveResultSet(List.of(index -> values[index]));
         try (var rows = MemoryResultSet.open(result, ZoneOffset.UTC)) {
             assertTrue(rows.next());
@@ -31,6 +31,12 @@ class MemoryResultSetTest {
             assertTrue(rows.wasNull());
             assertEquals(0L, rows.getLong(3));
             assertFalse(rows.wasNull());
+            assertFalse(rows.getBoolean(2));
+            assertTrue(rows.wasNull());
+            assertFalse(rows.getBoolean(5));
+            assertFalse(rows.wasNull());
+            assertTrue(rows.getBoolean(6));
+            assertThrows(SQLException.class, () -> rows.getBoolean(4));
             assertNull(rows.getString(2));
             assertTrue(rows.wasNull());
             assertEquals("Jimmer", rows.getString(4));

@@ -7,7 +7,6 @@ import org.babyfish.jimmer.impl.util.PropCache;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TargetLevel;
-import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.DraftInterceptor;
 import org.babyfish.jimmer.sql.DraftPreProcessor;
 import org.babyfish.jimmer.sql.GeneratorManager;
@@ -24,7 +23,9 @@ import org.babyfish.jimmer.sql.ast.table.AssociationTable;
 import org.babyfish.jimmer.sql.ast.table.TableEx;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.dialect.Dialect;
-import org.babyfish.jimmer.sql.event.EntityListener;
+import org.babyfish.jimmer.sql.event.TriggerType;
+import org.babyfish.jimmer.sql.event.binlog.BinLog;
+import org.babyfish.jimmer.sql.event.binlog.impl.BinLogImpl;
 import org.babyfish.jimmer.sql.fetcher.DtoMetadata;
 import org.babyfish.jimmer.sql.fetcher.Field;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
@@ -54,6 +55,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     private final Metadata metadata;
     private final FilterManager filterManager;
     private final ReaderManager readers;
+    private final BinLog binLog;
     private final QueryExecution execution;
     private final ReactiveEntities entities;
 
@@ -83,6 +85,9 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         metadata = new Metadata(this, dialect, entityManager, options, scalarProviders, metadataStrategy);
         filterManager.validateAssociations(metadata.entityManager, "");
         readers = new ReaderManager(this);
+        binLog = metadata.triggers.isTransaction() ? null : new BinLogImpl(
+                this, options.binLogJsonCodec, options.binLogPropReaders, options.binLogTypeReaders, metadata.triggers
+        );
         execution = new QueryExecution(this, manager, executor, null);
         entities = new ReactiveEntitiesImpl(execution);
     }
@@ -96,6 +101,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         resolvers = source.resolvers;
         metadata = source.metadata;
         readers = source.readers;
+        binLog = source.binLog;
         execution = new QueryExecution(this, source.execution.manager(), source.execution.executor(), scope);
         entities = new ReactiveEntitiesImpl(execution);
     }
@@ -150,13 +156,33 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     }
 
     @Override
-    public ReactiveTriggers getTriggers() {
-        return metadata.triggers;
+    public TriggerType getTriggerType() {
+        return metadata.options.triggerType;
     }
 
     @Override
-    public List<EntityListener<ImmutableSpi>> getEntityListeners(ImmutableType type) {
-        return metadata.triggers.listeners(type);
+    public ReactiveTriggers getTriggers(boolean transaction) {
+        if (!transaction) return metadata.triggers;
+        if (metadata.transactionTriggers == null) {
+            throw new IllegalStateException("Transaction triggers are disabled for this SQL client");
+        }
+        return metadata.transactionTriggers;
+    }
+
+    @Override
+    public BinLog getBinLog() {
+        if (binLog == null) throw new IllegalStateException("Binlog events are disabled for this SQL client");
+        return binLog;
+    }
+
+    @Override
+    public boolean hasTransactionListeners(ImmutableType type) {
+        return metadata.transactionTriggers != null && metadata.transactionTriggers.hasEntityListeners(type);
+    }
+
+    @Override
+    public boolean hasTransactionListeners(ImmutableProp prop) {
+        return metadata.transactionTriggers != null && metadata.transactionTriggers.hasAssociationListeners(prop);
     }
 
     @Override
@@ -427,8 +453,10 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         private final ScalarProviderManager scalarProviders;
         private final MetadataStrategy metadataStrategy;
         private final GeneratorManager generators;
-        private final ReactiveTriggersImpl triggers = new ReactiveTriggersImpl();
+        private final ReactiveTriggersImpl triggers;
+        private final ReactiveTriggersImpl transactionTriggers;
 
+        @SuppressWarnings("deprecation")
         Metadata(
                 ReactiveJSqlClient rootClient, Dialect dialect, EntityManager entityManager,
                 ReactiveJSqlClientBuilder.Options options, ScalarProviderManager scalarProviders, MetadataStrategy metadataStrategy
@@ -436,6 +464,8 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
             this.dialect = dialect;
             this.entityManager = entityManager != null ? entityManager : EntityManager.fromResources(null, null);
             this.options = options;
+            transactionTriggers = options.triggerType == TriggerType.BINLOG_ONLY ? null : new ReactiveTriggersImpl(true);
+            triggers = options.triggerType == TriggerType.TRANSACTION_ONLY ? transactionTriggers : new ReactiveTriggersImpl(false);
             this.scalarProviders = scalarProviders;
             this.metadataStrategy = metadataStrategy;
             this.entityManager.validate(metadataStrategy);

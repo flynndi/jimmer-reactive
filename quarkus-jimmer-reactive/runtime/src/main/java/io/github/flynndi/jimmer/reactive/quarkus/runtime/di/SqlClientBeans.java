@@ -3,11 +3,15 @@ package io.github.flynndi.jimmer.reactive.quarkus.runtime.di;
 import io.quarkus.arc.ArcContainer;
 import io.quarkus.arc.InjectableBean;
 import io.quarkus.arc.InstanceHandle;
+import io.quarkus.datasource.common.runtime.DataSourceUtil;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.reactive.datasource.ReactiveDataSource.ReactiveDataSourceLiteral;
+import io.quarkus.runtime.types.ParameterizedTypeImpl;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.Dependent;
+import jakarta.enterprise.event.Event;
 import jakarta.enterprise.inject.AmbiguousResolutionException;
+import jakarta.enterprise.inject.Any;
 import jakarta.enterprise.inject.Default;
 import jakarta.enterprise.inject.literal.NamedLiteral;
 import jakarta.enterprise.util.TypeLiteral;
@@ -35,6 +39,18 @@ public final class SqlClientBeans {
 
     public String dataSourceName() {
         return dataSourceQualifier.value();
+    }
+
+    /** Resolve the same concrete Event<T> and qualifiers that ArC would use at an injection point. */
+    public <T> @Nullable Event<T> event(Type payload) {
+        Annotation[] qualifiers = DataSourceUtil.isDefault(dataSourceName())
+                ? new Annotation[]{Any.Literal.INSTANCE, Default.Literal.INSTANCE, dataSourceQualifier}
+                : new Annotation[]{Any.Literal.INSTANCE, dataSourceQualifier};
+        // Only a synchronous observer warrants the extra reads and transaction checks on a write.
+        if (container.resolveObserverMethods(payload, qualifiers).stream().allMatch(observer -> observer.isAsync())) {
+            return null;
+        }
+        return dependencies.get(container.instance(new ParameterizedTypeImpl(Event.class, payload), qualifiers));
     }
 
     public <T> @Nullable T optional(Class<T> type) {

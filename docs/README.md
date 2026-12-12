@@ -426,7 +426,7 @@ public Uni<DeleteResult> deleteCountry(long id) {
 
 **多条语句的原子性由外部事务保证。** 无依赖时直接写单表。有依赖时先筛选根 ID，再逐层检查引用，在同一连接上依次写入。事务内对待删除的根行和递归删除的子行使用 `FOR UPDATE`。`setTransactionRequired(true)` 只检查已有事务。未开启事务时，后续失败或取消无法撤销已提交的语句。取消后等待在途语句结束，停止调度后续写入。
 
-本阶段覆盖 Java 与 Mutiny Java。实体继承和事务删除监听器暂不支持。继承匹配选项 `setTypeMatchMode` 暂未开放。删除命令逐层查 ID，未按 JOIN 深度合并语句，因此也未开放 `setMaxCommandJoinCount`。JDBC 批处理选项 `setDumbBatchAcceptable` 不适用于响应式连接。[按 ID 删除测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityDeleteTest.java) · [级联与外部事务测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresCascadeDeleteTest.java)
+本阶段覆盖 Java 与 Mutiny Java。删除暂不支持实体继承及对应的 `setTypeMatchMode`。删除命令逐层查 ID，未按 JOIN 深度合并语句，因此也未开放 `setMaxCommandJoinCount`。JDBC 批处理选项 `setDumbBatchAcceptable` 不适用于响应式连接。[按 ID 删除测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityDeleteTest.java) · [级联与外部事务测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresCascadeDeleteTest.java)
 
 ### 关联表操作
 
@@ -579,11 +579,68 @@ CompletionStage<Integer> renamed = client.createUpdate(book)
         .execute();
 ```
 
-`client.getTriggers().addEntityListener(StoreBook.class, listener)` 为该类型注册 Jimmer 原生 `EntityListener<StoreBook>`。经 `withConnection` 得到的绑定客户端共享注册表。若该类型有监听器，直接 UPDATE 必须运行在调用方已开启的事务中。命令按主键排序读取并锁住匹配行，随后在同一连接上按这些主键更新、回读。即使更新改变了原过滤条件涉及的列，也能取得对应的新值。带监听器的更新要求主键稳定。无匹配行时只执行首次查询。
+事务监听通过 `client.getTriggers(true).addEntityListener(StoreBook.class, listener)` 注册。直接 UPDATE 按主键顺序读取并锁住匹配行，在同一连接上按这些主键更新、回读。即使更新改变了原过滤条件涉及的列，也能取得新值。带事务监听的更新要求主键稳定。无匹配行时只执行首次查询。给列赋相同值仍可返回非零的 PostgreSQL 影响行数，此时没有变更通知。[单表更新用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresUpdateTriggerTest.java)
 
-事件按主键顺序交付，同一行的监听器按注册顺序调用。只有持久化列的值发生变化才产生 `EntityEvent`；给列赋相同值仍可返回非零的 PostgreSQL 影响行数。回调在事务完成前运行，适合检查变更。监听器抛错会使返回的 Stage 失败，调用方可据此回滚。已经调用的监听器仍然观察过这次变更，对外发布消息需要另行协调提交时机。
+### 变更事件
 
-当前事件覆盖单表直接 UPDATE。保存或删除若会写入已注册监听器的类型，会在首写前报错。未涉及该类型的写入可继续执行。[单表删除用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresDeleteTest.java) · [事务内事件用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresUpdateTriggerTest.java)
+`ReactiveJSqlClient` 和 `MutinyJSqlClient` 共用 [ReactiveTriggers](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveTriggers.java)、`EntityEvent`、`AssociationEvent` 和 [BinLog](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/event/binlog/BinLog.java)。在 Builder 上调用 `setTriggerType`，或在 Quarkus 中按数据源指定来源。绑定连接和派生过滤器不会重新注册监听器。
+
+| 来源 | `getTriggers()` / `getTriggers(false)` | `getTriggers(true)` | `getBinLog()` |
+| --- | --- | --- | --- |
+| 省略配置或 `TRANSACTION_ONLY` | 事务 | 同一组事务监听器 | 抛出 `IllegalStateException` |
+| `BINLOG_ONLY` | 外部 | 抛出 `IllegalStateException` | 接收外部变更 |
+| `BOTH` | 外部 | 独立的事务监听器 | 接收外部变更 |
+
+上游 Jimmer 0.12.6 将 `TRANSACTION_ONLY` 和 `BOTH` 标为弃用。老版 Quarkus 扩展默认使用 `BINLOG_ONLY`，这里保留此前未配置时的事务监听行为。仅注册外部监听器不会使业务写入增加快照查询。两种来源没有跨来源去重，开启 `BOTH` 时同一次写入可能在事务内和日志回放时各被观察一次。
+
+#### 事务内的变更
+
+```java
+var triggers = client.getTriggers(true);
+triggers.addEntityListener(StoreBook.class, event -> {
+    if (event.isChanged(StoreBookProps.NAME)) {
+        // 旧值、新值和 ID 由 Jimmer 的 EntityEvent 提供
+    }
+});
+triggers.addAssociationListener(StoreProps.BOOKS, event -> {
+    // getSourceId() 为书店 ID，getDetachedTargetId() 或 getAttachedTargetId() 为书籍 ID
+});
+```
+
+只有相关实体或关联有事务监听器时，写入才需要为事件额外检查事务。即使关闭了 `mutationTransactionRequired`，这些写入也要求调用方已开启事务。同一行的监听器按注册顺序在写入连接的异步链中同步调用，应避免阻塞。同一变更的监听器依次收到通知，首个异常会传给调用方并停止后续 SQL。外部事务可以回滚数据库写入，已经交付的通知无法撤回。涉及外部消息时应另行安排提交后的发布。
+
+| 写入路径 | 快照和顺序 |
+| --- | --- |
+| 单表 UPDATE | 在同一连接锁定旧行、按 ID 更新并回读。相同值不发事件。 |
+| 单条与批量保存 | 与 `DraftInterceptor` 共用按 ID 或业务键查询的旧行。新值取自投影裁剪前的写入对象和 `RETURNING`，带生成的 ID。未读取的数据库默认值仍为未加载状态。批量插入有事务监听时按输入顺序逐项写入，无监听时仍按形状合批。 |
+| 级联保存与删除 | 先插入父行再写子行。删除先处理子行和中间表。`SET_NULL` 对子行发出 `UPDATE`，物理删除发出 `DELETE`，逻辑删除发出 `LOGICAL_DELETED`。Jimmer 将已逻辑删除的一侧视为空，未命中不发事件。 |
+| 外键与中间表 | 外键转移对源端发一次替换，对旧父和新父分别发出移除和增加。中间表有事务监听时要求 PostgreSQL `RETURNING`，只通知实际改变的配对。冲突跳过的插入、重复删除和物理清理的历史关系不重复通知。数据库自行级联的行需要通过外部变更流观察。 |
+
+#### 外部变更输入
+
+```java
+var rows = JsonCodec.jsonCodec().treeReader();
+var before = rows.read("{\"id\":1,\"name\":\"old\"}");
+var after = rows.read("{\"id\":1,\"name\":\"new\"}");
+client.getBinLog().accept("public.jimmer_book", before, after, "cdc");
+```
+
+应用负责采集和路由变更，`accept` 只同步解析一条变更并通知外部监听器，无需借连接。插入时旧行为 `null`，删除时新行为 `null`。传数据库列名，缺列保持未加载，显式空值表示已加载的空值。表名先按完整名称匹配，再按后缀匹配。跨 schema 同名表应同时限定映射和输入表名。未知表不派发。`setDefaultBinLogJsonCodec` 指定专用编解码器，未指定时回退到 `setJsonCodec`。`setBinLogPropReader` 支持按属性和按类型定制，优先采用属性级配置。JSON 解析按需使用应用提供的编解码器。
+
+#### Quarkus 多数据源与 CDI
+
+```properties
+quarkus.jimmer-reactive.trigger-type=binlog-only
+quarkus.jimmer-reactive."inventory".trigger-type=transaction-only
+```
+
+```java
+void onCatalog(@Observes @Default EntityEvent<Book> event) { /* 默认库 */ }
+
+void onStock(@Observes @ReactiveDataSource("inventory") EntityEvent<Book> event) { /* 库存库 */ }
+```
+
+`trigger-type` 是构建期固定配置，与事务缓存开关独立。使用 `@Default` 只接收默认库事件，使用 `@ReactiveDataSource` 选择具名库。未加限定符的 `@Observes` 按 CDI 规则接收所有匹配的数据源。支持具体实体类型、`EntityEvent<?>` 和 `AssociationEvent`。扩展按同步观察者注册监听器，单独声明 `@ObservesAsync` 不会启用事务快照。[分库与回滚测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutationEventTest.java)
 
 ## 事务契约
 
@@ -702,7 +759,7 @@ Future<ReactiveResultSet> result = pool.withTransaction(raw ->
 - 生效值为 `false` 时，有框架事务仍须加入。无事务时允许自动提交，级联保存不会隐式开启事务。例如书店已插入、图书插入失败，书店记录可能保留。要求原子性的业务应在外层开启事务。
 - [PostgreSQL 事务测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTransactionTest.java) 通过独立连接检查第二次插入冲突后的结果。外层事务回滚时两表均无新增，自动提交时书店保留一行，严格模式在首写前拒绝。另在外部事务中关闭强制检查，保存后能读到新书，调用方回滚后两表均无新增。
 - `FOR UPDATE` 的锁持有时间、保存点和错误恢复另按数据库能力与操作语义校验。关闭写入事务检查无法保证这些能力可用。
-- 普通直接 UPDATE、DELETE 采用客户端的 `mutationTransactionRequired`。带有实体监听器的直接 UPDATE 始终检查事务，在读旧值前完成检查。
+- 普通直接 UPDATE、DELETE 采用客户端的 `mutationTransactionRequired`。有相关事务监听器的写入始终检查事务，详见[变更事件](#变更事件)。
 
 ## Quarkus 接入
 
@@ -750,7 +807,7 @@ quarkus.jimmer-reactive."inventory".default-list-batch-size=32
 quarkus.jimmer-reactive."inventory".default-schema=stock
 ```
 
-每个客户端独立解析配置。某一池或其 Jimmer 配置停用后，其他客户端继续使用各自的池。[双库查询与配置测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MultipleDataSourcesTest.java)
+每个客户端独立解析配置。构建期固定的 `trigger-type` 可按库选择[事件来源](#quarkus-多数据源与-cdi)。某一池或其 Jimmer 配置停用后，其他客户端继续使用各自的池。[双库查询与配置测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MultipleDataSourcesTest.java)
 
 `quarkus.jimmer-reactive.mutation-transaction-required` 默认为 `false`，允许自动提交。设为 `true` 后，缺少活动事务的写操作在首写前失败。当前可通过 `pool.withTransaction` 开启事务，在回调中用 `sqlClient.withConnection(new VertxReactiveConnection(connection), work)` 将该连接交给 Jimmer，提交与回滚由外层决定。使用声明式事务时，从安全的 Vert.x duplicated context 调用返回 `Uni` 的 `@Transactional` CDI 方法并订阅，方法内可直接使用注入的客户端。[PostgreSQL 事务用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutationTransactionTest.java)
 
@@ -841,7 +898,7 @@ DatabaseSchemaStrategy inventorySchema() {
 | Java / Kotlin 选择 | 全局构建期 `language` 默认 `java`。选择 `kotlin` 后按库增加 `MutinyKSqlClient`，保留两个 Java 客户端，构建时检查 Kotlin 模块。 | 分页、写命令 DSL 等 API 见 KD 和 MK。协程客户端暂不接入 CDI。[构建配置](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerReactiveBuildTimeConfig.java) · [Bean 注册](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) |
 | 已有 Builder 策略的 CDI 装配 | 已支持按库选择和合并策略、映射占位符、Java/Kotlin 过滤器、CDI 代理类型检查及应用 Jackson mapper 复用。[规则](#按数据源装配应用策略) | 新增的 Builder 扩展点随对应功能分别接入。 |
 | 保存、异常和生命周期扩展点 | 三个 Provider、草稿预处理和拦截、业务异常翻译、Java/Kotlin 定制和初始化均已接入。 | 业务键关联短引用还不能通过命令开启。数据库结构校验见 DB。 |
-| 事件和缓存 | 直接 UPDATE 支持提交前实体监听。事务缓存支持记录、回滚、消费和失败重试。 | 缺每数据源的 `trigger-type`、完整实体与关联事件、CDI 广播、BinLog 输入，以及查询侧对象与属性缓存、`CacheFactory` 和缓存放弃回调。旧扩展的全局缓存重试默认 5 秒，响应式扩展按数据源定时消费，默认 1 秒。[事件接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveTriggers.java) · [事务缓存失效](#事务缓存失效) |
+| 事件和缓存 | [变更事件](#变更事件)支持按库选择来源、事务内实体与关联通知、CDI 观察者和 BinLog 输入。事务缓存支持记录、回滚、消费和失败重试。 | 尚缺查询侧对象与属性缓存、`CacheFactory` 和缓存放弃回调。旧扩展的全局缓存重试默认 5 秒，响应式扩展按数据源定时消费，默认 1 秒。[事件接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveTriggers.java) · [事务缓存失效](#事务缓存失效) |
 | 数据库结构校验 | 启动时汇总所有活动库的客户端配置范围错误。 | 缺启动时通过响应式连接核对表、列和约束的 `database-validation-mode`（`NONE`、`WARNING`、`ERROR`）。旧扩展已废弃的 `database-validation.catalog/schema` 自身没有运行效果。 |
 | 上游 ORM 用户入口 | 已有[实体查询](#实体查询)、按 ID 加锁、单条与批量保存、[实体删除](#实体删除)、[关联表操作](#关联表操作)、直接 UPDATE/DELETE。 | 尚缺 CTE，以及从查询结果执行 INSERT 或 UPSERT。[实体接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveEntities.java) |
 | 上游 Builder 策略 | 已支持[生成器、转换器、JSON 与过滤器派生](#客户端策略与派生查询)，以及[保存结果和单表类型变更](#postgresql-实体保存)。 | [副库路由](#只读副库与事务归属)限独立客户端。Quarkus 固定使用对应数据源的事务池。 |

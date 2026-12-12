@@ -121,8 +121,7 @@ record ReactiveAssociationsImpl(
                 statements.checkTransaction(client.isMutationTransactionRequired());
                 CompletionStage<Integer> count = CompletableFuture.completedFuture(0);
                 for (var statement : sql) {
-                    count = count.thenCompose(total -> statements
-                            .update(statement.get_1(), statement.get_3(), statement.get_2())
+                    count = count.thenCompose(total -> statement.apply(statements)
                             .thenApply(changed -> Math.addExact(total, changed)));
                 }
                 return count;

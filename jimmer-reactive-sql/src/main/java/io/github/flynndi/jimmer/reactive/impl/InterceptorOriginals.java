@@ -19,6 +19,7 @@ import org.babyfish.jimmer.sql.fetcher.impl.FetcherImplementor;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.babyfish.jimmer.sql.runtime.MutationPath;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -29,7 +30,7 @@ final class InterceptorOriginals {
 
     static CompletionStage<List<ImmutableSpi>> load(
             ReactiveJSqlClientImplementor client, StatementExecution statements, List<?> inputs,
-            DraftInterceptor<?, ?> interceptor, SaveMode mode
+            @Nullable DraftInterceptor<?, ?> interceptor, SaveMode mode, boolean trigger
     ) {
         var type = ((ImmutableSpi) inputs.getFirst()).__type();
         var originals = new ArrayList<ImmutableSpi>(Collections.nCopies(inputs.size(), null));
@@ -50,17 +51,20 @@ final class InterceptorOriginals {
             groups.computeIfAbsent(prop, unused -> new LinkedHashMap<>())
                     .computeIfAbsent(input.__get(prop.getId()), unused -> new ArrayList<>()).add(i);
         }
-        var fetcher = projection(type, interceptor);
+        // Both PreHandler consumers share the same locked row, even for a natural-key match.
+        var fetcher = trigger ? null : projection(type, Objects.requireNonNull(interceptor));
+        var root = type.getInheritanceInfo() != null ? type.getInheritanceInfo().getRootType() : type;
         CompletionStage<Void> stage = CompletableFuture.completedFuture(null);
         for (var group : groups.entrySet()) {
             var prop = group.getKey();
             var indexes = group.getValue();
             stage = stage.thenCompose(unused -> {
-                var query = new MutableRootQueryImpl<Table<ImmutableSpi>>(client, fetcher.getImmutableType(),
-                        ExecutionPurpose.command(QueryReason.INTERCEPTOR), FilterLevel.IGNORE_USER_FILTERS);
+                var query = new MutableRootQueryImpl<Table<ImmutableSpi>>(client, root,
+                        ExecutionPurpose.command(trigger ? QueryReason.TRIGGER : QueryReason.INTERCEPTOR),
+                        FilterLevel.IGNORE_USER_FILTERS);
                 Table<ImmutableSpi> table = query.getTable();
                 query.where(table.get(prop.getName()).in(indexes.keySet()));
-                var plan = QueryPlan.prepare(query.select(table.fetch(fetcher)));
+                var plan = QueryPlan.prepare(trigger ? query.select(table).forUpdate() : query.select(table.fetch(fetcher)));
                 return statements.select(plan).thenAccept(rows -> {
                     for (ImmutableSpi row : QueryRows.read(client, plan, rows)) {
                         var positions = indexes.get(row.__get(prop.getId()));

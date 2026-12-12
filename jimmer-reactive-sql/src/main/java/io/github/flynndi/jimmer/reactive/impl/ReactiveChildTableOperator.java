@@ -23,7 +23,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
 /** Child-table operations for entity deletion and for bigint collection saves. */
-record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, ImmutableProp list, DissociateAction action) {
+record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, ImmutableProp list, DissociateAction action, boolean trigger) {
 
     static DissociateAction dissociation(ReactiveJSqlClientImplementor client, DissociateAction action) {
         return action != DissociateAction.NONE ? action :
@@ -49,7 +49,8 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
     }
 
     static SqlBuilder setNull(
-            ReactiveJSqlClientImplementor client, ImmutableProp backProp, List<Object> parentIds, boolean parentLogical
+            ReactiveJSqlClientImplementor client, ImmutableProp backProp, List<Object> parentIds, boolean parentLogical,
+            List<Object> lockedIds
     ) {
         if (!backProp.isNullable() || backProp.isInputNotNull()) {
             throw new IllegalArgumentException("SET_NULL requires a nullable reference accepting null input: " + backProp);
@@ -61,6 +62,10 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
         for (var column : fk) sql.separator().sql(column).sql(" = null");
         sql.leave().enter(SqlBuilder.ScopeType.WHERE);
         ComparisonPredicates.renderIn(false, false, fk, parentIds, sql);
+        if (lockedIds != null) {
+            var id = ValueGetter.valueGetters(client, type.getIdProp());
+            ComparisonPredicates.renderIn(false, false, id, lockedIds, sql.separator());
+        }
         // Historical rows still hold a real FK, so a physical parent delete must detach those too.
         if (type.getLogicalDeletedInfo() != null &&
                 (parentLogical || !backProp.isTargetForeignKeyReal(client.getMetadataStrategy()))) {
@@ -86,7 +91,8 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
             if (!readAll) {
                 query.where(id.in(retained));
             }
-            return statements.select(QueryPlan.prepare(query.select(id))).thenApply(result -> {
+            var selected = query.select(id);
+            return statements.select(QueryPlan.prepare(trigger ? selected.forUpdate() : selected)).thenApply(result -> {
                 Set<Long> ids = new LinkedHashSet<>();
                 for (var row : result.rows()) {
                     ids.add((Long) row.get(0));
@@ -130,6 +136,17 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
                 return Set.of();
             });
         }
+        if (!trigger) return move(statements, owner, moved);
+        return ReactiveMutationTrigger.readRows(statements, client, list.getTargetType(), moved, true).thenCompose(before -> {
+            moved.retainAll(before.keySet());
+            if (moved.isEmpty()) return CompletableFuture.completedFuture(Set.of());
+            return move(statements, owner, moved).thenCompose(ids ->
+                    ReactiveMutationTrigger.fireChanges(statements, client, list.getTargetType(), before, ids)
+                            .thenApply(ignored -> ids));
+        });
+    }
+
+    private CompletionStage<Set<Long>> move(StatementExecution statements, long owner, Set<Long> moved) {
         // UPDATE locks the target rows and returns only IDs actually moved, including when another session deleted one.
         var sql = SqlBuilder.withVariablePositions(new AstContext(client));
         var type = list.getTargetType();
@@ -176,12 +193,15 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
             sql.sql(" and ").logicalDeleteFilter(info, null);
         }
         var plan = sql.build();
-        return statements.update(plan.get_1(), plan.get_3(), plan.get_2());
+        if (!trigger) return statements.update(plan.get_1(), plan.get_3(), plan.get_2());
+        return ReactiveMutationTrigger.disconnect(statements, client, type, stale,
+                action == DissociateAction.DELETE && !logically,
+                () -> statements.update(plan.get_1(), plan.get_3(), plan.get_2()));
     }
 
     private boolean selectIdsFirst() {
         // A leaf child table is at depth 1 in Jimmer's ChildTableOperator.
-        return client.getMaxCommandJoinCount() < 1;
+        return trigger || client.getMaxCommandJoinCount() < 1;
     }
 
     private String fkColumn() {

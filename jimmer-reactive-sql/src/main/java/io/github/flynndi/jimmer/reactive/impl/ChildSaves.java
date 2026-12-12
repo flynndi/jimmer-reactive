@@ -100,13 +100,13 @@ record ChildSaves<E>(
                 children.add(new Child(child, InsertPlan.prepare(client, pending, fk)));
             }
         }
-        if (mode == AssociatedSaveMode.REPLACE || children.size() > retained.size() ||
-                !retained.isEmpty() && isTransferable(client, list)) {
-            ReactiveSaveOptions.validateEntityListeners(client, type);
-        }
+        boolean observesWrites = (action == DissociateAction.DELETE || action == DissociateAction.SET_NULL ||
+                children.size() > retained.size() || !retained.isEmpty() && isTransferable(client, list)) &&
+                client.hasTransactionListeners(type);
         var prop = list;
         return new ChildSaves<>(original, edit(original, d -> d.__unload(prop.getId())), prop,
-                List.copyOf(children), Collections.unmodifiableSet(retained), mode, new ReactiveChildTableOperator(client, list, action));
+                List.copyOf(children), Collections.unmodifiableSet(retained), mode,
+                new ReactiveChildTableOperator(client, list, action, observesWrites));
     }
 
     static DissociateAction dissociation(ReactiveJSqlClientImplementor client, ImmutableProp list) {
@@ -159,8 +159,11 @@ record ChildSaves<E>(
                 var input = inserts.next();
                 stage = stage.thenCompose(ignored -> {
                     var plan = InsertPlan.prepare(table.client(), input);
-                    return statements.insert(plan).thenAccept(id ->
-                            modified.add(edit(input, draft -> draft.__set(plan.idProp().getId(), id))));
+                    return statements.insert(plan).thenAccept(id -> {
+                        var inserted = edit(input, draft -> draft.__set(plan.idProp().getId(), id));
+                        if (table.trigger()) ReactiveMutationTrigger.fire(statements, table.client(), null, inserted);
+                        modified.add(inserted);
+                    });
                 });
                 continue;
             }
@@ -208,10 +211,14 @@ record ChildSaves<E>(
         if (child.insert() == null) {
             return CompletableFuture.completedFuture(child.entity());
         }
-        return statements.insert(child.insert().withForeignKey(parentId)).thenApply(id -> edit(child.entity(), d -> {
-            d.__set(list.getTargetType().getIdProp().getId(), id);
-            d.__set(list.getMappedBy().getId(), backReference);
-        }));
+        return statements.insert(child.insert().withForeignKey(parentId)).thenApply(id -> {
+            var inserted = edit(child.entity(), d -> {
+                d.__set(list.getTargetType().getIdProp().getId(), id);
+                d.__set(list.getMappedBy().getId(), backReference);
+            });
+            if (table.trigger()) ReactiveMutationTrigger.fire(statements, table.client(), null, inserted);
+            return inserted;
+        });
     }
 
     private static <T> T edit(T original, Consumer<DraftSpi> change) {

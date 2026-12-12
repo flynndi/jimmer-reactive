@@ -26,6 +26,8 @@ class ReactiveClientTest extends BookTestSupport {
         assertFalse(runtime.isInListPaddingEnabled());
         assertFalse(runtime.isExpandedInListPaddingEnabled());
         assertTrue(runtime.isConstraintViolationTranslatable());
+        assertTrue(client.getTriggers().isTransaction());
+        assertSame(client.getTriggers(), client.getTriggers(true));
     }
 
     @Test

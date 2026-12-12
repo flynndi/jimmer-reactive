@@ -3,7 +3,6 @@ package io.github.flynndi.jimmer.reactive.impl;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.meta.ImmutableProp;
-import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ManyToOne;
@@ -33,12 +32,6 @@ record ReactiveSaveOptions(SaveMode mode, AssociatedSaveMode associatedMode, boo
                 client.isMutationTransactionRequired(), client.isConstraintViolationTranslatable(),
                 client.isDefaultTypeChangeAllowed(), client.isDefaultSaveReturningEnabled(),
                 client.isDefaultSaveResultReadsAllProperties(), client.getExceptionTranslator());
-    }
-
-    static void validateEntityListeners(ReactiveJSqlClientImplementor client, ImmutableType type) {
-        if (!client.getEntityListeners(type).isEmpty()) {
-            throw new UnsupportedOperationException("Entity listeners for " + type + " currently support direct UPDATE only");
-        }
     }
 
     ReactiveSaveOptions withMode(SaveMode mode) {

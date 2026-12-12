@@ -1,12 +1,19 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime;
 
+import io.quarkus.datasource.common.runtime.DataSourceUtil;
 import io.quarkus.runtime.annotations.ConfigDocEnum;
+import io.quarkus.runtime.annotations.ConfigDocMapKey;
 import io.quarkus.runtime.annotations.ConfigPhase;
 import io.quarkus.runtime.annotations.ConfigRoot;
 import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithConverter;
 import io.smallrye.config.WithDefault;
+import io.smallrye.config.WithDefaults;
+import io.smallrye.config.WithParentName;
+import io.smallrye.config.WithUnnamedKey;
 import org.eclipse.microprofile.config.spi.Converter;
+
+import java.util.Map;
 
 @ConfigMapping(prefix = "quarkus.jimmer-reactive")
 @ConfigRoot(phase = ConfigPhase.BUILD_AND_RUN_TIME_FIXED)
@@ -24,6 +31,13 @@ public interface JimmerReactiveBuildTimeConfig {
     @WithConverter(LanguageConverter.class)
     @ConfigDocEnum(enforceHyphenateValues = true)
     Language language();
+
+    /** Fixed settings for the default and named data sources. */
+    @ConfigDocMapKey("datasource-name")
+    @WithParentName
+    @WithDefaults
+    @WithUnnamedKey(DataSourceUtil.DEFAULT_DATASOURCE_NAME)
+    Map<String, JimmerDataSourceBuildTimeConfig> dataSources();
 
     enum Language {
         JAVA,

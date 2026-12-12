@@ -24,15 +24,16 @@ final class InsertResult {
     static <E> SimpleSaveResult<E> finish(E original, Object id, @Nullable ParentId parent, @Nullable E returned) {
         var counts = new LinkedHashMap<AffectedTable, Integer>();
         E modified = Internal.requiresNewDraftContext(ctx -> {
-            DraftSpi draft = ctx.toDraftObject(original);
+            E base = returned != null ? returned : original;
+            DraftSpi draft = ctx.toDraftObject(base);
             if (parent != null) {
                 draft.__set(parent.prop().getId(), parent.entity());
                 assign((DraftSpi) draft.__get(parent.prop().getId()), parent.value(), counts);
             }
             assign(draft, id, counts);
-            return ctx.resolveObject(original);
+            return ctx.resolveObject(base);
         });
-        return new SimpleSaveResult<>(counts, original, returned != null ? returned : modified);
+        return new SimpleSaveResult<>(counts, original, modified);
     }
 
     private static void assign(DraftSpi draft, Object id, Map<AffectedTable, Integer> counts) {

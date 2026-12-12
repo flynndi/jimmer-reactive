@@ -15,6 +15,8 @@ import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
+import org.babyfish.jimmer.sql.event.TriggerType;
+import org.babyfish.jimmer.sql.event.binlog.BinLog;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.filter.FilterConfig;
 import org.babyfish.jimmer.sql.filter.Filters;
@@ -52,6 +54,18 @@ public final class MutinyJSqlClient {
 
     public MutableSubQuery createSubQuery(TableProxy<?> table) {
         return client.createSubQuery(table);
+    }
+
+    public TriggerType getTriggerType() {
+        return client.getTriggerType();
+    }
+
+    public BinLog getBinLog() {
+        return client.getBinLog();
+    }
+
+    public ReactiveTriggers getTriggers(boolean transaction) {
+        return client.getTriggers(transaction);
     }
 
     public ReactiveTriggers getTriggers() {
