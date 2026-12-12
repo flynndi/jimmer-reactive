@@ -378,7 +378,7 @@ T08 在 Apple M1 Pro、Zulu JDK 21.0.11、Vert.x 5.2.3 和 PostgreSQL 17.12 上�
 
 ## 独立 Quarkus 扩展
 
-Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime、deployment、integration-tests 三个子项目和[Quarkus 4.0.1 验证基线](README.md#quarkus-事务原型)。SQL 和 Vert.x 驱动模块继续独立使用，现有 `quarkus-jimmer` 负责 JDBC。
+Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime、deployment、integration-tests 和 integration-tests-kotlin 四个子项目和[Quarkus 4.0.1 验证基线](README.md#quarkus-事务原型)。SQL 和 Vert.x 驱动模块继续独立使用，现有 `quarkus-jimmer` 负责 JDBC。
 
 - [x] **K01 建立扩展骨架**（80 + 40 = 120 行）\
   扩展包含 runtime、deployment 和最小应用启动测试。引入响应式事务，PG 驱动由测试应用选择。检查启动依赖中只有一份 SQL 实现。
@@ -453,9 +453,9 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 ## 下一轮开发任务
 
-对照[旧扩展与响应式实现的差异](README.md#与旧-quarkus-扩展的能力对照)，本轮从应用实际使用的入口验收。已有的三个 Provider、事务缓存失效和框架事务都沿用现有实现。以下任务均待评审。行数用于控制单次 review，遇到新增的依赖行为时，先按[拆分规则](#如何控制每次-review-的大小)追加子项。
+对照[旧扩展与响应式实现的差异](README.md#与旧-quarkus-扩展的能力对照)，本轮从应用实际使用的入口验收。已有的三个 Provider、事务缓存失效和框架事务都沿用现有实现。已完成的任务以勾选标记。行数用于控制单次 review，遇到新增的依赖行为时，先按[拆分规则](#如何控制每次-review-的大小)追加子项。
 
-**第一轮先看 L01、L02、L02a、L03。** 两个库各有 ID 为 7 的书，默认库书名为 `Catalog`，inventory 库为 `Stock`。从 CDI 注入两个 `ReactiveKSqlClient`，调用相同的 `findById(Book::class, 7L)`，应分别读到这两个书名。第二轮 DI01–DI05 再验证同库共享配置、跨库过滤器隔离。L04–L06 覆盖停用、外部事务和原生构建，作为语言接入的最终验收。
+**第一轮先看 L01、L02、L02a、L03。** 两个库各有 ID 为 7 的书，默认库书名为 `Catalog`，inventory 库为 `Stock`。从 CDI 注入两个 `MutinyKSqlClient`，调用相同的 `findById(Book::class, 7L)`，应分别读到这两个书名。第二轮 DI01–DI05 再验证同库共享配置、跨库过滤器隔离。L04–L06 覆盖停用、外部事务和原生构建，作为语言接入的最终验收。
 
 | 评审顺序 | 任务 | 这一组结束时可以验证什么 |
 | --- | --- | --- |
@@ -472,29 +472,35 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 ### L 语言与客户端注册
 
-接 K02、KT11。建议 `quarkus.jimmer-reactive.language` 全局生效，默认 `java`。选择 `kotlin` 时为每个活动数据源增加协程客户端，保留已有 Java 和 Mutiny Java 注入点。旧扩展按语言二选一，这里选择共用底层客户端，方便同一应用逐步迁移。Kotlin 的 Uni 入口见 MK。
+接 K02、KT11。`quarkus.jimmer-reactive.language` 是全局构建期配置，默认 `java`。选择 `kotlin` 时为每个活动数据源增加返回 Uni 的 Kotlin 客户端，保留已有 Java 注入点。L 阶段先提供 KSP 单投影、按 ID 读取、保存和外部连接绑定。后续按 KD、MK 对齐完整 DSL。协程客户端暂不纳入 Quarkus 注入。
 
 | 构建条件 | 应用应能观察到的结果 |
 | --- | --- |
 | 缺省或 `language=java` | 每个活动库可注入 `ReactiveJSqlClient` 和 `MutinyJSqlClient`，应用可省去 Kotlin 适配模块 |
-| `language=kotlin` 且已引入适配模块 | 同一库增加 `ReactiveKSqlClient`，共用已有连接管理器、Provider 和事务上下文 |
+| `language=kotlin` 且已引入适配模块 | 同一库增加 `MutinyKSqlClient`，共用已有连接管理器、Provider 和事务上下文 |
 | `language=kotlin` 但缺少适配模块 | 构建时指出配置键和缺失模块，避免到首次调用才出现类加载异常 |
 | `enabled=false` | 跳过托管客户端注册和 Kotlin 依赖检查 |
 
-- [ ] **L01 构建期识别语言**（35 + 60 = 95 行）\
+- [x] **L01 构建期识别语言**（35 + 60 = 95 行）\
   在 [JimmerReactiveBuildTimeConfig](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerReactiveBuildTimeConfig.java) 复用旧扩展 `LanguageConverter` 的规则。验证缺省、`JAVA`、`KoTlIn` 和非法值。非法值的诊断包含完整配置键与两个合法值。
-- [ ] **L02 隔离 Kotlin 可选依赖**（40 + 65 = 105 行）\
-  参照旧 `JimmerConfigProcessor` 检查应用运行时能否加载 `ReactiveKSqlClient`。启用 Kotlin 却缺依赖时，构建错误指出 `jimmer-reactive-sql-kotlin`。Java 模式和扩展停用时用不含该模块的应用启动，验证公共注册路径不会链接 Kotlin 适配类。
-- [ ] **L02a 建立 Kotlin 消费端夹具**（35 + 55 = 90 行）\
-  复用 [KSP Book 模型](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/model/Book.kt)，在带 Kotlin 模块的 Quarkus 测试应用里先手动包装注入的 Java 客户端，验证能读到 `Stock`。与 L02 的纯 Java 应用分开验证类路径，检查只有一份 SQL 实现。
-- [ ] **L03 按库注入协程客户端**（50 + 70 = 120 行）\
-  复用 [客户端注册](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) 的限定符和活动检查，将同库 Java 实例传给 [ReactiveKSqlClient](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKSqlClient.kt)。将 L02a 改为直接注入，完成开头的双库查询，记录每库 Builder 构建次数为 1。
-- [ ] **L04 验证可选客户端的生命周期**（10 + 90 = 100 行）\
+- [x] **L02 隔离 Kotlin 可选依赖**（40 + 65 = 105 行）\
+  参照旧 `JimmerConfigProcessor` 检查应用运行时能否加载 `ReactiveKMutableRootQuery`。启用 Kotlin 却缺依赖时，构建错误指出 `jimmer-reactive-sql-kotlin`。Java 模式和扩展停用时用不含该模块的应用启动，验证公共注册路径不会链接 Kotlin 适配类。
+- [x] **L02a 建立 Kotlin 消费端夹具**（35 + 55 = 90 行）\
+  复用 [KSP Book 模型](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/model/Book.kt)，用[独立的 Kotlin 应用](../quarkus-jimmer-reactive/integration-tests-kotlin/build.gradle.kts) 验证能读到 `Stock`。与 L02 的纯 Java 应用分开验证类路径，检查只有一份 SQL 实现。
+- [x] **L03 按库注入 Mutiny Kotlin 客户端**（50 + 70 = 120 行）\
+  复用 [客户端注册](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) 的限定符和活动检查，将同库 `MutinyJSqlClient` 传给 [MutinyKSqlClient](../quarkus-jimmer-reactive/runtime/src/main/kotlin/io/github/flynndi/jimmer/reactive/quarkus/MutinyKSqlClient.kt)。直接注入后完成双库查询，以每库独立的 Provider 创建次数确认没有重复装配。
+- [x] **L04 验证可选客户端的生命周期**（10 + 90 = 100 行）\
   覆盖仅具名池、池停用、Jimmer 客户端停用和 `enabled=false`。检查 CDI 的可解析性与活动状态，访问停用库不能创建默认池。即使应用带 Kotlin 模块，`language=java` 时也只注册 Java 入口。
-- [ ] **L05 验证 Kotlin 共享调用方事务**（10 + 95 = 105 行）\
+- [x] **L05 验证 Kotlin 共享调用方事务**（10 + 95 = 105 行）\
   在 `pool.withTransaction` 提供的连接上交替用 Java 与 Kotlin 的 `withConnection` 写后读。核对 PostgreSQL 会话、事务 ID 与外部回滚，再验证泄漏的 Kotlin 客户端访问失败。声明式 Uni 事务另见 MK04。
-- [ ] **L06 验证两种语言的原生构建**（30 + 75 = 105 行）\
+- [x] **L06 验证两种语言的原生构建**（30 + 75 = 105 行）\
   沿用 [K15 冒烟](#quarkus-native-image-冒烟)。先跑纯 Java 可执行文件，再在 Kotlin 模式注入具名客户端读取一条 KSP 实体。按实测补最小反射登记，记录构建参数及两次运行结果。
+
+**L 验收结果**　PostgreSQL 17.12 上，两个库的 ID 7 分别读到 `Catalog` 和 `Stock`。每个库的 Provider 仅创建一次。外部事务中 Kotlin 写入、Java 读回，回滚后查询为空。纯 Java 应用未包含 Kotlin SQL 模块，误配 `language=kotlin` 的带驱动应用在构建时报告缺失的模块。Kotlin 应用使用官方 `jimmer-sql-kotlin:0.12.6`，两种应用都只有响应式 SQL 实现。
+
+**同仓构建说明**　Quarkus BOM 管理的 Kotlin 标准库与反射库使用 2.4.20。为匹配 KSP 工程的 2.1.20 编译器，[Gradle 配置](../quarkus-jimmer-reactive/build.gradle.kts) 只调整 Kotlin 子项目编译和测试编译的版本，运行时仍跟随 BOM。Quarkus 将同仓可选适配模块当作可热加载项目，测试时扩展和适配模块可能分别加载 `ReactiveJSqlClient`。仅 Kotlin 测试应用使用 `%test.quarkus.test.flat-class-path=true`。独立 JVM 包和原生程序均在 prod 配置下执行，不使用该测试设置。
+
+**L 验收入口**　[语言转换](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/LanguageConfigTest.java) · [缺少适配模块](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/MissingKotlinModuleTest.java) · [注册和停用](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinClientRegistrationTest.kt) · [类路径、双库和回滚](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinClientTest.kt) · [原生验证](#quarkus-native-image-冒烟)
 
 ### DI 按数据源装配应用策略
 
@@ -538,7 +544,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 - [ ] **H03 接通 Quarkus 定制顺序**（50 + 65 = 115 行）\
   按「配置与默认值 → 本库 CDI 策略 → `Consumer<ReactiveJSqlClient.Builder>` → Customizer → 构建 → Initializer」记录调用轨迹。验证单库覆盖只影响本库，托管客户端使用同名事务池与缓存操作器。
 - [ ] **H04 接入 Kotlin 定制与初始化**（50 + 60 = 110 行）\
-  接 L03。在 Kotlin 模式让定制回调使用响应式 Builder、初始化回调使用同库协程客户端。检查回调次序、同一配置只应用一次，Java 模式无 Kotlin 链接依赖。
+  接 L03。在 Kotlin 模式让定制回调使用响应式 Builder、初始化回调使用同库 `MutinyKSqlClient`。检查回调次序、同一配置只应用一次，Java 模式无 Kotlin 链接依赖。
 - [ ] **H05 保存前补默认值**（45 + 65 = 110 行）\
   复用上游 `DraftPreProcessor` 的业务签名，在确定 `Shape` 前运行。保存一条未加载审计字段的实体，核对新增列、绑定值和返回对象，显式 null 与未加载分开处理，额外 SELECT 次数为 0。
 - [ ] **H06 批量与关联预处理**（50 + 65 = 115 行）\
@@ -792,7 +798,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 - [ ] **MK01 共享查询构造与执行**（45 + 60 = 105 行）\
   接 KD03–KD04。让 Kotlin 模块提供共同的查询构造与异步执行路径。协程端在终结处 `await`，Uni 端延迟启动 Stage。用 KT04a 的隐式子查询对比 SQL、参数和返回类型。
 - [ ] **MK02 注入并订阅 Kotlin 查询**（55 + 65 = 120 行）\
-  在 Kotlin 模式按库注册 `MutinyKSqlClient`。用 `executeQuery` 读取可空列，验证 `Uni<List<String?>>`。组装零借用，两次订阅各执行一次。纯 Java 应用可以省去 Kotlin 适配模块。
+  L03 已验证按库注册、可空列 `Uni<List<String?>>` 和每次订阅重建查询。继续用可计数的连接管理器验证组装零借用，两次订阅各执行一次，覆盖组装后才进入事务的场景。
 - [ ] **MK02a 用相同的 Kotlin 查询体分页**（50 + 65 = 115 行）\
   接 KD05。复用 KD02 的 `byName` 和设计文档的 `createQuery { … }.fetchPage(…)`。从同一 Uni 在两个租户上下文中订阅，断言参数和结果分别取自本次订阅，分页结果为 `Uni<Page<Book>>`。
 - [ ] **MK02b 查询终结方法对齐**（60 + 60 = 120 行）\
@@ -841,7 +847,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 Vert.x 模块和 Kotlin 消费模块都通过 `JIMMER_TEST_PG_URI` 选择独立测试库，密码可通过 `JIMMER_TEST_PG_PASSWORD` 单独提供。未配置 URI 时跳过真库用例，指定 `-PrequirePostgres` 时缺少 URI 会失败。连接信息有效时，每次均重新执行测试。S 阶段用例要求测试账号能创建 schema。每例建立随机命名的独立 schema，保留一条观察连接检查写入结果，结束后清理本例的 schema。
 
-Quarkus 扩展可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-tests:test`。可使用 Docker Dev Services，也可将 `QUARKUS_DATASOURCE_REACTIVE_URL`、`QUARKUS_DATASOURCE_USERNAME`、`QUARKUS_DATASOURCE_PASSWORD` 指向现有 PostgreSQL。双库用例的第二个库使用 `QUARKUS_DATASOURCE__INVENTORY__REACTIVE_URL`、`QUARKUS_DATASOURCE__INVENTORY__USERNAME`、`QUARKUS_DATASOURCE__INVENTORY__PASSWORD`，两个 URL 的数据库名须不同。用例使用会话临时表验证连接池隔离。
+Quarkus 扩展可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-tests:test :quarkus-jimmer-reactive:integration-tests-kotlin:test`。可使用 Docker Dev Services，也可将 `QUARKUS_DATASOURCE_REACTIVE_URL`、`QUARKUS_DATASOURCE_USERNAME`、`QUARKUS_DATASOURCE_PASSWORD` 指向现有 PostgreSQL。双库用例的第二个库使用 `QUARKUS_DATASOURCE__INVENTORY__REACTIVE_URL`、`QUARKUS_DATASOURCE__INVENTORY__USERNAME`、`QUARKUS_DATASOURCE__INVENTORY__PASSWORD`，两个 URL 的数据库名须不同。用例使用会话临时表验证连接池隔离。
 
 在项目根目录运行以下命令可用 Docker 创建一次性测试库。端口仅绑定本机，退出子 Shell 时删除容器。
 
@@ -884,6 +890,19 @@ QUARKUS_JIMMER_REACTIVE_MUTATION_TRANSACTION_REQUIRED=true \
 ```
 
 PostgreSQL 17.12 上，原生进程在事务中调用模型指定的主键生成器，使用生成的 Table 读回 ID 301，并由临时字段 Resolver 计算 `entry-301`，收到预期异常后，观察连接查到零行。程序清理本次创建的 schema，输出 `Native generated-model query and PostgreSQL rollback passed` 并以 0 退出。用例覆盖 Java APT 模型、按类创建的 Provider 策略和响应式临时字段。扩展登记实体清单及模型反射信息，将 Jimmer 的可选 JSON 探测延后到运行时，内存行适配器无需注册 `ResultSet` 动态代理。[原生元数据](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveNativeProcessor.java)
+
+**L06 · Kotlin 具名客户端**　使用上面的 GraalVM 和 `QUARKUS_DATASOURCE__INVENTORY__*` 环境变量。测试应用配置 inventory 池大小为 1，用临时表验证 KSP 实体查询和属性投影使用同一库。[原生入口](../quarkus-jimmer-reactive/integration-tests-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinNativeSmoke.kt)
+
+```sh
+./gradlew :quarkus-jimmer-reactive:integration-tests-kotlin:quarkusBuild \
+  -Dquarkus.native.enabled=true -Dquarkus.package.jar.enabled=false \
+  -Dquarkus.package.main-class=kotlin-smoke \
+  -Dquarkus.native.additional-build-args=-Ob,-J-XX:ActiveProcessorCount=4 \
+  -Dquarkus.native.native-image-xmx=6g
+./quarkus-jimmer-reactive/integration-tests-kotlin/build/integration-tests-kotlin-0.1-preview-runner
+```
+
+两个原生程序均已在 macOS arm64 上连接 PostgreSQL 17.12 并以 0 退出。Kotlin 程序读取 `Book(7)` 并投影书名，输出 `Native Kotlin KSP entity and projection queries passed on inventory`。同一入口通过 `-Dquarkus.package.main-class=kotlin-smoke` 构建 JVM 包后也已运行通过。扩展为 KSP 登记 `Draft$$.INSTANCE`、`getType()` 和存在时的 `$DefaultImpls`，由测试应用的 `quarkus-kotlin` 扩展提供通用反射资源。
 
 ### Review 记录
 

@@ -2,11 +2,11 @@ package io.github.flynndi.jimmer.reactive.kt
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient
+import io.github.flynndi.jimmer.reactive.kt.runtime.executeKQuery
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.future.future
 import kotlinx.coroutines.supervisorScope
-import org.babyfish.jimmer.meta.ImmutableType
 import org.babyfish.jimmer.sql.ast.Selection
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult
 import org.babyfish.jimmer.sql.fetcher.Fetcher
@@ -31,9 +31,7 @@ class ReactiveKSqlClient(javaClient: ReactiveJSqlClient) {
     suspend fun <E : Any, R> executeQuery(
         entityType: KClass<E>,
         block: ReactiveKMutableRootQuery<E>.() -> Selection<R>
-    ): List<R> = client.executeQuery(ImmutableType.get(entityType.java)) { query ->
-        ReactiveKMutableRootQuery<E>(query).block()
-    }.await()
+    ): List<R> = client.executeKQuery(entityType, block).await()
 
     suspend fun <E : Any> findById(type: KClass<E>, id: Any): E? =
         client.findById(type.java, id).await()

@@ -45,6 +45,8 @@ class ReactiveClientTest extends BookTestSupport {
         String tableClass = Table.class.getName().replace('.', '/') + ".class";
         assertEquals(1, Collections.list(loader.getResources(tableClass)).size());
         assertNull(loader.getResource("org/babyfish/jimmer/sql/JSqlClient.class"));
+        assertNull(loader.getResource("io/github/flynndi/jimmer/reactive/kt/ReactiveKMutableRootQuery.class"));
+        assertNull(loader.getResource("org/babyfish/jimmer/sql/kt/ast/table/KNonNullTable.class"));
 
         assertEquals("original", await(client.findById(Book.class, 1L)).name());
         var book = BookTable.$;

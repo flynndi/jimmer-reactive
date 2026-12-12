@@ -22,5 +22,6 @@ include(
     "jimmer-reactive-sql-test:jimmer-reactive-sql-test-kotlin",
     "quarkus-jimmer-reactive:deployment",
     "quarkus-jimmer-reactive:runtime",
-    "quarkus-jimmer-reactive:integration-tests"
+    "quarkus-jimmer-reactive:integration-tests",
+    "quarkus-jimmer-reactive:integration-tests-kotlin"
 )

@@ -3,10 +3,13 @@ package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyKSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveBuildTimeConfig;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveBuildTimeConfig.Language;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveConfig;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveResource;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.MutinyJSqlClientCreator;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.MutinyKSqlClientCreator;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveSqlClientCreator;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.cache.ReactiveCacheFlusherImpl;
@@ -19,6 +22,7 @@ import io.quarkus.arc.deployment.AdditionalBeanBuildItem;
 import io.quarkus.arc.deployment.SyntheticBeanBuildItem;
 import io.quarkus.arc.deployment.ValidationPhaseBuildItem.ValidationErrorBuildItem;
 import io.quarkus.arc.deployment.ValidationPhaseBuildItem;
+import io.quarkus.bootstrap.classloading.QuarkusClassLoader;
 import io.quarkus.datasource.common.runtime.DatabaseKind;
 import io.quarkus.deployment.annotations.BuildProducer;
 import io.quarkus.deployment.annotations.BuildStep;
@@ -29,6 +33,7 @@ import io.quarkus.gizmo2.desc.MethodDesc;
 import io.quarkus.reactive.datasource.deployment.ReactiveDataSourceBuildUtil;
 import io.quarkus.reactive.datasource.spi.ReactiveDataSourceBuildItem;
 import io.quarkus.reactive.transaction.runtime.ReactiveResource;
+import io.quarkus.runtime.configuration.ConfigurationException;
 import io.vertx.core.Vertx;
 import io.vertx.sqlclient.Pool;
 import jakarta.enterprise.inject.AmbiguousResolutionException;
@@ -36,6 +41,7 @@ import jakarta.enterprise.inject.Default;
 import jakarta.enterprise.inject.spi.DeploymentException;
 import jakarta.inject.Singleton;
 import java.util.List;
+import java.util.Set;
 import org.jboss.jandex.AnnotationInstance;
 import org.jboss.jandex.ClassType;
 import org.jboss.jandex.ParameterizedType;
@@ -45,6 +51,19 @@ class JimmerReactiveProcessor {
     @BuildStep
     FeatureBuildItem feature() {
         return new FeatureBuildItem("jimmer-reactive");
+    }
+
+    @BuildStep
+    ValidationErrorBuildItem validateLanguage(JimmerReactiveBuildTimeConfig config) {
+        if (config.enabled() && config.language() == Language.KOTLIN &&
+                !QuarkusClassLoader.isClassPresentAtRuntime("io.github.flynndi.jimmer.reactive.kt.ReactiveKMutableRootQuery")) {
+            return new ValidationErrorBuildItem(new ConfigurationException(
+                    "quarkus.jimmer-reactive.language=kotlin requires io.github.flynndi:jimmer-reactive-sql-kotlin. " +
+                            "Add it to your application using the same version as the extension.",
+                    Set.of("quarkus.jimmer-reactive.language")
+            ));
+        }
+        return null;
     }
 
     @BuildStep
@@ -94,6 +113,12 @@ class JimmerReactiveProcessor {
                     .addInjectionPoint(ClassType.create(ReactiveJSqlClient.class), qualifier)
                     .creator(MutinyJSqlClientCreator.class)
                     .done());
+            if (config.language() == Language.KOTLIN) {
+                beans.produce(clientBean(MutinyKSqlClient.class, name)
+                        .addInjectionPoint(ClassType.create(MutinyJSqlClient.class), qualifier)
+                        .creator(MutinyKSqlClientCreator.class)
+                        .done());
+            }
         }
     }
 

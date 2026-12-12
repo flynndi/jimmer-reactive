@@ -43,14 +43,28 @@ final class JimmerReactiveNativeProcessor {
         var index = combined.getIndex();
         for (var draft : index.getAllKnownSubinterfaces(DotName.createSimple(Draft.class))) {
             String name = draft.name().toString();
-            var producer = index.getClassByName(name + "$Producer");
-            if (!name.endsWith("Draft") || producer == null || producer.field("TYPE") == null) {
+            if (!name.endsWith("Draft")) {
                 continue;
             }
             String model = name.substring(0, name.length() - "Draft".length());
-            // ImmutableType discovers the nested Producer and reads TYPE; ImmutableProp resolves model getters.
+            // ImmutableType reads Producer.TYPE for APT and calls $.INSTANCE.getType() for KSP.
+            var producer = index.getClassByName(name + "$Producer");
+            if (producer != null && producer.field("TYPE") != null) {
+                fields.produce(new ReflectiveFieldBuildItem(producer.field("TYPE")));
+            } else {
+                var singleton = index.getClassByName(name + "$$");
+                if (singleton == null || singleton.field("INSTANCE") == null || singleton.method("getType") == null) {
+                    continue;
+                }
+                fields.produce(new ReflectiveFieldBuildItem(singleton.field("INSTANCE")));
+                methods.produce(new ReflectiveMethodBuildItem(singleton.method("getType")));
+                // Kotlin can store property annotations on synthetic methods in DefaultImpls.
+                String defaults = model + "$DefaultImpls";
+                if (index.getClassByName(defaults) != null) {
+                    types.produce(ReflectiveClassBuildItem.builder(defaults).constructors(false).methods().build());
+                }
+            }
             types.produce(ReflectiveClassBuildItem.builder(name).constructors(false).build());
-            fields.produce(new ReflectiveFieldBuildItem(producer.field("TYPE")));
             types.produce(ReflectiveClassBuildItem.builder(model).constructors(false).methods().build());
             for (String suffix : List.of("Table", "TableEx")) {
                 var table = index.getClassByName(model + suffix);

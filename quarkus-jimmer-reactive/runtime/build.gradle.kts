@@ -1,5 +1,6 @@
 plugins {
     `java-library`
+    alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.quarkus.extension)
 }
 
@@ -12,6 +13,7 @@ dependencies {
     api(platform(libs.quarkus.bom))
     api(project(":jimmer-reactive-sql"))
     api(libs.mutiny)
+    compileOnly(project(":jimmer-reactive-sql-kotlin"))
     implementation(project(":jimmer-reactive-vertx"))
     implementation(libs.quarkus.reactive.datasource)
     implementation(libs.quarkus.reactive.transactions)

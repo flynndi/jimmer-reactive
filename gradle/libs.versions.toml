@@ -38,6 +38,7 @@ mutiny = { module = "io.smallrye.reactive:mutiny" }
 quarkus-bom = { module = "io.quarkus.platform:quarkus-bom", version.ref = "quarkus" }
 quarkus-junit = { module = "io.quarkus:quarkus-junit" }
 quarkus-junit-internal = { module = "io.quarkus:quarkus-junit-internal" }
+quarkus-kotlin = { module = "io.quarkus:quarkus-kotlin" }
 quarkus-reactive-datasource = { module = "io.quarkus:quarkus-reactive-datasource" }
 quarkus-reactive-datasource-deployment = { module = "io.quarkus:quarkus-reactive-datasource-deployment" }
 quarkus-reactive-pg-client = { module = "io.quarkus:quarkus-reactive-pg-client" }
