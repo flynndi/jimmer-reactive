@@ -328,6 +328,11 @@ public class FilterManager implements Filters {
         return false;
     }
 
+    // A derived client with disabled filters still shares the original client's cache regions.
+    public boolean hasConfiguredFilters() {
+        return !allFilters.isEmpty();
+    }
+
     public boolean hasUserFilters() {
         return !filterMap.isEmpty();
     }
@@ -708,6 +713,14 @@ public class FilterManager implements Filters {
                     "filters=" + filters +
                     '}';
         }
+    }
+
+    /** Empty parameters can still describe different enabled filter sets. */
+    public static List<String> cacheFilterTypes(@Nullable Filter<?> filter) {
+        if (!(filter instanceof ExportedCacheableFilter exported)) return List.of();
+        return exported.filters.stream().map(f ->
+                (f instanceof FilterWrapper wrapper ? wrapper.getFilterType() : f.getClass()).getName()
+        ).toList();
     }
 
     private static class ExportedCacheableFilter implements CacheableFilter<Props>, Exported {

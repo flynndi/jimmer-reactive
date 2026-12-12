@@ -117,15 +117,16 @@ record ReactiveAssociationsImpl(
             // Resolve every ID and SQL parameter before any part of a replacement can run.
             var operator = new ReactiveMiddleTableOperator(client, type, reversed);
             var sql = operator.render(pairs, delete, ignoreConflict, deleteUnnecessary);
-            return execution.onMutationConnection(existing, statements -> {
-                statements.checkTransaction(client.isMutationTransactionRequired());
-                CompletionStage<Integer> count = CompletableFuture.completedFuture(0);
-                for (var statement : sql) {
-                    count = count.thenCompose(total -> statement.apply(statements)
-                            .thenApply(changed -> Math.addExact(total, changed)));
-                }
-                return count;
-            });
+            return execution.onConnection(existing, current ->
+                    current.mutateObserved(client, operator.observedProperty(), statements -> {
+                        statements.checkTransaction(client.isMutationTransactionRequired());
+                        CompletionStage<Integer> count = CompletableFuture.completedFuture(0);
+                        for (var statement : sql) {
+                            count = count.thenCompose(total -> statement.apply(statements)
+                                    .thenApply(changed -> Math.addExact(total, changed)));
+                        }
+                        return count;
+                    }));
         } catch (RuntimeException ex) {
             return CompletableFuture.failedFuture(ex);
         }

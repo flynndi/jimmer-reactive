@@ -50,7 +50,8 @@ final class TransientValues {
             Object fallback = resolved.keySet().containsAll(ids) ? null : typed.getDefaultValue();
             var values = new LinkedHashMap<Object, Object>();
             for (Object id : ids) {
-                values.put(id, resolved.getOrDefault(id, fallback));
+                var value = resolved.getOrDefault(id, fallback);
+                values.put(id, value instanceof List<?> list ? list.stream().toList() : value);
             }
             return values;
         });
@@ -82,12 +83,14 @@ final class TransientValues {
         return targets.thenApply(rows -> {
             var byId = new HashMap<Object, Object>();
             for (Object entity : rows) byId.put(Ids.idOf((ImmutableSpi) entity), entity);
-            values.replaceAll((id, value) -> {
+            // Keep the cached resolver values as IDs, independent of the requested projection.
+            var loaded = new LinkedHashMap<>(values);
+            loaded.replaceAll((id, value) -> {
                 if (!list) return byId.get(value);
                 if (value == null) return List.of();
                 return ((List<?>) value).stream().map(byId::get).filter(Objects::nonNull).toList();
             });
-            return values;
+            return loaded;
         });
     }
 }

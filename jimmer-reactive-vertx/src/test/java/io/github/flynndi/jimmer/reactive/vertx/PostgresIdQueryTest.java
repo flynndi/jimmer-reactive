@@ -2,6 +2,10 @@ package io.github.flynndi.jimmer.reactive.vertx;
 
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
+import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.exception.EmptyResultException;
 import org.babyfish.jimmer.sql.filter.Filter;
@@ -58,6 +62,32 @@ class PostgresIdQueryTest extends PostgresTestSupport {
                     bindings.add(args);
                     return ReactiveExecutor.DEFAULT.select(connection, sql, args);
                 }).build();
+    }
+
+    @Test
+    void cachedRowsRespectImplicitCollectionVisibilityAndBypassCrossTableSqlFormulas() throws Exception {
+        for (String sql : SETUP) await(pool.query(sql).execute());
+        var cache = new TestCache();
+        var client = ReactiveJSqlClient.newBuilder().setDialect(new PostgresDialect())
+                .setEntityManager(new EntityManager(Department.class, Employee.class))
+                .setConnectionManager(VertxReactiveConnection.manager(pool))
+                .setCacheFactory(new ReactiveCacheFactory() {
+                    @Override public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
+                        return type.getJavaClass() == Department.class ? cache : null;
+                    }
+                }).build();
+        await(client.findById(Department.class, 1L));
+        var row = await(client.findById(DepartmentFetcher.$.employeeIds(), 1L));
+        assertEquals(Set.of(10L, 11L), Set.copyOf(row.employeeIds()));
+        assertTrue(((ImmutableSpi) row).__isVisible("employeeIds"));
+        assertFalse(((ImmutableSpi) row).__isVisible("employees"));
+        assertEquals(1, cache.writes);
+
+        var counts = DepartmentFetcher.$.employeeCount();
+        assertEquals(3L, await(client.findById(counts, 1L)).employeeCount());
+        await(pool.query("update pg_temp.employee set department_id = 4 where id = 10").execute());
+        assertEquals(2L, await(client.findById(counts, 1L)).employeeCount());
+        assertEquals(2, cache.reads);
     }
 
     @Test

@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
-/** Per-level row positions, in first-seen key order. Null foreign keys need no query. */
+/** Positions by owner ID for property caches and collections, or by FK for direct reference loads. */
 final class AssociationIndex {
 
     private final FetchTarget fetch;
@@ -20,6 +20,10 @@ final class AssociationIndex {
     private final Map<Object, List<Integer>> positions = new LinkedHashMap<>();
 
     AssociationIndex(FetchTarget fetch, List<?> rows) {
+        this(fetch, rows, false);
+    }
+
+    AssociationIndex(FetchTarget fetch, List<?> rows, boolean byOwner) {
         this.fetch = fetch;
         this.rows = rows;
         var prop = fetch.field().getProp();
@@ -28,7 +32,7 @@ final class AssociationIndex {
             if (row == null) {
                 continue;
             }
-            Object key = prop.isColumnDefinition()
+            Object key = !byOwner && prop.isColumnDefinition()
                     ? Ids.idOf((ImmutableSpi) row.__get(prop.getId()))
                     : Ids.idOf(row);
             if (key != null) {

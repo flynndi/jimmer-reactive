@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerExecutionBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerLanguageBeans;
@@ -18,6 +19,7 @@ import io.quarkus.reactive.datasource.runtime.ReactiveDataSourceUtil;
 import io.smallrye.config.Config;
 import io.vertx.sqlclient.Pool;
 import jakarta.enterprise.util.TypeLiteral;
+import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
 import org.babyfish.jimmer.sql.meta.DefaultDatabaseSchemaStrategy;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 
@@ -52,6 +54,13 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
             context.getInjectedReference(JimmerReactiveBuildTimeConfig.class).dataSources().get(name)
                     .triggerType().ifPresent(builder::setTriggerType);
             builder.addInitializers(QuarkusEventDispatcher.initializer(beans));
+            if (config.transactionCache().enabled()) {
+                var factory = beans.optional(ReactiveCacheFactory.class);
+                if (factory != null) builder.setCacheFactory(name, factory);
+                var callbacks = beans.matching(CacheAbandonedCallback.class);
+                if (callbacks.isEmpty()) callbacks.add(CacheAbandonedCallback.log());
+                builder.addCacheAbandonedCallbacks(callbacks);
+            }
             JimmerMetadataBeans.configure(beans, builder, config);
             JimmerProviderBeans.configure(beans, builder);
             context.getInjectedReference(JimmerLanguageBeans.class).configure(beans, builder);

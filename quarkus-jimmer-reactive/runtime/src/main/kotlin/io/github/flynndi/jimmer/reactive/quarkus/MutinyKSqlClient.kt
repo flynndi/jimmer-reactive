@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches
 import io.github.flynndi.jimmer.reactive.kt.ReactiveKMutableRootQuery
 import io.github.flynndi.jimmer.reactive.kt.ReactiveKSaveCommandDsl
 import io.github.flynndi.jimmer.reactive.kt.runtime.KotlinFilters
@@ -15,6 +16,9 @@ import kotlin.reflect.KClass
 
 /** Kotlin DSL over the same data source and transaction as the injected Java client. */
 class MutinyKSqlClient(private val client: MutinyJSqlClient) {
+
+    val caches: ReactiveCaches
+        get() = client.caches
 
     fun filters(block: KFilterDsl.() -> Unit): MutinyKSqlClient {
         val derived = client.filters(KotlinFilters.configure(block))

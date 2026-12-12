@@ -2,6 +2,7 @@ package io.github.flynndi.jimmer.reactive.cache;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.impl.DeferredJsonCodec;
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -11,6 +12,9 @@ import org.jspecify.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /** PostgreSQL transaction log for asynchronous cache invalidation. Each connection and transaction belongs to the caller. */
@@ -26,7 +30,7 @@ public final class ReactiveTransactionCacheOperator {
     private final String table;
     private final int batchSize;
     private final ReactiveCacheInvalidator invalidator;
-    private final @Nullable JsonCodec<?> jsonCodec;
+    private final JsonCodec<?> jsonCodec;
 
     public ReactiveTransactionCacheOperator(@Nullable String schema, int batchSize, ReactiveCacheInvalidator invalidator) {
         this(DEFAULT_DATA_SOURCE, schema, batchSize, invalidator, null);
@@ -54,7 +58,11 @@ public final class ReactiveTransactionCacheOperator {
         table = schema == null || schema.isEmpty() ? TABLE_NAME : schema + "." + TABLE_NAME;
         this.batchSize = batchSize;
         this.invalidator = Objects.requireNonNull(invalidator, "invalidator");
-        this.jsonCodec = jsonCodec;
+        this.jsonCodec = jsonCodec != null ? jsonCodec : new DeferredJsonCodec();
+    }
+
+    public String getDataSource() {
+        return dataSource;
     }
 
     /** Run in a dedicated transaction at startup, then commit before the first writer or consumer. */
@@ -77,6 +85,72 @@ public final class ReactiveTransactionCacheOperator {
         return connection.update(sql, List.of(dataSource)).thenApply(ignored -> null);
     }
 
+    /**
+     * Collect keys from a single command with complete transaction events. An ID property
+     * identifies an object cache, an association property identifies its owner cache.
+     */
+    public CompletionStage<Integer> recordChanges(
+            ReactiveConnection connection, BooleanSupplier cancelled,
+            Function<BiConsumer<ImmutableProp, Object>, CompletionStage<Integer>> work
+    ) {
+        if (!connection.isTransactionActive()) return noTransaction();
+        var sql = marked(connection, "insert into " + table,
+                " (data_source) values (?) returning id, pg_current_xact_id()::text");
+        return connection.select(sql, List.of(dataSource)).thenCompose(result -> {
+            var marker = result.rows().getFirst();
+            var changes = new LinkedHashMap<ImmutableProp, Set<Object>>();
+            return work.apply((prop, key) -> changes.computeIfAbsent(prop, p -> new LinkedHashSet<>()).add(key))
+                    .thenCompose(count -> {
+                        if (cancelled.getAsBoolean() || !connection.isTransactionActive()) {
+                            return CompletableFuture.completedFuture(count);
+                        }
+                        if (changes.isEmpty()) {
+                            // An observed no-op, e.g. ON CONFLICT DO NOTHING, has no keys to invalidate.
+                            return count == 0 ? removeMarker(connection, marker).thenApply(ignored -> count) :
+                                    CompletableFuture.completedFuture(count);
+                        }
+                        return replaceMarker(connection, marker, changes, cancelled).thenApply(ignored -> count);
+                    });
+        });
+    }
+
+    private CompletionStage<Void> replaceMarker(
+            ReactiveConnection connection, ReactiveResultSet.Row marker,
+            Map<ImmutableProp, Set<Object>> changes, BooleanSupplier cancelled
+    ) {
+        var args = new ArrayList<Object>();
+        try {
+            for (var entry : changes.entrySet()) {
+                var prop = entry.getKey();
+                var type = prop.getDeclaringType();
+                args.add(dataSource);
+                args.add(type.getJavaClass().getName());
+                args.add(prop.isId() ? null : prop.getName());
+                args.add(encodeKeys(type, entry.getValue()));
+            }
+        } catch (Exception unavailable) {
+            // Optional JSON support or a custom ID codec may be absent. Keep the original marker.
+            return CompletableFuture.completedFuture(null);
+        }
+        if (cancelled.getAsBoolean() || !connection.isTransactionActive()) return CompletableFuture.completedFuture(null);
+        String insert = marked(connection, "insert into " + table,
+                " (data_source, entity_type, property_name, keys_json) values " +
+                        String.join(", ", Collections.nCopies(changes.size(), "(?, ?, ?, ?)")));
+        return connection.update(insert, args).thenCompose(inserted -> {
+            if (inserted != changes.size() || cancelled.getAsBoolean() || !connection.isTransactionActive()) {
+                return CompletableFuture.completedFuture(null);
+            }
+            return removeMarker(connection, marker);
+        });
+    }
+
+    private CompletionStage<Void> removeMarker(ReactiveConnection connection, ReactiveResultSet.Row marker) {
+        // Only this command owns the marker. A cancelled caller could already have ended the transaction.
+        return connection.update(marked(connection, "delete from " + table,
+                        " where data_source = ? and id = ? and pg_current_xact_id()::text = ?"),
+                List.of(dataSource, marker.get(0), marker.get(1))).thenApply(count -> null);
+    }
+
     public CompletionStage<Void> deleteAll(ReactiveConnection connection, ImmutableType type,
                                            Collection<?> ids, @Nullable String reason) {
         return recordKeys(connection, type, null, ids, reason);
@@ -92,12 +166,7 @@ public final class ReactiveTransactionCacheOperator {
         if (ids.isEmpty()) return CompletableFuture.completedFuture(null);
         if (!connection.isTransactionActive()) return noTransaction();
         try {
-            var keyType = Classes.boxTypeOf(type.getIdProp().getElementClass());
-            var keys = new LinkedHashSet<>(ids);
-            if (!keys.stream().allMatch(keyType::isInstance)) {
-                throw new IllegalArgumentException("Expected " + keyType.getTypeName() + " cache keys for " + type);
-            }
-            String json = codec().writer().writeAsString(keys);
+            String json = encodeKeys(type, new LinkedHashSet<>(ids));
             var sql = marked(connection, "insert into " + table,
                     " (data_source, entity_type, property_name, keys_json, reason) values (?, ?, ?, ?, ?)");
             return connection.update(sql, Arrays.asList(dataSource, type.getJavaClass().getName(),
@@ -140,12 +209,11 @@ public final class ReactiveTransactionCacheOperator {
         }
         var groups = new LinkedHashMap<Target, Set<Object>>();
         try {
-            var codec = codec();
             for (var row : rows) {
                 var type = ImmutableType.get(Class.forName((String) row.get(1), false,
                         Thread.currentThread().getContextClassLoader()));
                 var prop = row.get(2) != null ? type.getProp((String) row.get(2)) : null;
-                var keys = codec.readerForListOf(type.getIdProp().getElementClass()).read((String) row.get(3));
+                var keys = jsonCodec.readerForListOf(type.getIdProp().getElementClass()).read((String) row.get(3));
                 var target = new Target(type, prop, (String) row.get(4));
                 groups.computeIfAbsent(target, it -> new LinkedHashSet<>()).addAll(keys);
             }
@@ -163,8 +231,12 @@ public final class ReactiveTransactionCacheOperator {
 
     private record Target(ImmutableType type, @Nullable ImmutableProp prop, @Nullable String reason) {}
 
-    private JsonCodec<?> codec() {
-        return jsonCodec != null ? jsonCodec : JsonCodec.jsonCodec();
+    private String encodeKeys(ImmutableType type, Set<?> keys) throws Exception {
+        var keyType = Classes.boxTypeOf(type.getIdProp().getElementClass());
+        if (!keys.stream().allMatch(keyType::isInstance)) {
+            throw new IllegalArgumentException("Expected " + keyType.getTypeName() + " cache keys for " + type);
+        }
+        return jsonCodec.writer().writeAsString(keys);
     }
 
     private static String marked(ReactiveConnection connection, String prefix, String suffix) {

@@ -40,7 +40,7 @@ public non-sealed interface ReactiveJSqlClientImplementor extends ReactiveJSqlCl
     );
 
     CompletionStage<Map<Object, Object>> resolveTransient(
-            Field field, List<Object> ids, ReactiveConnection connection, BooleanSupplier cancelled
+            Field field, List<Object> ids, ReactiveConnection connection, BooleanSupplier cancelled, boolean cacheable
     );
     <SE, ST extends TableEx<SE>, TE, TT extends TableEx<TE>>
     MutableSubQuery createAssociationSubQuery(AssociationTable<SE, ST, TE, TT> table);

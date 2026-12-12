@@ -9,9 +9,11 @@ import org.babyfish.jimmer.sql.event.AssociationEvent;
 import org.babyfish.jimmer.sql.event.AssociationListener;
 import org.babyfish.jimmer.sql.event.EntityEvent;
 import org.babyfish.jimmer.sql.event.EntityListener;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 final class ReactiveTriggersImpl implements ReactiveTriggers {
@@ -19,11 +21,23 @@ final class ReactiveTriggersImpl implements ReactiveTriggers {
     private record Registration<K, L>(K key, L listener) {}
 
     private final boolean transaction;
-    private final List<Registration<ImmutableType, EntityListener<?>>> entities = new CopyOnWriteArrayList<>();
-    private final List<Registration<ImmutableProp, AssociationListener>> associations = new CopyOnWriteArrayList<>();
+    private final List<Registration<ImmutableType, EntityListener<?>>> entities;
+    private final List<Registration<ImmutableProp, AssociationListener>> associations;
+    private final @Nullable BiConsumer<ImmutableProp, Object> cacheKeys;
 
     ReactiveTriggersImpl(boolean transaction) {
         this.transaction = transaction;
+        entities = new CopyOnWriteArrayList<>();
+        associations = new CopyOnWriteArrayList<>();
+        cacheKeys = null;
+    }
+
+    // Only the current command sees this collector. Never register it on the shared client.
+    ReactiveTriggersImpl(ReactiveTriggersImpl source, BiConsumer<ImmutableProp, Object> cacheKeys) {
+        transaction = source.transaction;
+        entities = source.entities;
+        associations = source.associations;
+        this.cacheKeys = cacheKeys;
     }
 
     @Override
@@ -92,6 +106,7 @@ final class ReactiveTriggersImpl implements ReactiveTriggers {
     public void fireEntityTableChange(Object oldRow, Object newRow, Object reason) {
         if (oldRow == null && newRow == null) return;
         var event = new EntityEvent<>((ImmutableSpi) oldRow, (ImmutableSpi) newRow, reason);
+        if (cacheKeys != null) cacheKeys.accept(event.getImmutableType().getIdProp(), event.getId());
         if (transaction && event.getType() == EntityEvent.Type.UPDATE &&
                 event.getImmutableType().getSelectableProps().values().stream().noneMatch(event::isChanged)) return;
         var delivery = new Delivery();
@@ -100,7 +115,7 @@ final class ReactiveTriggersImpl implements ReactiveTriggers {
                 delivery.notify(((EntityListener<ImmutableSpi>) registration.listener)::onChange, event);
             }
         }
-        if (!associations.isEmpty()) {
+        if (cacheKeys != null || !associations.isEmpty()) {
             for (var prop : event.getImmutableType().getSelectableReferenceProps().values()) {
                 var changed = event.getChangedRef(prop);
                 if (changed != null) {
@@ -148,6 +163,7 @@ final class ReactiveTriggersImpl implements ReactiveTriggers {
         private Throwable failure;
 
         void association(ImmutableProp prop, Object source, Object oldId, Object newId, Object reason) {
+            if (cacheKeys != null) cacheKeys.accept(prop, source);
             AssociationEvent event = null;
             for (var registration : associations) {
                 if (registration.key == null || registration.key.equals(prop)) {

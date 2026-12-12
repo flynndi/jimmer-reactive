@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
 import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
 import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
@@ -57,6 +58,7 @@ import jakarta.inject.Singleton;
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.sql.DraftInterceptor;
 import org.babyfish.jimmer.sql.DraftPreProcessor;
+import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
 import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.filter.Filter;
@@ -139,6 +141,7 @@ class JimmerReactiveProcessor {
                     .addInjectionPoint(ClassType.create(JimmerReactiveConfig.class))
                     .addInjectionPoint(pool, qualifier)
                     .addInjectionPoint(ParameterizedType.create(InjectableInstance.class, ClassType.create(ReactiveCacheInvalidator.class)), qualifier)
+                    .addInjectionPoint(ParameterizedType.create(InjectableInstance.class, ClassType.create(ReactiveJSqlClient.class)), qualifier)
                     .creator(ReactiveCacheFlusherCreator.class)
                     .done());
             beans.produce(clientBean(ReactiveJSqlClient.class, name)
@@ -186,6 +189,7 @@ class JimmerReactiveProcessor {
                 ReactiveTransientResolver.class, AopProxyProvider.class, ScalarProvider.class, EntityManager.class,
                 DatabaseSchemaStrategy.class, DatabaseNamingStrategy.class, MetaStringResolver.class, Dialect.class,
                 ReactiveExecutor.class, SqlFormatter.class, JsonCodec.class, ReactiveExceptionTranslator.class,
+                ReactiveCacheFactory.class, CacheAbandonedCallback.class,
                 DraftPreProcessor.class, DraftInterceptor.class,
                 kotlin ? MutinyKCustomizer.class : ReactiveCustomizer.class,
                 kotlin ? MutinyKInitializer.class : ReactiveInitializer.class));

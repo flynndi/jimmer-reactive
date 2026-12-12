@@ -3,10 +3,13 @@ package io.github.flynndi.jimmer.reactive.impl;
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
+import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.ast.impl.mutation.GeneratedIds;
 import org.babyfish.jimmer.sql.ast.impl.mutation.InsertPlan;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
+import org.babyfish.jimmer.sql.filter.impl.FilterManager;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
@@ -16,11 +19,18 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionStage;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** All statements of one operation share the same connection and cancellation signal. */
 record StatementExecution(ReactiveConnection connection, ReactiveExecutor executor, BooleanSupplier cancelled,
-                          @Nullable ReactiveSqlLog log, @Nullable FailureTranslation translation) {
+                          @Nullable ReactiveSqlLog log, @Nullable FailureTranslation translation,
+                          @Nullable ReactiveTriggersImpl cacheTriggers) {
+
+    StatementExecution(ReactiveConnection connection, ReactiveExecutor executor, BooleanSupplier cancelled,
+                       @Nullable ReactiveSqlLog log, @Nullable FailureTranslation translation) {
+        this(connection, executor, cancelled, log, translation, null);
+    }
 
     // Investigation must preserve the failed write as the translator's SQL, including for UNION plans.
     StatementExecution forInvestigation() {
@@ -36,6 +46,38 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
             checkCancelled();
             return work.get();
         });
+    }
+
+    CompletionStage<Integer> mutateObserved(
+            ReactiveJSqlClientImplementor client, @Nullable ImmutableProp source,
+            Function<StatementExecution, CompletionStage<Integer>> work
+    ) {
+        checkCancelled();
+        var operator = client.getTransactionCacheOperator();
+        if (operator == null || source == null || client.getCaches().isEmpty() || client.getCaches().hasResolverCaches() ||
+                !(client.getFilters() instanceof FilterManager filters) || filters.hasConfiguredFilters() ||
+                !(client.getTriggers(true) instanceof ReactiveTriggersImpl triggers) || !keysKnown(client, source)) {
+            return mutate(client, () -> work.apply(this));
+        }
+        return operator.recordChanges(connection, cancelled, keys -> {
+            checkCancelled();
+            return work.apply(new StatementExecution(connection, executor, cancelled, log, translation,
+                    new ReactiveTriggersImpl(triggers, keys)));
+        });
+    }
+
+    private static boolean keysKnown(ReactiveJSqlClientImplementor client, ImmutableProp source) {
+        var type = source.getDeclaringType();
+        if (!type.isEntity() || type.getInheritanceInfo() != null) return false;
+        if (!source.isId()) return source.getTargetType().getInheritanceInfo() == null;
+        // Changing a sort key or a logical-delete flag can change lists without any FK event.
+        var entities = client.getEntityManager();
+        return type.getLogicalDeletedInfo() == null && entities.getAllTypes(null).contains(type) &&
+                entities.getAllBackProps(type).stream().noneMatch(p -> !p.getOrderedItems().isEmpty());
+    }
+
+    ReactiveTriggers triggers(ReactiveJSqlClientImplementor client) {
+        return cacheTriggers != null ? cacheTriggers : client.getTriggers(true);
     }
 
     void checkTransaction(boolean required) {

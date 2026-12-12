@@ -218,7 +218,28 @@ final class ReactiveEntitiesImpl implements ReactiveEntities {
             if (uniqueIds.isEmpty()) {
                 return CompletableFuture.completedFuture(finish.apply(List.of()));
             }
-            return execution.execute(idQuery(type, fetcher, uniqueIds, false), finish);
+            var query = idQuery(type, fetcher, uniqueIds, false);
+            var client = execution.client();
+            if (forUpdate || execution.binding() != null || client.getCaches().isEmpty()) {
+                return execution.execute(query, finish);
+            }
+            var view = viewOf(type);
+            var entityType = view != null ? view.getFetcher().getImmutableType() : ImmutableType.get(type);
+            var idClass = Classes.boxTypeOf(entityType.getIdProp().getElementClass());
+            if (client.getCaches().getObjectCache(entityType) == null || !uniqueIds.stream().allMatch(idClass::isInstance)) {
+                return execution.execute(query, finish);
+            }
+            var plan = QueryPlan.prepare(query);
+            var scope = ReactiveCacheLoader.objectScope(client, entityType);
+            var rows = execution.rowsFor(query);
+            return execution.onQueryConnection(null, query, statements -> {
+                if (!execution.canCache(query, statements)) return rows.select(statements, plan).thenApply(finish);
+                ReactiveCacheLoader.checkScope(scope, ReactiveCacheLoader.objectScope(client, entityType));
+                var cached = rows.forRead(true);
+                return cached.byIds(statements, plan, entityType, uniqueIds, missing ->
+                        QueryPlan.prepare(idQuery(type, fetcher, new LinkedHashSet<>(missing), false))
+                ).thenApply(values -> finish.apply(QueryRows.finish(plan, values)));
+            });
         } catch (RuntimeException ex) {
             return CompletableFuture.failedFuture(ex);
         }

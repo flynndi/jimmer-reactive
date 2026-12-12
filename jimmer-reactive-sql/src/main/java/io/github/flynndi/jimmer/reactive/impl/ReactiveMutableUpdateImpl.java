@@ -59,8 +59,9 @@ final class ReactiveMutableUpdateImpl<T extends TableProxy<?>> implements Reacti
                     throw new IllegalArgumentException("A transaction listener requires unchanged entity IDs");
                 }
                 var oldRows = plan.oldRows();
-                return execution.onMutationConnection(existing, statements ->
-                        ReactiveMutationTrigger.execute(statements, client, plan, oldRows));
+                return execution.onConnection(existing, statements ->
+                        statements.mutateObserved(client, plan.type().getIdProp(),
+                                scoped -> ReactiveMutationTrigger.execute(scoped, client, plan, oldRows)));
             }
             var sql = plan.render(null);
             return execution.onMutationConnection(existing, statements -> {

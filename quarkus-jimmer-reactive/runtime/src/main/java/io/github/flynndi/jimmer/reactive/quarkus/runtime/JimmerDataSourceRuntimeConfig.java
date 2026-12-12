@@ -23,7 +23,7 @@ public interface JimmerDataSourceRuntimeConfig {
 
     @ConfigGroup
     interface TransactionCache {
-        /** Persist invalidations in the same PostgreSQL transaction as each write. */
+        /** Persist invalidations in each write transaction and enable the data source's CDI query cache factory. */
         @WithDefault("false")
         boolean enabled();
 

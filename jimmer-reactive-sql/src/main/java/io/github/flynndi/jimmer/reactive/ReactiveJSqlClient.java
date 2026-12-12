@@ -1,5 +1,7 @@
 package io.github.flynndi.jimmer.reactive;
 
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
 import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
@@ -23,6 +25,7 @@ import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
+import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
 import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.event.TriggerType;
@@ -77,6 +80,8 @@ public interface ReactiveJSqlClient {
 
     /** Accept externally captured changes when BINLOG_ONLY or BOTH is selected. */
     BinLog getBinLog();
+
+    ReactiveCaches getCaches();
 
     Filters getFilters();
 
@@ -183,6 +188,14 @@ public interface ReactiveJSqlClient {
         /** Optional replica for unbound, non-locking reads. Pass null to use the primary for all work. */
         Builder setSlaveConnectionManager(@Nullable ReactiveConnectionManager manager);
         Builder setExecutor(ReactiveExecutor executor);
+
+        Builder setCacheFactory(ReactiveCacheFactory factory);
+
+        Builder setCacheFactory(String dataSource, ReactiveCacheFactory factory);
+
+        Builder addCacheAbandonedCallback(CacheAbandonedCallback callback);
+
+        Builder addCacheAbandonedCallbacks(Collection<? extends CacheAbandonedCallback> callbacks);
 
         /** Enlist cache invalidations in each mutation's transaction. */
         Builder setTransactionCacheOperator(@Nullable ReactiveTransactionCacheOperator operator);

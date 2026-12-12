@@ -41,7 +41,8 @@ final class ReactivePages {
                             return CompletableFuture.completedFuture(factory.create(List.of(), total, source));
                         }
                         var window = window(query, offset, pageSize, total);
-                        return selection.select(statements, QueryPlan.prepare(window.query())).thenApply(rows ->
+                        return selection.forRead(execution.canCache(query, statements))
+                                .select(statements, QueryPlan.prepare(window.query())).thenApply(rows ->
                                 factory.create(window.reversed() ? rows.reversed() : rows, total, source));
                     })
             );

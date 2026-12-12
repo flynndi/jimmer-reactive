@@ -39,6 +39,7 @@ final class ReactiveMiddleTableOperator {
     private final MiddleTable middleTable;
     private final ImmutableProp prop;
     private final boolean reversed;
+    private final boolean observed;
     private final List<ValueGetter> sourceGetters;
     private final List<ValueGetter> targetGetters;
     private final List<ValueGetter> referenceGetters;
@@ -48,6 +49,7 @@ final class ReactiveMiddleTableOperator {
         this.sqlClient = sqlClient;
         this.prop = type.getBaseProp();
         this.reversed = reversed;
+        this.observed = sqlClient.hasTransactionListeners(prop);
         // AssociationType already resolves mappedBy. reverse() swaps the caller's two endpoints once more.
         var table = type.getMiddleTable(sqlClient.getMetadataStrategy());
         this.middleTable = reversed ? table.getInverse() : table;
@@ -55,6 +57,10 @@ final class ReactiveMiddleTableOperator {
         targetGetters = ValueGetter.valueGetters(sqlClient, reversed ? type.getSourceProp() : type.getTargetProp());
         referenceGetters = ValueGetter.tupleGetters(sourceGetters, targetGetters);
         getters = insertColumns();
+    }
+
+    @Nullable ImmutableProp observedProperty() {
+        return observed && middleTable.getFilterInfo() == null ? prop : null;
     }
 
     List<Function<StatementExecution, CompletionStage<Integer>>> render(
@@ -88,7 +94,7 @@ final class ReactiveMiddleTableOperator {
     Function<StatementExecution, CompletionStage<Integer>> command(
             SqlBuilder builder, boolean insert, boolean includeHistory
     ) {
-        if (!sqlClient.hasTransactionListeners(prop)) {
+        if (!observed) {
             var sql = builder.build();
             return statements -> statements.update(sql.get_1(), sql.get_3(), sql.get_2());
         }
@@ -114,7 +120,7 @@ final class ReactiveMiddleTableOperator {
                 // Hard deletion clears archived links too. Only live pairs were still attached.
                 var live = marker == null ? result : new ReactiveResultSet(result.rows().stream()
                         .filter(row -> Boolean.TRUE.equals(row.get(referenceGetters.size()))).toList());
-                var triggers = sqlClient.getTriggers(true);
+                var triggers = statements.triggers(sqlClient);
                 try {
                     var rows = MemoryResultSet.open(live, sqlClient.getZoneId());
                     for (var pair : Readers.readRows(sqlClient, reader, rows)) {

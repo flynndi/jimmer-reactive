@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
 import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
@@ -21,6 +22,7 @@ import org.babyfish.jimmer.sql.EnumType;
 import org.babyfish.jimmer.sql.ScalarProviderManager;
 import org.babyfish.jimmer.sql.Serialized;
 import org.babyfish.jimmer.sql.association.meta.AssociationProp;
+import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
 import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.dialect.DefaultDialect;
 import org.babyfish.jimmer.sql.dialect.Dialect;
@@ -109,6 +111,9 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     private PropScalarProviderFactory propScalarProviderFactory;
     private ReactiveConnectionManager manager;
     private ReactiveConnectionManager slaveConnectionManager;
+    private String cacheDataSource;
+    private ReactiveCacheFactory cacheFactory;
+    private final Set<CacheAbandonedCallback> cacheCallbacks = new LinkedHashSet<>();
     private ReactiveTransactionCacheOperator transactionCacheOperator;
     private ReactiveExecutor executor = ReactiveExecutor.DEFAULT;
     private SqlFormatter sqlFormatter = SqlFormatter.SIMPLE;
@@ -149,6 +154,32 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     @Override
     public ReactiveJSqlClientBuilder setSlaveConnectionManager(ReactiveConnectionManager manager) {
         slaveConnectionManager = manager;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setCacheFactory(ReactiveCacheFactory factory) {
+        cacheDataSource = null;
+        cacheFactory = Objects.requireNonNull(factory, "factory");
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setCacheFactory(String dataSource, ReactiveCacheFactory factory) {
+        cacheDataSource = Objects.requireNonNull(dataSource, "dataSource");
+        cacheFactory = Objects.requireNonNull(factory, "factory");
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addCacheAbandonedCallback(CacheAbandonedCallback callback) {
+        cacheCallbacks.add(Objects.requireNonNull(callback, "callback"));
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addCacheAbandonedCallbacks(Collection<? extends CacheAbandonedCallback> callbacks) {
+        callbacks.forEach(this::addCacheAbandonedCallback);
         return this;
     }
 
@@ -669,6 +700,9 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
         final JsonCodec<?> binLogJsonCodec;
         final Map<ImmutableProp, BinLogPropReader> binLogPropReaders;
         final Map<Class<?>, BinLogPropReader> binLogTypeReaders;
+        final String cacheDataSource;
+        final ReactiveCacheFactory cacheFactory;
+        final List<CacheAbandonedCallback> cacheCallbacks;
         final ReactiveTransactionCacheOperator transactionCacheOperator;
         final ReferenceFetchType defaultReferenceFetchType;
         final int offsetOptimizingThreshold;
@@ -709,6 +743,13 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             binLogPropReaders = Map.copyOf(builder.binLogPropReaders);
             binLogTypeReaders = Map.copyOf(builder.binLogTypeReaders);
             transactionCacheOperator = builder.transactionCacheOperator;
+            cacheFactory = builder.cacheFactory;
+            cacheCallbacks = List.copyOf(builder.cacheCallbacks);
+            cacheDataSource = builder.cacheDataSource != null ? builder.cacheDataSource :
+                    transactionCacheOperator != null ? transactionCacheOperator.getDataSource() : "<default>";
+            if (transactionCacheOperator != null && !cacheDataSource.equals(transactionCacheOperator.getDataSource())) {
+                throw new IllegalArgumentException("The cache factory and transaction cache operator must use the same data source");
+            }
             defaultReferenceFetchType = builder.defaultReferenceFetchType;
             offsetOptimizingThreshold = builder.offsetOptimizingThreshold;
             reverseSortOptimizationEnabled = builder.reverseSortOptimizationEnabled;

@@ -7,6 +7,7 @@ import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.fetcher.Field;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
+import org.babyfish.jimmer.sql.filter.CacheableFilter;
 import org.babyfish.jimmer.sql.filter.Filters;
 import org.babyfish.jimmer.sql.meta.FormulaTemplate;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
@@ -100,8 +101,12 @@ public abstract class JoinFetchFieldVisitor {
                 return false;
             }
         }
-        // JOIN_IF_NO_CACHE also selects a join: the reactive client has no object cache.
-        return true;
+        if (fetchType == ReferenceFetchType.JOIN_ALWAYS) return true;
+        var caches = sqlClient.getCaches();
+        var propCache = caches.getPropertyCache(prop);
+        if (propCache == null || caches.getObjectCache(prop.getTargetType()) == null) return true;
+        var filter = filters.getTargetFilter(prop);
+        return filter != null && (!(filter instanceof CacheableFilter<?>) || !propCache.isParameterized());
     }
 
     private static boolean isIdOnlyFetcher(Fetcher<?> fetcher) {

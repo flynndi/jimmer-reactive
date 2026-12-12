@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.kt
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient
 import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand
 import io.github.flynndi.jimmer.reactive.kt.runtime.KotlinFilters
@@ -21,6 +22,9 @@ class ReactiveKSqlClient(javaClient: ReactiveJSqlClient) {
 
     private val client = javaClient as? ReactiveJSqlClientImplementor
         ?: throw IllegalArgumentException("The client must implement the Jimmer reactive query runtime")
+
+    val caches: ReactiveCaches
+        get() = client.caches
 
     fun filters(block: KFilterDsl.() -> Unit): ReactiveKSqlClient {
         val derived = client.filters(KotlinFilters.configure(block))

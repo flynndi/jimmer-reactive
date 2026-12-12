@@ -60,7 +60,7 @@ public record AssociationFetch(
                 throw unsupported("nested association or type branch on " + prop);
             }
             if (nested.selected != null) {
-                // Each follow-up for a to-one JOIN chain projects just the target entity.
+                // A grouped cache miss adds an owner ID before the target at execution time.
                 continuation = describe(client, nested, 0);
             }
         }

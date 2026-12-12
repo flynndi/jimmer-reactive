@@ -1,0 +1,66 @@
+package io.github.flynndi.jimmer.reactive.quarkus.it;
+
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
+
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.CompletionStage;
+
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static java.util.concurrent.CompletableFuture.failedFuture;
+
+/** One in-memory backend shared by the clients in a test. */
+final class TestCache implements ReactiveCache<Object, Object> {
+    final Map<Scope, Map<Object, Object>> data = new HashMap<>();
+    int reads;
+    int writes;
+    int clears;
+    boolean failNextEviction;
+    private long version;
+
+    @Override
+    public synchronized CompletionStage<Snapshot<Object, Object>> getAll(Scope scope, Collection<Object> keys) {
+        reads++;
+        var rows = data.getOrDefault(scope, Map.of());
+        var hits = new HashMap<>();
+        for (var key : keys) {
+            if (rows.containsKey(key)) hits.put(key, rows.get(key));
+        }
+        return completedFuture(new Snapshot<>(hits, version));
+    }
+
+    @Override
+    public synchronized CompletionStage<Boolean> putAllIfUnchanged(Scope scope, Map<Object, Object> values, Object expected) {
+        if (!expected.equals(version)) return completedFuture(false);
+        data.computeIfAbsent(scope, ignored -> new HashMap<>()).putAll(values);
+        writes++;
+        return completedFuture(true);
+    }
+
+    @Override
+    public CompletionStage<Void> deleteAll(String dataSource, Collection<Object> keys, Object reason) {
+        return evict(dataSource, keys);
+    }
+
+    @Override
+    public CompletionStage<Void> invalidateAll(String dataSource) {
+        return evict(dataSource, null);
+    }
+
+    private synchronized CompletionStage<Void> evict(String dataSource, Collection<Object> keys) {
+        if (failNextEviction) {
+            failNextEviction = false;
+            return failedFuture(new IllegalStateException("Cache unavailable"));
+        }
+        version++;
+        clears++;
+        data.forEach((scope, rows) -> {
+            if (dataSource.equals(scope.dataSource())) {
+                if (keys == null) rows.clear();
+                else rows.keySet().removeAll(keys);
+            }
+        });
+        return completedFuture(null);
+    }
+}

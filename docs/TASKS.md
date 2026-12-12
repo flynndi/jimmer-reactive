@@ -786,26 +786,58 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 接 B06 和[事务缓存失效](README.md#事务缓存失效)。RC01–RC07 用可控后端验证读路径，RC08–RC09 验证写后清理和并发安全后再开放应用配置。RC10 单独优化精确键。读取共享缓存前必须能判断事务归属，框架事务内的首次读取也要覆盖。以缓存读取次数、实际 SQL 和失效后的值共同验收。
 
-- [ ] **RC01 定义异步批量读写**（55 + 60 = 115 行）\
+- [x] **RC01 定义异步批量读写**（55 + 60 = 115 行）\
   参照 `CacheFactory` 的对象、单关联 ID、关联 ID 列表和 Resolver 四种用途，先实现对象缓存的最小异步契约。以可控 Future 区分未命中、命中空值、加载失败，取消后不继续回填。
-- [ ] **RC02 判断哪些请求可共享**（45 + 65 = 110 行）\
+- [x] **RC02 判断哪些请求可共享**（45 + 65 = 110 行）\
   读取 `FilterManager.getParameterMapRef` 和 `getTargetParameterMapRef`。不可缓存时跳过，空参数可共享，带参数按值隔离。用同一 ID、两个租户和两个数据源验证缓存键及 `CacheAbandonedCallback` 的原因。
-- [ ] **RC03 保护事务内读取**（50 + 65 = 115 行）\
+- [x] **RC03 保护事务内读取**（50 + 65 = 115 行）\
   显式绑定、活动事务、`forUpdate` 与保存回读绕过共享缓存。先放入旧值，再在事务中写后读，断言看到新值，回滚后共享缓存仍是原值。事务状态未知时按绕过处理。
-- [ ] **RC04 部分命中时只查缺失 ID**（55 + 65 = 120 行）\
+- [x] **RC04 部分命中时只查缺失 ID**（55 + 65 = 120 行）\
   在 `ReactiveEntitiesImpl.load` 合并批量结果。输入 [1,2,2,3]，仅 1 命中，3 不存在，核对查询参数只含 2、3，结果没有重复行。再次查询已命中项时实体 SELECT 次数为零。
-- [ ] **RC05 按投影还原缓存对象**（50 + 65 = 115 行）\
+- [x] **RC05 按投影还原缓存对象**（50 + 65 = 115 行）\
   复用现有 Fetcher 与 View 映射。用宽投影填充后读窄投影，额外字段保持未加载。反向读取缺列时补查，关联过滤与无缓存路径一致。
-- [ ] **RC06 缓存单关联和集合的 ID**（55 + 60 = 115 行）\
+- [x] **RC06 缓存单关联和集合的 ID**（55 + 60 = 115 行）\
   接 [AssociationLoader](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/AssociationLoader.java)。按父键命中关联 ID，再按目标实体批量取值。核对空集合、缺失引用与子项顺序，带局部谓词或分页的字段先绕过。
-- [ ] **RC07 缓存临时属性结果**（45 + 60 = 105 行）\
+- [x] **RC07 缓存临时属性结果**（45 + 60 = 105 行）\
   接 [TransientValues](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/TransientValues.java)。一批三个父键只把未命中的键交给 Resolver。失效一个键后仅重算该键，Resolver 失败时不写回。
-- [ ] **RC08 接通缓存工厂与现有消费者**（50 + 65 = 115 行）\
+- [x] **RC08 接通缓存工厂与现有消费者**（50 + 65 = 115 行）\
   复用 DI 的单值和集合选择，按库注册工厂、放弃回调并连接 `ReactiveCacheInvalidator`。写入提交后主动 `flush()`，下一次读到新值。回滚无清理，消费失败保留记录并可重试。
-- [ ] **RC09 消除迟到的旧值回填**（55 + 65 = 120 行）\
+- [x] **RC09 消除迟到的旧值回填**（55 + 65 = 120 行）\
   用两个 Future 重现「第一次读取旧行 → 第二笔写入提交并清理 → 第一次才写缓存」。用版本校验或等效的条件写保护回填。断言旧请求完成后下一次读到新行，跨实例共享后端也遵守相同条件。
-- [ ] **RC10 在完整知道影响范围时按键失效**（55 + 65 = 120 行）\
+- [x] **RC10 在完整知道影响范围时按键失效**（55 + 65 = 120 行）\
   接 G08–G08a。写前保留本次操作的整库失效记录，确认影响范围后在同一事务内仅将本条记录替换为对象与旧、新父键的失效记录。无法确定范围或中途取消时保留整库记录。验证同一事务里的另一条写入不会丢失清理。
+
+**RC 复用检查**　沿用上游 `CacheAbandonedCallback`、`FilterStateAware`、`FilterState`、`ParameterMaps`、`FilterManager` 和 `Ref` 语义。沿用 `Shapes` 的字段选择与显隐处理，针对部分列命中增加缺列检查。继承、局部内嵌、SQL `@Formula` 和 JOIN 投影直接走已有对象读取路径。关联查询继续用 `AssociationQueries`、`inverseGetAssociatedId`、`Fetcher` 和原有的 View 转换。上游 `CacheEnvironment` 持有 JDBC 连接，`Cache.getAll` 同步返回结果，响应式接口保留工厂的四种方法，用 `CompletionStage` 承载批量操作并在后端按版本条件写入。精确失效复用 G 阶段事务事件，应用不需要注册第二套监听器。
+
+**RC 验收结果**　JDK 21、PostgreSQL 17.12 全量检查 830 项通过，零失败、零跳过，较 G 新增 24 项。覆盖部分命中、投影可见性、异步租户切换、关联 ID、Resolver、事务首读与回滚、清理重试和精确键。两个客户端共用一个可控内存后端，验证失效先完成时，迟到的旧结果无法回填。尚未验证跨进程 Redis 存储。Java 原生程序回归生成模型查询与实体、关联写入回滚，Kotlin 原生程序回归 `inventory` 上的 KSP 实体查询和投影。缓存行为由 JVM 测试验证。
+
+**RC 评审入口**　本轮实际改动超过最初估算。按新增和删除合计，生产源码 1,342 行，测试与夹具 1,113 行，含迁回的上游源码。建议按下表分次核对，每次只看指定方法及相关测试。标有「上游」的文件可直接和 `jimmer-sql` 同包同名文件比对。
+
+[工厂与后端契约](README.md#查询缓存) · [写入、消费与重试](README.md#事务缓存失效)
+
+| 任务 | 主要改动 | 行为验证 |
+| --- | --- | --- |
+| RC01 · 契约 | [异步存储](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveCache.java) 和 [工厂](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveCacheFactory.java) | [带版本的内存后端](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/TestCache.java) |
+| RC01 · 批量读取 | [ReactiveCacheLoader.load](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveCacheLoader.java) 只补未命中键 | [取消和失败](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveCacheTest.java) 中的 `cancellationWhileReadingCache` 与 `failedAndCancelledMisses` |
+| RC02 · 上游回调 | [CacheAbandonedCallback](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/cache/CacheAbandonedCallback.java)、[日志](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/cache/CacheAbandonedCallbackForLog.java) 和[回调合并](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/cache/CompositeCacheAbandonedCallback.java) | 比对上游，`combine` 需跨包调用 |
+| RC02 · 工厂注册 | [缓存注册与失效](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveCaches.java) 和上游 [FilterStateAware](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/cache/FilterStateAware.java) | [按受影响类型启用](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresObjectCacheTest.java) 中的 `FilteredFactory` |
+| RC02 · 参数 | [过滤器类型](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/filter/impl/FilterManager.java)、上游 [ParameterMaps](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/cache/ParameterMaps.java) | [租户与数据源](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresObjectCacheTest.java) 中的 `partitionsByFilterValues` |
+| RC02 · 异步上下文 | [ReactiveCacheLoader](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveCacheLoader.java) 的 `objectScope`、`fieldScope` 与 `checkScope` | [借连接与等待缓存时切换租户](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveCacheTest.java) |
+| RC03 · 连接归属 | [取得连接后检查事务](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/QueryExecution.java) 和 [分页入口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactivePages.java) | [显式连接与锁](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresObjectCacheTest.java) · [未知状态](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveCacheTest.java) |
+| RC03 · 框架事务 | [QueryRows.forRead](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/QueryRows.java) 与派生客户端 | [Quarkus 首读、写后读与回滚](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/QueryCacheTest.java) |
+| RC04 | [按 ID 入口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveEntitiesImpl.java) 和 [QueryRows.byIds](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/QueryRows.java) | [重复 ID、空行与 CHAR 补空格](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresObjectCacheTest.java) |
+| RC05 · 投影 | [Shapes](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/Shapes.java) 裁剪原始实体 | [集合 ID 视图与 SQL 公式](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresIdQueryTest.java) · [View 转换](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveCacheTest.java) |
+| RC05 · 关联 | [QueryRows.resolve](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/QueryRows.java) 与 [JOIN 选择](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/JoinFetchFieldVisitor.java) | [关联过滤与 JOIN_IF_NO_CACHE](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresObjectCacheTest.java) |
+| RC06 · 取键 | [关联批次](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationQueries.java) 与 [索引](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/AssociationIndex.java) | [缺失引用和 JOIN 深度](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresPropertyCacheTest.java) |
+| RC06 · 合并 | [AssociationLoader.loadCached](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/AssociationLoader.java) | [空集合、顺序和局部排序](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresPropertyCacheTest.java) |
+| RC07 | [Resolver 参数](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveTransientResolver.java)、[调用](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveJSqlClientImpl.java) 和 [结果转换](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/TransientValues.java) | [临时属性分区、失败与单键重算](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresPropertyCacheTest.java) |
+| RC08 · 客户端 | [Builder 配置](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveJSqlClientBuilder.java) 与 [Mutiny 入口](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/MutinyJSqlClient.java) | [多库测试配置](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/QueryCacheProfile.java) |
+| RC08 · 装配 | [按库选择工厂](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/ReactiveSqlClientCreator.java) 与 [延迟解析处理器](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/cache/ReactiveCacheFlusherCreator.java) | [工厂覆盖和回调合并](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/QueryCacheTest.java) |
+| RC08 · 消费 | [合并清理目标](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/cache/ReactiveCacheFlusherImpl.java) 和 [故障注入](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TestCache.java) | [提交、失败重试与回滚](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/QueryCacheTest.java) |
+| RC09 | `getAll` 与 `putAllIfUnchanged` 共用[后端版本](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/TestCache.java) | [两个客户端与一次迟到的旧结果](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresObjectCacheTest.java) 中的 `anotherConsumersFlush` |
+| RC10 · 精确范围 | [操作范围](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/StatementExecution.java)、[事件键](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveTriggersImpl.java) 与 [外键前后值](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMutationTrigger.java) | [外键迁移与反向关联](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/PreciseCacheInvalidationTest.java) |
+| RC10 · 日志替换 | [本次标记和事务 ID](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveTransactionCacheOperator.java) | [无 Databind 时保留全库记录](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresCacheMarkerTest.java) |
+| RC10 · 同事务多次写入 | [关联命令](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveAssociationsImpl.java) 与 [中间表](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMiddleTableOperator.java) | [取消、监听器异常与零行操作](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/PreciseCacheInvalidationTest.java) |
 
 ### DB PostgreSQL 结构校验
 

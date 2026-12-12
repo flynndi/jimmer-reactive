@@ -9,12 +9,12 @@ import java.util.function.Supplier;
 
 import static org.babyfish.jimmer.jackson.ClassUtils.classExists;
 
-final class DeferredJsonCodec implements JsonCodec<Object> {
+public final class DeferredJsonCodec implements JsonCodec<Object> {
 
     private final Supplier<JsonCodec<Object>> factory;
     private volatile JsonCodec<Object> delegate;
 
-    DeferredJsonCodec() {
+    public DeferredJsonCodec() {
         this(DeferredJsonCodec::defaultCodec);
     }
 

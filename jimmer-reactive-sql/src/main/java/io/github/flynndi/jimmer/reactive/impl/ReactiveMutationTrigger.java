@@ -43,7 +43,15 @@ final class ReactiveMutationTrigger {
                     if (!after.keySet().equals(ids)) {
                         throw new ExecutionException("The updated rows no longer match the locked IDs of " + type);
                     }
-                    before.forEach((id, oldRow) -> fire(statements, client, oldRow, after.get(id)));
+                    boolean complete = statements.cacheTriggers() != null && count == ids.size() &&
+                            type.getSelectableReferenceProps().values().stream().allMatch(prop ->
+                                    ids.stream().allMatch(id -> before.get(id).__isLoaded(prop.getId()) &&
+                                            after.get(id).__isLoaded(prop.getId())));
+                    var triggers = complete ? statements.cacheTriggers() : client.getTriggers(true);
+                    before.forEach((id, oldRow) -> {
+                        statements.checkCancelled();
+                        triggers.fireEntityTableChange(oldRow, after.get(id), null);
+                    });
                     return count;
                 });
             });

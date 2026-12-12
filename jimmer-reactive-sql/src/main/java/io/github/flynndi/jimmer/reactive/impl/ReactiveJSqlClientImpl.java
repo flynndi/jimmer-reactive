@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import org.babyfish.jimmer.impl.util.PropCache;
@@ -130,6 +131,11 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     }
 
     @Override
+    public ReactiveCaches getCaches() {
+        return metadata.caches;
+    }
+
+    @Override
     public ReactiveTransactionCacheOperator getTransactionCacheOperator() {
         return metadata.options.transactionCacheOperator;
     }
@@ -225,19 +231,23 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     @Override
     public CompletionStage<Map<Object, Object>> resolveTransient(
-            Field field, List<Object> ids, ReactiveConnection connection, BooleanSupplier cancelled
+            Field field, List<Object> ids, ReactiveConnection connection, BooleanSupplier cancelled, boolean cacheable
     ) {
         var prop = field.getProp();
         var resolver = resolvers.get(prop);
-        var path = new TransientValues.Path(resolving, resolver, Set.copyOf(ids));
-        return withBinding(connection, cancelled, path, bound -> TransientValues.resolve(resolver, ids, bound, cancelled))
-                .thenCompose(values -> {
-                    if (cancelled.getAsBoolean()) throw new CancellationException();
-                    if (!prop.isAssociation(TargetLevel.ENTITY)) {
-                        return completedFuture(values);
-                    }
-                    return withBinding(connection, cancelled, resolving, bound -> TransientValues.fetch(field, values, bound));
-                });
+        var cache = cacheable ? ReactiveCacheLoader.resolver(this, cancelled, field, resolver) : null;
+        Function<List<Object>, CompletionStage<Map<Object, Object>>> load = missing -> {
+            var path = new TransientValues.Path(resolving, resolver, Set.copyOf(missing));
+            return withBinding(connection, cancelled, path, bound -> TransientValues.resolve(resolver, missing, bound, cancelled));
+        };
+        var resolved = cache == null ? load.apply(ids) : cache.load(ids, load);
+        return resolved.thenCompose(values -> {
+            if (cancelled.getAsBoolean()) throw new CancellationException();
+            if (!prop.isAssociation(TargetLevel.ENTITY)) {
+                return completedFuture(values);
+            }
+            return withBinding(connection, cancelled, resolving, bound -> TransientValues.fetch(field, values, bound));
+        });
     }
 
     @Override
@@ -449,6 +459,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
         private final Dialect dialect;
         private final EntityManager entityManager;
+        private final ReactiveCaches caches;
         private final ReactiveJSqlClientBuilder.Options options;
         private final ScalarProviderManager scalarProviders;
         private final MetadataStrategy metadataStrategy;
@@ -458,7 +469,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
         @SuppressWarnings("deprecation")
         Metadata(
-                ReactiveJSqlClient rootClient, Dialect dialect, EntityManager entityManager,
+                ReactiveJSqlClientImpl rootClient, Dialect dialect, EntityManager entityManager,
                 ReactiveJSqlClientBuilder.Options options, ScalarProviderManager scalarProviders, MetadataStrategy metadataStrategy
         ) {
             this.dialect = dialect;
@@ -469,6 +480,8 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
             this.scalarProviders = scalarProviders;
             this.metadataStrategy = metadataStrategy;
             this.entityManager.validate(metadataStrategy);
+            caches = new ReactiveCaches(options.cacheDataSource, this.entityManager, rootClient.getMicroServiceName(),
+                    rootClient.filterManager, options.cacheFactory, options.cacheCallbacks);
             generators = new GeneratorManager(
                     metadataStrategy, rootClient, options.idGeneratorMap,
                     options.userIdGeneratorProvider, options.logicalDeletedValueGeneratorProvider

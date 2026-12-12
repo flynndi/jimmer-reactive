@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive.quarkus;
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
 import io.smallrye.mutiny.Uni;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TypedProp;
@@ -54,6 +55,10 @@ public final class MutinyJSqlClient {
 
     public MutableSubQuery createSubQuery(TableProxy<?> table) {
         return client.createSubQuery(table);
+    }
+
+    public ReactiveCaches getCaches() {
+        return client.getCaches();
     }
 
     public TriggerType getTriggerType() {

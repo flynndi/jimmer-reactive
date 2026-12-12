@@ -1,6 +1,9 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import org.babyfish.jimmer.meta.EmbeddedLevel;
+import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
@@ -8,7 +11,11 @@ import org.babyfish.jimmer.sql.fetcher.impl.AssociationFetch;
 import org.babyfish.jimmer.sql.fetcher.impl.AssociationQueries;
 import org.babyfish.jimmer.sql.fetcher.impl.ColumnAccessors;
 import org.babyfish.jimmer.sql.fetcher.impl.FetchTarget;
+import org.babyfish.jimmer.sql.fetcher.impl.FetcherImpl;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
+import org.babyfish.jimmer.sql.fetcher.impl.Ids;
+import org.babyfish.jimmer.sql.fetcher.impl.JoinFetchFieldVisitor;
+import org.babyfish.jimmer.sql.fetcher.impl.Shapes;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherUtil;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.Readers;
@@ -16,8 +23,10 @@ import org.jspecify.annotations.Nullable;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
@@ -28,6 +37,7 @@ final class QueryRows {
     private final @Nullable AssociationFetch fetch;
     private final @Nullable AssociationQueries queries;
     private final @Nullable QueryRows continuation;
+    private final boolean cacheable;
 
     QueryRows(ReactiveJSqlClientImplementor client, List<Selection<?>> selections) {
         this(client, AssociationFetch.describe(client, selections));
@@ -38,23 +48,90 @@ final class QueryRows {
         this.fetch = fetch;
         queries = fetch != null ? AssociationQueries.forField(client, fetch.field()) : null;
         continuation = fetch != null && fetch.continuation() != null ? new QueryRows(client, fetch.continuation()) : null;
+        cacheable = false;
+    }
+
+    private QueryRows(QueryRows source) {
+        client = source.client;
+        fetch = source.fetch;
+        queries = source.queries;
+        continuation = source.continuation != null ? source.continuation.forRead(true) : null;
+        cacheable = true;
+    }
+
+    // Keep preflight validation before the lease and evaluate field filters only once.
+    QueryRows forRead(boolean useCaches) {
+        return useCaches ? new QueryRows(this) : this;
     }
 
     <R> CompletionStage<List<R>> select(StatementExecution statements, QueryPlan<R> plan) {
-        return selectLoaded(statements, plan).thenApply(rows -> finish(plan, rows));
+        return resolve(statements, plan, null).thenApply(rows -> finish(plan, rows));
     }
 
-    private CompletionStage<List<?>> selectLoaded(StatementExecution statements, QueryPlan<?> plan) {
-        var rows = selectResolved(statements, plan);
+    CompletionStage<List<?>> byIds(StatementExecution statements, QueryPlan<?> plan, ImmutableType type,
+                                   Collection<?> ids, Function<List<Object>, QueryPlan<?>> replan) {
+        if (!cacheable || type.getInheritanceInfo() != null || client.getCaches().getObjectCache(type) == null) {
+            return resolve(statements, plan, null);
+        }
+        var fetcher = plan.selections().getFirst() instanceof FetcherSelection<?> selection ?
+                selection.getFetcher() : new FetcherImpl<>(type.getJavaClass()).allTableFields();
+        // JOINs and SQL formulas can depend on other rows. Embedded projections require nested shapes.
+        if (fetcher.getFieldMap().values().stream().anyMatch(field ->
+                JoinFetchFieldVisitor.isJoinField(field, client) ||
+                        field.getProp().isFormula() && field.getProp().getSqlTemplate() != null ||
+                        field.getChildFetcher() != null && field.getProp().isEmbedded(EmbeddedLevel.SCALAR))) {
+            return resolve(statements, plan, null);
+        }
+        var cache = ReactiveCacheLoader.object(client, statements, type);
+        if (cache == null) return resolve(statements, plan, null);
+        return cache.load(ids, missing -> {
+            var batch = missing.size() == ids.size() ? plan : replan.apply(missing);
+            return statements.select(batch).thenApply(result -> {
+                var loaded = new HashMap<Object, Object>();
+                for (var row : raw(client, batch, result)) loaded.put(Ids.idOf((ImmutableSpi) row), row);
+                return loaded;
+            });
+        }, Shapes.projector(fetcher)).thenCompose(values -> {
+            values.values().removeIf(Objects::isNull);
+            return resolve(statements, plan, new ArrayList<>(values.values()));
+        });
+    }
+
+    private CompletionStage<List<?>> resolve(StatementExecution statements, QueryPlan<?> plan, @Nullable List<?> rawRows) {
+        return resolve(statements, plan, rawRows, fetch != null ? fetch.selectionIndex() : 0);
+    }
+
+    private CompletionStage<List<?>> resolve(
+            StatementExecution statements, QueryPlan<?> plan, @Nullable List<?> rawRows, int column
+    ) {
+        var rows = selectResolved(statements, plan, rawRows);
         if (fetch == null) return rows;
-        var loader = new AssociationLoader(fetch, queries, batch -> continuation != null ?
-                continuation.selectLoaded(statements, batch) : selectResolved(statements, batch));
-        return rows.thenCompose(values -> load(plan, values, fetch.selectionIndex(), loader::load));
+        return rows.thenCompose(values -> {
+            if (values.isEmpty()) return CompletableFuture.completedFuture(values);
+            var cache = cacheable ? ReactiveCacheLoader.property(client, statements, fetch.field()) : null;
+            var loader = new AssociationLoader(fetch, cache, (ids, byTargetId) -> {
+                var batch = queries.prepare(ids, byTargetId);
+                var field = fetch.field();
+                var type = field.getProp().getTargetType();
+                if (cacheable && byTargetId && field.getFilter() == null &&
+                        client.getCaches().getObjectCache(type) != null) {
+                    var targets = continuation != null ? continuation :
+                            new QueryRows(client, (AssociationFetch) null).forRead(true);
+                    return targets.byIds(statements, batch, type, ids, missing -> queries.prepare(missing, true));
+                }
+                // A grouped association batch projects (owner id, target).
+                return continuation != null ?
+                        continuation.resolve(statements, batch, null, batch.selections().size() - 1) :
+                        selectResolved(statements, batch, null);
+            });
+            return load(plan, values, column, loader::load);
+        });
     }
 
-    private CompletionStage<List<?>> selectResolved(StatementExecution statements, QueryPlan<?> plan) {
+    private CompletionStage<List<?>> selectResolved(StatementExecution statements, QueryPlan<?> plan, @Nullable List<?> rawRows) {
         var targets = FetchTarget.transientFields(client, plan.selections());
-        CompletionStage<List<?>> rows = statements.select(plan).thenApply(result -> raw(client, plan, result));
+        CompletionStage<List<?>> rows = rawRows != null ? CompletableFuture.completedFuture(rawRows) :
+                statements.select(plan).thenApply(result -> raw(client, plan, result));
         for (var target : targets) {
             rows = rows.thenCompose(values -> load(plan, values, target.selectionIndex(),
                     entities -> resolve(statements, target, entities)));
@@ -73,7 +150,7 @@ final class QueryRows {
             var batch = keys.subList(start, end);
             done = done.thenCompose(ignored -> {
                 statements.checkCancelled();
-                return client.resolveTransient(target.field(), batch, statements.connection(), statements.cancelled())
+                return client.resolveTransient(target.field(), batch, statements.connection(), statements.cancelled(), cacheable)
                         .thenAccept(values::putAll);
             });
             start = end;

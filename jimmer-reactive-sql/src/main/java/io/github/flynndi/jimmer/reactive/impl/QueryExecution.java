@@ -67,9 +67,23 @@ record QueryExecution(
             }
             var plan = QueryPlan.prepare(query, mode);
             var rows = rowsFor(query);
-            return onQueryConnection(existing, query, statements -> rows.select(statements, plan).thenApply(finish));
+            return onQueryConnection(existing, query, statements ->
+                    rows.forRead(canCache(query, statements)).select(statements, plan).thenApply(finish));
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
+        }
+    }
+
+    boolean canCache(TypedRootQuery<?> query, StatementExecution statements) {
+        if (binding != null || client.getCaches().isEmpty() || client.getSlaveConnectionManager() != null ||
+                !QueryPlan.isReadOnly(query)) {
+            return false;
+        }
+        // The framework can enlist this connection lazily on the very first read.
+        try {
+            return !statements.connection().isTransactionActive();
+        } catch (RuntimeException unknown) {
+            return false;
         }
     }
 

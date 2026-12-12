@@ -1,9 +1,9 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime.cache;
 
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveSqlClientCreator;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveConfig;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveSqlClientCreator;
 import io.quarkus.arc.ActiveResult;
 import io.quarkus.arc.BeanCreator;
 import io.quarkus.arc.InjectableInstance;
@@ -12,11 +12,11 @@ import io.quarkus.reactive.datasource.runtime.ReactiveDataSourceUtil;
 import io.quarkus.runtime.configuration.ConfigurationException;
 import io.smallrye.config.Config;
 import io.vertx.core.Vertx;
-import io.vertx.sqlclient.Pool;
 import jakarta.enterprise.util.TypeLiteral;
 
 public final class ReactiveCacheFlusherCreator implements BeanCreator<ReactiveCacheFlusherImpl> {
     private static final TypeLiteral<InjectableInstance<ReactiveCacheInvalidator>> SINK = new TypeLiteral<>() {};
+    private static final TypeLiteral<InjectableInstance<ReactiveJSqlClient>> CLIENT = new TypeLiteral<>() {};
 
     public static ActiveResult checkActive(String name) {
         var config = Config.get().getConfigMapping(JimmerReactiveConfig.class).dataSources().get(name);
@@ -30,13 +30,13 @@ public final class ReactiveCacheFlusherCreator implements BeanCreator<ReactiveCa
         var qualifier = ReactiveDataSourceUtil.qualifier(name);
         var config = context.getInjectedReference(JimmerReactiveConfig.class).dataSources().get(name);
         var sink = context.getInjectedReference(SINK, qualifier);
-        if (!sink.isResolvable()) {
-            throw new ConfigurationException("Expected one ReactiveCacheInvalidator for Jimmer data source '" + name + "'");
+        if (sink.isAmbiguous()) {
+            throw new ConfigurationException("Multiple ReactiveCacheInvalidators for Jimmer data source '" + name + "'");
         }
-        var operator = new ReactiveTransactionCacheOperator(name, config.defaultSchema().orElse(null),
-                config.transactionCache().batchSize(), sink.get());
+        // The client itself requires this flusher's operator, so defer resolving it until startup.
+        var targets = new ReactiveCacheFlusherImpl.Targets(
+                context.getInjectedReference(CLIENT, qualifier), sink.isResolvable() ? sink.getHandle() : null);
         return new ReactiveCacheFlusherImpl(name, context.getInjectedReference(Vertx.class),
-                ReactiveSqlClientCreator.pool(context, name),
-                operator, config.transactionCache().flushInterval().toMillis());
+                ReactiveSqlClientCreator.pool(context, name), config, targets);
     }
 }

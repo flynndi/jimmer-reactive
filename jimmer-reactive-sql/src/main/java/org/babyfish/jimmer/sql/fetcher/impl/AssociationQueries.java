@@ -44,27 +44,31 @@ public final class AssociationQueries {
         return new AssociationQueries(client, field);
     }
 
-    @SuppressWarnings("unchecked")
     public QueryPlan<?> prepare(List<Object> ids) {
+        return prepare(ids, !field.getProp().isReferenceList(TargetLevel.PERSISTENT));
+    }
+
+    @SuppressWarnings("unchecked")
+    public QueryPlan<?> prepare(List<Object> ids, boolean byTargetId) {
         if (ids.isEmpty()) {
             throw new IllegalArgumentException("An association batch requires at least one ID");
         }
         var prop = field.getProp();
         var query = createBatchQuery(ids);
         Table<Object> target = query.getTable();
-        boolean children = prop.isReferenceList(TargetLevel.PERSISTENT);
-        Expression<Object> key = children ? target.inverseGetAssociatedId(prop) :
-                target.get(prop.getTargetType().getIdProp().getName());
-        query.where(children && ids.size() == 1 ? key.eq(ids.getFirst()) : key.in(ids));
+        Expression<Object> key = byTargetId ?
+                target.get(prop.getTargetType().getIdProp().getName()) : target.inverseGetAssociatedId(prop);
+        query.where(!byTargetId && ids.size() == 1 ? key.eq(ids.getFirst()) : key.in(ids));
         query.setOrderByPriority(MutableRootQueryImpl.ORDER_BY_PRIORITY_GLOBAL_FILTER);
         // Apply target filters to the bound root, including when field ordering uses a TableProxy.
         query.applyDataLoaderGlobalFilters((TableImplementor<?>) query.getTableLikeImplementor());
         applyDefaultOrder(query, target, prop);
-        var selection = new FetcherSelectionImpl<>(
-                target, FetchPath.of(null, prop), (Fetcher<Object>) field.getChildFetcher(true)
-        );
+        // An implicit collection behind @IdView has no child Fetcher. Use Jimmer's ID-only default.
+        Fetcher<?> child = field.getChildFetcher(true);
+        if (child == null) child = new FetcherImpl<>(prop.getTargetType().getJavaClass());
+        var selection = new FetcherSelectionImpl<>(target, FetchPath.of(null, prop), (Fetcher<Object>) child);
         // With one source the grouping key is known without selecting another column.
-        return children && ids.size() > 1 ?
+        return !byTargetId && ids.size() > 1 ?
                 QueryPlan.prepare(query.select(key, selection)) :
                 QueryPlan.prepare(query.select(selection));
     }
