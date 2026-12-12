@@ -41,34 +41,38 @@ final class ScalarSaves<E> {
         }
         return statements.select(plan.lookup()).thenCompose(result -> {
             var row = optionalRow(result);
-            if (row == null) {
-                if (plan.mode == SaveMode.UPDATE_ONLY) {
-                    if (plan.expectedVersion != null) throw optimisticLock();
-                    return CompletableFuture.completedFuture(rejected());
-                }
-                // A declared unique constraint lets PostgreSQL resolve a concurrent insert atomically.
-                return write(statements, plan.hasConflictTarget());
-            }
-            if (plan.mode == SaveMode.INSERT_IF_ABSENT) {
+            return executeResolved(statements, row == null ? null : requiredId(row));
+        });
+    }
+
+    // Once a callback has seen an original, a concurrent change cannot silently switch the operation.
+    CompletionStage<SimpleSaveResult<E>> executeResolved(StatementExecution statements, @Nullable Object id) {
+        if (id == null) {
+            if (plan.mode == SaveMode.UPDATE_ONLY) {
+                if (plan.expectedVersion != null) throw optimisticLock();
                 return CompletableFuture.completedFuture(rejected());
             }
-            Object id = requiredId(row);
-            if (!plan.hasAssignments()) {
-                return CompletableFuture.completedFuture(result(id, null, 0));
+            // A declared unique constraint lets PostgreSQL resolve a concurrent insert atomically.
+            return write(statements, plan.mode != SaveMode.INSERT_ONLY && plan.hasConflictTarget());
+        }
+        if (plan.mode == SaveMode.INSERT_IF_ABSENT) {
+            return CompletableFuture.completedFuture(rejected());
+        }
+        if (!plan.hasAssignments()) {
+            return CompletableFuture.completedFuture(result(id, null, 0));
+        }
+        var update = plan.update(id);
+        return statements.update(update.sql(), update.positions(), update.args()).thenCompose(count -> {
+            if (count == 0) {
+                if (plan.expectedVersion != null) throw optimisticLock();
+                return plan.mode == SaveMode.UPDATE_ONLY
+                        ? CompletableFuture.completedFuture(rejected())
+                        : write(statements, plan.hasConflictTarget());
             }
-            var update = plan.update(id);
-            return statements.update(update.sql(), update.positions(), update.args()).thenCompose(count -> {
-                if (count == 0) {
-                    if (plan.expectedVersion != null) throw optimisticLock();
-                    return plan.mode == SaveMode.UPDATE_ONLY
-                            ? CompletableFuture.completedFuture(rejected())
-                            : write(statements, plan.hasConflictTarget());
-                }
-                if (count != 1) throw new ExecutionException("Single-row UPDATE affected " + count + " rows");
-                return CompletableFuture.completedFuture(
-                        result(id, plan.expectedVersion != null ? Math.incrementExact(plan.expectedVersion) : null, 1)
-                );
-            });
+            if (count != 1) throw new ExecutionException("Single-row UPDATE affected " + count + " rows");
+            return CompletableFuture.completedFuture(
+                    result(id, plan.expectedVersion != null ? Math.incrementExact(plan.expectedVersion) : null, 1)
+            );
         });
     }
 

@@ -8,6 +8,8 @@ import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGenerator
 import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
 import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyKCustomizer;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyKInitializer;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyKSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerConfigValidator;
@@ -22,8 +24,11 @@ import io.github.flynndi.jimmer.reactive.quarkus.runtime.cache.ReactiveCacheFlus
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.cache.ReactiveCacheFlusherImpl;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.cache.TransactionCacheLifecycle;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerExecutionBeans;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerFilterBeans;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerLanguageBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.SqlClientBeans;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
 import io.quarkus.arc.ActiveResult;
 import io.quarkus.arc.InjectableInstance;
 import io.quarkus.arc.deployment.AdditionalBeanBuildItem;
@@ -50,6 +55,8 @@ import jakarta.enterprise.inject.Default;
 import jakarta.enterprise.inject.spi.DeploymentException;
 import jakarta.inject.Singleton;
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
+import org.babyfish.jimmer.sql.DraftInterceptor;
+import org.babyfish.jimmer.sql.DraftPreProcessor;
 import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.filter.Filter;
@@ -65,9 +72,11 @@ import org.jboss.jandex.AnnotationInstance;
 import org.jboss.jandex.ClassType;
 import org.jboss.jandex.DotName;
 import org.jboss.jandex.ParameterizedType;
+import org.jboss.jandex.Type;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 
 class JimmerReactiveProcessor {
     private static final String KOTLIN_ADAPTER = "io.github.flynndi.jimmer.reactive.kt.ReactiveKMutableRootQuery";
@@ -135,7 +144,7 @@ class JimmerReactiveProcessor {
             beans.produce(clientBean(ReactiveJSqlClient.class, name)
                     .addInjectionPoint(pool, qualifier)
                     .addInjectionPoint(flusher, qualifier)
-                    .addInjectionPoint(ClassType.create(JimmerFilterBeans.class))
+                    .addInjectionPoint(ClassType.create(JimmerLanguageBeans.class))
                     .addInjectionPoint(ClassType.create(JimmerExecutionBeans.class))
                     .addInjectionPoint(ClassType.create(SqlClientBeans.Dependencies.class))
                     .addInjectionPoint(ClassType.create(JimmerReactiveConfig.class))
@@ -148,6 +157,7 @@ class JimmerReactiveProcessor {
             if (kotlin) {
                 beans.produce(clientBean(MutinyKSqlClient.class, name)
                         .addInjectionPoint(ClassType.create(MutinyJSqlClient.class), qualifier)
+                        .addInjectionPoint(ClassType.create(SqlClientBeans.Dependencies.class))
                         .creator(MutinyKSqlClientCreator.class)
                         .done());
             }
@@ -160,7 +170,7 @@ class JimmerReactiveProcessor {
         var adapters = AdditionalBeanBuildItem.builder().setDefaultScope(DotName.createSimple(Singleton.class))
                 .addBeanClasses(SqlClientBeans.Dependencies.class, JimmerConfigValidator.class,
                         TransactionCacheLifecycle.class, JimmerExecutionBeans.class)
-                .addBeanClass(kotlin ? JimmerFilterBeans.KotlinFilters.class : JimmerFilterBeans.JavaFilters.class);
+                .addBeanClass(kotlin ? JimmerLanguageBeans.KotlinExtensions.class : JimmerLanguageBeans.JavaExtensions.class);
         if (QuarkusClassLoader.isClassPresentAtRuntime(MAPPER3)) {
             adapters.addBeanClass(JimmerExecutionBeans.Jackson3.class);
         }
@@ -174,7 +184,15 @@ class JimmerReactiveProcessor {
                 ReactiveTransientResolverProvider.class, UserIdGenerator.class, LogicalDeletedValueGenerator.class,
                 ReactiveTransientResolver.class, AopProxyProvider.class, ScalarProvider.class, EntityManager.class,
                 DatabaseSchemaStrategy.class, DatabaseNamingStrategy.class, MetaStringResolver.class, Dialect.class,
-                ReactiveExecutor.class, SqlFormatter.class, JsonCodec.class));
+                ReactiveExecutor.class, SqlFormatter.class, JsonCodec.class, ReactiveExceptionTranslator.class,
+                DraftPreProcessor.class, DraftInterceptor.class,
+                kotlin ? MutinyKCustomizer.class : ReactiveCustomizer.class,
+                kotlin ? MutinyKInitializer.class : ReactiveInitializer.class));
+        retained.produce(new UnremovableBeanBuildItem(bean -> bean.getTypes().stream()
+                .anyMatch(type -> type.kind() == Type.Kind.PARAMETERIZED_TYPE
+                        && type.name().equals(DotName.createSimple(Consumer.class))
+                        && type.asParameterizedType().arguments().get(0).name()
+                                .equals(DotName.createSimple(ReactiveJSqlClient.Builder.class)))));
         retained.produce(UnremovableBeanBuildItem.beanTypes(
                 kotlin ? DotName.createSimple("org.babyfish.jimmer.sql.kt.filter.KFilter") : DotName.createSimple(Filter.class),
                 DotName.createSimple(MAPPER3), DotName.createSimple(MAPPER2)));

@@ -7,6 +7,7 @@ import org.babyfish.jimmer.sql.ast.impl.mutation.GeneratedIds;
 import org.babyfish.jimmer.sql.ast.impl.mutation.InsertPlan;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
+import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -16,7 +17,12 @@ import java.util.function.BooleanSupplier;
 
 /** All statements of one operation share the same connection and cancellation signal. */
 record StatementExecution(ReactiveConnection connection, ReactiveExecutor executor, BooleanSupplier cancelled,
-                          @Nullable ReactiveSqlLog log) {
+                          @Nullable ReactiveSqlLog log, @Nullable FailureTranslation translation) {
+
+    // Investigation must preserve the failed write as the translator's SQL, including for UNION plans.
+    StatementExecution forInvestigation() {
+        return translation == null ? this : new StatementExecution(connection, executor, cancelled, log, null);
+    }
 
     void checkTransaction(boolean required) {
         if (required && !connection.isTransactionActive()) {
@@ -25,12 +31,12 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
     }
 
     CompletionStage<ReactiveResultSet> select(QueryPlan<?> plan) {
-        return select(plan.sql(), plan.variablePositions(), plan.variables());
+        return select(plan.sql(), plan.variablePositions(), plan.variables(), plan.purpose());
     }
 
     CompletionStage<List<ReactiveResultSet>> insertBatch(InsertPlan.Template plan, List<List<Object>> rows) {
         checkCancelled();
-        String sql = connection.renderSql(plan.sql(), plan.variablePositions(), rows.getFirst().size());
+        String sql = render(plan.sql(), plan.variablePositions(), rows.getFirst().size(), ExecutionPurpose.MUTATE);
         if (log != null) {
             log.batch(plan.sql(), plan.variablePositions(), rows);
         }
@@ -51,8 +57,13 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
     }
 
     CompletionStage<ReactiveResultSet> select(String sql, List<Integer> positions, List<Object> variables) {
+        return select(sql, positions, variables, ExecutionPurpose.MUTATE);
+    }
+
+    private CompletionStage<ReactiveResultSet> select(
+            String sql, List<Integer> positions, List<Object> variables, ExecutionPurpose purpose) {
         checkCancelled();
-        String rendered = connection.renderSql(sql, positions, variables.size());
+        String rendered = render(sql, positions, variables.size(), purpose);
         if (log != null) {
             log.statement(sql, positions, variables);
         }
@@ -64,8 +75,13 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
     }
 
     CompletionStage<Integer> update(String sql, List<Integer> positions, List<Object> variables) {
+        return update(sql, positions, variables, ExecutionPurpose.MUTATE);
+    }
+
+    CompletionStage<Integer> update(
+            String sql, List<Integer> positions, List<Object> variables, ExecutionPurpose purpose) {
         checkCancelled();
-        String rendered = connection.renderSql(sql, positions, variables.size());
+        String rendered = render(sql, positions, variables.size(), purpose);
         if (log != null) {
             log.statement(sql, positions, variables);
         }
@@ -73,6 +89,14 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
             checkCancelled();
             return count;
         });
+    }
+
+    private String render(String sql, List<Integer> positions, int count, ExecutionPurpose purpose) {
+        String rendered = connection.renderSql(sql, positions, count);
+        if (translation != null) {
+            translation.statement(rendered, purpose);
+        }
+        return rendered;
     }
 
     void checkCancelled() {

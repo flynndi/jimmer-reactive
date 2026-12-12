@@ -5,6 +5,7 @@ import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
+import org.babyfish.jimmer.sql.meta.UserIdGenerator;
 import org.babyfish.jimmer.sql.meta.impl.IdentityIdGenerator;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
@@ -35,7 +36,9 @@ public final class InsertPlan {
 
     public static InsertPlan prepare(ReactiveJSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending) {
         var input = GeneratedIds.forInsert(client, entity);
-        var columns = InsertColumns.of(client, input, pending, input != entity);
+        // An interceptor may already have received the generated ID.
+        var generated = client.getGeneratorContext().getIdGenerator(entity.__type()) instanceof UserIdGenerator<?>;
+        var columns = InsertColumns.of(client, input, pending, generated);
         var template = template(client, columns.shape(), pending);
         return new InsertPlan(entity.__type().getIdProp(), template.sql(), template.mapper().variables(input),
                 template.variablePositions(), columns.pendingIndex());

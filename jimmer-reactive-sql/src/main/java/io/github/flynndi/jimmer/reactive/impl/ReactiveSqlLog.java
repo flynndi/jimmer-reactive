@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import org.babyfish.jimmer.sql.runtime.ExecutorContext;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -13,16 +14,11 @@ record ReactiveSqlLog(ReactiveJSqlClientImplementor client, List<StackTraceEleme
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ReactiveExecutor.class);
 
-    static @Nullable ReactiveSqlLog capture(ReactiveJSqlClientImplementor client) {
+    static @Nullable ReactiveSqlLog capture(ReactiveJSqlClientImplementor client, @Nullable ExecutorContext context) {
         if (!client.isSqlLoggingEnabled() || !LOGGER.isInfoEnabled()) {
             return null;
         }
-        var prefixes = client.getExecutorContextPrefixes();
-        List<StackTraceElement> caller = prefixes.isEmpty() ? List.of() : StackWalker.getInstance().walk(frames ->
-                frames.filter(frame -> frame.getLineNumber() >= 0 &&
-                                prefixes.stream().anyMatch(frame.getClassName()::startsWith))
-                        .map(StackWalker.StackFrame::toStackTraceElement).toList());
-        return new ReactiveSqlLog(client, caller);
+        return new ReactiveSqlLog(client, context != null ? context.getMatchedElements() : List.of());
     }
 
     void statement(String sql, List<Integer> positions, List<Object> variables) {

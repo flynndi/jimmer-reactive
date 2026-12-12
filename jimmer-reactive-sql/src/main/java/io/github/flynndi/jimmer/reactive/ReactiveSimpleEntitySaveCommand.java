@@ -1,5 +1,6 @@
 package io.github.flynndi.jimmer.reactive;
 
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
@@ -20,6 +21,9 @@ public interface ReactiveSimpleEntitySaveCommand<E> {
 
     /** Override the client setting for unique-constraint diagnostics and savepoint recovery. */
     ReactiveSimpleEntitySaveCommand<E> setConstraintViolationTranslatable(boolean enabled);
+
+    /** Override the client translator for this exception type on a derived command. */
+    ReactiveSimpleEntitySaveCommand<E> addExceptionTranslator(ReactiveExceptionTranslator<?> translator);
 
     CompletionStage<SimpleSaveResult<E>> execute();
 

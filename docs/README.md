@@ -445,6 +445,28 @@ Future<SimpleSaveResult<StoreBook>> result = pool.withTransaction(raw ->
 
 这段示例也可以在事务回调中调用 `bound.save(book, SaveMode.INSERT_ONLY, AssociatedSaveMode.APPEND)`，沿用客户端的事务检查配置。新建多对一父实体须显式使用这两个模式。
 
+### 保存回调和异常翻译
+
+在 [Builder](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveJSqlClient.java) 上按需要注册回调。给未加载字段补默认值，优先用 `DraftPreProcessor<D>`。需要比较旧值或分辨新增与更新，再用 `DraftInterceptor<E, D>`。两者沿用 Jimmer 的类型和生成的 Draft，回调都在当前线程同步完成。
+
+```java
+builder.addDraftPreProcessor(new DraftPreProcessor<StoreDraft>() {
+    @Override
+    public void beforeSave(StoreDraft draft) {
+        if (!ImmutableObjects.isLoaded(draft, StoreProps.WEBSITE)) {
+            draft.setWebsite("https://example.org");
+        }
+    }
+});
+```
+
+1. [预处理](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/SavePreProcessors.java) 先在隔离的草稿上下文内处理输入，再确定写入列和批量分组。示例保留显式的 `null`，不增加查询。ID 引用只提供外键。沿用上游默认值，只有业务键的对象仍按写入处理，当前没有切换到业务键短引用的命令选项。
+2. [旧行查询](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/InterceptorOriginals.java) 只在注册了拦截器且模式需要识别旧行时执行。按 `defaultBatchSize` 分批，在写连接上按 ID 或单列非空业务键分组查询。投影包含主键、模型键和 `dependencies()` 声明的列。查询使用 `QueryReason.INTERCEPTOR`，忽略应用过滤器。`INSERT_ONLY` 直接进入回调。
+3. [拦截](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/SaveInterceptors.java) 在旧行返回后创建草稿，调用 `beforeSaveAll`，校验标识并解析为不可变对象，再发起下一条 SQL。新行的 `original` 为空，命中业务键的行沿用数据库主键。禁止改变 ID 或用于匹配的键。保存结果的 `originalEntity` 始终是调用方的输入。
+4. 带拦截器的 UPSERT 根据已读到的原对象决定写入方式。未命中后遭遇并发插入时，走已有的唯一约束诊断，避免重复执行回调。一对多新增子项拿到父 ID 后才执行子项拦截。要让子项失败时撤销父写入，须由调用方提供事务。
+
+`ReactiveExceptionTranslator<E>` 按具体异常类型注册，请使用保留泛型的实现类或匿名类。执行器同步抛错和异步失败都在 SQL 操作边界处理。单实体保存先恢复保存点并完成适用的约束调查，再把异常交给翻译器。回调参数提供客户端、原 SQL、执行目的和可选调用栈。单条、批量命令的 `addExceptionTranslator` 仅覆盖该派生命令上的同类型注册。每个注册类型在一条翻译链中最多命中一次，返回空或原异常时停止。取消信号直接传回。
+
 ### 单表直接更新、删除与事务事件
 
 通过 `createUpdate` 和 `createDelete` 构造命令。普通更新、删除各执行一条写入语句。每次执行都会重新读取当前全局过滤条件。省略 `where` 会作用于过滤器允许的所有行。命令支持根表列上的表达式和谓词，需要跨表 JOIN、子查询或实体继承映射的命令会在发出写入前报错。直接删除支持模型允许的单表物理删除，以及带逻辑删除标记的叶子实体。后者通过 UPDATE 写入模型指定的删除值。需要 ORM 处理依赖关联或发送删除事件的形状仍会在写入前报错。
@@ -677,11 +699,24 @@ DatabaseSchemaStrategy inventorySchema() {
 
 `language=java` 时收集 Java Filter，`language=kotlin` 时收集 Kotlin Filter 并通过 Jimmer 转为 Java Filter。同库的 Java 和 Kotlin 客户端共享这一套过滤规则。
 
-[构建处理器](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) 在构建期选择 `JavaFilters` 或 `KotlinFilters`，也只注册应用类路径中存在的 Jackson 适配器。[客户端工厂](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/ReactiveSqlClientCreator.java) 只依赖共同的装配接口。将判断留在运行时会使 GraalVM 分析纯 Java 应用时仍尝试链接 `KFilter`，构建期选择使应用可以省去未使用的 Kotlin SQL 和 Jackson Databind 依赖。
+[构建处理器](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) 在构建期选择 `JavaExtensions` 或 `KotlinExtensions`，也只注册应用类路径中存在的 Jackson 适配器。[客户端工厂](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/ReactiveSqlClientCreator.java) 只依赖共同的装配接口。将判断留在运行时会使 GraalVM 分析纯 Java 应用时仍尝试链接 `KFilter`，构建期选择使应用可以省去未使用的 Kotlin SQL 和 Jackson Databind 依赖。
 
 `AopProxyProvider` 只参与类型检查，调用仍经过 CDI 引用。普通 `KFilter<E>` 生产者被代理后如果丢失实体类型，扩展从实现类补回。涉及专用接口的 Kotlin 过滤器沿用官方转换器，需保留可解析的泛型。[Java 过滤](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/JavaFilterTest.java) · [Kotlin 关联子查询](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinFilterTest.kt) · [策略与拦截器](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/StrategyBeansTest.java)
 
 启动时先汇总所有活动库的配置范围错误，再启动事务缓存。此步骤只读取 Bean 的活动状态，跳过停用池和停用客户端，无需借连接。应用策略按客户端实际创建，`@Dependent` 实例随所属客户端销毁，构建失败时立即释放。应用级 Bean 的生命周期由 ArC 管理。[配置校验](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/InvalidDataSourceConfigTest.java) · [生命周期](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/ClientLifecycleTest.java) · [执行器与 JSON](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ExecutionBeansTest.java)
+
+### 客户端生命周期
+
+[客户端创建](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/ReactiveSqlClientCreator.java) 按库应用配置、CDI 策略、一个可选的 `Consumer<ReactiveJSqlClient.Builder>` 和依次注册的定制回调。Quarkus 在最后绑定同库的事务连接池和缓存操作器。Builder 完成元数据和触发器初始化后，才执行初始化回调。`withConnection` 复用已初始化的状态。
+
+| 构建语言 | 定制 | 初始化 |
+| --- | --- | --- |
+| Java | `ReactiveCustomizer.customize(builder)` | `ReactiveInitializer.initialize(client)` 收到刚构建的 `ReactiveJSqlClient` |
+| Kotlin | `MutinyKCustomizer.customize(builder)` 操作同一底层 Builder | `MutinyKInitializer.initialize(client)` 在创建该库的 `MutinyKSqlClient` 时运行，收到注入端实际使用的实例 |
+
+定制、初始化和保存回调只做内存操作。依赖数据库的启动工作由应用在客户端创建后异步组合。Java Builder 将定制或初始化错误包装为 `ExecutionException`，原异常保留在 `getCause()`。CDI 构造失败时释放该客户端已经取得的依赖。
+
+[语言回调](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/di/JimmerLanguageBeans.java) 只选择配置语言的实现。两种模式都通过 [JimmerProviderBeans](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/di/JimmerProviderBeans.java) 合并全局和本库的 `DraftPreProcessor`、`DraftInterceptor` 和 `ReactiveExceptionTranslator`。例如，给翻译器标注 `@ReactiveDataSource("inventory")`，只会改变 inventory 上的异常。[保存回调和异常翻译](#保存回调和异常翻译) · [双库验证](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/SaveCallbacksTest.java)
 
 ### 与旧 Quarkus 扩展的能力对照
 
@@ -691,7 +726,7 @@ DatabaseSchemaStrategy inventorySchema() {
 | --- | --- | --- |
 | Java / Kotlin 选择 | 全局构建期 `language` 默认 `java`。选择 `kotlin` 后按库增加 `MutinyKSqlClient`，保留两个 Java 客户端，构建时检查 Kotlin 模块。 | 分页、写命令 DSL 等 API 见 KD 和 MK。协程客户端暂不接入 CDI。[构建配置](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerReactiveBuildTimeConfig.java) · [Bean 注册](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) |
 | 已有 Builder 策略的 CDI 装配 | 已支持按库选择和合并策略、映射占位符、Java/Kotlin 过滤器、CDI 代理类型检查及应用 Jackson mapper 复用。[规则](#按数据源装配应用策略) | 新增的 Builder 扩展点随对应功能分别接入。 |
-| 保存、异常和生命周期扩展点 | 主键、逻辑删除和临时属性的三个 Provider 已接入。保存支持约束冲突翻译。 | 缺保存草稿预处理与拦截、应用自定义异常翻译、Java/Kotlin 客户端定制与初始化。 |
+| 保存、异常和生命周期扩展点 | 三个 Provider、草稿预处理和拦截、业务异常翻译、Java/Kotlin 定制和初始化均已接入。 | 业务键关联短引用还不能通过命令开启。数据库结构校验见 DB。 |
 | 事件和缓存 | 直接 UPDATE 支持提交前实体监听。事务缓存支持记录、回滚、消费和失败重试。 | 缺每数据源的 `trigger-type`、完整实体与关联事件、CDI 广播、BinLog 输入，以及查询侧对象与属性缓存、`CacheFactory` 和缓存放弃回调。旧扩展的全局缓存重试默认 5 秒，响应式扩展按数据源定时消费，默认 1 秒。[事件接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveTriggers.java) · [事务缓存失效](#事务缓存失效) |
 | 数据库结构校验 | 启动时汇总所有活动库的客户端配置范围错误。 | 缺启动时通过响应式连接核对表、列和约束的 `database-validation-mode`（`NONE`、`WARNING`、`ERROR`）。旧扩展已废弃的 `database-validation.catalog/schema` 自身没有运行效果。 |
 | 上游 ORM 用户入口 | 已有按 ID 查询、单条与批量保存、直接 UPDATE/DELETE。 | 尚缺实体级 `deleteById(s)` 和删除命令、关联中间表命令、`findOneById` / `findMapByIds` / `findByExample` 等快捷查询、CTE，以及从查询结果执行 INSERT 或 UPSERT。[实体接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveEntities.java) |

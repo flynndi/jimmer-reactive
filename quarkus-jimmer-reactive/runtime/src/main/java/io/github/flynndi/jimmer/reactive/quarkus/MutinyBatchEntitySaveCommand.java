@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus;
 
 import io.github.flynndi.jimmer.reactive.ReactiveBatchEntitySaveCommand;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import io.smallrye.mutiny.Uni;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.BatchSaveResult;
@@ -29,6 +30,11 @@ public final class MutinyBatchEntitySaveCommand<E> {
 
     public MutinyBatchEntitySaveCommand<E> setConstraintViolationTranslatable(boolean enabled) {
         return new MutinyBatchEntitySaveCommand<>(delegate.setConstraintViolationTranslatable(enabled));
+    }
+
+    public MutinyBatchEntitySaveCommand<E> addExceptionTranslator(ReactiveExceptionTranslator<?> translator) {
+        if (translator == null) return this;
+        return new MutinyBatchEntitySaveCommand<>(delegate.addExceptionTranslator(translator));
     }
 
     public Uni<BatchSaveResult<E>> execute() {

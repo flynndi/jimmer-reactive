@@ -3,11 +3,13 @@ package io.github.flynndi.jimmer.reactive.impl;
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryRenderMode;
 import org.babyfish.jimmer.sql.ast.impl.query.TypedQueryImplementor;
 import org.babyfish.jimmer.sql.ast.query.ConfigurableRootQuery;
 import org.babyfish.jimmer.sql.ast.query.TypedRootQuery;
+import org.babyfish.jimmer.sql.runtime.ExecutorContext;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
@@ -92,9 +94,16 @@ record QueryExecution(
     <R> CompletionStage<R> onMutationConnection(
             @Nullable ReactiveConnection existing, Function<StatementExecution, CompletionStage<R>> work
     ) {
+        return onMutationConnection(existing, client.getExceptionTranslator(), work);
+    }
+
+    <R> CompletionStage<R> onMutationConnection(
+            @Nullable ReactiveConnection existing, @Nullable ReactiveExceptionTranslator<Exception> translator,
+            Function<StatementExecution, CompletionStage<R>> work
+    ) {
         var operator = client.getTransactionCacheOperator();
-        if (operator == null) return onConnection(existing, work);
-        return onConnection(existing, statements -> {
+        if (operator == null) return onConnection(existing, translator, work);
+        return onConnection(existing, translator, statements -> {
             statements.checkCancelled();
             // Record first: cancellation or a listener failure can occur after the driver has changed a row.
             return operator.recordAll(statements.connection()).thenCompose(ignored -> {
@@ -107,11 +116,21 @@ record QueryExecution(
     <R> CompletionStage<R> onConnection(
             @Nullable ReactiveConnection existing, Function<StatementExecution, CompletionStage<R>> work
     ) {
-        var log = ReactiveSqlLog.capture(client);
+        return onConnection(existing, client.getExceptionTranslator(), work);
+    }
+
+    private <R> CompletionStage<R> onConnection(
+            @Nullable ReactiveConnection existing, @Nullable ReactiveExceptionTranslator<Exception> translator,
+            Function<StatementExecution, CompletionStage<R>> work
+    ) {
+        var context = client.isSqlLoggingEnabled() || translator != null ? ExecutorContext.create(client) : null;
+        var log = ReactiveSqlLog.capture(client, context);
         return manager.executeCancellable(existing, (connection, cancelled) -> {
             BooleanSupplier signal = binding == null ? cancelled :
                     () -> cancelled.getAsBoolean() || binding.cancelled.getAsBoolean();
-            return work.apply(new StatementExecution(connection, executor, signal, log));
+            var translation = translator != null ? new FailureTranslation(client, translator, context) : null;
+            var statements = new StatementExecution(connection, executor, signal, log, translation);
+            return translation == null ? work.apply(statements) : translation.execute(statements, () -> work.apply(statements));
         });
     }
 }

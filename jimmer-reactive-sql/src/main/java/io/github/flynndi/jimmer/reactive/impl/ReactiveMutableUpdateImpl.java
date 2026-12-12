@@ -7,6 +7,7 @@ import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.impl.ExpressionImplementor;
 import org.babyfish.jimmer.sql.ast.impl.mutation.UpdatePlan;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
+import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.CompletableFuture;
@@ -65,7 +66,7 @@ final class ReactiveMutableUpdateImpl<T extends TableProxy<?>> implements Reacti
             var sql = plan.render(null);
             return execution.onMutationConnection(existing, statements -> {
                 statements.checkTransaction(client.isMutationTransactionRequired());
-                return statements.update(sql.get_1(), sql.get_3(), sql.get_2());
+                return statements.update(sql.get_1(), sql.get_3(), sql.get_2(), ExecutionPurpose.UPDATE);
             });
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);

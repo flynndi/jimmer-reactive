@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.ReactiveBatchEntitySaveCommand;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TargetLevel;
@@ -58,14 +59,23 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
     }
 
     @Override
+    public ReactiveBatchEntitySaveCommand<E> addExceptionTranslator(ReactiveExceptionTranslator<?> translator) {
+        if (translator == null) return this;
+        return new ReactiveBatchEntitySaveCommandImpl<>(execution, entities, options.withExceptionTranslator(translator));
+    }
+
+    @Override
     public CompletionStage<BatchSaveResult<E>> execute() {
         try {
             var existing = execution.binding() != null ? execution.binding().get() : null;
             if (entities.isEmpty()) {
                 return CompletableFuture.completedFuture(new BatchSaveResult<>(Map.of(), List.of()));
             }
-            ReactiveSaveOptions.validateEntityListeners(execution.client(), ((ImmutableSpi) entities.getFirst()).__type());
-            for (E entity : entities) {
+            var client = execution.client();
+            var type = ((ImmutableSpi) entities.getFirst()).__type();
+            ReactiveSaveOptions.validateEntityListeners(client, type);
+            var inputs = SavePreProcessors.process(client, entities, options);
+            for (E entity : inputs) {
                 var spi = (ImmutableSpi) entity;
                 for (var prop : spi.__type().getProps().values()) {
                     if (prop.isAssociation(TargetLevel.ENTITY) && spi.__isLoaded(prop.getId())) {
@@ -73,41 +83,64 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
                     }
                 }
             }
-            var work = prepare();
-            return execution.onMutationConnection(existing, statements -> {
+            boolean loadOriginals = options.mode() != SaveMode.INSERT_ONLY && client.getDraftInterceptor(type) != null;
+            var work = loadOriginals ? null : prepare(inputs);
+            return execution.onMutationConnection(existing, options.exceptionTranslator(), statements -> {
                 statements.checkTransaction(options.transactionRequired());
                 return SaveErrors.execute(statements, execution.client(), null, options.mode(), options.constraintViolationTranslatable(),
-                        () -> work.apply(statements));
+                        () -> work != null ? work.apply(statements) :
+                                SaveInterceptors.prepare(client, statements, inputs, options.mode())
+                                        .thenCompose(changes -> intercepted(changes, statements)));
             });
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
         }
     }
 
-    private Function<StatementExecution, CompletionStage<BatchSaveResult<E>>> prepare() {
-        if (options.mode() != SaveMode.INSERT_ONLY) {
-            var plans = entities.stream().map(e -> ScalarSaves.prepare(execution.client(), e, options.mode())).toList();
-            return statements -> {
-                var items = new ArrayList<BatchSaveResult.Item<E>>();
-                var counts = new LinkedHashMap<AffectedTable, Integer>();
-                CompletionStage<Void> stage = CompletableFuture.completedFuture(null);
-                for (var plan : plans) {
-                    stage = stage.thenCompose(ignored -> plan.execute(statements).thenAccept(result -> {
-                        items.add(new BatchSaveResult.Item<>(result.getOriginalEntity(), result.getModifiedEntity(), result.isAccepted()));
-                        result.getAffectedRowCountMap().forEach((table, count) -> counts.merge(table, count, Integer::sum));
-                    }));
-                }
-                return stage.thenApply(ignored -> new BatchSaveResult<>(counts, items));
-            };
-        }
+    private CompletionStage<BatchSaveResult<E>> intercepted(
+            List<SaveInterceptors.Change<E>> changes, StatementExecution statements
+    ) {
+        var plans = changes.stream().map(change ->
+                ScalarSaves.prepare(execution.client(), change.entity(), change.writeMode(options.mode()))
+        ).toList();
+        return writeRows(statements, plans, changes);
+    }
 
+    private CompletionStage<BatchSaveResult<E>> writeRows(StatementExecution statements, List<ScalarSaves<E>> plans,
+            List<SaveInterceptors.Change<E>> changes) {
+        var items = new ArrayList<BatchSaveResult.Item<E>>();
+        var counts = new LinkedHashMap<AffectedTable, Integer>();
+        CompletionStage<Void> stage = CompletableFuture.completedFuture(null);
+        for (int i = 0; i < plans.size(); i++) {
+            var plan = plans.get(i);
+            E original = entities.get(i);
+            var change = changes != null ? changes.get(i) : null;
+            stage = stage.thenCompose(ignored -> {
+                var saved = change == null ? plan.execute(statements) :
+                        plan.executeResolved(statements, change.existingId());
+                return saved.thenAccept(result -> {
+                    items.add(new BatchSaveResult.Item<>(original,
+                            result.isAccepted() ? result.getModifiedEntity() : original, result.isAccepted()));
+                    result.getAffectedRowCountMap().forEach((table, count) -> counts.merge(table, count, Integer::sum));
+                });
+            });
+        }
+        return stage.thenApply(ignored -> new BatchSaveResult<>(counts, items));
+    }
+
+    private Function<StatementExecution, CompletionStage<BatchSaveResult<E>>> prepare(List<E> inputs) {
+        if (options.mode() != SaveMode.INSERT_ONLY) {
+            var plans = inputs.stream().map(e -> ScalarSaves.prepare(execution.client(), e, options.mode())).toList();
+            return statements -> writeRows(statements, plans, null);
+        }
+        var processed = SaveInterceptors.inserts(execution.client(), inputs);
         var client = execution.client();
         var type = ((ImmutableSpi) entities.getFirst()).__type();
         var full = Shape.fullOf(client, type.getJavaClass());
         var groups = new LinkedHashMap<Shape, Batch<E>>();
         var assignedIds = new HashSet<>();
         for (int i = 0; i < entities.size(); i++) {
-            E entity = entities.get(i);
+            E entity = processed.get(i);
             var spi = GeneratedIds.forInsert(client, (ImmutableSpi) entity);
             var id = spi.__type().getIdProp();
             if (!spi.__isLoaded(id.getId()) && !execution.client().getDialect().isInsertBatchReturningByOrderSupported()) {
@@ -134,7 +167,7 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
                     }
                     for (int i = 0; i < rows.size(); i++) {
                         var row = group.get(i);
-                        items.set(row.index(), row.finish(rows.get(i)));
+                        items.set(row.index(), row.finish(entities.get(row.index()), rows.get(i)));
                     }
                 }));
             }
@@ -145,7 +178,7 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
     private record Batch<E>(InsertPlan.Template template, List<Row<E>> rows) {}
 
     private record Row<E>(int index, E entity, ImmutableSpi input, List<Object> variables) {
-        BatchSaveResult.Item<E> finish(ReactiveResultSet result) {
+        BatchSaveResult.Item<E> finish(E original, ReactiveResultSet result) {
             if (result.rows().size() != 1) {
                 throw new ExecutionException("Expected one RETURNING row for batch input " + index);
             }
@@ -160,7 +193,7 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
             if (input.__isLoaded(idProp.getId()) && !id.equals(input.__get(idProp.getId()))) {
                 throw new ExecutionException("Batched INSERT returned a different ID for its input");
             }
-            return new BatchSaveResult.Item<>(entity, InsertResult.finish(entity, id, null).getModifiedEntity());
+            return new BatchSaveResult.Item<>(original, InsertResult.finish(entity, id, null).getModifiedEntity());
         }
     }
 }

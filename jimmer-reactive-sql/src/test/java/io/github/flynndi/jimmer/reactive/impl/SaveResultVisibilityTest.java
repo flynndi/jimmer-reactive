@@ -38,7 +38,7 @@ class SaveResultVisibilityTest {
                 .setEntityManager(new EntityManager(Department.class, Employee.class)).setConnectionManager(manager).build();
         var execution = new QueryExecution(client, manager, ReactiveExecutor.DEFAULT, null);
         var query = new ReactiveEntitiesImpl(execution).forSaveCommandFetch(
-                new StatementExecution(connection, ReactiveExecutor.DEFAULT, () -> false, null), DepartmentFetcher.$.name(), 3L);
+                new StatementExecution(connection, ReactiveExecutor.DEFAULT, () -> false, null, null), DepartmentFetcher.$.name(), 3L);
         assertInstanceOf(EmptyResultException.class, query.toCompletableFuture().exceptionNow());
         assertEquals(1, calls.get());
     }

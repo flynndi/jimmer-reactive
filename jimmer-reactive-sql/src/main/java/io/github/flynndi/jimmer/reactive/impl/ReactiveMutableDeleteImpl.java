@@ -68,7 +68,7 @@ final class ReactiveMutableDeleteImpl<T extends TableProxy<?>> implements Reacti
             });
             return execution.onMutationConnection(existing, statements -> {
                 statements.checkTransaction(client.isMutationTransactionRequired());
-                return statements.update(plan.get_1(), plan.get_3(), plan.get_2());
+                return statements.update(plan.get_1(), plan.get_3(), plan.get_2(), query.getPurpose());
             });
         } catch (RuntimeException ex) {
             return CompletableFuture.failedFuture(ex);

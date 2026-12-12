@@ -549,34 +549,49 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 接 DI01–DI03a。只操作模型的回调沿用上游类型。依赖同步客户端的接口按 `Reactive` 命名。`build()` 内的回调只做内存工作，依赖数据库的启动校验和初始化由外层异步等待。
 
-- [ ] **H01 定制 Builder**（45 + 55 = 100 行）\
+- [x] **H01 定制 Builder**（45 + 55 = 100 行）\
   接入 `ReactiveCustomizer`。在冻结选项和创建元数据前依次执行，后一个能读到前一个的设置。用最终查询的批大小证明定制生效，抛错时不构造客户端。
-- [ ] **H02 初始化客户端**（40 + 55 = 95 行）\
+- [x] **H02 初始化客户端**（40 + 55 = 95 行）\
   在元数据就绪后调用 `ReactiveInitializer` 注册监听器。构造一次客户端再多次调用 `withConnection`，初始化计数仍为 1。初始化失败时创建方收到原始原因。
-- [ ] **H03 接通 Quarkus 定制顺序**（50 + 65 = 115 行）\
+- [x] **H03 接通 Quarkus 定制顺序**（50 + 65 = 115 行）\
   按「配置与默认值 → 本库 CDI 策略 → `Consumer<ReactiveJSqlClient.Builder>` → Customizer → 构建 → Initializer」记录调用轨迹。验证单库覆盖只影响本库，托管客户端使用同名事务池与缓存操作器。
-- [ ] **H04 接入 Kotlin 定制与初始化**（50 + 60 = 110 行）\
+- [x] **H04 接入 Kotlin 定制与初始化**（50 + 60 = 110 行）\
   接 L03。在 Kotlin 模式让定制回调使用响应式 Builder、初始化回调使用同库 `MutinyKSqlClient`。检查回调次序、同一配置只应用一次，Java 模式无 Kotlin 链接依赖。
-- [ ] **H05 保存前补默认值**（45 + 65 = 110 行）\
+- [x] **H05 保存前补默认值**（45 + 65 = 110 行）\
   复用上游 `DraftPreProcessor` 的业务签名，在确定 `Shape` 前运行。保存一条未加载审计字段的实体，核对新增列、绑定值和返回对象，显式 null 与未加载分开处理，额外 SELECT 次数为 0。
-- [ ] **H06 批量与关联预处理**（50 + 65 = 115 行）\
+- [x] **H06 批量与关联预处理**（50 + 65 = 115 行）\
   在批量分组和级联计划生成前处理草稿。按上游 `ignoreIdOnly`、`ignoreKeyOnly` 规则验证短引用，断言同一节点只处理一次，输入的不可变对象未被改写。
-- [ ] **H07 读取拦截器依赖的旧值**（60 + 55 = 115 行）\
+- [x] **H07 读取拦截器依赖的旧值**（60 + 55 = 115 行）\
   参照 `PreHandler` 和 `QueryReason.INTERCEPTOR`，先在本次连接上按 ID 批读原对象和 `dependencies()`。用两行更新、一行新增核对投影、原对象对应关系与查询次数。
-- [ ] **H08 在保存前调用 DraftInterceptor**（55 + 60 = 115 行）\
+- [x] **H08 在保存前调用 DraftInterceptor**（55 + 60 = 115 行）\
   同一段同步草稿作用域内执行 `beforeSaveAll` 并解析结果。新增的 original 为空，更新能读取指定旧值。篡改 ID 或匹配键时在写入前失败。用挂起的驱动结果验证 Draft 不跨 Stage 存活。
-- [ ] **H09 按业务键拦截 UPSERT**（55 + 65 = 120 行）\
+- [x] **H09 按业务键拦截 UPSERT**（55 + 65 = 120 行）\
   用已有键匹配逻辑查找旧行并选择插入或更新。命中时沿用原主键，未命中时执行生成器。模拟并发唯一键冲突，保留现有冲突翻译，禁止因重试重复执行审计回调。
-- [ ] **H10 接入批量和级联拦截**（50 + 70 = 120 行）\
+- [x] **H10 接入批量和级联拦截**（50 + 70 = 120 行）\
   复用 H07–H09 的依赖投影和草稿处理。两批输入核对每批的回调次序与结果顺序，子节点拦截失败时由调用方回滚已完成的父写入。
-- [ ] **H11 组合业务异常翻译器**（55 + 55 = 110 行）\
+- [x] **H11 组合业务异常翻译器**（55 + 55 = 110 行）\
   对照上游 `RuntimeExceptionTranslator` 的类型匹配和防循环规则，参数提供响应式客户端与执行上下文。用 A → B → A 验证单次翻译链内同一翻译器只执行一次，返回空值保留原异常。
-- [ ] **H12 接到实际失败路径**（50 + 65 = 115 行）\
+- [x] **H12 接到实际失败路径**（50 + 65 = 115 行）\
   让保存先完成约束调查，再把 `SaveException.NotUnique` 交给业务翻译器。另测普通查询的驱动错误、同步抛错和取消，确认原始异常可追踪、取消不被转成业务错误。
-- [ ] **H13 允许命令覆盖全局翻译器**（45 + 65 = 110 行）\
+- [x] **H13 允许命令覆盖全局翻译器**（45 + 65 = 110 行）\
   单条和批量命令按异常类型优先选择命令配置。对同一命令派生两个版本，核对各自的错误类型，默认客户端下一次调用仍使用全局配置。
-- [ ] **H14 由 CDI 注册保存扩展点**（40 + 70 = 110 行）\
+- [x] **H14 由 CDI 注册保存扩展点**（40 + 70 = 110 行）\
   将预处理器、拦截器和翻译器接到 DI02 的集合选择。用两个库写相同业务键，一个库抛定制异常，另一个库得到 Jimmer 异常，核对审计字段也按库隔离。
+
+**复用范围**　`DraftPreProcessor.kt` 和 `DraftInterceptor.kt` 与上游源码一致。两个 Manager 保留上游的回调类型检查、继承和依赖合并，改动集中在构造可见性和 CDI 代理类型检查。可以先看两份 Manager 相对上游的差异，再看草稿作用域和旧值查询。
+
+**H 验收结果**　JDK 21、Quarkus 4.0.1、PostgreSQL 17.12 上运行 `./gradlew -PrequirePostgres check`，706 项通过，零失败、零跳过，较 DI 新增 26 项。Java 和 Kotlin 原生程序都已重新构建并连接 PostgreSQL，分别通过生成模型查询及事务回滚、具名库 KSP 查询及过滤。生命周期、保存回调和自定义异常翻译的专项断言在 JVM 测试中执行。
+
+**H 评审入口**　[生命周期](README.md#客户端生命周期) · [保存回调和异常翻译](README.md#保存回调和异常翻译)
+
+| 范围 | 建议对照的测试和实现 |
+| --- | --- |
+| H01–H04 | [批大小和监听器](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresClientLifecycleTest.java) · [Java 定制次序](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ClientCallbacksTest.java) · [Kotlin 实例身份](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinClientCallbacksTest.kt) |
+| H05–H06 | [预处理](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/SavePreProcessors.java) · [未加载、显式 null、重复输入与短引用](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresDraftPreProcessorTest.java) |
+| H07–H08 | [旧值投影](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/InterceptorOriginals.java) · [批读与挂起的驱动结果](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresDraftInterceptorTest.java) |
+| H09–H10 | [业务键、生成器与并发冲突](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresKeyInterceptorTest.java) · [关联、外键校验与事务回滚](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresCascadeInterceptorTest.java) |
+| H11–H13 | [类型匹配、循环与取消](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/ReactiveExceptionTranslatorTest.java) · [冲突调查、原 SQL 和派生命令](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresExceptionTranslatorTest.java) |
+| H14 | [按库装配](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/di/JimmerProviderBeans.java) · [默认库与 inventory 的审计值及异常类型](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/SaveCallbacksTest.java) |
 
 ### B 客户端策略
 

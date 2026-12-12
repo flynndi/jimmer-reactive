@@ -1,14 +1,18 @@
 package io.github.flynndi.jimmer.reactive;
 
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
 import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
 import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
-
 import io.github.flynndi.jimmer.reactive.impl.ReactiveJSqlClientBuilder;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TypedProp;
+import org.babyfish.jimmer.sql.DraftInterceptor;
+import org.babyfish.jimmer.sql.DraftPreProcessor;
 import org.babyfish.jimmer.sql.EnumType;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.BatchSaveResult;
@@ -144,9 +148,11 @@ public interface ReactiveJSqlClient {
 
         /** Default number of keys per to-one fetch batch. A field's explicit batch size takes precedence. */
         Builder setDefaultBatchSize(int size);
+        int getDefaultBatchSize();
 
         /** Default number of parent keys per collection fetch batch. A field's explicit batch size takes precedence. */
         Builder setDefaultListBatchSize(int size);
+        int getDefaultListBatchSize();
 
         /** Repeat the last operand to pad SQL IN lists. Defaults to false. */
         Builder setInListPaddingEnabled(boolean enabled);
@@ -187,6 +193,24 @@ public interface ReactiveJSqlClient {
         default Builder setScalarProvider(TypedProp<?, ?> prop, ScalarProvider<?, ?> provider) {
             return setScalarProvider(prop.unwrap(), provider);
         }
+
+        Builder addCustomizers(ReactiveCustomizer... customizers);
+        Builder addCustomizers(Collection<? extends ReactiveCustomizer> customizers);
+
+        Builder addInitializers(ReactiveInitializer... initializers);
+        Builder addInitializers(Collection<? extends ReactiveInitializer> initializers);
+
+        Builder addDraftPreProcessor(DraftPreProcessor<?> draftPreProcessor);
+        Builder addDraftPreProcessors(DraftPreProcessor<?>... draftPreProcessors);
+        Builder addDraftPreProcessors(Collection<? extends DraftPreProcessor<?>> draftPreProcessors);
+
+        Builder addDraftInterceptor(DraftInterceptor<?, ?> draftInterceptor);
+        Builder addDraftInterceptors(DraftInterceptor<?, ?>... draftInterceptors);
+        Builder addDraftInterceptors(Collection<? extends DraftInterceptor<?, ?>> draftInterceptors);
+
+        Builder addExceptionTranslator(ReactiveExceptionTranslator<?> exceptionTranslator);
+        Builder addExceptionTranslators(Collection<? extends ReactiveExceptionTranslator<?>> exceptionTranslators);
+
         ReactiveJSqlClient build();
     }
 }

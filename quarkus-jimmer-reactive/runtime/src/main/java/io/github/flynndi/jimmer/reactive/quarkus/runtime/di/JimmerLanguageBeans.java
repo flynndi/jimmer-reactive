@@ -1,6 +1,9 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime.di;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyKCustomizer;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
 import jakarta.enterprise.util.TypeLiteral;
 import org.babyfish.jimmer.lang.Generics;
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -17,33 +20,38 @@ import org.babyfish.jimmer.sql.kt.filter.impl.JavaFiltersKt;
 import java.util.Objects;
 
 /** The deployment processor registers only the selected language. */
-public abstract class JimmerFilterBeans {
+public abstract class JimmerLanguageBeans {
 
     public final void configure(SqlClientBeans beans, ReactiveJSqlClient.Builder builder) {
         var aop = Objects.requireNonNullElse(beans.optional(AopProxyProvider.class), QuarkusAopProxyProvider.INSTANCE);
         builder.setAopProxyProvider(aop);
-        addFilters(beans, builder, aop);
+        addExtensions(beans, builder, aop);
     }
 
-    abstract void addFilters(SqlClientBeans beans, ReactiveJSqlClient.Builder builder, AopProxyProvider aop);
+    abstract void addExtensions(SqlClientBeans beans, ReactiveJSqlClient.Builder builder, AopProxyProvider aop);
 
-    public static final class JavaFilters extends JimmerFilterBeans {
+    public static final class JavaExtensions extends JimmerLanguageBeans {
         private static final TypeLiteral<Filter<?>> FILTER = new TypeLiteral<>() {};
 
         @Override
-        void addFilters(SqlClientBeans beans, ReactiveJSqlClient.Builder builder, AopProxyProvider aop) {
+        void addExtensions(SqlClientBeans beans, ReactiveJSqlClient.Builder builder, AopProxyProvider aop) {
             builder.addFilters(beans.matching(Filter.class, FILTER));
+            builder.addCustomizers(beans.matching(ReactiveCustomizer.class));
+            builder.addInitializers(beans.matching(ReactiveInitializer.class));
         }
     }
 
-    public static final class KotlinFilters extends JimmerFilterBeans {
+    public static final class KotlinExtensions extends JimmerLanguageBeans {
         private static final TypeLiteral<KFilter<?>> FILTER = new TypeLiteral<>() {};
 
         @Override
-        void addFilters(SqlClientBeans beans, ReactiveJSqlClient.Builder builder, AopProxyProvider aop) {
+        void addExtensions(SqlClientBeans beans, ReactiveJSqlClient.Builder builder, AopProxyProvider aop) {
             builder.addFilters(beans.matching(KFilter.class, FILTER).stream()
                     .map(filter -> JavaFiltersKt.toJavaFilter(withMetadata(filter, aop)))
                     .toList());
+            for (var customizer : beans.matching(MutinyKCustomizer.class)) {
+                builder.addCustomizers(customizer::customize);
+            }
         }
 
         // CDI can erase the entity argument on a producer's KFilter<E> proxy. Keep invoking the

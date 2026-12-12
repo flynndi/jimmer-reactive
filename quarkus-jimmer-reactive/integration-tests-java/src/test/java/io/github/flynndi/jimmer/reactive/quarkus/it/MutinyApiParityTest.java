@@ -2,6 +2,7 @@ package io.github.flynndi.jimmer.reactive.quarkus.it;
 
 import io.github.flynndi.jimmer.reactive.*;
 import io.github.flynndi.jimmer.reactive.quarkus.*;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import io.smallrye.mutiny.Uni;
 import org.junit.jupiter.api.Test;
 
@@ -33,7 +34,8 @@ class MutinyApiParityTest {
     void exposesEveryCoreBusinessMethodWithItsMutinySignature() {
         var expectedTypes = new HashMap<>(BUSINESS_TYPES);
         expectedTypes.put(CompletionStage.class, Uni.class);
-        for (var shared : List.of(ReactiveConnection.class, ReactivePageFactory.class, ReactiveTriggers.class)) {
+        for (var shared : List.of(ReactiveConnection.class, ReactivePageFactory.class, ReactiveTriggers.class,
+                ReactiveExceptionTranslator.class)) {
             expectedTypes.put(shared, shared);
         }
         var missing = new TreeSet<String>();

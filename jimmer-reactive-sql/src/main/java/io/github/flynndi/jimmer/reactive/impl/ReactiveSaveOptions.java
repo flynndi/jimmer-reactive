@@ -1,5 +1,6 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -13,11 +14,13 @@ import org.babyfish.jimmer.sql.runtime.MutationPath;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Arrays;
 import java.util.Objects;
 
 /** Options shared by single-entity and batch save commands. */
 record ReactiveSaveOptions(SaveMode mode, AssociatedSaveMode associatedMode, boolean transactionRequired,
-                           boolean constraintViolationTranslatable) {
+                           boolean constraintViolationTranslatable,
+                           @Nullable ReactiveExceptionTranslator<Exception> exceptionTranslator) {
 
     ReactiveSaveOptions {
         Objects.requireNonNull(mode, "mode");
@@ -26,7 +29,7 @@ record ReactiveSaveOptions(SaveMode mode, AssociatedSaveMode associatedMode, boo
 
     static ReactiveSaveOptions defaults(ReactiveJSqlClientImplementor client) {
         return new ReactiveSaveOptions(SaveMode.UPSERT, AssociatedSaveMode.REPLACE,
-                client.isMutationTransactionRequired(), client.isConstraintViolationTranslatable());
+                client.isMutationTransactionRequired(), client.isConstraintViolationTranslatable(), client.getExceptionTranslator());
     }
 
     static void validateEntityListeners(ReactiveJSqlClientImplementor client, ImmutableType type) {
@@ -36,19 +39,24 @@ record ReactiveSaveOptions(SaveMode mode, AssociatedSaveMode associatedMode, boo
     }
 
     ReactiveSaveOptions withMode(SaveMode mode) {
-        return new ReactiveSaveOptions(mode, associatedMode, transactionRequired, constraintViolationTranslatable);
+        return new ReactiveSaveOptions(mode, associatedMode, transactionRequired, constraintViolationTranslatable, exceptionTranslator);
     }
 
     ReactiveSaveOptions withAssociatedMode(AssociatedSaveMode mode) {
-        return new ReactiveSaveOptions(this.mode, mode, transactionRequired, constraintViolationTranslatable);
+        return new ReactiveSaveOptions(this.mode, mode, transactionRequired, constraintViolationTranslatable, exceptionTranslator);
     }
 
     ReactiveSaveOptions withTransactionRequired(boolean required) {
-        return new ReactiveSaveOptions(mode, associatedMode, required, constraintViolationTranslatable);
+        return new ReactiveSaveOptions(mode, associatedMode, required, constraintViolationTranslatable, exceptionTranslator);
     }
 
     ReactiveSaveOptions withConstraintViolationTranslatable(boolean enabled) {
-        return new ReactiveSaveOptions(mode, associatedMode, transactionRequired, enabled);
+        return new ReactiveSaveOptions(mode, associatedMode, transactionRequired, enabled, exceptionTranslator);
+    }
+
+    ReactiveSaveOptions withExceptionTranslator(ReactiveExceptionTranslator<?> translator) {
+        var combined = ReactiveExceptionTranslator.of(Arrays.asList(exceptionTranslator, translator));
+        return new ReactiveSaveOptions(mode, associatedMode, transactionRequired, constraintViolationTranslatable, combined);
     }
 
     /** Validate the entire graph before the first write. Only a new parent needs its own insert. */

@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import org.babyfish.jimmer.Input;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.runtime.DraftSpi;
@@ -13,6 +14,7 @@ import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
 import org.jspecify.annotations.Nullable;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
@@ -61,6 +63,12 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
     }
 
     @Override
+    public ReactiveSimpleEntitySaveCommand<E> addExceptionTranslator(ReactiveExceptionTranslator<?> translator) {
+        if (translator == null) return this;
+        return new ReactiveSimpleEntitySaveCommandImpl<>(execution, entity, options.withExceptionTranslator(translator));
+    }
+
+    @Override
     public CompletionStage<SimpleSaveResult<E>> execute() {
         return execute(null);
     }
@@ -73,44 +81,74 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
                 throw new IllegalArgumentException("The save Fetcher must match the entity type");
             }
             var projection = fetcher != null ? new SaveResultFetch<>(execution, fetcher, options.associatedMode()) : null;
-            var children = ChildSaves.prepare(execution.client(), entity, options);
-            E root = children != null ? children.root() : entity;
-            var parent = options.parent((ImmutableSpi) root);
             var client = execution.client();
+            E input = SavePreProcessors.process(client, List.of(entity), options).getFirst();
+            var children = ChildSaves.prepare(client, input, options);
+            E root = children != null ? children.root() : input;
+            var parent = options.parent((ImmutableSpi) root);
             ReactiveSaveOptions.validateEntityListeners(client, ((ImmutableSpi) root).__type());
             if (parent != null) {
                 ReactiveSaveOptions.validateEntityListeners(client, parent.getTargetType());
             }
-            var write = prepareRoot(root, parent);
-            // Only a single-table statement unambiguously identifies the offending entity.
-            var diagnosticEntity = children == null && parent == null ? (ImmutableSpi) root : null;
-            return execution.onMutationConnection(existing, statements -> {
+            boolean loadOriginal = options.mode() != SaveMode.INSERT_ONLY &&
+                    client.getDraftInterceptor(((ImmutableSpi) root).__type()) != null;
+            E prepared = options.mode() == SaveMode.INSERT_ONLY ?
+                    SaveInterceptors.inserts(client, List.of(root)).getFirst() : root;
+            var write = loadOriginal ? null : prepareRoot(prepared, parent);
+            return execution.onMutationConnection(existing, options.exceptionTranslator(), statements -> {
                 statements.checkTransaction(options.transactionRequired());
-                return SaveErrors.execute(statements, execution.client(), diagnosticEntity, options.mode(),
-                        options.constraintViolationTranslatable(), () -> {
-                            var saved = client.getIdOnlyTargetCheckingLevel() == IdOnlyTargetCheckingLevel.NONE ?
-                                    write.apply(statements) :
-                                    ReactiveIdOnlyTargetChecker.check(client, statements, (ImmutableSpi) entity)
-                                            .thenCompose(ignored -> write.apply(statements));
-                            if (children != null) {
-                                saved = saved.thenCompose(result -> children.finish(statements, result));
-                            }
-                            return projection == null ? saved : saved.thenCompose(result -> projection.finish(statements, result));
-                        });
+                if (write != null) {
+                    return save(statements, prepared, options.mode(), parent, children, projection, write);
+                }
+                return SaveInterceptors.prepare(client, statements, List.of(root), options.mode()).thenCompose(changes -> {
+                    var change = changes.getFirst();
+                    var mode = change.writeMode(options.mode());
+                    var plan = ScalarSaves.prepare(client, change.entity(), mode);
+                    return save(statements, change.entity(), mode, null, children, projection,
+                            st -> plan.executeResolved(st, change.existingId()));
+                });
             });
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
         }
     }
 
+    private CompletionStage<SimpleSaveResult<E>> save(
+            StatementExecution statements, E root, SaveMode mode, @Nullable ImmutableProp parent,
+            @Nullable ChildSaves<E> children, @Nullable SaveResultFetch<E> projection,
+            Function<StatementExecution, CompletionStage<SimpleSaveResult<E>>> write
+    ) {
+        var client = execution.client();
+        // Only a single-table statement unambiguously identifies the offending entity.
+        var diagnosticEntity = children == null && parent == null ? (ImmutableSpi) root : null;
+        return SaveErrors.execute(statements, client, diagnosticEntity, mode, options.constraintViolationTranslatable(), () -> {
+            var saved = client.getIdOnlyTargetCheckingLevel() == IdOnlyTargetCheckingLevel.NONE ?
+                    write.apply(statements) :
+                    ReactiveIdOnlyTargetChecker.check(client, statements,
+                            children == null ? (ImmutableSpi) root : children.withChildren(root))
+                            .thenCompose(ignored -> write.apply(statements));
+            if (children != null) {
+                saved = saved.thenCompose(result -> children.finish(statements, result));
+            }
+            if (projection != null) {
+                saved = saved.thenCompose(result -> projection.finish(statements, result));
+            }
+            return saved.thenApply(result -> result.getOriginalEntity() == entity ? result :
+                    new SimpleSaveResult<>(result.getAffectedRowCountMap(), entity,
+                            result.isAccepted() ? result.getModifiedEntity() : entity, result.isAccepted()));
+        });
+    }
+
     private Function<StatementExecution, CompletionStage<SimpleSaveResult<E>>> prepareRoot(E rootEntity, @Nullable ImmutableProp parent) {
         var root = (ImmutableSpi) rootEntity;
         if (parent != null) {
             var plan = InsertPlan.prepare(execution.client(), root, parent);
-            var first = InsertPlan.prepare(execution.client(), (ImmutableSpi) root.__get(parent.getId()));
+            var target = (ImmutableSpi) root.__get(parent.getId());
+            var processed = SaveInterceptors.inserts(execution.client(), List.of(target)).getFirst();
+            var first = InsertPlan.prepare(execution.client(), processed);
             return statements -> statements.insert(first).thenCompose(parentId ->
                     statements.insert(plan.withForeignKey(parentId)).thenApply(id ->
-                            InsertResult.finish(rootEntity, id, new InsertResult.ParentId(parent, parentId))));
+                            InsertResult.finish(rootEntity, id, new InsertResult.ParentId(parent, parentId, processed))));
         }
         if (options.mode() == SaveMode.INSERT_ONLY && root.__type().getVersionProp() == null &&
                 !root.__isLoaded(root.__type().getIdProp().getId())) {

@@ -25,7 +25,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 
-/** One loaded inverse FK collection. All child insert shapes are checked before writing the root. */
+/** One loaded inverse FK collection. Intercepted child shapes depend on the saved parent ID. */
 record ChildSaves<E>(
         E original, E root, ImmutableProp list, List<Child> children, Set<Long> retained,
         AssociatedSaveMode mode, ReactiveChildTableOperator table
@@ -74,6 +74,7 @@ record ChildSaves<E>(
 
         var retained = new LinkedHashSet<Long>();
         var children = new ArrayList<Child>();
+        boolean intercepted = client.getDraftInterceptor(type) != null;
         var placeholder = Internal.produce(owner.__type(), null, true, draft -> {});
         for (Object item : (List<?>) owner.__get(list.getId())) {
             var child = (ImmutableSpi) item;
@@ -92,8 +93,12 @@ record ChildSaves<E>(
                     throw new UnsupportedOperationException("The child back-reference is supplied by its parent: " + prop);
                 }
             }
-            ImmutableSpi pending = edit(child, d -> d.__set(fk.getId(), placeholder));
-            children.add(new Child(child, InsertPlan.prepare(client, pending, fk)));
+            if (intercepted) {
+                children.add(new Child(child, null));
+            } else {
+                ImmutableSpi pending = edit(child, d -> d.__set(fk.getId(), placeholder));
+                children.add(new Child(child, InsertPlan.prepare(client, pending, fk)));
+            }
         }
         if (mode == AssociatedSaveMode.REPLACE || children.size() > retained.size() ||
                 !retained.isEmpty() && isTransferable(client, list)) {
@@ -139,13 +144,28 @@ record ChildSaves<E>(
         });
     }
 
+    ImmutableSpi withChildren(E processedRoot) {
+        var childList = ((ImmutableSpi) original).__get(list.getId());
+        return edit((ImmutableSpi) processedRoot, draft -> draft.__set(list.getId(), childList));
+    }
+
     private CompletionStage<SimpleSaveResult<E>> writeChildren(StatementExecution statements, SimpleSaveResult<E> saved,
             long parentId, Set<Long> old, Set<Long> transferred, Set<Long> stale) {
         var modified = new ArrayList<ImmutableSpi>(children.size());
         var parent = (ImmutableSpi) saved.getModifiedEntity();
         Object backReference = ImmutableObjects.makeIdOnly(parent.__type(), parentId);
+        var inserts = interceptedChildren(backReference).iterator();
         CompletionStage<Void> stage = CompletableFuture.completedFuture(null);
         for (var child : children) {
+            if (child.insert() == null && !child.entity().__isLoaded(list.getTargetType().getIdProp().getId())) {
+                var input = inserts.next();
+                stage = stage.thenCompose(ignored -> {
+                    var plan = InsertPlan.prepare(table.client(), input);
+                    return statements.insert(plan).thenAccept(id ->
+                            modified.add(edit(input, draft -> draft.__set(plan.idProp().getId(), id))));
+                });
+                continue;
+            }
             if (child.insert() == null) {
                 var id = (Long) child.entity().__get(list.getTargetType().getIdProp().getId());
                 if (!old.contains(id) && !transferred.contains(id)) {
@@ -164,6 +184,26 @@ record ChildSaves<E>(
             E result = edit(saved.getModifiedEntity(), d -> d.__set(list.getId(), modified));
             return new SimpleSaveResult<>(counts, original, result);
         });
+    }
+
+    private List<ImmutableSpi> interceptedChildren(Object backReference) {
+        var client = table.client();
+        var type = list.getTargetType();
+        if (client.getDraftInterceptor(type) == null) return List.of();
+        var fk = list.getMappedBy().getId();
+        var inputs = new ArrayList<ImmutableSpi>();
+        for (var child : children) {
+            if (!child.entity().__isLoaded(type.getIdProp().getId())) {
+                inputs.add(edit(child.entity(), draft -> draft.__set(fk, backReference)));
+            }
+        }
+        var results = SaveInterceptors.inserts(client, inputs);
+        for (var result : results) {
+            if (!result.__isLoaded(fk) || !backReference.equals(result.__get(fk))) {
+                throw new IllegalArgumentException("DraftInterceptor cannot change " + list.getMappedBy());
+            }
+        }
+        return results;
     }
 
     private CompletionStage<ImmutableSpi> saveChild(StatementExecution statements, Child child, long parentId, Object backReference) {

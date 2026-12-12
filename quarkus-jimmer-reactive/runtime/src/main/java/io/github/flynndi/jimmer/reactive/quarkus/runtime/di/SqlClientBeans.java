@@ -69,13 +69,19 @@ public final class SqlClientBeans {
         return ref == null ? container.listAll(type, qualifier) : container.listAll(type, qualifier, ref);
     }
 
-    public <T> List<T> matching(Class<? super T> rawType, TypeLiteral<T> parameterizedType) {
+    public <T> List<T> matching(Class<T> type) {
+        return matching(type, null);
+    }
+
+    public <T> List<T> matching(Class<? super T> rawType, @Nullable TypeLiteral<T> parameterizedType) {
         List<T> result = new ArrayList<>();
         Set<InjectableBean<?>> seen = new HashSet<>();
         // Resolve qualifiers separately so another data source's alternative cannot hide a global bean.
         for (Annotation qualifier : List.of(Default.Literal.INSTANCE, dataSourceQualifier)) {
             collectMatching(container.listAll((Type) rawType, qualifier), seen, result);
-            collectMatching(container.listAll(parameterizedType, qualifier), seen, result);
+            if (parameterizedType != null) {
+                collectMatching(container.listAll(parameterizedType, qualifier), seen, result);
+            }
         }
         return result;
     }

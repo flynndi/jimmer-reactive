@@ -3,7 +3,7 @@ package io.github.flynndi.jimmer.reactive.quarkus.runtime;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerExecutionBeans;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerFilterBeans;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerLanguageBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerMetadataBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerProviderBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.SqlClientBeans;
@@ -20,11 +20,14 @@ import jakarta.enterprise.util.TypeLiteral;
 import org.babyfish.jimmer.sql.meta.DefaultDatabaseSchemaStrategy;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 
+import java.util.function.Consumer;
+
 public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlClient> {
     public static final String DATA_SOURCE_NAME = "dataSourceName";
     private static final TypeLiteral<InjectableInstance<Pool>> POOL_INSTANCE = new TypeLiteral<>() {};
 
     private static final TypeLiteral<InjectableInstance<ReactiveCacheFlusher>> FLUSHER = new TypeLiteral<>() {};
+    private static final TypeLiteral<Consumer<ReactiveJSqlClient.Builder>> BUILDER = new TypeLiteral<>() {};
 
     public static ActiveResult checkActive(String name) {
         var config = Config.get().getConfigMapping(JimmerReactiveConfig.class).dataSources().get(name);
@@ -43,17 +46,22 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
             var beans = new SqlClientBeans(Arc.requireContainer(), name,
                     context.getInjectedReference(SqlClientBeans.Dependencies.class));
             var pool = pool(context, name);
-            var builder = ReactiveJSqlClient.newBuilder()
-                    .setConnectionManager(VertxReactiveConnection.manager(new JimmerTransactionalPool(pool, name)));
+            var builder = ReactiveJSqlClient.newBuilder();
             configure(builder, config);
             JimmerMetadataBeans.configure(beans, builder, config);
             JimmerProviderBeans.configure(beans, builder);
-            context.getInjectedReference(JimmerFilterBeans.class).configure(beans, builder);
+            context.getInjectedReference(JimmerLanguageBeans.class).configure(beans, builder);
             context.getInjectedReference(JimmerExecutionBeans.class).configure(beans, builder);
-            if (config.transactionCache().enabled()) {
-                var flusher = context.getInjectedReference(FLUSHER, ReactiveDataSourceUtil.qualifier(name)).get();
-                builder.setTransactionCacheOperator(flusher.operator());
+            var block = beans.optional(BUILDER);
+            if (block != null) {
+                block.accept(builder);
             }
+            // Quarkus owns the transactional pool and cache even after application customizers run.
+            var operator = config.transactionCache().enabled() ?
+                    context.getInjectedReference(FLUSHER, ReactiveDataSourceUtil.qualifier(name)).get().operator() : null;
+            builder.addCustomizers(b -> b
+                    .setConnectionManager(VertxReactiveConnection.manager(new JimmerTransactionalPool(pool, name)))
+                    .setTransactionCacheOperator(operator));
             return builder.build();
         } catch (RuntimeException | Error ex) {
             // A failed synthetic bean has no instance on which ArC can invoke destruction.

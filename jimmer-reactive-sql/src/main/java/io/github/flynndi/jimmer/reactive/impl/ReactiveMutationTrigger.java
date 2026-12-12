@@ -7,6 +7,7 @@ import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.event.EntityEvent;
 import org.babyfish.jimmer.sql.event.EntityListener;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
+import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
 import java.util.ArrayList;
@@ -31,7 +32,7 @@ final class ReactiveMutationTrigger {
             }
             var ids = before.keySet();
             var update = plan.render(ids);
-            return statements.update(update.get_1(), update.get_3(), update.get_2()).thenCompose(count -> {
+            return statements.update(update.get_1(), update.get_3(), update.get_2(), ExecutionPurpose.UPDATE).thenCompose(count -> {
                 if (count == 0) {
                     return CompletableFuture.completedFuture(0);
                 }

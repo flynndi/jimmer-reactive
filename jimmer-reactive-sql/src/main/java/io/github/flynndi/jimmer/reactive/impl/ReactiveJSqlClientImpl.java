@@ -2,11 +2,14 @@ package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.*;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import org.babyfish.jimmer.impl.util.PropCache;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
+import org.babyfish.jimmer.sql.DraftInterceptor;
+import org.babyfish.jimmer.sql.DraftPreProcessor;
 import org.babyfish.jimmer.sql.GeneratorManager;
 import org.babyfish.jimmer.sql.ScalarProviderManager;
 import org.babyfish.jimmer.sql.Transient;
@@ -115,6 +118,27 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     @Override
     public ReactiveTransactionCacheOperator getTransactionCacheOperator() {
         return metadata.options.transactionCacheOperator;
+    }
+
+    @Override
+    public boolean hasDraftPreProcessors() {
+        return metadata.options.draftPreProcessors != null;
+    }
+
+    @Override
+    public DraftPreProcessor<?> getDraftPreProcessor(ImmutableType type) {
+        return hasDraftPreProcessors() ? metadata.options.draftPreProcessors.get(type) : null;
+    }
+
+    @Override
+    public DraftInterceptor<?, ?> getDraftInterceptor(ImmutableType type) {
+        var manager = metadata.options.draftInterceptors;
+        return manager != null ? manager.get(type) : null;
+    }
+
+    @Override
+    public ReactiveExceptionTranslator<Exception> getExceptionTranslator() {
+        return metadata.options.exceptionTranslator;
     }
 
     @Override

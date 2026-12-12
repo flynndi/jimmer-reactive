@@ -118,6 +118,14 @@ final class ScalarSaveSql {
     }
 
     private @Nullable PropertyGetter naturalKey(Shape loaded) {
+        var prop = naturalKeyProp(entity);
+        if (prop == null) return null;
+        var getters = loaded.propertyGetters(prop);
+        if (getters.size() != 1) throw new UnsupportedOperationException("Expected one column for " + prop);
+        return getters.getFirst();
+    }
+
+    static @Nullable ImmutableProp naturalKeyProp(ImmutableSpi entity) {
         var keys = entity.__type().getKeyMatcher().matchedKeyProps(entity);
         if (keys.isEmpty()) return null;
         if (keys.size() != 1) {
@@ -127,9 +135,7 @@ final class ScalarSaveSql {
         if (!prop.isScalar(TargetLevel.ENTITY) || entity.__get(prop.getId()) == null) {
             throw new UnsupportedOperationException("Expected a non-null scalar key for " + prop);
         }
-        var getters = loaded.propertyGetters(prop);
-        if (getters.size() != 1) throw new UnsupportedOperationException("Expected one column for " + prop);
-        return getters.getFirst();
+        return prop;
     }
 
     boolean hasConflictTarget() {

@@ -14,7 +14,7 @@ final class InsertResult {
 
     private InsertResult() {}
 
-    record ParentId(ImmutableProp prop, Object value) {}
+    record ParentId(ImmutableProp prop, Object value, Object entity) {}
 
     // No draft can escape across an asynchronous boundary.
     static <E> SimpleSaveResult<E> finish(E original, Object id, @Nullable ParentId parent) {
@@ -22,6 +22,7 @@ final class InsertResult {
         E modified = Internal.requiresNewDraftContext(ctx -> {
             DraftSpi draft = ctx.toDraftObject(original);
             if (parent != null) {
+                draft.__set(parent.prop().getId(), parent.entity());
                 assign((DraftSpi) draft.__get(parent.prop().getId()), parent.value(), counts);
             }
             assign(draft, id, counts);

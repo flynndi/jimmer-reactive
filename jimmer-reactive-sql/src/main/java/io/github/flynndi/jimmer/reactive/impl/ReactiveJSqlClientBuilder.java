@@ -1,20 +1,27 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
 import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
 import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
-
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TargetLevel;
+import org.babyfish.jimmer.sql.DraftInterceptor;
+import org.babyfish.jimmer.sql.DraftInterceptorManager;
+import org.babyfish.jimmer.sql.DraftPreProcessor;
+import org.babyfish.jimmer.sql.DraftPreProcessorManager;
 import org.babyfish.jimmer.sql.EnumType;
 import org.babyfish.jimmer.sql.ScalarProviderManager;
 import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.dialect.DefaultDialect;
 import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.impl.FilterManager;
@@ -70,6 +77,11 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     private IdOnlyTargetCheckingLevel idOnlyTargetCheckingLevel = IdOnlyTargetCheckingLevel.NONE;
     private boolean targetTransferable;
     private AopProxyProvider aopProxyProvider = Object::getClass;
+    private final Set<ReactiveCustomizer> customizers = new LinkedHashSet<>();
+    private final Set<ReactiveInitializer> initializers = new LinkedHashSet<>();
+    private final Set<DraftPreProcessor<?>> draftPreProcessors = new LinkedHashSet<>();
+    private final Set<DraftInterceptor<?, ?>> draftInterceptors = new LinkedHashSet<>();
+    private final Set<ReactiveExceptionTranslator<?>> exceptionTranslators = new LinkedHashSet<>();
     private final Set<Filter<?>> filters = new LinkedHashSet<>();
     private final Map<Class<?>, ScalarProvider<?, ?>> typeProviders = new HashMap<>();
     private final Map<ImmutableProp, ScalarProvider<?, ?>> propProviders = new HashMap<>();
@@ -371,7 +383,96 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     }
 
     @Override
+    public int getDefaultBatchSize() {
+        return defaultBatchSize;
+    }
+
+    @Override
+    public int getDefaultListBatchSize() {
+        return defaultListBatchSize;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addCustomizers(ReactiveCustomizer... customizers) {
+        return addCustomizers(Arrays.asList(customizers));
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addCustomizers(Collection<? extends ReactiveCustomizer> customizers) {
+        for (var customizer : customizers) {
+            if (customizer != null) this.customizers.add(customizer);
+        }
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addInitializers(ReactiveInitializer... initializers) {
+        return addInitializers(Arrays.asList(initializers));
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addInitializers(Collection<? extends ReactiveInitializer> initializers) {
+        for (var initializer : initializers) {
+            if (initializer != null) this.initializers.add(initializer);
+        }
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addDraftPreProcessor(DraftPreProcessor<?> draftPreProcessor) {
+        if (draftPreProcessor != null) draftPreProcessors.add(draftPreProcessor);
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addDraftPreProcessors(DraftPreProcessor<?>... draftPreProcessors) {
+        return addDraftPreProcessors(Arrays.asList(draftPreProcessors));
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addDraftPreProcessors(Collection<? extends DraftPreProcessor<?>> draftPreProcessors) {
+        draftPreProcessors.forEach(this::addDraftPreProcessor);
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addDraftInterceptor(DraftInterceptor<?, ?> draftInterceptor) {
+        if (draftInterceptor != null) draftInterceptors.add(draftInterceptor);
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addDraftInterceptors(DraftInterceptor<?, ?>... draftInterceptors) {
+        return addDraftInterceptors(Arrays.asList(draftInterceptors));
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addDraftInterceptors(Collection<? extends DraftInterceptor<?, ?>> draftInterceptors) {
+        draftInterceptors.forEach(this::addDraftInterceptor);
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addExceptionTranslator(ReactiveExceptionTranslator<?> exceptionTranslator) {
+        if (exceptionTranslator != null) exceptionTranslators.add(exceptionTranslator);
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addExceptionTranslators(Collection<? extends ReactiveExceptionTranslator<?>> exceptionTranslators) {
+        exceptionTranslators.forEach(this::addExceptionTranslator);
+        return this;
+    }
+
+    @Override
     public ReactiveJSqlClientImplementor build() {
+        for (var customizer : customizers) {
+            try {
+                customizer.customize(this);
+            } catch (Exception ex) {
+                throw new ExecutionException("Failed to customize reactive SQL client", ex);
+            }
+        }
         if (manager == null) {
             throw new IllegalStateException("A reactive connection manager is required");
         }
@@ -387,10 +488,18 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
                 databaseSchemaStrategy, databaseNamingStrategy, foreignKeyStrategy,
                 dialect, scalarProviders, metaStringResolver
         );
-        return new ReactiveJSqlClientImpl(
+        var client = new ReactiveJSqlClientImpl(
                 dialect, entityManager, filters, new Options(this), manager, executor,
                 scalarProviders, metadataStrategy
         );
+        for (var initializer : initializers) {
+            try {
+                initializer.initialize(client);
+            } catch (Exception ex) {
+                throw new ExecutionException("Failed to initialize reactive SQL client", ex);
+            }
+        }
+        return client;
     }
 
     /** Settings shared by the root client and its connection-bound views. */
@@ -417,6 +526,9 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
         final boolean dissociationLogicalDeleteEnabled;
         final int maxCommandJoinCount;
         final IdOnlyTargetCheckingLevel idOnlyTargetCheckingLevel;
+        final DraftPreProcessorManager draftPreProcessors;
+        final DraftInterceptorManager draftInterceptors;
+        final ReactiveExceptionTranslator<Exception> exceptionTranslator;
         final AopProxyProvider aopProxyProvider;
         final ReactiveTransientResolverProvider transientResolverProvider;
         final boolean targetTransferable;
@@ -445,6 +557,11 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             maxCommandJoinCount = builder.maxCommandJoinCount;
             idOnlyTargetCheckingLevel = builder.idOnlyTargetCheckingLevel;
             aopProxyProvider = builder.aopProxyProvider;
+            draftPreProcessors = builder.draftPreProcessors.isEmpty() ? null :
+                    new DraftPreProcessorManager(builder.draftPreProcessors, aopProxyProvider);
+            draftInterceptors = builder.draftInterceptors.isEmpty() ? null :
+                    new DraftInterceptorManager(builder.draftInterceptors, aopProxyProvider);
+            exceptionTranslator = ReactiveExceptionTranslator.of(builder.exceptionTranslators, aopProxyProvider);
             transientResolverProvider = builder.transientResolverProvider;
             targetTransferable = builder.targetTransferable;
         }

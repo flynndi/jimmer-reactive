@@ -39,7 +39,8 @@ final class SaveErrors {
                 if (conflict == null || entity == null || statements.cancelled().getAsBoolean()) {
                     return CompletableFuture.completedFuture(reported);
                 }
-                return invoke(() -> ReactiveEntityInvestigator.investigate(statements, client, entity, mode, conflict))
+                return invoke(() -> ReactiveEntityInvestigator.investigate(
+                        statements.forInvestigation(), client, entity, mode, conflict))
                         .exceptionallyCompose(investigationError -> {
                             suppress(reported, unwrap(investigationError));
                             // The diagnostic SELECT may itself have aborted the transaction.

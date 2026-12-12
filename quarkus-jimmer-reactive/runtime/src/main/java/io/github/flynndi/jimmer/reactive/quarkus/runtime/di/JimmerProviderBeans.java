@@ -6,12 +6,19 @@ import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGenerator
 import io.github.flynndi.jimmer.reactive.di.ReactiveStrategyProvider;
 import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
 import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import jakarta.enterprise.util.TypeLiteral;
+import org.babyfish.jimmer.sql.DraftInterceptor;
+import org.babyfish.jimmer.sql.DraftPreProcessor;
 import org.babyfish.jimmer.sql.meta.LogicalDeletedValueGenerator;
 import org.babyfish.jimmer.sql.meta.UserIdGenerator;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 
 public final class JimmerProviderBeans {
+
+    private static final TypeLiteral<DraftPreProcessor<?>> PROCESSOR = new TypeLiteral<>() {};
+    private static final TypeLiteral<DraftInterceptor<?, ?>> INTERCEPTOR = new TypeLiteral<>() {};
+    private static final TypeLiteral<ReactiveExceptionTranslator<?>> TRANSLATOR = new TypeLiteral<>() {};
 
     private JimmerProviderBeans() {}
 
@@ -25,6 +32,9 @@ public final class JimmerProviderBeans {
         for (var scalar : beans.matching(ScalarProvider.class, new TypeLiteral<ScalarProvider<?, ?>>() {})) {
             builder.addScalarProvider(scalar);
         }
+        builder.addDraftPreProcessors(beans.matching(DraftPreProcessor.class, PROCESSOR));
+        builder.addDraftInterceptors(beans.matching(DraftInterceptor.class, INTERCEPTOR));
+        builder.addExceptionTranslators(beans.matching(ReactiveExceptionTranslator.class, TRANSLATOR));
     }
 
     private abstract static class Strategies<T> implements ReactiveStrategyProvider<T> {
