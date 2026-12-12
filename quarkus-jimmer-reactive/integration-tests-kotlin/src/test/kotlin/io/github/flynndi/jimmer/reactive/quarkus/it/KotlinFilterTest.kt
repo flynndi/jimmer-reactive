@@ -9,6 +9,7 @@ import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.vertx.sqlclient.Pool
 import jakarta.inject.Inject
+import org.babyfish.jimmer.sql.kt.filter.KFilter
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import java.time.Duration
@@ -33,6 +34,10 @@ class KotlinFilterTest {
         try {
             val ids = kotlin.executeQuery(BookStore::class) { select(table.id) }
             assertEquals(listOf(10L), ids.await().atMost(timeout))
+            val unfiltered = kotlin.filters { disableByTypes(KFilter::class) }
+            assertEquals(20L, unfiltered.findById(BookStore::class, 20L).await().atMost(timeout)?.id)
+            assertNull(unfiltered.filters { enableByTypes(KFilter::class) }
+                .findById(BookStore::class, 20L).await().atMost(timeout))
             assertNull(java.findById(BookStore::class.java, 20L).await().atMost(timeout))
             pool.query("update pg_temp.book set store_id = 20 where id = 1").execute().await(timeout)
             assertEquals(listOf(20L), ids.await().atMost(timeout))

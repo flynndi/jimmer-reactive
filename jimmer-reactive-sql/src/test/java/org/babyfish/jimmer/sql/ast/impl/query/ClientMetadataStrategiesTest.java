@@ -6,9 +6,12 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import org.babyfish.jimmer.jackson.v2.JsonCodecV2;
 import org.babyfish.jimmer.sql.common.SqlTestClients;
+import org.babyfish.jimmer.sql.model.arrays.ArrayModel;
+import org.babyfish.jimmer.sql.model.arrays.ArrayModelProps;
 import org.babyfish.jimmer.sql.model.ld.validate.InstantEntity;
 import org.babyfish.jimmer.sql.model.ld.validate.InstantEntityTable;
 import org.babyfish.jimmer.sql.model.pg.JsonWrapper;
+import org.babyfish.jimmer.sql.model.pg.JsonWrapperProps;
 import org.babyfish.jimmer.sql.model.pg.Point;
 import org.babyfish.jimmer.sql.model.placeholders.Player;
 import org.babyfish.jimmer.sql.model.placeholders.PlayerTable;
@@ -19,6 +22,7 @@ import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -52,6 +56,49 @@ class ClientMetadataStrategiesTest {
             };
             assertEquals("select tb_1_.ID from INSTANT_ENTITY tb_1_" + predicate, plan.sql());
         }
+    }
+
+    @Test
+    void reportsConflictingFactoriesForTheSameProperty() {
+        var prop = ArrayModelProps.ID.unwrap();
+        var builder = ReactiveJSqlClient.newBuilder()
+                .setEntityManager(new EntityManager(ArrayModel.class))
+                .addPropScalarProviderFactory(p -> prop.equals(p) ? ScalarProvider.uuidByString() : null)
+                .addPropScalarProviderFactory(p -> prop.equals(p) ? ScalarProvider.uuidByByteArray() : null);
+        var failure = assertThrows(IllegalStateException.class, () -> SqlTestClients.forPlanning(builder).getScalarProvider(prop));
+        assertTrue(failure.getMessage().contains("Conflict PropScalarProviderFactories"));
+        assertTrue(failure.getMessage().contains(prop.toString()));
+    }
+
+    @Test
+    void selectsCodecsForSerializedTypesAndGenericProperties() throws Exception {
+        var compact = new JsonCodecV2(new ObjectMapper());
+        var typeCodec = new JsonCodecV2(new ObjectMapper().enable(JsonParser.Feature.ALLOW_UNQUOTED_FIELD_NAMES));
+        var propertyCodec = new JsonCodecV2(new ObjectMapper().enable(JsonParser.Feature.ALLOW_SINGLE_QUOTES));
+        var pretty = new JsonCodecV2(new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT));
+        var builder = ReactiveJSqlClient.newBuilder()
+                .setEntityManager(new EntityManager(JsonWrapper.class))
+                .setJsonCodec(compact)
+                .setDefaultSerializedTypeJsonCodec(pretty)
+                .setSerializedTypeJsonCodec(Point.class, typeCodec)
+                .setSerializedTypeJsonCodec(List.class, pretty)
+                .setSerializedPropJsonCodec(JsonWrapperProps.COMPLEX_LIST, propertyCodec);
+        var client = SqlTestClients.forPlanning(builder);
+        var fallback = SqlTestClients.forPlanning(builder
+                .setSerializedTypeJsonCodec(Point.class, null)
+                .setSerializedPropJsonCodec(JsonWrapperProps.COMPLEX_LIST.unwrap(), null));
+        ScalarProvider<Point, String> points = client.getScalarProvider(JsonWrapperProps.POINT.unwrap());
+        var point = new Point(2, 3);
+        assertEquals(point, points.toScalar("{_x:2,_y:3}"));
+        assertEquals(typeCodec.writer().writeAsString(point), points.toSql(point));
+        ScalarProvider<List<List<String>>, String> lists = client.getScalarProvider(JsonWrapperProps.COMPLEX_LIST.unwrap());
+        var values = List.of(List.of("one", "2"));
+        assertEquals(values, lists.toScalar("[['one',2]]"));
+        assertEquals(propertyCodec.writer().writeAsString(values), lists.toSql(values));
+        assertEquals(pretty.writer().writeAsString(point), fallback.getScalarProvider(Point.class).toSql(point));
+        assertEquals(pretty.writer().writeAsString(values),
+                fallback.getScalarProvider(JsonWrapperProps.COMPLEX_LIST.unwrap()).toSql(values));
+        assertThrows(IllegalArgumentException.class, () -> builder.setSerializedPropJsonCodec(JsonWrapperProps.ID, pretty));
     }
 
     @Test

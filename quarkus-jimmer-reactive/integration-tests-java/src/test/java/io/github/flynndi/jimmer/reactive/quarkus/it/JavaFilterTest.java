@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -28,6 +29,7 @@ class JavaFilterTest {
     @Inject ReactiveJSqlClient client;
     @Inject @ReactiveDataSource("inventory") Pool inventoryPool;
     @Inject @ReactiveDataSource("inventory") ReactiveJSqlClient inventory;
+    @Inject @ReactiveDataSource("inventory") MutinyJSqlClient inventoryMutiny;
 
     @BeforeEach
     void createFolders() throws Exception {
@@ -53,6 +55,17 @@ class JavaFilterTest {
         assertNull(await(inventory.findById(FilterFolder.class, 4L)));
         assertEquals(List.of("catalog", "visible"), childNames(await(client.findById(TREE, 1L))));
         assertEquals(List.of("visible"), childNames(await(inventory.findById(TREE, 1L))));
+    }
+
+    @Test
+    void derivedMutinyClientCanDisableFiltersWithoutChangingTheNamedClient() {
+        var unfiltered = inventoryMutiny.filters(cfg -> cfg.disableAll());
+        assertSame(inventory.getFilters(), inventoryMutiny.getFilters());
+        assertNotSame(inventory.getFilters(), unfiltered.getFilters());
+        var query = unfiltered.findById(TREE, 1L);
+        assertEquals(List.of("catalog", "hidden", "visible"), childNames(query.await().atMost(TIMEOUT)));
+        assertEquals(List.of("visible"), childNames(inventoryMutiny.findById(TREE, 1L).await().atMost(TIMEOUT)));
+        assertEquals(List.of("catalog", "hidden", "visible"), childNames(query.await().atMost(TIMEOUT)));
     }
 
     @Test

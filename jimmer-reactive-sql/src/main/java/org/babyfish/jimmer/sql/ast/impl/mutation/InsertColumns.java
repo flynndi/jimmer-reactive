@@ -35,18 +35,19 @@ record InsertColumns(Shape shape, int pendingIndex) {
         if (!(client.getDialect() instanceof PostgresDialect) ||
                 !GeneratedIds.supports(id) || client.getScalarProvider(id) != null ||
                 (entity.__isLoaded(id.getId()) && !allowAssignedId) || type.getVersionProp() != null ||
-                type.getLogicalDeletedInfo() != null || type.getInheritanceInfo() != null ||
+                type.getLogicalDeletedInfo() != null ||
                 !type.getMappedIds().isEmpty() ||
                 (!entity.__isLoaded(id.getId()) && !(client.getGeneratorContext().getIdGenerator(type) instanceof IdentityIdGenerator))) {
             throw new UnsupportedOperationException("Expected a PostgreSQL single-column ID insert for " + type);
         }
         // Shape.of(entity) omits a reference whose target has no ID yet. Reserve that column
         // before executing the parent insert, so unsupported child shapes fail before either write.
+        var discriminator = full.getSingleTableDiscriminator(entity);
         var columns = new ArrayList<PropertyGetter>();
         int pendingIndex = -1;
         for (var getter : full.getGetters()) {
             var prop = getter.prop();
-            if (!entity.__isLoaded(prop.getId())) {
+            if (getter != discriminator && !entity.__isLoaded(prop.getId())) {
                 if (getter.metadata().hasDefaultValue()) {
                     throw new UnsupportedOperationException("Automatic defaults are not supported for " + prop);
                 }

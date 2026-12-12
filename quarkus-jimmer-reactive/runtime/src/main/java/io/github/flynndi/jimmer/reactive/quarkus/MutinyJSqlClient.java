@@ -11,6 +11,8 @@ import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
+import org.babyfish.jimmer.sql.filter.FilterConfig;
+import org.babyfish.jimmer.sql.filter.Filters;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -18,6 +20,7 @@ import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /** Each subscription starts a new operation on the underlying data source's client. */
@@ -47,6 +50,15 @@ public final class MutinyJSqlClient {
 
     public ReactiveTriggers getTriggers() {
         return client.getTriggers();
+    }
+
+    public Filters getFilters() {
+        return client.getFilters();
+    }
+
+    public MutinyJSqlClient filters(Consumer<FilterConfig> block) {
+        var derived = client.filters(block);
+        return derived == client ? this : new MutinyJSqlClient(derived);
     }
 
     public MutinyEntities getEntities() {

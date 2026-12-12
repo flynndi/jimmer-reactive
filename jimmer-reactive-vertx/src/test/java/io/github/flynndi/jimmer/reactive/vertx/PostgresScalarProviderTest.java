@@ -28,6 +28,29 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresScalarProviderTest extends PostgresSaveSupport {
 
+    @Test
+    void propertyFactoriesConvertPredicatesAndReadsAfterExplicitBindings() throws Exception {
+        record Prefix(String value) implements ScalarProvider<String, String> {
+            @Override public String toSql(String name) { return value + name; }
+            @Override public String toScalar(String name) { return name.substring(value.length()); }
+        }
+        var client = clientBuilder(false)
+                .addPropScalarProviderFactory(prop -> {
+                    assertNotEquals(StoreProps.WEBSITE.unwrap(), prop);
+                    return prop.equals(StoreProps.NAME.unwrap()) ? new Prefix("db/") : null;
+                })
+                .addPropScalarProviderFactory(prop -> prop.equals(StoreProps.WEBSITE.unwrap()) ? new Prefix("x") : null)
+                .setScalarProvider(StoreProps.WEBSITE, new Prefix("https://"))
+                .build();
+        await(observer.query("insert into store(name, website) values ('db/north', 'https://example.org')").execute());
+        var table = StoreTable.$;
+        var store = await(client.createQuery(table)
+                .where(table.name().eq("north"), table.website().eq("example.org"))
+                .select(table).fetchOne());
+        assertEquals("north", store.name());
+        assertEquals("example.org", store.website());
+    }
+
     private ReactiveJSqlClient withNameProvider(ScalarProvider<?, ?> provider) {
         return ReactiveJSqlClient.newBuilder()
                 .setDialect(new PostgresDialect())

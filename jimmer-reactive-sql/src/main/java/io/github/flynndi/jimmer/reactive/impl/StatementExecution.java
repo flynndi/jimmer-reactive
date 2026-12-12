@@ -13,6 +13,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 
 /** All statements of one operation share the same connection and cancellation signal. */
@@ -47,12 +48,16 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
     }
 
     CompletionStage<Object> insert(InsertPlan plan) {
+        return insert(plan, (id, rows) -> id);
+    }
+
+    <R> CompletionStage<R> insert(InsertPlan plan, BiFunction<Object, ReactiveResultSet, R> finish) {
         return select(plan.sql(), plan.variablePositions(), plan.variables()).thenApply(result -> {
             var rows = result.rows();
             if (rows.size() != 1) {
                 throw new ExecutionException("INSERT ... RETURNING must return exactly one ID");
             }
-            return GeneratedIds.requireValue(plan.idProp(), rows.getFirst().get(0));
+            return finish.apply(GeneratedIds.requireValue(plan.idProp(), rows.getFirst().get(0)), result);
         });
     }
 

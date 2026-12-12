@@ -61,6 +61,8 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
                     context.getInjectedReference(FLUSHER, ReactiveDataSourceUtil.qualifier(name)).get().operator() : null;
             builder.addCustomizers(b -> b
                     .setConnectionManager(VertxReactiveConnection.manager(new JimmerTransactionalPool(pool, name)))
+                    // Even the first SELECT can enlist the transaction in this named pool.
+                    .setSlaveConnectionManager(null)
                     .setTransactionCacheOperator(operator));
             return builder.build();
         } catch (RuntimeException | Error ex) {

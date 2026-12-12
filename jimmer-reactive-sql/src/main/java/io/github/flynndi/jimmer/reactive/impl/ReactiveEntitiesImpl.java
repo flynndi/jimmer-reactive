@@ -103,9 +103,12 @@ final class ReactiveEntitiesImpl implements ReactiveEntities {
     }
 
     <E> CompletionStage<E> forSaveCommandFetch(StatementExecution statements, Fetcher<E> fetcher, Object id) {
-        var query = idQuery(fetcher.getJavaClass(), fetcher, Set.of(id), true);
-        return execution.rowsFor(query).select(statements, QueryPlan.prepare(query))
-                .thenApply(SingleResultMode.ONE::read);
+        return forSaveCommandFetch(statements, fetcher, Set.of(id)).thenApply(SingleResultMode.ONE::read);
+    }
+
+    <E> CompletionStage<List<E>> forSaveCommandFetch(StatementExecution statements, Fetcher<E> fetcher, Set<Object> ids) {
+        var query = idQuery(fetcher.getJavaClass(), fetcher, ids, true);
+        return execution.rowsFor(query).select(statements, QueryPlan.prepare(query));
     }
 
     @SuppressWarnings("unchecked")

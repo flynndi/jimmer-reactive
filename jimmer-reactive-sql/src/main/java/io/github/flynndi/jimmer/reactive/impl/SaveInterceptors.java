@@ -26,7 +26,11 @@ final class SaveInterceptors {
 
     private SaveInterceptors() {}
 
-    record Change<E>(E entity, @Nullable Object existingId) {
+    record Change<E>(E entity, @Nullable Object existingId, boolean rejected) {
+        Change(E entity, @Nullable Object existingId) {
+            this(entity, existingId, false);
+        }
+
         SaveMode writeMode(SaveMode requested) {
             if (existingId == null) return requested == SaveMode.UPDATE_ONLY ? requested : SaveMode.INSERT_ONLY;
             return requested == SaveMode.INSERT_IF_ABSENT ? requested : SaveMode.UPDATE_ONLY;
@@ -34,7 +38,7 @@ final class SaveInterceptors {
     }
 
     static <E> CompletionStage<List<Change<E>>> prepare(ReactiveJSqlClientImplementor client,
-            StatementExecution statements, List<E> inputs, SaveMode mode) {
+            StatementExecution statements, List<E> inputs, ReactiveSaveOptions options) {
         var type = ((ImmutableSpi) inputs.getFirst()).__type();
         var interceptor = client.getDraftInterceptor(type);
         var changes = new ArrayList<Change<E>>(inputs.size());
@@ -42,10 +46,10 @@ final class SaveInterceptors {
         for (int start = 0; start < inputs.size();) {
             int end = start + Math.min(client.getDefaultBatchSize(), inputs.size() - start);
             var batch = inputs.subList(start, end);
-            stage = stage.thenCompose(unused -> InterceptorOriginals.load(client, statements, batch, interceptor, mode)
+            stage = stage.thenCompose(unused -> InterceptorOriginals.load(client, statements, batch, interceptor, options.mode())
                     .thenAccept(originals -> {
                         statements.checkCancelled();
-                        changes.addAll(apply(client, interceptor, batch, originals, mode));
+                        changes.addAll(apply(client, interceptor, batch, originals, options.mode(), options.typeChangeAllowed()));
                     }));
             start = end;
         }
@@ -60,7 +64,7 @@ final class SaveInterceptors {
         for (int start = 0; start < inputs.size();) {
             int end = start + Math.min(client.getDefaultBatchSize(), inputs.size() - start);
             var batch = inputs.subList(start, end);
-            var changes = apply(client, interceptor, batch, Collections.nCopies(batch.size(), null), SaveMode.INSERT_ONLY);
+            var changes = apply(client, interceptor, batch, Collections.nCopies(batch.size(), null), SaveMode.INSERT_ONLY, false);
             for (var change : changes) result.add(change.entity());
             start = end;
         }
@@ -69,7 +73,7 @@ final class SaveInterceptors {
 
     @SuppressWarnings("unchecked")
     private static <E> List<Change<E>> apply(ReactiveJSqlClientImplementor client, DraftInterceptor<?, ?> interceptor,
-            List<E> inputs, List<ImmutableSpi> originals, SaveMode mode) {
+            List<E> inputs, List<ImmutableSpi> originals, SaveMode mode, boolean typeChangeAllowed) {
         var type = ((ImmutableSpi) inputs.getFirst()).__type();
         var id = type.getIdProp();
         var bases = new ArrayList<ImmutableSpi>(inputs.size());
@@ -79,7 +83,9 @@ final class SaveInterceptors {
             for (int i = 0; i < inputs.size(); i++) {
                 var input = (ImmutableSpi) inputs.get(i);
                 var original = originals.get(i);
-                if (original == null && mode == SaveMode.UPDATE_ONLY ||
+                boolean differentType = original != null && original.__type() != type;
+                if (differentType && !typeChangeAllowed ||
+                        original == null && mode == SaveMode.UPDATE_ONLY ||
                         original != null && mode == SaveMode.INSERT_IF_ABSENT ||
                         interceptor.ignoreIdOnly() && ImmutableObjects.isIdOnly(input)) {
                     bases.add(null);
@@ -99,7 +105,8 @@ final class SaveInterceptors {
                 if (original == null && version != null && !draft.__isLoaded(version.getId())) {
                     draft.__set(version.getId(), 0);
                 }
-                items.add(new DraftInterceptor.Item<>(draft, original, state));
+                // The previous subtype cannot be passed to the new subtype's interceptor.
+                items.add(new DraftInterceptor.Item<>(draft, differentType ? null : original, state));
             }
             if (!items.isEmpty()) {
                 ((DraftInterceptor<ImmutableSpi, DraftSpi>) interceptor).beforeSaveAll(items);
@@ -111,7 +118,8 @@ final class SaveInterceptors {
                 var original = originals.get(i);
                 var matched = original != null ? original.__get(id.getId()) : null;
                 if (base == null) {
-                    changes.add(new Change<>(inputs.get(i), matched));
+                    boolean rejected = original != null && original.__type() != type && !typeChangeAllowed;
+                    changes.add(new Change<>(inputs.get(i), matched, rejected));
                     continue;
                 }
                 int first = firstIndex.get(base);

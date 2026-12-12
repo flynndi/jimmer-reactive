@@ -16,6 +16,7 @@ import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import org.babyfish.jimmer.kt.isLoaded
 import org.babyfish.jimmer.kt.new
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 import org.babyfish.jimmer.sql.kt.fetcher.newFetcher
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
@@ -103,6 +104,35 @@ class KotlinClientTest {
         assertEquals(2, builds)
         val subtitles: Uni<List<String?>> = inventory.executeQuery(Book::class) { select(table.subtitle) }
         assertEquals(listOf(null), subtitles.result())
+    }
+
+    @Test
+    fun kotlinSaveCommandsAreLazyAndUseTheNamedPoolForEverySubscription() {
+        inventoryPool.createBook("Stock")
+        inventoryPool.query("update pg_temp.book set subtitle = 'first' where id = 7").execute().await(timeout)
+        val patch = new(Book::class).by {
+            id = 7L
+            name = "revised"
+        }
+        var configurations = 0
+        val update = inventory.saveCommand(patch) {
+            configurations++
+            setMode(SaveMode.UPDATE_ONLY)
+            setSaveReturningEnabled()
+            setSaveResultReadsAllProperties()
+            setTypeChangeAllowed()
+        }.execute(newFetcher(Book::class).by { subtitle() })
+        assertEquals(0, configurations)
+        assertEquals("Stock", inventory.findById(Book::class, 7L).result()?.name)
+        val first = update.result().modifiedEntity
+        assertEquals("first", first.subtitle)
+        assertFalse(isLoaded(first, Book::name))
+        assertEquals("revised", inventory.findById(Book::class, 7L).result()?.name)
+        inventoryPool.query("update pg_temp.book set subtitle = 'second' where id = 7").execute().await(timeout)
+        assertEquals("second", update.result().modifiedEntity.subtitle)
+        assertEquals(2, configurations)
+        val missing = new(Book::class).by(patch) { id = 8L }
+        assertFalse(inventory.save(missing) { setMode(SaveMode.UPDATE_ONLY) }.result().isAccepted)
     }
 
     @Test

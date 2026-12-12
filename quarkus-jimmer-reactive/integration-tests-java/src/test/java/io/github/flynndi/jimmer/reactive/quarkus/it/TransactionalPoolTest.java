@@ -61,6 +61,19 @@ class TransactionalPoolTest extends BookTestSupport {
         try {
             var book = BookTable.$;
             var context = safeContext(vertx);
+            var readFirst = onContext(context, () -> boundary.run(() ->
+                    inventory.findById(Book.class, 1L)
+                            .invoke(row -> assertEquals("inventory", row.name()))
+                            .chain(() -> inventory.createUpdate(book).set(book.name(), "pending")
+                                    .where(book.id().eq(1L)).execute())
+                            .chain(() -> inventory.findById(Book.class, 1L))
+                            .invoke(row -> assertEquals("pending", row.name()))
+                            .chain(() -> sql.findById(Book.class, 1L))));
+            var conflict = assertThrows(ExecutionException.class, () -> await(readFirst)).getCause();
+            assertInstanceOf(IllegalStateException.class, conflict);
+            assertTrue(conflict.getMessage().contains("inventory"), conflict::getMessage);
+            assertEquals("inventory", await(inventory.findById(Book.class, 1L).subscribeAsCompletionStage()).name());
+
             var switching = onContext(context, () -> boundary.run(() ->
                     sql.createUpdate(book).set(book.name(), "uncommitted").where(book.id().eq(1L)).execute()
                             .chain(() -> inventory.findById(Book.class, 1L))));

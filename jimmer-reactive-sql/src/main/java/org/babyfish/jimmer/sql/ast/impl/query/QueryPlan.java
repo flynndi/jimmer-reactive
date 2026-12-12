@@ -37,6 +37,21 @@ public record QueryPlan<R>(
         selections = List.copyOf(selections);
     }
 
+    // Inspect the original root before count and pagination rewrite it or remove a lock.
+    public static boolean isReadOnly(TypedRootQuery<?> query) {
+        if (query instanceof MergedTypedRootQueryImpl<?> merged) {
+            for (var branch : merged.queries) {
+                if (!isReadOnly(branch)) return false;
+            }
+            return true;
+        }
+        if (!(query instanceof ConfigurableRootQueryImpl<?, ?> root) || root.getForUpdate() != null) {
+            return false;
+        }
+        var purpose = root.getMutableQuery().getPurpose();
+        return purpose == ExecutionPurpose.QUERY || purpose == ExecutionPurpose.LOAD;
+    }
+
     public static boolean isLimitZero(TypedRootQuery<?> query) {
         return query instanceof ConfigurableRootQuery<?, ?> root && isLimitZero(root);
     }

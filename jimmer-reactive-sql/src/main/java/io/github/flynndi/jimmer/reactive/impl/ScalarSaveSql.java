@@ -45,17 +45,21 @@ final class ScalarSaveSql {
     final boolean hasId;
     final boolean overrideIdentity;
     final @Nullable PropertyGetter match;
+    final @Nullable PropertyGetter discriminatorGuard;
+    final List<PropertyGetter> cleared;
     final List<PropertyGetter> inserted;
     final List<PropertyGetter> updated;
+    final List<PropertyGetter> returning;
 
-    ScalarSaveSql(ReactiveJSqlClientImplementor client, ImmutableSpi entity, SaveMode mode) {
+    ScalarSaveSql(ReactiveJSqlClientImplementor client, ImmutableSpi entity, ReactiveSaveOptions options,
+                  List<PropertyGetter> returning) {
         this.client = client;
         this.entity = entity;
-        this.mode = mode;
+        this.mode = options.mode();
         var type = entity.__type();
         var strategy = client.getMetadataStrategy();
         var idProp = type.getIdProp();
-        if (!(client.getDialect() instanceof PostgresDialect) || type.getInheritanceInfo() != null ||
+        if (!(client.getDialect() instanceof PostgresDialect) ||
                 type.getLogicalDeletedInfo() != null || !type.getMappedIds().isEmpty() ||
                 !GeneratedIds.supports(idProp) || client.getScalarProvider(idProp) != null) {
             throw new UnsupportedOperationException("Expected a single PostgreSQL table with a supported scalar ID for " + type);
@@ -103,7 +107,23 @@ final class ScalarSaveSql {
             throw new SaveException.NeitherIdNorKey(MutationPath.root(type), "Saving " + type + " requires an ID or a key");
         }
         var columns = new ArrayList<>(loaded.getColumnDefinitionGetters());
-        updated = columns.stream().filter(g -> g.prop() != idProp && g.prop() != versionProp &&
+        var discriminator = full.getSingleTableDiscriminator(entity);
+        if (discriminator != null) {
+            if (!hasId && match != null) {
+                throw new UnsupportedOperationException("Single-table inheritance updates require an ID for " + type);
+            }
+            // ScalarPropertyGetter obtains the value from the concrete type even when the draft omits it.
+            columns.removeIf(g -> g.prop().isDiscriminator());
+            columns.add(hasId ? 1 : 0, discriminator);
+            boolean change = options.typeChangeAllowed() && mode != SaveMode.INSERT_IF_ABSENT &&
+                    mode != SaveMode.INSERT_ONLY && canChangeType();
+            discriminatorGuard = change ? null : discriminator;
+            cleared = change ? redundantSingleTableGetters() : List.of();
+        } else {
+            discriminatorGuard = null;
+            cleared = List.of();
+        }
+        updated = columns.stream().filter(g -> g != discriminatorGuard && !g.prop().isId() && !g.prop().isVersion() &&
                 (match == null || g.prop() != match.prop())).toList();
         if (!hasId && generator instanceof UserIdGenerator<?> && mode != SaveMode.UPDATE_ONLY) {
             columns.addFirst(id);
@@ -112,9 +132,48 @@ final class ScalarSaveSql {
             columns.add(version);
         }
         inserted = List.copyOf(columns);
+        // As in SaveReturningFactory.unresolvedFetcherProps, only a direct assignment
+        // makes a value known. A key used for matching or an incremented version does not.
+        if (returning.isEmpty() || options.saveResultReadsAllProperties() || mode == SaveMode.INSERT_ONLY) {
+            this.returning = returning;
+        } else {
+            var known = mode == SaveMode.INSERT_IF_ABSENT ? inserted : updated;
+            this.returning = returning.stream()
+                    .filter(g -> known.stream().noneMatch(k -> k.prop() == g.prop() && entity.__isLoaded(k.prop().getId())))
+                    .toList();
+        }
         if (inserted.isEmpty()) {
             throw new UnsupportedOperationException("No loaded columns to save for " + type);
         }
+    }
+
+    // Subtype columns are nullable in the shared table. A partial patch must not create
+    // a different subtype missing one of its mandatory values.
+    private boolean canChangeType() {
+        var type = entity.__type();
+        var common = type.getInheritanceInfo().getRootType().getProps();
+        for (var prop : type.getProps().values()) {
+            if (!common.containsKey(prop.getName()) && prop.isColumnDefinition() &&
+                    !prop.isNullable() && !entity.__isLoaded(prop.getId())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Same rule as Jimmer Operator: retain the target type and all its ancestors.
+    private List<PropertyGetter> redundantSingleTableGetters() {
+        var type = entity.__type();
+        var getters = new ArrayList<PropertyGetter>();
+        for (var other : type.getInheritanceInfo().getRootType().getAllDerivedTypes()) {
+            if (other.isAssignableFrom(type)) continue;
+            for (var prop : other.getDeclaredProps().values()) {
+                if (prop.isColumnDefinition() && !prop.isId() && !prop.isVersion() && !prop.isDiscriminator()) {
+                    getters.addAll(PropertyGetter.propertyGetters(client, prop));
+                }
+            }
+        }
+        return List.copyOf(getters);
     }
 
     private @Nullable PropertyGetter naturalKey(Shape loaded) {
@@ -148,7 +207,7 @@ final class ScalarSaveSql {
         }
         // PostgreSQL checks NOT NULL before ON CONFLICT. A sparse update can still match an existing row.
         for (var prop : entity.__type().getProps().values()) {
-            if (prop.isColumnDefinition() && !prop.isId() && !prop.isNullable() &&
+            if (prop.isColumnDefinition() && !prop.isId() && !prop.isDiscriminator() && !prop.isNullable() &&
                     !prop.hasDatabaseDefaultValue() && prop.getDefaultValueRef() == null && !entity.__isLoaded(prop.getId())) {
                 return true;
             }
@@ -156,12 +215,17 @@ final class ScalarSaveSql {
         return false;
     }
 
-    QueryPlan<Object> lookup() {
-        var query = new MutableRootQueryImpl<Table<?>>(client, entity.__type(),
+    QueryPlan<?> lookup() {
+        var inheritance = entity.__type().getInheritanceInfo();
+        var type = inheritance != null ? inheritance.getRootType() : entity.__type();
+        var query = new MutableRootQueryImpl<Table<?>>(client, type,
                 ExecutionPurpose.command(QueryReason.NONE), FilterLevel.IGNORE_USER_FILTERS);
         Table<?> table = query.getTable();
         var prop = match.prop();
-        query.where(table.get(prop).eq(entity.__get(prop.getId())));
+        query.where(table.get(prop.getName()).eq(entity.__get(prop.getId())));
+        if (discriminatorGuard != null) {
+            return QueryPlan.prepare(query.select(table.getId(), table.get(inheritance.getDiscriminatorProp())));
+        }
         return QueryPlan.prepare(query.select(table.getId()));
     }
 
@@ -171,7 +235,9 @@ final class ScalarSaveSql {
 
     Statement update(Object resolvedId) {
         var b = BatchSqlBuilder.withVariablePositions(client);
-        client.getDialect().update(new ScalarUpdateContext(this, b, resolvedId));
+        var context = new ScalarUpdateContext(this, b, resolvedId);
+        if (returning.isEmpty()) client.getDialect().update(context);
+        else client.getDialect().updateReturning(context);
         return build(b, entity);
     }
 

@@ -35,7 +35,7 @@ final class ReactivePages {
             var selection = execution.rowsFor(query);
             var source = new ReactivePageSource(pageIndex, pageSize);
             long offset = (long) pageIndex * pageSize;
-            return execution.onConnection(connection, statements ->
+            return execution.onQueryConnection(connection, query, statements ->
                     execution.unlimitedCount(statements, query).thenCompose(total -> {
                         if (offset >= total) {
                             return CompletableFuture.completedFuture(factory.create(List.of(), total, source));

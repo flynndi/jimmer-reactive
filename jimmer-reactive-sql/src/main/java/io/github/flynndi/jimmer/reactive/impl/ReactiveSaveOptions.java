@@ -19,7 +19,8 @@ import java.util.Objects;
 
 /** Options shared by single-entity and batch save commands. */
 record ReactiveSaveOptions(SaveMode mode, AssociatedSaveMode associatedMode, boolean transactionRequired,
-                           boolean constraintViolationTranslatable,
+                           boolean constraintViolationTranslatable, boolean typeChangeAllowed,
+                           boolean saveReturningEnabled, boolean saveResultReadsAllProperties,
                            @Nullable ReactiveExceptionTranslator<Exception> exceptionTranslator) {
 
     ReactiveSaveOptions {
@@ -29,7 +30,9 @@ record ReactiveSaveOptions(SaveMode mode, AssociatedSaveMode associatedMode, boo
 
     static ReactiveSaveOptions defaults(ReactiveJSqlClientImplementor client) {
         return new ReactiveSaveOptions(SaveMode.UPSERT, AssociatedSaveMode.REPLACE,
-                client.isMutationTransactionRequired(), client.isConstraintViolationTranslatable(), client.getExceptionTranslator());
+                client.isMutationTransactionRequired(), client.isConstraintViolationTranslatable(),
+                client.isDefaultTypeChangeAllowed(), client.isDefaultSaveReturningEnabled(),
+                client.isDefaultSaveResultReadsAllProperties(), client.getExceptionTranslator());
     }
 
     static void validateEntityListeners(ReactiveJSqlClientImplementor client, ImmutableType type) {
@@ -39,24 +42,44 @@ record ReactiveSaveOptions(SaveMode mode, AssociatedSaveMode associatedMode, boo
     }
 
     ReactiveSaveOptions withMode(SaveMode mode) {
-        return new ReactiveSaveOptions(mode, associatedMode, transactionRequired, constraintViolationTranslatable, exceptionTranslator);
+        return new ReactiveSaveOptions(mode, associatedMode, transactionRequired, constraintViolationTranslatable,
+                typeChangeAllowed, saveReturningEnabled, saveResultReadsAllProperties, exceptionTranslator);
     }
 
     ReactiveSaveOptions withAssociatedMode(AssociatedSaveMode mode) {
-        return new ReactiveSaveOptions(this.mode, mode, transactionRequired, constraintViolationTranslatable, exceptionTranslator);
+        return new ReactiveSaveOptions(this.mode, mode, transactionRequired, constraintViolationTranslatable,
+                typeChangeAllowed, saveReturningEnabled, saveResultReadsAllProperties, exceptionTranslator);
     }
 
     ReactiveSaveOptions withTransactionRequired(boolean required) {
-        return new ReactiveSaveOptions(mode, associatedMode, required, constraintViolationTranslatable, exceptionTranslator);
+        return new ReactiveSaveOptions(mode, associatedMode, required, constraintViolationTranslatable,
+                typeChangeAllowed, saveReturningEnabled, saveResultReadsAllProperties, exceptionTranslator);
     }
 
     ReactiveSaveOptions withConstraintViolationTranslatable(boolean enabled) {
-        return new ReactiveSaveOptions(mode, associatedMode, transactionRequired, enabled, exceptionTranslator);
+        return new ReactiveSaveOptions(mode, associatedMode, transactionRequired, enabled,
+                typeChangeAllowed, saveReturningEnabled, saveResultReadsAllProperties, exceptionTranslator);
+    }
+
+    ReactiveSaveOptions withTypeChangeAllowed(boolean allowed) {
+        return new ReactiveSaveOptions(mode, associatedMode, transactionRequired, constraintViolationTranslatable,
+                allowed, saveReturningEnabled, saveResultReadsAllProperties, exceptionTranslator);
+    }
+
+    ReactiveSaveOptions withSaveReturningEnabled(boolean enabled) {
+        return new ReactiveSaveOptions(mode, associatedMode, transactionRequired, constraintViolationTranslatable,
+                typeChangeAllowed, enabled, saveResultReadsAllProperties, exceptionTranslator);
+    }
+
+    ReactiveSaveOptions withSaveResultReadsAllProperties(boolean readsAllProperties) {
+        return new ReactiveSaveOptions(mode, associatedMode, transactionRequired, constraintViolationTranslatable,
+                typeChangeAllowed, saveReturningEnabled, readsAllProperties, exceptionTranslator);
     }
 
     ReactiveSaveOptions withExceptionTranslator(ReactiveExceptionTranslator<?> translator) {
         var combined = ReactiveExceptionTranslator.of(Arrays.asList(exceptionTranslator, translator));
-        return new ReactiveSaveOptions(mode, associatedMode, transactionRequired, constraintViolationTranslatable, combined);
+        return new ReactiveSaveOptions(mode, associatedMode, transactionRequired, constraintViolationTranslatable,
+                typeChangeAllowed, saveReturningEnabled, saveResultReadsAllProperties, combined);
     }
 
     /** Validate the entire graph before the first write. Only a new parent needs its own insert. */

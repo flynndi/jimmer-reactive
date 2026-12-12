@@ -597,28 +597,52 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 从 [Builder](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveJSqlClientBuilder.java) 的实际消费者验收。B01–B06 可独立于 Quarkus 开发。B07 起涉及写入策略，沿用 W 阶段的 PostgreSQL 用例。
 
-- [ ] **B01 覆盖默认和实体级 ID 生成器**（45 + 60 = 105 行）\
+- [x] **B01 覆盖默认和实体级 ID 生成器**（45 + 60 = 105 行）\
   在 [GeneratorManager](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/GeneratorManager.java) 加入两个 `setIdGenerator` 重载的配置。按实体配置、全局配置、模型声明的顺序选取。分别验证显式 ID、生成 ID 和两个独立客户端的缓存。
-- [ ] **B02 按属性创建标量转换器**（55 + 55 = 110 行）\
+- [x] **B02 按属性创建标量转换器**（55 + 55 = 110 行）\
   沿用 `PropScalarProviderFactory.combine`，在 [ScalarProviderManager](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ScalarProviderManager.java) 先检查显式属性绑定。两个工厂给同一属性返回不同转换器时指出冲突，正常路径核对查询参数和读回值。
-- [ ] **B03 为序列化类型和属性指定 codec**（50 + 65 = 115 行）\
+- [x] **B03 为序列化类型和属性指定 codec**（50 + 65 = 115 行）\
   沿用上游 `setDefaultSerializedTypeJsonCodec`、`setSerializedTypeJsonCodec`、`setSerializedPropJsonCodec`，让已有 `setJsonCodec` 共用默认值。用类型注解与属性注解分别验证两条选择路径，含泛型集合。
-- [ ] **B04 定制默认 JSON Provider**（35 + 55 = 90 行）\
+- [x] **B04 定制默认 JSON Provider**（35 + 55 = 90 行）\
   按上游 `setDefaultJsonProviderCreator` 的适用范围创建属性转换器。用 PostgreSQL JSONB 验证显式属性 Provider 优先，另一个字段经过自定义创建器读写，普通标量不触发它。
-- [ ] **B05 注册初始禁用的 Filter**（35 + 60 = 95 行）\
+- [x] **B05 注册初始禁用的 Filter**（35 + 60 = 95 行）\
   复用 [FilterManager](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/filter/impl/FilterManager.java) 接入 `addDisabledFilters`。验收默认查询只出现启用的条件，禁用用户过滤器时逻辑删除策略仍生效。
-- [ ] **B06 派生带独立过滤规则的客户端**（55 + 65 = 120 行）\
-  实现 `filters(block)`，用 `FilterConfig` 按类型启停并切换软删除行为。交错执行原客户端与派生客户端，核对 SQL 与参数。绑定客户端派生的实例在回调结束后同样失效。
-- [ ] **B07 保存后读取所有属性**（55 + 60 = 115 行）\
+- [x] **B06 派生带独立过滤规则的客户端**（55 + 65 = 120 行）\
+  实现 `filters(block)`，用 `FilterConfig` 按类型启停并切换软删除行为。交错执行原客户端与派生客户端，核对 SQL 与参数。绑定客户端派生的实例在回调结束后同样失效。两种 Kotlin 入口共用官方 `KFilterDsl`。[Kotlin 过滤器](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinFilterTest.kt)
+- [x] **B07 保存后读取所有属性**（55 + 60 = 115 行）\
   对齐 `setDefaultSaveResultReadsAllProperties` 和命令覆盖规则。插入带数据库默认列的实体，核对已加载字段与值，显式 `execute(fetcher)` 按指定投影返回。
-- [ ] **B08 选择保存结果的获取方式**（55 + 60 = 115 行）\
+- [x] **B07a 对齐批量和 Mutiny 保存命令**（70 + 30 = 100 行）\
+  单条和批量保存都可覆盖读取策略。无参 `execute()` 不隐式扩大投影。显式 Fetcher 只返回请求的属性，启用全部读取后会重新读取其中已知的值。Mutiny 命令在订阅时执行。
+- [x] **B08 选择保存结果的获取方式**（55 + 60 = 115 行）\
   对齐 `setDefaultSaveReturningEnabled`，用已有主键的更新比较 RETURNING 和同连接回查的 SQL 次数及结果。单列 INSERT 取生成主键的必要步骤单独核对，避免关掉优化后丢失 ID。
-- [ ] **B09 验证多态保存的类型变更**（45 + 65 = 110 行）\
-  先用两个具体子类型固定相同 ID、不同判别值的案例。按上游 `setDefaultTypeChangeAllowed` 验证默认拒绝与允许路径。若基础多态写入仍缺失，先拆出判别列读取与更新用例，再公开开关。
-- [ ] **B10 限定只读副库的路由**（55 + 60 = 115 行）\
+- [x] **B08a 渲染并读取返回列**（80 + 35 = 115 行）\
+  复用 `SaveFetcherAnalysis` 和方言的 INSERT、UPDATE 和 UPSERT 上下文。按实际返回列顺序用 Jimmer Reader 补齐草稿。数据库触发器改变输入时，读取全部属性的命令能观察到新值。
+- [x] **B08b 按批补齐缺失投影**（65 + 55 = 120 行）\
+  混合已加载字段不同的输入，交换顺序后每条 UPDATE 和 UPSERT 仍只回读该条未赋值的投影列。回查按 ID 去重并按输入位置回填，重复 ID 不能覆盖已经完成的投影。
+- [x] **B09 验证多态保存的类型变更**（45 + 65 = 110 行）\
+  以 `Organization`、`Person` 共用一张表和同一 ID 为例。对照 `setDefaultTypeChangeAllowed` 和单条、批量命令的 `setTypeChangeAllowed` 验证默认拒绝、命令双向覆盖和 `INSERT_IF_ABSENT` 保留原类型。
+- [x] **B09a 补齐单表继承的判别列**（45 + 55 = 100 行）\
+  单条和同类型批量插入从具体类型推导判别值。拒绝判别值与具体类型冲突的输入。按 ID 查询只命中对应的子类型。
+- [x] **B09b 区分同类型补丁与跨类型更新**（65 + 45 = 110 行）\
+  用方言生成 UPDATE 和 ON CONFLICT 的判别条件。启用类型切换时保留公共列并清空旧类型专属列，缺少新类型必填专属列的补丁只能更新同类行。
+- [x] **B09c 用分支 Fetcher 预读拦截器旧值**（55 + 40 = 95 行）\
+  从继承根类型按 ID 查询。不同类型的已有行不会被当作新行插入。默认拒绝时跳过回调，允许切换时目标类型的拦截器收到空旧值，同类型更新仍能读取声明的依赖字段。
+- [x] **B10 限定只读副库的路由**（55 + 60 = 115 行）\
   对照 `setSlaveConnectionManager`，独立客户端用两个可计数的响应式连接管理器。仅明确可走副库的普通查询使用副库。显式绑定、加锁、写入和保存回读均使用原连接，关联批次跟随根查询。
-- [ ] **B11 验证框架事务中的路由**（35 + 70 = 105 行）\
+- [x] **B11 验证框架事务中的路由**（35 + 70 = 105 行）\
   接 K13、B10。事务首条语句就是读操作时验证仍取事务所属库。用两库不同数据验证写后读和跨库保护，无法从框架确定事务归属时保留托管单池路径。
+
+**B 验收结果**　JDK 21、PostgreSQL 17.12 的全量检查共 730 项通过，零失败、零跳过。Java 原生程序验证生成模型查询及事务回滚，Kotlin 原生程序验证具名库上的 KSP 实体与投影。触发器、按条选择返回列、类型变更策略和 Kotlin 保存配置由 JVM 用例覆盖。
+
+**B 评审入口**　[策略优先级](README.md#客户端策略与派生查询) · [保存结果与单表继承](README.md#postgresql-实体保存) · [副库与事务归属](README.md#只读副库与事务归属)
+
+| 范围 | 建议对照的测试和实现 |
+| --- | --- |
+| B01–B04 | [ID 生成器](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresGeneratorProviderTest.java) · [工厂冲突和泛型 codec](../jimmer-reactive-sql/src/test/java/org/babyfish/jimmer/sql/ast/impl/query/ClientMetadataStrategiesTest.java) · [标量读写](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresScalarProviderTest.java) · [JSONB](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresJsonbTest.java) |
+| B05–B06 | [派生客户端与连接作用域](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresFilterTest.java) · [Mutiny 过滤器](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/JavaFilterTest.java) |
+| B07–B08b | [投影计划与批量回填](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/SaveResultFetch.java) · [触发器、返回列与连接复用](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveProjectionTest.java) |
+| B09–B09c | [单表保存计划](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ScalarSaveSql.java) · [类型变更与拦截器](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresInheritanceSaveTest.java) |
+| B10–B11 | [两条独立连接](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresConnectionRoutingTest.java) · [两个独立数据库](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionalPoolTest.java) |
 
 ### E 实体查询
 
@@ -801,8 +825,8 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
   复用 A07 的 DTO 映射，用 KSP 生成的 View 验证根投影和嵌套字段只映射一次。缺行和可空属性分别核对返回类型。
 - [ ] **KD08 对齐 Kotlin 实体入口**（55 + 65 = 120 行）\
   保留 `sql.entities`、`Book::class` 和 Fetcher 的调用方式。补齐 `findByIds`，接 E01–E02 后加入 `findOneById`、`findMapByIds`。复用 A13 与 KT10 的根过滤和关联过滤用例。
-- [ ] **KD09 支持尾随 lambda 保存**（55 + 65 = 120 行）\
-  对现有保存命令接入 `save(book) { setMode(…) }` 和 `saveCommand(book) { … }.execute(fetcher)`。保留 `save(book)` 现有调用与结果访问。验证 `modifiedEntity`、`isAccepted`、生成主键以及显式投影。
+- [x] **KD09 支持尾随 lambda 保存**（55 + 65 = 120 行）\
+  对现有保存命令接入 `save(book) { setMode(…) }` 和 `saveCommand(book) { … }.execute(fetcher)`。保留 `save(book)` 现有调用与结果访问。验证 `modifiedEntity`、`isAccepted`、生成主键以及显式投影。随 B 阶段接入命令的三个策略开关。[协程与事务](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinEntitiesTest.kt)
 - [ ] **KD10 补齐集合 MERGE 的核心行为**（55 + 65 = 120 行）\
   从已有子项按 ID 关联的形状开始。父项原有子项 1、2，本次只提交 1，MERGE 保留 2，REPLACE 按解关联策略处理 2。先用响应式核心和 PostgreSQL 固定这一区别。
 - [ ] **KD10a 合并新增和已有子项**（55 + 65 = 120 行）\
@@ -830,6 +854,8 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
   接 KD05。复用 KD02 的 `byName` 和设计文档的 `createQuery { … }.fetchPage(…)`。从同一 Uni 在两个租户上下文中订阅，断言参数和结果分别取自本次订阅，分页结果为 `Uni<Page<Book>>`。
 - [ ] **MK02b 查询终结方法对齐**（60 + 60 = 120 行）\
   随 KD06、KD07–KD07a、KD14 逐项核对单行、Tuple、DTO、组合查询与行锁。编译器应拒绝把可空列投影当作 `Uni<List<String>>`，同步辅助函数在两个 DSL 中共用。
+- [x] **MK02c Kotlin 保存配置与派生过滤器**（50 + 55 = 105 行）\
+  随 B 阶段接入 KD09 的保存写法和 `filters { … }`。验证显式投影、重复订阅和派生客户端的过滤器隔离。[Uni 订阅与投影](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinClientTest.kt) · [Kotlin 过滤器](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinFilterTest.kt)
 - [ ] **MK03 对齐实体与保存入口**（55 + 65 = 120 行）\
   接 KD08–KD09。验证 `sql.entities`、`findById(Book::class, id)`、`save(book) { … }.map { it.modifiedEntity }`。缺行作为空值交付，保存失败时后续 `chain` 不运行。
 - [ ] **MK03a 批量与写命令对齐**（55 + 65 = 120 行）\

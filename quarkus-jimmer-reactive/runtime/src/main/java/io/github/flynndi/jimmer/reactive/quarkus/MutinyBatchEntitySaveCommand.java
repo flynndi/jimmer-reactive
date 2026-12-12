@@ -6,6 +6,7 @@ import io.smallrye.mutiny.Uni;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.BatchSaveResult;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.babyfish.jimmer.sql.fetcher.Fetcher;
 
 /** Immutable save options; each subscription executes the configured command. */
 public final class MutinyBatchEntitySaveCommand<E> {
@@ -28,6 +29,30 @@ public final class MutinyBatchEntitySaveCommand<E> {
         return new MutinyBatchEntitySaveCommand<>(delegate.setTransactionRequired(required));
     }
 
+    public MutinyBatchEntitySaveCommand<E> setTypeChangeAllowed() {
+        return setTypeChangeAllowed(true);
+    }
+
+    public MutinyBatchEntitySaveCommand<E> setTypeChangeAllowed(boolean allowed) {
+        return new MutinyBatchEntitySaveCommand<>(delegate.setTypeChangeAllowed(allowed));
+    }
+
+    public MutinyBatchEntitySaveCommand<E> setSaveReturningEnabled() {
+        return setSaveReturningEnabled(true);
+    }
+
+    public MutinyBatchEntitySaveCommand<E> setSaveReturningEnabled(boolean enabled) {
+        return new MutinyBatchEntitySaveCommand<>(delegate.setSaveReturningEnabled(enabled));
+    }
+
+    public MutinyBatchEntitySaveCommand<E> setSaveResultReadsAllProperties() {
+        return setSaveResultReadsAllProperties(true);
+    }
+
+    public MutinyBatchEntitySaveCommand<E> setSaveResultReadsAllProperties(boolean readsAllProperties) {
+        return new MutinyBatchEntitySaveCommand<>(delegate.setSaveResultReadsAllProperties(readsAllProperties));
+    }
+
     public MutinyBatchEntitySaveCommand<E> setConstraintViolationTranslatable(boolean enabled) {
         return new MutinyBatchEntitySaveCommand<>(delegate.setConstraintViolationTranslatable(enabled));
     }
@@ -39,5 +64,9 @@ public final class MutinyBatchEntitySaveCommand<E> {
 
     public Uni<BatchSaveResult<E>> execute() {
         return Uni.createFrom().completionStage(delegate::execute);
+    }
+
+    public Uni<BatchSaveResult<E>> execute(Fetcher<E> fetcher) {
+        return Uni.createFrom().completionStage(() -> delegate.execute(fetcher));
     }
 }

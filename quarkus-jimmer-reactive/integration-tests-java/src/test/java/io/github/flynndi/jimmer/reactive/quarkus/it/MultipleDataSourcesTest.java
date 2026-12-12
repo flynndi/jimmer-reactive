@@ -2,6 +2,8 @@ package io.github.flynndi.jimmer.reactive.quarkus.it;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
+import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.arc.InactiveBeanException;
 import io.quarkus.arc.InjectableInstance;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
@@ -45,6 +47,14 @@ class MultipleDataSourcesTest extends BookTestSupport {
         }
 
         @Produces
+        @ReactiveDataSource("inventory")
+        ReactiveCustomizer replica(Pool defaultPool) {
+            // A managed client must keep using the named transactional pool, including its first read.
+            return builder -> builder.setDefaultListBatchSize(9)
+                    .setSlaveConnectionManager(VertxReactiveConnection.manager(defaultPool));
+        }
+
+        @Produces
         @ReactiveDataSource("custom")
         ReactiveJSqlClient customClient(@ReactiveDataSource("inventory") ReactiveJSqlClient inventory) {
             return inventory;
@@ -75,6 +85,7 @@ class MultipleDataSourcesTest extends BookTestSupport {
             assertEquals("in stock", await(customMutiny.findById(Book.class, 1L).subscribeAsCompletionStage()).name());
             assertEquals(7, ((ReactiveJSqlClientImplementor) client).getDefaultBatchSize());
             assertEquals(13, ((ReactiveJSqlClientImplementor) inventory).getDefaultBatchSize());
+            assertEquals(9, ((ReactiveJSqlClientImplementor) inventory).getDefaultListBatchSize());
         } finally {
             await(inventoryPool.query("drop table pg_temp.jimmer_book").execute().toCompletionStage());
         }

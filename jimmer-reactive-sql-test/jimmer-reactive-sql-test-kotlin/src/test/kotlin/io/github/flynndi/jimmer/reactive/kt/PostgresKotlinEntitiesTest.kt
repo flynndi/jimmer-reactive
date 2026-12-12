@@ -8,10 +8,12 @@ import kotlinx.coroutines.future.await
 import kotlinx.coroutines.runBlocking
 import org.babyfish.jimmer.kt.isLoaded
 import org.babyfish.jimmer.kt.new
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 import org.babyfish.jimmer.sql.ast.table.Table
 import org.babyfish.jimmer.sql.filter.Filter
 import org.babyfish.jimmer.sql.filter.FilterArgs
 import org.babyfish.jimmer.sql.kt.fetcher.newFetcher
+import org.babyfish.jimmer.sql.kt.filter.KFilterDsl
 import org.babyfish.jimmer.sql.runtime.EntityManager
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
@@ -54,11 +56,48 @@ class PostgresKotlinEntitiesTest : KotlinPostgresTestSupport() {
             assertNull(book)
             assertNull(javaClient.findById(Book::class.java, id).await())
         }
+        val includeHidden: KFilterDsl.() -> Unit = { disableByTypes(Filter::class) }
+        val unfiltered = client.filters(includeHidden)
+        assertEquals("hidden", unfiltered.findById(Book::class, 2L)?.name)
+        assertNull(unfiltered.filters { enableByTypes(Filter::class) }.findById(Book::class, 2L))
+        assertNull(client.findById(Book::class, 2L))
         val fetcher = newFetcher(BookStore::class).by { books { name() } }
         val store = requireNotNull(client.findById(fetcher, 10L))
         val javaStore = requireNotNull(javaClient.findById(fetcher, 10L).await())
         assertEquals(listOf("visible"), store.books.map { it.name })
         assertEquals(javaStore.books.map { it.name }, store.books.map { it.name })
+    }
+
+    @Test
+    fun saveDslUsesTheBoundConnectionAndOnlyReturnsRequestedColumns() = runBlocking {
+        execute("alter table pg_temp.book alter column subtitle set default 'from database'")
+        val input = new(Book::class).by { name = "Kotlin" }
+        val fetcher = newFetcher(Book::class).by { subtitle() }
+        val raw = pool.connection.toCompletionStage().await()
+        try {
+            val tx = raw.begin().toCompletionStage().await()
+            try {
+                client.withConnection(VertxReactiveConnection(raw)) { bound ->
+                    val saved = bound.saveCommand(input) {
+                        setMode(SaveMode.INSERT_ONLY)
+                        setSaveReturningEnabled(false)
+                        setSaveResultReadsAllProperties()
+                        setTypeChangeAllowed(false)
+                    }.execute(fetcher)
+                    val book = saved.modifiedEntity
+                    assertEquals("from database", book.subtitle)
+                    assertFalse(isLoaded(book, Book::name))
+                    val patch = new(Book::class).by { id = book.id; subtitle = "revised" }
+                    assertTrue(bound.save(patch) { setMode(SaveMode.UPDATE_ONLY) }.isAccepted)
+                    assertEquals("revised", bound.findById(Book::class, book.id)?.subtitle)
+                }
+            } finally {
+                tx.rollback().toCompletionStage().await()
+            }
+        } finally {
+            raw.close().toCompletionStage().await()
+        }
+        assertTrue(client.executeQuery(Book::class) { select(table.name) }.isEmpty())
     }
 
     @Test

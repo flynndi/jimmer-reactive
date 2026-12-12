@@ -22,7 +22,7 @@ final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.Insert
     }
 
     @Override public boolean hasUpdatedColumns() { return plan.hasAssignments(); }
-    @Override public boolean hasUpdateCondition() { return plan.expectedVersion != null; }
+    @Override public boolean hasUpdateCondition() { return plan.expectedVersion != null || plan.discriminatorGuard != null; }
     @Override public boolean hasGeneratedId() { return !plan.hasId; }
     @Override public boolean isIdOverridden() { return plan.overrideIdentity; }
     @Override public boolean isFakeUpdateRequired() { return !isUpdateIgnored() && !hasUpdatedColumns(); }
@@ -74,6 +74,9 @@ final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.Insert
         for (var getter : plan.updated) {
             separator().sql(getter).sql(" = ").sql(sourcePrefix).sql(getter).sql(sourceSuffix);
         }
+        for (var getter : plan.cleared) {
+            separator().sql(getter).sql(" = null");
+        }
         if (plan.expectedVersion != null) {
             separator().sql(plan.version).sql(" = ").sql(targetPrefix).sql(plan.version).sql(targetSuffix).sql(" + 1");
         }
@@ -84,6 +87,12 @@ final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.Insert
     public ScalarUpsertContext appendUpdateCondition(
             String targetPrefix, String targetSuffix, String sourcePrefix, String sourceSuffix
     ) {
+        if (plan.discriminatorGuard != null) {
+            sql(targetPrefix).sql(plan.discriminatorGuard).sql(targetSuffix)
+                    .sql(" = ").sql(sourcePrefix).sql(plan.discriminatorGuard).sql(sourceSuffix);
+            if (plan.expectedVersion == null) return this;
+            sql(" and ");
+        }
         return sql(targetPrefix).sql(plan.version).sql(targetSuffix)
                 .sql(" = ").sql(sourcePrefix).sql(plan.version).sql(sourceSuffix);
     }
@@ -97,7 +106,8 @@ final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.Insert
     @Override
     public ScalarUpsertContext appendReturning(String prefix) {
         sql(prefix).sql(plan.id);
-        if (plan.version != null) {
+        for (var column : plan.returning) sql(", ").sql(prefix).sql(column);
+        if (plan.returning.isEmpty() && plan.version != null) {
             sql(", ").sql(prefix).sql(plan.version);
         }
         return this;

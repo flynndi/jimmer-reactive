@@ -18,6 +18,7 @@ import org.babyfish.jimmer.sql.DraftPreProcessor;
 import org.babyfish.jimmer.sql.DraftPreProcessorManager;
 import org.babyfish.jimmer.sql.EnumType;
 import org.babyfish.jimmer.sql.ScalarProviderManager;
+import org.babyfish.jimmer.sql.Serialized;
 import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.dialect.DefaultDialect;
 import org.babyfish.jimmer.sql.dialect.Dialect;
@@ -25,11 +26,13 @@ import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.impl.FilterManager;
+import org.babyfish.jimmer.sql.filter.impl.LogicalDeletedFilterProvider;
 import org.babyfish.jimmer.sql.meta.*;
 import org.babyfish.jimmer.sql.runtime.DefaultDatabaseNamingStrategy;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
 import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
+import org.babyfish.jimmer.sql.runtime.PropScalarProviderFactory;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
@@ -45,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 
 public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Builder {
 
@@ -55,6 +59,10 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     private ReactiveTransientResolverProvider transientResolverProvider = new ReactiveTransientResolverProvider() {};
     private ZoneId zoneId;
     private JsonCodec<?> jsonCodec;
+    private JsonCodec<?> serializedJsonCodec;
+    private final Map<Class<?>, JsonCodec<?>> serializedTypeJsonCodecMap = new HashMap<>();
+    private final Map<ImmutableProp, JsonCodec<?>> serializedPropJsonCodecMap = new HashMap<>();
+    private Function<ImmutableProp, ScalarProvider<?, ?>> defaultJsonProviderCreator;
     private EnumType.Strategy defaultEnumStrategy = EnumType.Strategy.NAME;
     private boolean foreignKeyEnabledByDefault = true;
     private ReferenceFetchType defaultReferenceFetchType = ReferenceFetchType.SELECT;
@@ -62,6 +70,7 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     private boolean reverseSortOptimizationEnabled;
     private EntityManager entityManager;
     private ReactiveUserIdGeneratorProvider userIdGeneratorProvider = ReactiveUserIdGeneratorProvider.DEFAULT;
+    private final Map<Class<?>, IdGenerator> idGeneratorMap = new HashMap<>();
     private ReactiveLogicalDeletedValueGeneratorProvider logicalDeletedValueGeneratorProvider = ReactiveLogicalDeletedValueGeneratorProvider.DEFAULT;
     private LogicalDeletedBehavior logicalDeletedBehavior = LogicalDeletedBehavior.DEFAULT;
     private int maxJoinFetchDepth = 3;
@@ -70,6 +79,9 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     private boolean inListPaddingEnabled;
     private boolean expandedInListPaddingEnabled;
     private boolean mutationTransactionRequired;
+    private boolean defaultTypeChangeAllowed;
+    private boolean defaultSaveReturningEnabled = true;
+    private boolean defaultSaveResultReadsAllProperties;
     private boolean constraintViolationTranslatable = true;
     private boolean defaultDissociationActionCheckable = true;
     private boolean dissociationLogicalDeleteEnabled;
@@ -83,9 +95,12 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     private final Set<DraftInterceptor<?, ?>> draftInterceptors = new LinkedHashSet<>();
     private final Set<ReactiveExceptionTranslator<?>> exceptionTranslators = new LinkedHashSet<>();
     private final Set<Filter<?>> filters = new LinkedHashSet<>();
+    private final Set<Filter<?>> disabledFilters = new LinkedHashSet<>();
     private final Map<Class<?>, ScalarProvider<?, ?>> typeProviders = new HashMap<>();
     private final Map<ImmutableProp, ScalarProvider<?, ?>> propProviders = new HashMap<>();
+    private PropScalarProviderFactory propScalarProviderFactory;
     private ReactiveConnectionManager manager;
+    private ReactiveConnectionManager slaveConnectionManager;
     private ReactiveTransactionCacheOperator transactionCacheOperator;
     private ReactiveExecutor executor = ReactiveExecutor.DEFAULT;
     private SqlFormatter sqlFormatter = SqlFormatter.SIMPLE;
@@ -124,6 +139,12 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     }
 
     @Override
+    public ReactiveJSqlClientBuilder setSlaveConnectionManager(ReactiveConnectionManager manager) {
+        slaveConnectionManager = manager;
+        return this;
+    }
+
+    @Override
     public ReactiveJSqlClientBuilder setTransactionCacheOperator(ReactiveTransactionCacheOperator operator) {
         transactionCacheOperator = operator;
         return this;
@@ -147,6 +168,21 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             throw new IllegalStateException("The entity manager can only be set once");
         }
         this.entityManager = entityManager;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setIdGenerator(IdGenerator idGenerator) {
+        return setIdGenerator(null, idGenerator);
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setIdGenerator(Class<?> entityType, IdGenerator idGenerator) {
+        if (idGenerator != null) {
+            idGeneratorMap.put(entityType, idGenerator);
+        } else {
+            idGeneratorMap.remove(entityType);
+        }
         return this;
     }
 
@@ -189,6 +225,44 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     @Override
     public ReactiveJSqlClientBuilder setJsonCodec(JsonCodec<?> jsonCodec) {
         this.jsonCodec = jsonCodec;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setDefaultSerializedTypeJsonCodec(JsonCodec<?> jsonCodec) {
+        serializedJsonCodec = jsonCodec;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setSerializedTypeJsonCodec(Class<?> type, JsonCodec<?> jsonCodec) {
+        if (type == null || type == Object.class) {
+            return setDefaultSerializedTypeJsonCodec(jsonCodec);
+        }
+        if (jsonCodec != null) {
+            serializedTypeJsonCodecMap.put(type, jsonCodec);
+        } else {
+            serializedTypeJsonCodecMap.remove(type);
+        }
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setSerializedPropJsonCodec(ImmutableProp prop, JsonCodec<?> jsonCodec) {
+        if (prop.getAnnotation(Serialized.class) == null) {
+            throw new IllegalArgumentException("Cannot configure a JSON codec for " + prop + " without @Serialized");
+        }
+        if (jsonCodec != null) {
+            serializedPropJsonCodecMap.put(prop.toOriginal(), jsonCodec);
+        } else {
+            serializedPropJsonCodecMap.remove(prop.toOriginal());
+        }
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setDefaultJsonProviderCreator(Function<ImmutableProp, ScalarProvider<?, ?>> creator) {
+        defaultJsonProviderCreator = creator;
         return this;
     }
 
@@ -265,8 +339,26 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     }
 
     @Override
+    public ReactiveJSqlClientBuilder setDefaultTypeChangeAllowed(boolean allowed) {
+        defaultTypeChangeAllowed = allowed;
+        return this;
+    }
+
+    @Override
     public ReactiveJSqlClientBuilder setMutationTransactionRequired(boolean required) {
         mutationTransactionRequired = required;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setDefaultSaveReturningEnabled(boolean enabled) {
+        defaultSaveReturningEnabled = enabled;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setDefaultSaveResultReadsAllProperties(boolean readsAllProperties) {
+        defaultSaveResultReadsAllProperties = readsAllProperties;
         return this;
     }
 
@@ -328,12 +420,29 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
 
     @Override
     public ReactiveJSqlClientBuilder addFilters(Collection<? extends Filter<?>> filters) {
+        return addFilters(filters, false);
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addDisabledFilters(Filter<?>... filters) {
+        return addDisabledFilters(Arrays.asList(filters));
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addDisabledFilters(Collection<? extends Filter<?>> filters) {
+        return addFilters(filters, true);
+    }
+
+    private ReactiveJSqlClientBuilder addFilters(Collection<? extends Filter<?>> filters, boolean disabled) {
         for (Filter<?> filter : filters) {
             if (filter instanceof FilterManager.Exported) {
                 throw new IllegalArgumentException("Cannot add a filter exported by a filter manager");
             }
             if (filter != null) {
                 this.filters.add(filter);
+                if (disabled) {
+                    disabledFilters.add(filter);
+                }
             }
         }
         return this;
@@ -362,6 +471,12 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
                 throw new IllegalStateException("Scalar provider already registered for " + cls.getName());
             }
         }
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addPropScalarProviderFactory(PropScalarProviderFactory factory) {
+        propScalarProviderFactory = PropScalarProviderFactory.combine(propScalarProviderFactory, factory);
         return this;
     }
 
@@ -482,14 +597,23 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
         } else {
             foreignKeyStrategy = foreignKeyEnabledByDefault ? ForeignKeyStrategy.REAL : ForeignKeyStrategy.FAKE;
         }
-        var codec = jsonCodec != null ? jsonCodec : new DeferredJsonCodec();
-        var scalarProviders = new ScalarProviderManager(dialect, codec, typeProviders, propProviders, defaultEnumStrategy);
+        var codec = serializedJsonCodec != null ? serializedJsonCodec : jsonCodec;
+        var scalarProviders = new ScalarProviderManager(
+                typeProviders, propProviders, propScalarProviderFactory,
+                codec != null ? codec : new DeferredJsonCodec(),
+                serializedTypeJsonCodecMap, serializedPropJsonCodecMap,
+                defaultJsonProviderCreator, defaultEnumStrategy, dialect
+        );
         var metadataStrategy = new MetadataStrategy(
                 databaseSchemaStrategy, databaseNamingStrategy, foreignKeyStrategy,
                 dialect, scalarProviders, metaStringResolver
         );
+        var filterManager = new FilterManager(
+                aopProxyProvider, new LogicalDeletedFilterProvider(logicalDeletedBehavior, Map.of(), Map.of(), ""),
+                List.copyOf(filters), disabledFilters
+        );
         var client = new ReactiveJSqlClientImpl(
-                dialect, entityManager, filters, new Options(this), manager, executor,
+                dialect, entityManager, filterManager, new Options(this), manager, executor,
                 scalarProviders, metadataStrategy
         );
         for (var initializer : initializers) {
@@ -513,14 +637,18 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
         final int defaultListBatchSize;
         final boolean inListPaddingEnabled;
         final boolean expandedInListPaddingEnabled;
-        final LogicalDeletedBehavior logicalDeletedBehavior;
         final ReactiveUserIdGeneratorProvider userIdGeneratorProvider;
+        final Map<Class<?>, IdGenerator> idGeneratorMap;
         final ReactiveLogicalDeletedValueGeneratorProvider logicalDeletedValueGeneratorProvider;
         final ZoneId zoneId;
         final SqlFormatter sqlFormatter;
         final boolean sqlLoggingEnabled;
         final List<String> executorContextPrefixes;
         final boolean mutationTransactionRequired;
+        final boolean defaultTypeChangeAllowed;
+        final ReactiveConnectionManager slaveConnectionManager;
+        final boolean defaultSaveReturningEnabled;
+        final boolean defaultSaveResultReadsAllProperties;
         final boolean constraintViolationTranslatable;
         final boolean defaultDissociationActionCheckable;
         final boolean dissociationLogicalDeleteEnabled;
@@ -529,7 +657,6 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
         final DraftPreProcessorManager draftPreProcessors;
         final DraftInterceptorManager draftInterceptors;
         final ReactiveExceptionTranslator<Exception> exceptionTranslator;
-        final AopProxyProvider aopProxyProvider;
         final ReactiveTransientResolverProvider transientResolverProvider;
         final boolean targetTransferable;
 
@@ -543,20 +670,24 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             defaultListBatchSize = builder.defaultListBatchSize;
             inListPaddingEnabled = builder.inListPaddingEnabled;
             expandedInListPaddingEnabled = builder.expandedInListPaddingEnabled;
-            logicalDeletedBehavior = builder.logicalDeletedBehavior;
             userIdGeneratorProvider = builder.userIdGeneratorProvider;
+            idGeneratorMap = new HashMap<>(builder.idGeneratorMap);
             logicalDeletedValueGeneratorProvider = builder.logicalDeletedValueGeneratorProvider;
             zoneId = builder.zoneId != null ? builder.zoneId : ZoneId.systemDefault();
             sqlFormatter = builder.sqlFormatter;
             sqlLoggingEnabled = builder.sqlLoggingEnabled;
             executorContextPrefixes = builder.executorContextPrefixes;
             mutationTransactionRequired = builder.mutationTransactionRequired;
+            defaultTypeChangeAllowed = builder.defaultTypeChangeAllowed;
+            slaveConnectionManager = builder.slaveConnectionManager;
+            defaultSaveReturningEnabled = builder.defaultSaveReturningEnabled;
+            defaultSaveResultReadsAllProperties = builder.defaultSaveResultReadsAllProperties;
             constraintViolationTranslatable = builder.constraintViolationTranslatable;
             defaultDissociationActionCheckable = builder.defaultDissociationActionCheckable;
             dissociationLogicalDeleteEnabled = builder.dissociationLogicalDeleteEnabled;
             maxCommandJoinCount = builder.maxCommandJoinCount;
             idOnlyTargetCheckingLevel = builder.idOnlyTargetCheckingLevel;
-            aopProxyProvider = builder.aopProxyProvider;
+            var aopProxyProvider = builder.aopProxyProvider;
             draftPreProcessors = builder.draftPreProcessors.isEmpty() ? null :
                     new DraftPreProcessorManager(builder.draftPreProcessors, aopProxyProvider);
             draftInterceptors = builder.draftInterceptors.isEmpty() ? null :

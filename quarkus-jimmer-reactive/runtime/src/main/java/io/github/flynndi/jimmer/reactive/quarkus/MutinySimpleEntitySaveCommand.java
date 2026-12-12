@@ -29,6 +29,30 @@ public final class MutinySimpleEntitySaveCommand<E> {
         return new MutinySimpleEntitySaveCommand<>(delegate.setTransactionRequired(required));
     }
 
+    public MutinySimpleEntitySaveCommand<E> setTypeChangeAllowed() {
+        return setTypeChangeAllowed(true);
+    }
+
+    public MutinySimpleEntitySaveCommand<E> setTypeChangeAllowed(boolean allowed) {
+        return new MutinySimpleEntitySaveCommand<>(delegate.setTypeChangeAllowed(allowed));
+    }
+
+    public MutinySimpleEntitySaveCommand<E> setSaveReturningEnabled() {
+        return setSaveReturningEnabled(true);
+    }
+
+    public MutinySimpleEntitySaveCommand<E> setSaveReturningEnabled(boolean enabled) {
+        return new MutinySimpleEntitySaveCommand<>(delegate.setSaveReturningEnabled(enabled));
+    }
+
+    public MutinySimpleEntitySaveCommand<E> setSaveResultReadsAllProperties() {
+        return setSaveResultReadsAllProperties(true);
+    }
+
+    public MutinySimpleEntitySaveCommand<E> setSaveResultReadsAllProperties(boolean readsAllProperties) {
+        return new MutinySimpleEntitySaveCommand<>(delegate.setSaveResultReadsAllProperties(readsAllProperties));
+    }
+
     public MutinySimpleEntitySaveCommand<E> setConstraintViolationTranslatable(boolean enabled) {
         return new MutinySimpleEntitySaveCommand<>(delegate.setConstraintViolationTranslatable(enabled));
     }

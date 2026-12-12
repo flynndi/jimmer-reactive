@@ -7,7 +7,8 @@ import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 
 /** Update by resolved ID, with an optional key and optimistic version guard. */
-record ScalarUpdateContext(ScalarSaveSql plan, BatchSqlBuilder builder, Object resolvedId) implements Dialect.UpdateContext {
+record ScalarUpdateContext(ScalarSaveSql plan, BatchSqlBuilder builder, Object resolvedId)
+        implements Dialect.UpdateContext, Dialect.UpdateReturningContext {
 
     @Override public boolean isIdInteger() { return Classes.INT_TYPES.contains(plan.id.prop().getReturnClass()); }
     @Override public boolean isUpdatedByKey() { return false; }
@@ -23,9 +24,30 @@ record ScalarUpdateContext(ScalarSaveSql plan, BatchSqlBuilder builder, Object r
     @Override public ScalarUpdateContext appendId() { return sql(plan.id); }
 
     @Override
+    public ScalarUpdateContext appendUpdateStatement() {
+        plan.client.getDialect().update(this);
+        return this;
+    }
+
+    @Override
+    public ScalarUpdateContext appendUpdateStatementWithReturning() {
+        return appendUpdateStatement().sql(" returning ").appendReturningColumns();
+    }
+
+    @Override
+    public ScalarUpdateContext appendReturningColumns() {
+        appendId();
+        for (var column : plan.returning) sql(", ").sql(column);
+        return this;
+    }
+
+    @Override
     public ScalarUpdateContext appendAssignments() {
         for (var getter : plan.updated) {
             builder.separator().sql(getter).sql(" = ").variable(getter);
+        }
+        for (var getter : plan.cleared) {
+            builder.separator().sql(getter).sql(" = null");
         }
         if (plan.expectedVersion != null) {
             builder.separator().sql(plan.version).sql(" = ").sql(plan.version).sql(" + 1");
@@ -36,6 +58,9 @@ record ScalarUpdateContext(ScalarSaveSql plan, BatchSqlBuilder builder, Object r
     @Override
     public ScalarUpdateContext appendPredicates() {
         builder.separator().sql(plan.id).sql(" = ").rawVariable(resolvedId);
+        if (plan.discriminatorGuard != null) {
+            builder.separator().sql(plan.discriminatorGuard).sql(" = ").variable(plan.discriminatorGuard);
+        }
         // A concurrently renamed key must never update the old owner's row.
         if (!plan.hasId) {
             builder.separator().sql(plan.match).sql(" = ").variable(plan.match);

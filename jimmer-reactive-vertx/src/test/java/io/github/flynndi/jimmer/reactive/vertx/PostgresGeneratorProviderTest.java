@@ -23,6 +23,25 @@ import static org.junit.jupiter.api.Assertions.*;
 class PostgresGeneratorProviderTest extends PostgresSaveSupport {
 
     @Test
+    void entityAndGlobalOverridesAreScopedToEachBuiltClient() throws Exception {
+        await(observer.query("create table generated_node(id bigint primary key, name text unique, label text, " +
+                "parent_id bigint references generated_node)").execute());
+        var builder = clientBuilder(false, GeneratedNode.class).setIdGenerator(new GeneratedNode.NodeIds(100));
+        var global = builder.build();
+        var specific = builder.setIdGenerator(GeneratedNode.class, new GeneratedNode.NodeIds(200)).build();
+
+        var explicit = GeneratedNodeDraft.$.produce(d -> d.setId(42L).setName("explicit"));
+        assertEquals(42L, await(specific.save(explicit, INSERT_ONLY, APPEND)).getModifiedEntity().id());
+        for (long id : List.of(100L, 200L, 101L, 201L)) {
+            var client = id < 200 ? global : specific;
+            var node = GeneratedNodeDraft.$.produce(d -> d.setName("node-" + id));
+            assertEquals(id, await(client.save(node, INSERT_ONLY, APPEND)).getModifiedEntity().id());
+        }
+        var ids = await(observer.query("select id from generated_node order by id").execute());
+        assertEquals(List.of(42L, 100L, 101L, 200L, 201L), ids.stream().map(row -> row.getLong(0)).toList());
+    }
+
+    @Test
     void classProviderSuppliesIdsToParentAndChildrenWithoutChangingKeyMatching() throws Exception {
         await(observer.query("create table generated_node(id bigint primary key, name text unique, label text, " +
                 "parent_id bigint references generated_node)").execute());

@@ -67,7 +67,7 @@ record QueryExecution(
             }
             var plan = QueryPlan.prepare(query, mode);
             var rows = rowsFor(query);
-            return onConnection(existing, statements -> rows.select(statements, plan).thenApply(finish));
+            return onQueryConnection(existing, query, statements -> rows.select(statements, plan).thenApply(finish));
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
         }
@@ -80,7 +80,7 @@ record QueryExecution(
     CompletionStage<Long> unlimitedCount(ConfigurableRootQuery<?, ?> query) {
         try {
             var existing = binding != null ? binding.get() : null;
-            return onConnection(existing, statements -> unlimitedCount(statements, query));
+            return onQueryConnection(existing, query, statements -> unlimitedCount(statements, query));
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
         }
@@ -102,8 +102,8 @@ record QueryExecution(
             Function<StatementExecution, CompletionStage<R>> work
     ) {
         var operator = client.getTransactionCacheOperator();
-        if (operator == null) return onConnection(existing, translator, work);
-        return onConnection(existing, translator, statements -> {
+        if (operator == null) return onConnection(manager, existing, translator, work);
+        return onConnection(manager, existing, translator, statements -> {
             statements.checkCancelled();
             // Record first: cancellation or a listener failure can occur after the driver has changed a row.
             return operator.recordAll(statements.connection()).thenCompose(ignored -> {
@@ -116,16 +116,26 @@ record QueryExecution(
     <R> CompletionStage<R> onConnection(
             @Nullable ReactiveConnection existing, Function<StatementExecution, CompletionStage<R>> work
     ) {
-        return onConnection(existing, client.getExceptionTranslator(), work);
+        return onConnection(manager, existing, client.getExceptionTranslator(), work);
+    }
+
+    <R> CompletionStage<R> onQueryConnection(
+            @Nullable ReactiveConnection existing, TypedRootQuery<?> query,
+            Function<StatementExecution, CompletionStage<R>> work
+    ) {
+        var slave = existing == null ? client.getSlaveConnectionManager() : null;
+        var selected = slave != null && QueryPlan.isReadOnly(query) ? slave : manager;
+        return onConnection(selected, existing, client.getExceptionTranslator(), work);
     }
 
     private <R> CompletionStage<R> onConnection(
+            ReactiveConnectionManager selected,
             @Nullable ReactiveConnection existing, @Nullable ReactiveExceptionTranslator<Exception> translator,
             Function<StatementExecution, CompletionStage<R>> work
     ) {
         var context = client.isSqlLoggingEnabled() || translator != null ? ExecutorContext.create(client) : null;
         var log = ReactiveSqlLog.capture(client, context);
-        return manager.executeCancellable(existing, (connection, cancelled) -> {
+        return selected.executeCancellable(existing, (connection, cancelled) -> {
             BooleanSupplier signal = binding == null ? cancelled :
                     () -> cancelled.getAsBoolean() || binding.cancelled.getAsBoolean();
             var translation = translator != null ? new FailureTranslation(client, translator, context) : null;

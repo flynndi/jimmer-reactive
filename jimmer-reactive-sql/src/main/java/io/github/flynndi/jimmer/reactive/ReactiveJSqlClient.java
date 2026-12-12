@@ -25,12 +25,16 @@ import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.filter.Filter;
+import org.babyfish.jimmer.sql.filter.FilterConfig;
+import org.babyfish.jimmer.sql.filter.Filters;
 import org.babyfish.jimmer.sql.meta.DatabaseNamingStrategy;
 import org.babyfish.jimmer.sql.meta.DatabaseSchemaStrategy;
+import org.babyfish.jimmer.sql.meta.IdGenerator;
 import org.babyfish.jimmer.sql.meta.MetaStringResolver;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
 import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
+import org.babyfish.jimmer.sql.runtime.PropScalarProviderFactory;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 import org.jspecify.annotations.Nullable;
@@ -39,6 +43,7 @@ import java.time.ZoneId;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /** Java entry point for asynchronous queries and entity operations. */
@@ -55,6 +60,11 @@ public interface ReactiveJSqlClient {
     <T extends TableProxy<?>> ReactiveMutableDelete<T> createDelete(T table);
 
     ReactiveTriggers getTriggers();
+
+    Filters getFilters();
+
+    /** Derive a client with its own filter settings and the same connection scope. */
+    ReactiveJSqlClient filters(Consumer<FilterConfig> block);
 
     MutableSubQuery createSubQuery(TableProxy<?> table);
 
@@ -108,6 +118,9 @@ public interface ReactiveJSqlClient {
         int DEFAULT_LIST_BATCH_SIZE = 16;
 
         Builder setConnectionManager(ReactiveConnectionManager manager);
+
+        /** Optional replica for unbound, non-locking reads. Pass null to use the primary for all work. */
+        Builder setSlaveConnectionManager(@Nullable ReactiveConnectionManager manager);
         Builder setExecutor(ReactiveExecutor executor);
 
         /** Enlist cache invalidations in each mutation's transaction. */
@@ -123,6 +136,9 @@ public interface ReactiveJSqlClient {
         Builder setExecutorContextPrefixes(Collection<String> prefixes);
         Builder setDialect(Dialect dialect);
         Builder setEntityManager(EntityManager entityManager);
+        /** Override model ID generation for entities without a more specific override. */
+        Builder setIdGenerator(@Nullable IdGenerator idGenerator);
+        Builder setIdGenerator(@Nullable Class<?> entityType, @Nullable IdGenerator idGenerator);
         Builder setUserIdGeneratorProvider(ReactiveUserIdGeneratorProvider provider);
         Builder setLogicalDeletedValueGeneratorProvider(ReactiveLogicalDeletedValueGeneratorProvider provider);
         Builder setTransientResolverProvider(ReactiveTransientResolverProvider provider);
@@ -136,8 +152,17 @@ public interface ReactiveJSqlClient {
         /** Zone used to interpret timestamps. Defaults to the system zone when the client is built. */
         Builder setZoneId(@Nullable ZoneId zoneId);
 
-        /** Use this codec for serialized properties unless a custom scalar provider handles them. */
+        /** Fallback codec for serialized values without a more specific configuration. */
         Builder setJsonCodec(@Nullable JsonCodec<?> jsonCodec);
+        Builder setDefaultSerializedTypeJsonCodec(@Nullable JsonCodec<?> jsonCodec);
+        Builder setSerializedTypeJsonCodec(@Nullable Class<?> type, @Nullable JsonCodec<?> jsonCodec);
+        Builder setSerializedPropJsonCodec(ImmutableProp prop, @Nullable JsonCodec<?> jsonCodec);
+        default Builder setSerializedPropJsonCodec(TypedProp<?, ?> prop, @Nullable JsonCodec<?> jsonCodec) {
+            return setSerializedPropJsonCodec(prop.unwrap(), jsonCodec);
+        }
+
+        /** Handles properties annotated with @Serialized after explicit providers and factories. */
+        Builder setDefaultJsonProviderCreator(@Nullable Function<ImmutableProp, ScalarProvider<?, ?>> creator);
         Builder setDefaultEnumStrategy(EnumType.@Nullable Strategy strategy);
         Builder setForeignKeyEnabledByDefault(boolean enabled);
         Builder setOffsetOptimizingThreshold(int threshold);
@@ -162,6 +187,15 @@ public interface ReactiveJSqlClient {
 
         /** Require an active transaction before writing. Defaults to false. */
         Builder setMutationTransactionRequired(boolean required);
+
+        /** Allow a single-table save to replace a different concrete type with the same ID. */
+        Builder setDefaultTypeChangeAllowed(boolean allowed);
+
+        /** Prefer RETURNING for save projections. Generated IDs are retrieved even when disabled. */
+        Builder setDefaultSaveReturningEnabled(boolean enabled);
+
+        /** Re-read all columns requested by an explicit Fetcher, including values supplied by the caller. */
+        Builder setDefaultSaveResultReadsAllProperties(boolean readsAllProperties);
 
         /** Translate constraint violations by default. Individual save commands can override this setting. */
         Builder setConstraintViolationTranslatable(boolean translatable);
@@ -188,7 +222,10 @@ public interface ReactiveJSqlClient {
         Builder setAopProxyProvider(AopProxyProvider provider);
         Builder addFilters(Filter<?>... filters);
         Builder addFilters(Collection<? extends Filter<?>> filters);
+        Builder addDisabledFilters(Filter<?>... filters);
+        Builder addDisabledFilters(Collection<? extends Filter<?>> filters);
         Builder addScalarProvider(ScalarProvider<?, ?> provider);
+        Builder addPropScalarProviderFactory(PropScalarProviderFactory factory);
         Builder setScalarProvider(ImmutableProp prop, ScalarProvider<?, ?> provider);
         default Builder setScalarProvider(TypedProp<?, ?> prop, ScalarProvider<?, ?> provider) {
             return setScalarProvider(prop.unwrap(), provider);

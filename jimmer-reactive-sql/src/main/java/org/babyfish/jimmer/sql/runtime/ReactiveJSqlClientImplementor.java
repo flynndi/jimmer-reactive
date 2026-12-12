@@ -1,6 +1,7 @@
 package org.babyfish.jimmer.sql.runtime;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
@@ -18,7 +19,7 @@ import org.babyfish.jimmer.sql.event.EntityListener;
 import org.babyfish.jimmer.sql.fetcher.DtoMetadata;
 import org.babyfish.jimmer.sql.fetcher.Field;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
-import org.babyfish.jimmer.sql.filter.Filters;
+import org.babyfish.jimmer.sql.filter.FilterConfig;
 import org.babyfish.jimmer.sql.meta.GeneratorContext;
 import org.jspecify.annotations.Nullable;
 
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -53,7 +55,8 @@ public non-sealed interface ReactiveJSqlClientImplementor extends ReactiveJSqlCl
     boolean isSqlLoggingEnabled();
     List<String> getExecutorContextPrefixes();
     ZoneId getZoneId();
-    Filters getFilters();
+    @Override
+    ReactiveJSqlClientImplementor filters(Consumer<FilterConfig> block);
     ReferenceFetchType getDefaultReferenceFetchType();
     int getMaxJoinFetchDepth();
     int getDefaultBatchSize();
@@ -61,11 +64,15 @@ public non-sealed interface ReactiveJSqlClientImplementor extends ReactiveJSqlCl
     boolean isInListPaddingEnabled();
     boolean isExpandedInListPaddingEnabled();
     boolean isMutationTransactionRequired();
+    boolean isDefaultTypeChangeAllowed();
+    @Nullable ReactiveConnectionManager getSlaveConnectionManager();
     boolean isDefaultDissociationActionCheckable();
     boolean isDissociationLogicalDeleteEnabled();
     int getMaxCommandJoinCount();
     IdOnlyTargetCheckingLevel getIdOnlyTargetCheckingLevel();
     boolean isTargetTransferable();
+    boolean isDefaultSaveReturningEnabled();
+    boolean isDefaultSaveResultReadsAllProperties();
     boolean isConstraintViolationTranslatable();
     boolean hasDraftPreProcessors();
     @Nullable DraftPreProcessor<?> getDraftPreProcessor(ImmutableType type);

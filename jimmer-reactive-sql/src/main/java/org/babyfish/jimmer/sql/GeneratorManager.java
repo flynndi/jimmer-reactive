@@ -20,6 +20,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Type;
+import java.util.Map;
 import java.util.Objects;
 
 public final class GeneratorManager implements GeneratorContext {
@@ -36,14 +37,17 @@ public final class GeneratorManager implements GeneratorContext {
             new PropCache<>(this::createLogicalDeletedValueGenerator, true);
 
     private final ReactiveJSqlClient client;
+    private final Map<Class<?>, IdGenerator> idGeneratorMap;
     private final ReactiveUserIdGeneratorProvider userIdProvider;
     private final ReactiveLogicalDeletedValueGeneratorProvider logicalDeletedProvider;
 
     public GeneratorManager(MetadataStrategy metadataStrategy, ReactiveJSqlClient client,
+                            Map<Class<?>, IdGenerator> idGeneratorMap,
                             ReactiveUserIdGeneratorProvider userIdProvider,
                             ReactiveLogicalDeletedValueGeneratorProvider logicalDeletedProvider) {
         this.metadataStrategy = metadataStrategy;
         this.client = client;
+        this.idGeneratorMap = idGeneratorMap;
         this.userIdProvider = userIdProvider;
         this.logicalDeletedProvider = logicalDeletedProvider;
     }
@@ -92,6 +96,13 @@ public final class GeneratorManager implements GeneratorContext {
     }
 
     private IdGenerator createIdGenerator(ImmutableType type) {
+        IdGenerator generator = idGeneratorMap.get(type.getJavaClass());
+        if (generator == null) {
+            generator = idGeneratorMap.get(null);
+        }
+        if (generator != null) {
+            return generator;
+        }
         var id = type.getIdProp();
         var annotation = id.getAnnotation(GeneratedValue.class);
         if (annotation != null && !annotation.generatorRef().isEmpty() &&

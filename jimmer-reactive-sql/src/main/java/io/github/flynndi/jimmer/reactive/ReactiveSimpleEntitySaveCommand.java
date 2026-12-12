@@ -19,6 +19,25 @@ public interface ReactiveSimpleEntitySaveCommand<E> {
     /** Overrides the client check. Disabling it still participates in the caller's transaction. */
     ReactiveSimpleEntitySaveCommand<E> setTransactionRequired(boolean required);
 
+    default ReactiveSimpleEntitySaveCommand<E> setTypeChangeAllowed() {
+        return setTypeChangeAllowed(true);
+    }
+
+    /** Override the client default for a concrete single-table entity with an existing ID. */
+    ReactiveSimpleEntitySaveCommand<E> setTypeChangeAllowed(boolean allowed);
+
+    default ReactiveSimpleEntitySaveCommand<E> setSaveReturningEnabled() {
+        return setSaveReturningEnabled(true);
+    }
+
+    ReactiveSimpleEntitySaveCommand<E> setSaveReturningEnabled(boolean enabled);
+
+    default ReactiveSimpleEntitySaveCommand<E> setSaveResultReadsAllProperties() {
+        return setSaveResultReadsAllProperties(true);
+    }
+
+    ReactiveSimpleEntitySaveCommand<E> setSaveResultReadsAllProperties(boolean readsAllProperties);
+
     /** Override the client setting for unique-constraint diagnostics and savepoint recovery. */
     ReactiveSimpleEntitySaveCommand<E> setConstraintViolationTranslatable(boolean enabled);
 

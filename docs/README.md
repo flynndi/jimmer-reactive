@@ -228,7 +228,7 @@ class BookService @Inject constructor(private val sql: MutinyKSqlClient) {
 
 **保存默认值也属于兼容范围。** 无模式的 `save(entity)` 沿用命令默认值。给已有两本书的书店只传其中一本，上游 Kotlin 的 `save(entity, mode)` 默认使用 `AssociatedSaveMode.MERGE`，会保留另一本。`saveCommand(entity, mode).execute()` 默认使用 `REPLACE`，会按解关联策略处理未传入的书。当前集合保存还缺 MERGE 路径，需先补齐再开放相应重载。保存结果沿用 `modifiedEntity`、`isAccepted` 和按表计数的语义。[集合保存实现](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ChildSaves.java)
 
-**当前实现与验收。** 现有协程客户端支持本文前面的单投影查询、按 ID 读取、保存和连接绑定。上面的分页与保存 DSL 已用 KSP 模型对照上游及临时接口原型做过 Kotlin 编译检查。实际接入还需用消费端编译、PostgreSQL、Quarkus CDI 与事务用例验证。任意 Specification 回调的可见范围沿用 KT06 的编译检查。
+**当前实现与验收。** 协程和 Uni 客户端支持单投影查询、按 ID 读取、连接绑定和 `filters { … }`。过滤器配置复用官方 `KFilterDsl`，派生客户端与原客户端相互独立。`save(book) { … }` 和 `saveCommand(book) { … }.execute(fetcher)` 共用 [ReactiveKSaveCommandDsl](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKSaveCommandDsl.kt)。配置块支持 `setMode`、`setAssociatedModeAll`、`setTypeChangeAllowed`、`setSaveReturningEnabled` 和 `setSaveResultReadsAllProperties`。Uni 每次订阅时重新构造命令。分页 DSL 仍在 KD、MK 计划内，任意 Specification 回调的可见范围沿用 KT06 的编译检查。[协程与事务](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinEntitiesTest.kt) · [Uni 订阅与投影](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinClientTest.kt) · [Kotlin 过滤器](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinFilterTest.kt)
 
 #### Kotlin DSL 的二进制兼容性
 
@@ -402,9 +402,23 @@ CompletionStage<List<TreeNode>> roots = client.createQuery(node)
 3. [AssociationLoader](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/AssociationLoader.java) 按首遇顺序去重并保留每个根行位置。异步等待时只保留不可变对象、ID 和索引。每层回填在独立的同步草稿上下文中解析完成，整棵树组装后再转换 DTO。已查且无结果的集合为空，达到深度上限后未查的集合保持未加载。
 4. 批次失败后停止派发。取消时等已提交的驱动调用结束，跳过返回行的映射与后续批次，再归还借用的连接。调用方传入的连接仍由调用方管理。
 
+### 客户端策略与派生查询
+
+独立客户端在 `ReactiveJSqlClient.Builder` 上设置策略。Quarkus 应用可以用本数据源的 `ReactiveCustomizer` 配置这些选项。每个客户端在 `build()` 时保存自己的配置，派生客户端共享生成器和转换器缓存。
+
+| 入口 | 生效规则 |
+| --- | --- |
+| `setIdGenerator` | 已传 ID 直接使用。需要生成时，按实体级配置、全局配置、模型声明的顺序选择。传 null 撤销对应的覆盖。按业务键更新保留原行 ID。 |
+| `addPropScalarProviderFactory` | 显式属性 Provider 优先，其次调用 `PropScalarProviderFactory.combine` 组合的工厂。多个工厂同时为一个属性提供转换器时报告冲突。 |
+| `setDefaultJsonProviderCreator` | 处理直接标记 `@Serialized` 且没有显式属性 Provider 或工厂结果的属性。标记在类型上的 `@Serialized` 走类型转换路径。 |
+| `setSerializedPropJsonCodec`、`setSerializedTypeJsonCodec` | 内置 JSON 转换按属性、类型、`setDefaultSerializedTypeJsonCodec`、`setJsonCodec` 的顺序选择。属性配置要求属性本身带 `@Serialized`，泛型集合保留元素类型。传 null 可移除覆盖。 |
+| `addDisabledFilters`、`filters(block)` | 先注册默认禁用的过滤器。用 Jimmer 的 `FilterConfig` 派生客户端，按类型启停过滤器或改变逻辑删除行为。原客户端的规则不变，禁用用户过滤器后仍应用逻辑删除规则。 |
+
+例如，`var sales = client.filters(cfg -> cfg.enableByTypes(SalesOnly.class))` 只改变 `sales` 发起的查询。`MutinyJSqlClient` 同样提供 `filters` 和 `getFilters`。在 `withConnection` 中派生的客户端继承同一连接和取消信号，回调结束后再次执行会失败。[SQL 与绑定参数](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresFilterTest.java)
+
 ### PostgreSQL 实体保存
 
-`client.save(entity)` 委托给 `client.saveCommand(entity).execute()`，默认根模式为 `UPSERT`、关联模式为 `REPLACE`。单表保存支持显式标量主键、PostgreSQL bigint identity 和应用生成的单列 Long、Integer、UUID 或 String 主键。集合级联沿用现有 bigint 模型约束。按自然键匹配时，候选新 ID 只进入插入分支，更新已有行保留数据库中的 ID。版本列支持整数 `@Version`。多级级联、复合主键、继承和逻辑删除实体的写入留给后续任务。
+`client.save(entity)` 委托给 `client.saveCommand(entity).execute()`，默认根模式为 `UPSERT`、关联模式为 `REPLACE`。单表保存支持显式标量主键、PostgreSQL bigint identity 和应用生成的单列 Long、Integer、UUID 或 String 主键。集合级联沿用现有 bigint 模型约束。按自然键匹配时，候选新 ID 只进入插入分支，更新已有行保留数据库中的 ID。版本列支持整数 `@Version`。单表继承支持具体子类型的插入和按 ID 保存。多级级联、复合主键、JOINED 继承和逻辑删除实体的保存留给后续任务。
 
 | 调用 | 已实现的行为 |
 | --- | --- |
@@ -412,7 +426,14 @@ CompletionStage<List<TreeNode>> roots = client.createQuery(node)
 | `save(entity)` | 按 ID 或声明了 `@KeyUniqueConstraint` 的单列自然键，完整、无版本的输入可走 PostgreSQL 原生 `ON CONFLICT`。普通 `@Key` 先预查，命中后沿用已有 ID。跨事务并发写入同一自然键时，唯一性由数据库约束保证。 |
 | `saveEntitiesCommand(entities)` | 接受同类型的单表标量输入。`INSERT_ONLY` 复用 Jimmer 的 `Shape` 按已加载列分组，每组只渲染一次 SQL，每个输入独立绑定参数。Vert.x 批处理的每项必须返回一个 bigint ID。按输入顺序返回上游 `BatchSaveResult`。其他受支持的模式在同一连接上逐项执行。 |
 | 加载的一对多集合 | `APPEND` 等父 ID 返回后写新子项。ID 引用的跨父转移遵循关联和客户端的转移策略。`REPLACE` 按解关联动作检查遗留子项、保留现有关联、清空可空外键或删除叶子子项。在外部事务内先锁住父行。替换集合时由 `max-command-join-count` 和解关联动作决定是否先查子项 ID。 |
-| `saveCommand(entity).execute(fetcher)` | 用上游 `SaveShapeMatcher` 的内存匹配和裁剪规则投影已保存对象。关联过滤、排序、分页等条件由响应式保存命令检查。能确认字段覆盖和可见性时直接返回投影。否则在写入连接上按 ID 回查，忽略根用户过滤器，保留逻辑删除和关联过滤。原输入和写入影响行数保持不变。 |
+| `saveCommand(entity).execute(fetcher)` | 沿用 `SaveShapeMatcher` 裁剪已加载的字段。需要数据库值时，可用 `RETURNING` 取得标量投影。需要回查的投影在写入连接上按 ID 加载，忽略根用户过滤器，保留逻辑删除和关联过滤。原输入和写入影响行数保持不变。 |
+
+**保存结果**　单条和批量命令都能通过 `setSaveResultReadsAllProperties`、`setSaveReturningEnabled` 覆盖客户端默认值。Mutiny 命令使用同名方法。
+
+- `setDefaultSaveResultReadsAllProperties(false)` 是默认行为，允许复用已加载的值。开启后，投影内的已知值也从数据库获取，可以观察触发器的修改。此选项只影响显式 `execute(fetcher)`。无参 `execute()` 和 `save(entity)` 保持输入的加载范围及保存产生的 ID 等信息。需要完整表字段时，显式调用 `execute(StoreFetcher.$.allTableFields())`。
+- `setDefaultSaveReturningEnabled(true)` 默认开启。标量投影复用上游 [SaveFetcherAnalysis](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/SaveFetcherAnalysis.java)、方言和 Reader。默认读取策略下，`INSERT_ONLY` 优先返回数据库默认列，更新和 UPSERT 根据每条输入实际赋值的列排除已知值。关闭优化后，仍返回生成 ID 等写入所需的列。待补齐的投影在原连接上按 ID 回查，批量回查只替换缺少字段的项，保持输入顺序。[投影与 SQL 次数](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveProjectionTest.java)
+
+**单表继承**　插入时从具体类型推导判别值。已有 ID 对应另一类型时，默认拒绝变更，`isAccepted()` 为 false。通过 `setDefaultTypeChangeAllowed(true)` 开启，或在单条、批量命令上用 `setTypeChangeAllowed(boolean)` 覆盖默认值。允许变更时，`UPDATE_ONLY` 或 `UPSERT` 可以更新判别列，并清空旧类型独有的列。输入必须包含目标子类型必填的专属字段，缺少时仅允许同类型更新。`INSERT_IF_ABSENT` 始终保留已存在的行。同类型批量插入沿用 `Shape` 分组。拦截器通过根类型和分支 Fetcher 区分同类型、其他类型和不存在的行，允许切换时传给目标类型的 `original` 为空。[单表继承测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresInheritanceSaveTest.java)
 
 单条命令内的预查、写入和回查使用同一连接。需要让多条语句一起成功或回滚时，由调用方开启事务，并可用 `setTransactionRequired(true)` 检查。自动提交下发生错误，先前已提交的批组或父行会保留。
 
@@ -541,6 +562,20 @@ public interface ReactiveConnection {
 一次命令只获取一次连接，所有子步骤显式传递它。框架事务中的另一个顶层命令可通过连接管理器再次获取同一条连接。事务内读操作和锁定查询使用事务连接，禁止切到只读副本。连接管理器必须覆盖同步抛错、异步失败、取消和释放失败。回调返回时，异步工作可能刚刚开始，连接要保留到整条链结束。
 
 若需要统一的编程式事务入口，可另设可选的 `ReactiveTxConnectionManager` 扩展 `ReactiveConnectionManager`，向框架委托事务边界和传播行为。首版原生 Vert.x 用户可直接使用 [Pool.withTransaction](https://quarkus.io/guides/reactive-sql-clients#transactions)，通过限定在回调内的 Client 绑定 `conn`，避免污染共享单例。
+
+### 只读副库与事务归属
+
+独立客户端可通过 `setSlaveConnectionManager(replica)` 注册副库。传 null 恢复全部走主库。选择连接时检查原始查询的用途和行锁，分页计数、数据页和 Fetcher 关联批次复用首次选择的连接。
+
+| 操作 | 连接来源 |
+| --- | --- |
+| 普通查询、按 ID 查询 | 未绑定且无锁时优先副库。合并查询的每个分支都必须符合条件。 |
+| 加锁、写入、保存预查和回读 | 主库。加锁查询的分页计数也用主库。 |
+| `withConnection` 及其派生客户端 | 始终使用显式传入的连接。独立客户端在外部事务中应绑定事务连接。 |
+
+路由依据查询结构，无法判断原生 SQL 片段中的函数是否写入。需要调用有副作用的函数或保证刚写入的数据立即可见时，显式绑定主库连接。[独立客户端路由](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresConnectionRoutingTest.java)
+
+Quarkus 托管客户端按数据源固定使用本库事务池。事务首次读就可能确定事务归属，因此扩展在应用定制完成后清除副库设置，事务外也沿用该池。在同一事务内切换数据源，或框架已持有无法确认来源的连接时，操作失败。[双库事务测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionalPoolTest.java)
 
 ### Vert.x 连接适配
 
@@ -730,7 +765,7 @@ DatabaseSchemaStrategy inventorySchema() {
 | 事件和缓存 | 直接 UPDATE 支持提交前实体监听。事务缓存支持记录、回滚、消费和失败重试。 | 缺每数据源的 `trigger-type`、完整实体与关联事件、CDI 广播、BinLog 输入，以及查询侧对象与属性缓存、`CacheFactory` 和缓存放弃回调。旧扩展的全局缓存重试默认 5 秒，响应式扩展按数据源定时消费，默认 1 秒。[事件接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveTriggers.java) · [事务缓存失效](#事务缓存失效) |
 | 数据库结构校验 | 启动时汇总所有活动库的客户端配置范围错误。 | 缺启动时通过响应式连接核对表、列和约束的 `database-validation-mode`（`NONE`、`WARNING`、`ERROR`）。旧扩展已废弃的 `database-validation.catalog/schema` 自身没有运行效果。 |
 | 上游 ORM 用户入口 | 已有按 ID 查询、单条与批量保存、直接 UPDATE/DELETE。 | 尚缺实体级 `deleteById(s)` 和删除命令、关联中间表命令、`findOneById` / `findMapByIds` / `findByExample` 等快捷查询、CTE，以及从查询结果执行 INSERT 或 UPSERT。[实体接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveEntities.java) |
-| 上游 Builder 策略 | 已支持模型注解选取 ID 生成器、全局 JSON codec、属性级 ScalarProvider 和注册过滤器。 | 缺按实体覆盖 ID 生成器、按类型或属性覆盖 JSON codec、`PropScalarProviderFactory`、注册默认禁用的过滤器及按客户端启停、读副库路由，以及保存返回值与类型变更的默认策略。 |
+| 上游 Builder 策略 | 已支持[生成器、转换器、JSON 与过滤器派生](#客户端策略与派生查询)，以及[保存结果和单表类型变更](#postgresql-实体保存)。 | [副库路由](#只读副库与事务归属)限独立客户端。Quarkus 固定使用对应数据源的事务池。 |
 
 旧扩展还提供 Repository 与派生查询、Redis 绑定、Jackson 模型模块注册、HTTP 异常映射、TS/OpenAPI、微服务交换和 Dev UI。它们各有独立的使用场景，当前响应式扩展尚未提供。上游 JDBC 的 `DataSource`、JTA 连接管理和两个 JDBC batch 开关对应的职责，在本项目中由响应式池、框架事务和驱动批操作承担。
 

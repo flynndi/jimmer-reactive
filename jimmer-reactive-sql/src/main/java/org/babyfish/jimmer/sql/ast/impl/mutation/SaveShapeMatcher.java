@@ -21,6 +21,13 @@ public final class SaveShapeMatcher {
 
     private SaveShapeMatcher() {}
 
+    /** Select eligible columns with Jimmer's Fetcher analysis. The write plan resolves known assignments. */
+    public static List<ImmutableProp> returningProps(Fetcher<?> fetcher, boolean defaultsOnly) {
+        var analysis = SaveFetcherAnalysis.of(fetcher, fetcher.getImmutableType());
+        if (!analysis.isScalarOnly()) return List.of();
+        return defaultsOnly ? analysis.getDatabaseDefaultProps() : analysis.getReturningProps();
+    }
+
     /** Return null when the requested shape needs a database lookup. */
     public static <E> @Nullable E project(E saved, Fetcher<E> fetcher, Predicate<Field> associationComplete) {
         return Internal.requiresNewDraftContext(ctx -> {

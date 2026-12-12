@@ -18,6 +18,10 @@ final class InsertResult {
 
     // No draft can escape across an asynchronous boundary.
     static <E> SimpleSaveResult<E> finish(E original, Object id, @Nullable ParentId parent) {
+        return finish(original, id, parent, null);
+    }
+
+    static <E> SimpleSaveResult<E> finish(E original, Object id, @Nullable ParentId parent, @Nullable E returned) {
         var counts = new LinkedHashMap<AffectedTable, Integer>();
         E modified = Internal.requiresNewDraftContext(ctx -> {
             DraftSpi draft = ctx.toDraftObject(original);
@@ -28,7 +32,7 @@ final class InsertResult {
             assign(draft, id, counts);
             return ctx.resolveObject(original);
         });
-        return new SimpleSaveResult<>(counts, original, modified);
+        return new SimpleSaveResult<>(counts, original, returned != null ? returned : modified);
     }
 
     private static void assign(DraftSpi draft, Object id, Map<AffectedTable, Integer> counts) {

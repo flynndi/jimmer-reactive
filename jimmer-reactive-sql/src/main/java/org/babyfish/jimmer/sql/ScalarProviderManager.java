@@ -39,9 +39,9 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
 
     private final JsonCodec<?> serializedJsonCodec;
 
-    private final Map<Class<?>, JsonCodec> serializedTypeJsonCodecMap;
+    private final Map<Class<?>, JsonCodec<?>> serializedTypeJsonCodecMap;
 
-    private final Map<ImmutableProp, JsonCodec> serializedPropJsonCodecMap;
+    private final Map<ImmutableProp, JsonCodec<?>> serializedPropJsonCodecMap;
 
     private final Function<ImmutableProp, ScalarProvider<?, ?>> defaultJsonProviderCreator;
 
@@ -67,7 +67,7 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
         this(typeProviders, propProviders, null, jsonCodec, Map.of(), Map.of(), null, defaultEnumStrategy, dialect);
     }
 
-    ScalarProviderManager(
+    public ScalarProviderManager(
             Map<Class<?>, ScalarProvider<?, ?>> customizedTypeScalarProviderMap,
             Map<ImmutableProp, ScalarProvider<?, ?>> customizedPropScalarProviderMap,
             PropScalarProviderFactory propScalarProviderFactory,
@@ -467,7 +467,7 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
             }
             jsonCodec = superJsonCodec;
         }
-        return serializedTypeJsonCodec(prop.getReturnClass());
+        return jsonCodec != null ? jsonCodec : serializedTypeJsonCodec(prop.getReturnClass());
     }
 
     @SuppressWarnings("unchecked")

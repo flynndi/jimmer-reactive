@@ -27,14 +27,13 @@ import org.babyfish.jimmer.sql.event.EntityListener;
 import org.babyfish.jimmer.sql.fetcher.DtoMetadata;
 import org.babyfish.jimmer.sql.fetcher.Field;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
-import org.babyfish.jimmer.sql.filter.*;
+import org.babyfish.jimmer.sql.filter.FilterConfig;
+import org.babyfish.jimmer.sql.filter.Filters;
 import org.babyfish.jimmer.sql.filter.impl.FilterManager;
-import org.babyfish.jimmer.sql.filter.impl.LogicalDeletedFilterProvider;
 import org.babyfish.jimmer.sql.meta.*;
 import org.babyfish.jimmer.sql.runtime.*;
 
 import java.time.ZoneId;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -42,6 +41,7 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import static java.util.concurrent.CompletableFuture.completedFuture;
@@ -51,12 +51,13 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     private final PropCache<ReactiveTransientResolver<?, ?>> resolvers;
     private final TransientValues.Path resolving;
     private final Metadata metadata;
+    private final FilterManager filterManager;
     private final ReaderManager readers;
     private final QueryExecution execution;
     private final ReactiveEntities entities;
 
     ReactiveJSqlClientImpl(
-            Dialect dialect, EntityManager entityManager, Collection<Filter<?>> filters,
+            Dialect dialect, EntityManager entityManager, FilterManager filterManager,
             ReactiveJSqlClientBuilder.Options options,
             ReactiveConnectionManager manager, ReactiveExecutor executor,
             ScalarProviderManager scalarProviders, MetadataStrategy metadataStrategy
@@ -77,13 +78,19 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
                 throw new IllegalArgumentException("Cannot obtain a reactive transient resolver for " + prop, ex);
             }
         });
-        metadata = new Metadata(this, dialect, entityManager, filters, options, scalarProviders, metadataStrategy);
+        this.filterManager = filterManager;
+        metadata = new Metadata(this, dialect, entityManager, options, scalarProviders, metadataStrategy);
+        filterManager.validateAssociations(metadata.entityManager, "");
         readers = new ReaderManager(this);
         execution = new QueryExecution(this, manager, executor, null);
         entities = new ReactiveEntitiesImpl(execution);
     }
 
-    private ReactiveJSqlClientImpl(ReactiveJSqlClientImpl source, QueryExecution.Binding scope, TransientValues.Path resolving) {
+    private ReactiveJSqlClientImpl(
+            ReactiveJSqlClientImpl source, FilterManager filterManager,
+            QueryExecution.Binding scope, TransientValues.Path resolving
+    ) {
+        this.filterManager = filterManager;
         this.resolving = resolving;
         resolvers = source.resolvers;
         metadata = source.metadata;
@@ -176,7 +183,8 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     ) {
         var scope = new QueryExecution.Binding(connection, cancelled);
         try {
-            return work.apply(new ReactiveJSqlClientImpl(this, scope, path)).whenComplete((value, error) -> scope.close());
+            var bound = new ReactiveJSqlClientImpl(this, filterManager, scope, path);
+            return work.apply(bound).whenComplete((value, error) -> scope.close());
         } catch (RuntimeException | Error failure) {
             scope.close();
             throw failure;
@@ -268,7 +276,21 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     @Override
     public Filters getFilters() {
-        return metadata.filterManager;
+        return filterManager;
+    }
+
+    @Override
+    public ReactiveJSqlClientImplementor filters(Consumer<FilterConfig> block) {
+        if (block == null) {
+            throw new IllegalArgumentException("block cannot be null");
+        }
+        var config = new FilterConfig(filterManager);
+        block.accept(config);
+        var derived = config.getFilterManager();
+        if (derived == filterManager) {
+            return this;
+        }
+        return new ReactiveJSqlClientImpl(this, derived, execution.binding(), resolving);
     }
 
     @Override
@@ -317,6 +339,16 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     }
 
     @Override
+    public boolean isDefaultTypeChangeAllowed() {
+        return metadata.options.defaultTypeChangeAllowed;
+    }
+
+    @Override
+    public ReactiveConnectionManager getSlaveConnectionManager() {
+        return metadata.options.slaveConnectionManager;
+    }
+
+    @Override
     public boolean isMutationTransactionRequired() {
         return metadata.options.mutationTransactionRequired;
     }
@@ -344,6 +376,16 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     @Override
     public boolean isTargetTransferable() {
         return metadata.options.targetTransferable;
+    }
+
+    @Override
+    public boolean isDefaultSaveReturningEnabled() {
+        return metadata.options.defaultSaveReturningEnabled;
+    }
+
+    @Override
+    public boolean isDefaultSaveResultReadsAllProperties() {
+        return metadata.options.defaultSaveResultReadsAllProperties;
     }
 
     @Override
@@ -376,14 +418,13 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         private final Dialect dialect;
         private final EntityManager entityManager;
         private final ReactiveJSqlClientBuilder.Options options;
-        private final FilterManager filterManager;
         private final ScalarProviderManager scalarProviders;
         private final MetadataStrategy metadataStrategy;
         private final GeneratorManager generators;
         private final ReactiveTriggersImpl triggers = new ReactiveTriggersImpl();
 
         Metadata(
-                ReactiveJSqlClient rootClient, Dialect dialect, EntityManager entityManager, Collection<Filter<?>> filters,
+                ReactiveJSqlClient rootClient, Dialect dialect, EntityManager entityManager,
                 ReactiveJSqlClientBuilder.Options options, ScalarProviderManager scalarProviders, MetadataStrategy metadataStrategy
         ) {
             this.dialect = dialect;
@@ -392,13 +433,10 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
             this.scalarProviders = scalarProviders;
             this.metadataStrategy = metadataStrategy;
             this.entityManager.validate(metadataStrategy);
-            filterManager = new FilterManager(
-                    options.aopProxyProvider,
-                    new LogicalDeletedFilterProvider(options.logicalDeletedBehavior, Map.of(), Map.of(), ""),
-                    List.copyOf(filters), Set.of()
+            generators = new GeneratorManager(
+                    metadataStrategy, rootClient, options.idGeneratorMap,
+                    options.userIdGeneratorProvider, options.logicalDeletedValueGeneratorProvider
             );
-            filterManager.validateAssociations(this.entityManager, "");
-            generators = new GeneratorManager(metadataStrategy, rootClient, options.userIdGeneratorProvider, options.logicalDeletedValueGeneratorProvider);
         }
     }
 }

@@ -39,6 +39,9 @@ final class InterceptorOriginals {
             var prop = type.getIdProp();
             if (!input.__isLoaded(prop.getId())) {
                 prop = ScalarSaveSql.naturalKeyProp(input);
+                if (prop != null && type.getInheritanceInfo() != null) {
+                    throw new UnsupportedOperationException("Single-table inheritance updates require an ID for " + type);
+                }
                 if (prop == null) {
                     if (mode == SaveMode.NON_IDEMPOTENT_UPSERT) continue;
                     throw new SaveException.NeitherIdNorKey(MutationPath.root(type), "Saving " + type + " requires an ID or a key");
@@ -53,10 +56,10 @@ final class InterceptorOriginals {
             var prop = group.getKey();
             var indexes = group.getValue();
             stage = stage.thenCompose(unused -> {
-                var query = new MutableRootQueryImpl<Table<ImmutableSpi>>(client, type,
+                var query = new MutableRootQueryImpl<Table<ImmutableSpi>>(client, fetcher.getImmutableType(),
                         ExecutionPurpose.command(QueryReason.INTERCEPTOR), FilterLevel.IGNORE_USER_FILTERS);
                 Table<ImmutableSpi> table = query.getTable();
-                query.where(table.get(prop).in(indexes.keySet()));
+                query.where(table.get(prop.getName()).in(indexes.keySet()));
                 var plan = QueryPlan.prepare(query.select(table.fetch(fetcher)));
                 return statements.select(plan).thenAccept(rows -> {
                     for (ImmutableSpi row : QueryRows.read(client, plan, rows)) {
@@ -80,6 +83,12 @@ final class InterceptorOriginals {
         }
         for (var dependency : interceptor.dependencies()) {
             fetcher = fetcher.add(dependency.unwrap().getName(), IdOnlyFetchType.RAW);
+        }
+        var info = type.getInheritanceInfo();
+        if (info != null && type != info.getRootType()) {
+            // A sibling with this ID must be distinguished from a missing row. Only load
+            // interceptor dependencies on the requested branch.
+            return new FetcherImpl<>((Class<ImmutableSpi>) info.getRootType().getJavaClass()).__forType(fetcher);
         }
         return fetcher;
     }

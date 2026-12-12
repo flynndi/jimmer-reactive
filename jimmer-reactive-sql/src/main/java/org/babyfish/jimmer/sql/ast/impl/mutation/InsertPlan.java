@@ -3,6 +3,7 @@ package org.babyfish.jimmer.sql.ast.impl.mutation;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
+import org.babyfish.jimmer.sql.ast.impl.value.PropertyGetter;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
 import org.babyfish.jimmer.sql.meta.UserIdGenerator;
@@ -35,11 +36,16 @@ public final class InsertPlan {
     }
 
     public static InsertPlan prepare(ReactiveJSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending) {
+        return prepare(client, entity, pending, List.of());
+    }
+
+    public static InsertPlan prepare(ReactiveJSqlClientImplementor client, ImmutableSpi entity,
+                                     @Nullable ImmutableProp pending, List<PropertyGetter> returning) {
         var input = GeneratedIds.forInsert(client, entity);
         // An interceptor may already have received the generated ID.
         var generated = client.getGeneratorContext().getIdGenerator(entity.__type()) instanceof UserIdGenerator<?>;
         var columns = InsertColumns.of(client, input, pending, generated);
-        var template = template(client, columns.shape(), pending);
+        var template = template(client, columns.shape(), pending, returning);
         return new InsertPlan(entity.__type().getIdProp(), template.sql(), template.mapper().variables(input),
                 template.variablePositions(), columns.pendingIndex());
     }
@@ -50,11 +56,12 @@ public final class InsertPlan {
 
     public record Template(String sql, List<Integer> variablePositions, BatchSqlBuilder.VariableMapper mapper) {}
 
-    public static Template batchTemplate(ReactiveJSqlClientImplementor client, Shape shape) {
-        return template(client, shape, null);
+    public static Template batchTemplate(ReactiveJSqlClientImplementor client, Shape shape, List<PropertyGetter> returning) {
+        return template(client, shape, null, returning);
     }
 
-    private static Template template(ReactiveJSqlClientImplementor client, Shape shape, @Nullable ImmutableProp pending) {
+    private static Template template(ReactiveJSqlClientImplementor client, Shape shape, @Nullable ImmutableProp pending,
+                                     List<PropertyGetter> returning) {
         var strategy = client.getMetadataStrategy();
         var type = shape.getType();
         var builder = BatchSqlBuilder.withVariablePositions(client);
@@ -92,6 +99,7 @@ public final class InsertPlan {
             @Override
             public Dialect.InsertReturningContext appendReturning(String prefix) {
                 builder.sql(prefix).sql(type.getIdProp().<SingleColumn>getStorage(strategy).getName());
+                for (var getter : returning) builder.sql(", ").sql(prefix).sql(getter);
                 return this;
             }
         });

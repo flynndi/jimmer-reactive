@@ -6,9 +6,11 @@ import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.KeyMatcher;
 import org.babyfish.jimmer.meta.MappedId;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
+import org.babyfish.jimmer.sql.InheritanceType;
 import org.babyfish.jimmer.sql.ast.impl.value.PropertyGetter;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.*;
 import java.util.function.Predicate;
@@ -139,6 +141,20 @@ public final class Shape {
 
     public List<PropertyGetter> getIdGetters() {
         return propertyGetters(type.getIdProp());
+    }
+
+    /** Resolve the discriminator on the full shape, including when a new draft omits it. */
+    public @Nullable PropertyGetter getSingleTableDiscriminator(ImmutableSpi entity) {
+        var info = type.getInheritanceInfo();
+        if (info == null) return null;
+        if (info.getStrategy() != InheritanceType.SINGLE_TABLE || !type.isInstantiable()) {
+            throw new UnsupportedOperationException("Expected a concrete single-table type for " + type);
+        }
+        var prop = info.getDiscriminatorProp(type);
+        if (entity.__isLoaded(prop.getId()) && !Objects.equals(entity.__get(prop.getId()), info.getDiscriminatorValue(type))) {
+            throw new IllegalArgumentException("Discriminator " + prop + " does not match " + type);
+        }
+        return propertyGetters(prop).getFirst();
     }
 
     public PropertyGetter getVersionGetter() {
