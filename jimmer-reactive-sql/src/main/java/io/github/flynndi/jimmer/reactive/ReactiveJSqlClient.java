@@ -16,6 +16,7 @@ import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
+import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
@@ -177,7 +178,10 @@ public interface ReactiveJSqlClient {
         /** Select active, deleted, or all rows for entities with a logical delete property. */
         Builder setLogicalDeletedBehavior(@Nullable LogicalDeletedBehavior behavior);
 
+        /** Inspect the target class for filter metadata while retaining the invocable proxy. */
+        Builder setAopProxyProvider(AopProxyProvider provider);
         Builder addFilters(Filter<?>... filters);
+        Builder addFilters(Collection<? extends Filter<?>> filters);
         Builder addScalarProvider(ScalarProvider<?, ?> provider);
         Builder setScalarProvider(ImmutableProp prop, ScalarProvider<?, ?> provider);
         default Builder setScalarProvider(TypedProp<?, ?> prop, ScalarProvider<?, ?> provider) {

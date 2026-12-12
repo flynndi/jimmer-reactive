@@ -16,6 +16,7 @@ import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 
@@ -29,16 +30,18 @@ class PostgresFilterTest extends PostgresTestSupport {
         await(pool.query("insert into pg_temp.book values (1), (2), (3)").execute());
         var sql = new ArrayList<String>();
         var bindings = new ArrayList<List<Object>>();
+        Filter<BookProps> visible = new Filter<>() {
+            @Override
+            public void filter(FilterArgs<BookProps> args) {
+                args.where(args.getTable().id().gt(1L));
+            }
+        };
+        List<Filter<BookProps>> filters = Arrays.asList(visible, null, visible);
         var client = ReactiveJSqlClient.newBuilder()
                 .setEntityManager(new EntityManager(Book.class))
                 .setDialect(new PostgresDialect())
                 .setConnectionManager(VertxReactiveConnection.manager(pool))
-                .addFilters(new Filter<BookProps>() {
-                    @Override
-                    public void filter(FilterArgs<BookProps> args) {
-                        args.where(args.getTable().id().gt(1L));
-                    }
-                })
+                .addFilters(filters)
                 .setExecutor((connection, statement, args) -> {
                     sql.add(statement);
                     bindings.add(args);

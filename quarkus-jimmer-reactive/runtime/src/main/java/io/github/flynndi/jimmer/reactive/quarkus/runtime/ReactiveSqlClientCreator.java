@@ -2,21 +2,21 @@ package io.github.flynndi.jimmer.reactive.quarkus.runtime;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerExecutionBeans;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerFilterBeans;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerMetadataBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerProviderBeans;
-import io.github.flynndi.jimmer.reactive.vertx.VertxPostgresDialect;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.SqlClientBeans;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.arc.ActiveResult;
+import io.quarkus.arc.Arc;
 import io.quarkus.arc.BeanCreator;
 import io.quarkus.arc.InjectableInstance;
 import io.quarkus.arc.SyntheticCreationalContext;
 import io.quarkus.reactive.datasource.runtime.ReactiveDataSourceUtil;
-import io.quarkus.runtime.configuration.ConfigurationException;
 import io.smallrye.config.Config;
 import io.vertx.sqlclient.Pool;
 import jakarta.enterprise.util.TypeLiteral;
-import java.util.Set;
-import org.babyfish.jimmer.sql.dialect.Dialect;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.meta.DefaultDatabaseSchemaStrategy;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 
@@ -39,17 +39,27 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
     public ReactiveJSqlClient create(SyntheticCreationalContext<ReactiveJSqlClient> context) {
         var name = (String) context.getParams().get(DATA_SOURCE_NAME);
         var config = context.getInjectedReference(JimmerReactiveConfig.class).dataSources().get(name);
-        JimmerConfigValidator.validate(name, config);
-        var pool = pool(context, name);
-        var builder = ReactiveJSqlClient.newBuilder().setDialect(dialect(name, config))
-                .setConnectionManager(VertxReactiveConnection.manager(new JimmerTransactionalPool(pool, name)));
-        configure(builder, config);
-        context.getInjectedReference(JimmerProviderBeans.class).configure(name, builder);
-        if (config.transactionCache().enabled()) {
-            var flusher = context.getInjectedReference(FLUSHER, ReactiveDataSourceUtil.qualifier(name)).get();
-            builder.setTransactionCacheOperator(flusher.operator());
+        try {
+            var beans = new SqlClientBeans(Arc.requireContainer(), name,
+                    context.getInjectedReference(SqlClientBeans.Dependencies.class));
+            var pool = pool(context, name);
+            var builder = ReactiveJSqlClient.newBuilder()
+                    .setConnectionManager(VertxReactiveConnection.manager(new JimmerTransactionalPool(pool, name)));
+            configure(builder, config);
+            JimmerMetadataBeans.configure(beans, builder, config);
+            JimmerProviderBeans.configure(beans, builder);
+            context.getInjectedReference(JimmerFilterBeans.class).configure(beans, builder);
+            context.getInjectedReference(JimmerExecutionBeans.class).configure(beans, builder);
+            if (config.transactionCache().enabled()) {
+                var flusher = context.getInjectedReference(FLUSHER, ReactiveDataSourceUtil.qualifier(name)).get();
+                builder.setTransactionCacheOperator(flusher.operator());
+            }
+            return builder.build();
+        } catch (RuntimeException | Error ex) {
+            // A failed synthetic bean has no instance on which ArC can invoke destruction.
+            context.release();
+            throw ex;
         }
-        return builder.build();
     }
 
     public static Pool pool(SyntheticCreationalContext<?> context, String name) {
@@ -79,20 +89,6 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
         config.executorContextPrefixes().ifPresent(builder::setExecutorContextPrefixes);
         if (config.prettySql()) {
             builder.setSqlFormatter(config.inlineSqlVariables() ? SqlFormatter.INLINE_PRETTY : SqlFormatter.PRETTY);
-        }
-    }
-
-    private static Dialect dialect(String name, JimmerDataSourceRuntimeConfig config) {
-        var configured = config.dialect();
-        if (configured.isEmpty() || PostgresDialect.class.getName().equals(configured.get())) {
-            return new VertxPostgresDialect();
-        }
-        try {
-            return Class.forName(configured.get(), false, Thread.currentThread().getContextClassLoader())
-                    .asSubclass(Dialect.class).getConstructor().newInstance();
-        } catch (ReflectiveOperationException | ClassCastException | LinkageError ex) {
-            var key = JimmerConfigValidator.property(name, "dialect");
-            throw new ConfigurationException(key + " cannot instantiate " + configured.get(), ex, Set.of(key));
         }
     }
 }

@@ -1,6 +1,10 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.vertx.VertxPostgresDialect;
+import org.babyfish.jimmer.sql.ScalarProviderManager;
+import org.babyfish.jimmer.sql.Serialized;
+import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
@@ -49,6 +53,22 @@ class DataSourceFreeQueryTest {
         var plan = QueryPlan.prepare(MutableRootQueryImpl.forTable(client, BookTable.$).select(BookTable.$.id()));
         assertEquals("select tb_1_.ID from BOOK tb_1_ where tb_1_.NAME = ?", plan.sql());
         assertEquals(List.of("visible"), plan.variables());
+    }
+
+    @Serialized
+    record Payload(String name) {}
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void mappingJsonWithoutDatabindFailsOnlyOnValueConversion() {
+        var providers = new ScalarProviderManager(new VertxPostgresDialect(), new DeferredJsonCodec());
+        var provider = (ScalarProvider<Payload, String>) providers.getProvider(Payload.class);
+        assertTrue(provider.isJsonScalar());
+        assertEquals(String.class, provider.getSqlType());
+        var read = assertThrows(IllegalStateException.class, () -> provider.toScalar("{}"));
+        assertTrue(read.getMessage().contains("Jackson Databind"));
+        var write = assertThrows(IllegalStateException.class, () -> provider.toSql(new Payload("entry")));
+        assertTrue(write.getMessage().contains("Jackson Databind"));
     }
 
     @Test

@@ -1,4 +1,4 @@
-// Jimmer Reactive: Expose scalar metadata to the reactive client implementation.
+// Jimmer Reactive: Expose scalar metadata and defer JSON binding until a value is converted.
 package org.babyfish.jimmer.sql;
 
 import org.babyfish.jimmer.impl.util.ClassCache;
@@ -299,17 +299,31 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
                 (Class<Object>) type,
                 String.class
         ) {
-            final JsonReader<?> reader = jsonCodec.readerFor(typeCreator);
-            final JsonWriter writer = jsonCodec.writer();
+            // EntityManager validates all mapped columns, including unused @Serialized properties.
+            // This provider is shared across requests, so publish the pair only after both are ready.
+            private volatile JsonBinding binding;
+
+            private JsonBinding binding() {
+                var result = binding;
+                if (result == null) {
+                    synchronized (this) {
+                        result = binding;
+                        if (result == null) {
+                            binding = result = new JsonBinding(jsonCodec.readerFor(typeCreator), jsonCodec.writer());
+                        }
+                    }
+                }
+                return result;
+            }
 
             @Override
             public @NotNull Object toScalar(@NotNull String sqlValue) throws Exception {
-                return reader.read(sqlValue);
+                return binding().reader().read(sqlValue);
             }
 
             @Override
             public @NotNull String toSql(@NotNull Object scalarValue) throws Exception {
-                return writer.writeAsString(scalarValue);
+                return binding().writer().writeAsString(scalarValue);
             }
 
             @Override
@@ -323,6 +337,8 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
             }
         };
     }
+
+    private record JsonBinding(JsonReader<?> reader, JsonWriter writer) {}
 
     private static class EnumArrayProvider<S> extends AbstractScalarProvider<Object, Object[]> {
 

@@ -1,0 +1,46 @@
+package io.github.flynndi.jimmer.reactive.quarkus.it
+
+import io.github.flynndi.jimmer.reactive.kt.model.BookStore
+import io.github.flynndi.jimmer.reactive.kt.model.id
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyKSqlClient
+import io.quarkus.reactive.datasource.ReactiveDataSource
+import io.quarkus.test.junit.QuarkusTest
+import io.quarkus.test.junit.TestProfile
+import io.vertx.sqlclient.Pool
+import jakarta.inject.Inject
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+import java.time.Duration
+
+@QuarkusTest
+@TestProfile(KotlinFilterProfile::class)
+class KotlinFilterTest {
+    @Inject lateinit var creations: KotlinFilterProfile.Creations
+    @Inject @ReactiveDataSource("inventory") lateinit var pool: Pool
+    @Inject @ReactiveDataSource("inventory") lateinit var kotlin: MutinyKSqlClient
+    @Inject @ReactiveDataSource("inventory") lateinit var java: MutinyJSqlClient
+
+    @Test
+    fun bothClientsUseOnlyTheKotlinFilterAndItsCorrelatedSubQuery() {
+        val timeout = Duration.ofSeconds(10)
+        pool.query("""
+            create temporary table book_store(id bigint);
+            create temporary table book(id bigint, name text, store_id bigint);
+            insert into pg_temp.book_store values (10), (20);
+            insert into pg_temp.book values (1, 'Jimmer', 10), (2, 'SQL', 20)
+        """).execute().await(timeout)
+        try {
+            val ids = kotlin.executeQuery(BookStore::class) { select(table.id) }
+            assertEquals(listOf(10L), ids.await().atMost(timeout))
+            assertNull(java.findById(BookStore::class.java, 20L).await().atMost(timeout))
+            pool.query("update pg_temp.book set store_id = 20 where id = 1").execute().await(timeout)
+            assertEquals(listOf(20L), ids.await().atMost(timeout))
+            assertEquals(20L, java.findById(BookStore::class.java, 20L).await().atMost(timeout)?.id)
+            assertEquals(1, creations.kotlin.get())
+            assertEquals(0, creations.java.get())
+        } finally {
+            pool.query("drop table pg_temp.book, pg_temp.book_store").execute().await(timeout)
+        }
+    }
+}

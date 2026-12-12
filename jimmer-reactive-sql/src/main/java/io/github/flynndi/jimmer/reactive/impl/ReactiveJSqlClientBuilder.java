@@ -12,6 +12,7 @@ import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.sql.EnumType;
 import org.babyfish.jimmer.sql.ScalarProviderManager;
+import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.dialect.DefaultDialect;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
@@ -29,6 +30,7 @@ import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -67,6 +69,7 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     private int maxCommandJoinCount = 2;
     private IdOnlyTargetCheckingLevel idOnlyTargetCheckingLevel = IdOnlyTargetCheckingLevel.NONE;
     private boolean targetTransferable;
+    private AopProxyProvider aopProxyProvider = Object::getClass;
     private final Set<Filter<?>> filters = new LinkedHashSet<>();
     private final Map<Class<?>, ScalarProvider<?, ?>> typeProviders = new HashMap<>();
     private final Map<ImmutableProp, ScalarProvider<?, ?>> propProviders = new HashMap<>();
@@ -301,7 +304,18 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     }
 
     @Override
+    public ReactiveJSqlClientBuilder setAopProxyProvider(AopProxyProvider provider) {
+        aopProxyProvider = Objects.requireNonNull(provider, "provider");
+        return this;
+    }
+
+    @Override
     public ReactiveJSqlClientBuilder addFilters(Filter<?>... filters) {
+        return addFilters(Arrays.asList(filters));
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder addFilters(Collection<? extends Filter<?>> filters) {
         for (Filter<?> filter : filters) {
             if (filter instanceof FilterManager.Exported) {
                 throw new IllegalArgumentException("Cannot add a filter exported by a filter manager");
@@ -403,6 +417,7 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
         final boolean dissociationLogicalDeleteEnabled;
         final int maxCommandJoinCount;
         final IdOnlyTargetCheckingLevel idOnlyTargetCheckingLevel;
+        final AopProxyProvider aopProxyProvider;
         final ReactiveTransientResolverProvider transientResolverProvider;
         final boolean targetTransferable;
 
@@ -429,6 +444,7 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             dissociationLogicalDeleteEnabled = builder.dissociationLogicalDeleteEnabled;
             maxCommandJoinCount = builder.maxCommandJoinCount;
             idOnlyTargetCheckingLevel = builder.idOnlyTargetCheckingLevel;
+            aopProxyProvider = builder.aopProxyProvider;
             transientResolverProvider = builder.transientResolverProvider;
             targetTransferable = builder.targetTransferable;
         }

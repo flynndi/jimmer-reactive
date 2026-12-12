@@ -14,6 +14,8 @@ dependencies {
     api(project(":jimmer-reactive-sql"))
     api(libs.mutiny)
     compileOnly(project(":jimmer-reactive-sql-kotlin"))
+    compileOnly(libs.jackson3.databind)
+    compileOnly(libs.jackson2.databind)
     implementation(project(":jimmer-reactive-vertx"))
     implementation(libs.quarkus.reactive.datasource)
     implementation(libs.quarkus.reactive.transactions)

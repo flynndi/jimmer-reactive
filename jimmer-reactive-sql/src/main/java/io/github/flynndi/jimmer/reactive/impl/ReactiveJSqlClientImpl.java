@@ -369,6 +369,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
             this.metadataStrategy = metadataStrategy;
             this.entityManager.validate(metadataStrategy);
             filterManager = new FilterManager(
+                    options.aopProxyProvider,
                     new LogicalDeletedFilterProvider(options.logicalDeletedBehavior, Map.of(), Map.of(), ""),
                     List.copyOf(filters), Set.of()
             );

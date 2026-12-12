@@ -1,6 +1,7 @@
-// Jimmer Reactive: Share association validation with the reactive client builder.
+// Jimmer Reactive: Validate associations and resolve filter metadata through the client proxy provider.
 package org.babyfish.jimmer.sql.filter.impl;
 
+import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.OneToOne;
 import org.babyfish.jimmer.sql.ManyToOne;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
@@ -27,6 +28,8 @@ public class FilterManager implements Filters {
 
     private final static ThreadLocal<LinkedList<Filter<?>>> EXECUTING_FILTERS_LOCAL = new ThreadLocal<>();
 
+    private final AopProxyProvider aopProxyProvider;
+
     private final LogicalDeletedFilterProvider provider;
 
     private final Set<Filter<?>> allFilters;
@@ -42,10 +45,12 @@ public class FilterManager implements Filters {
             new TypeCache<>(this::createShardingOnly, true);
 
     public FilterManager(
+            AopProxyProvider aopProxyProvider,
             LogicalDeletedFilterProvider provider,
             List<Filter<?>> filters,
             Collection<Filter<?>> disabledFilters
     ) {
+        this.aopProxyProvider = aopProxyProvider;
         this.provider = provider;
         this.allFilters = standardFilters(filters);
         this.disabledFilters = standardDisabledFilters(null, disabledFilters, this.allFilters);
@@ -53,11 +58,13 @@ public class FilterManager implements Filters {
     }
 
     private FilterManager(
+            AopProxyProvider aopProxyProvider,
             LogicalDeletedFilterProvider provider,
             Set<Filter<?>> filters,
             Set<Filter<?>> disabledFilters,
             Map<String, List<Filter<Props>>> filterMap
     ) {
+        this.aopProxyProvider = aopProxyProvider;
         this.provider = provider;
         this.allFilters = filters;
         this.disabledFilters = disabledFilters;
@@ -149,6 +156,7 @@ public class FilterManager implements Filters {
             return this;
         }
         return new FilterManager(
+                aopProxyProvider,
                 newProvider,
                 allFilters,
                 disabledFilters,
@@ -158,6 +166,7 @@ public class FilterManager implements Filters {
 
     public FilterManager setBehavior(ImmutableType type, LogicalDeletedBehavior behavior) {
         return new FilterManager(
+                aopProxyProvider,
                 provider.toBehavior(type, behavior),
                 allFilters,
                 disabledFilters,
@@ -171,6 +180,7 @@ public class FilterManager implements Filters {
 
     public FilterManager setBehavior(ImmutableProp prop, LogicalDeletedBehavior behavior) {
         return new FilterManager(
+                aopProxyProvider,
                 provider.toBehavior(prop, behavior),
                 allFilters,
                 disabledFilters,
@@ -194,6 +204,7 @@ public class FilterManager implements Filters {
             return this;
         }
         return new FilterManager(
+                aopProxyProvider,
                 provider,
                 allFilters,
                 disabledSet,
@@ -210,6 +221,7 @@ public class FilterManager implements Filters {
             return this;
         }
         return new FilterManager(
+                aopProxyProvider,
                 provider,
                 allFilters,
                 disabledSet,
@@ -227,7 +239,7 @@ public class FilterManager implements Filters {
             for (Class<?> expectedType : filterTypes) {
                 Class<?> actualType = filter instanceof FilterWrapper ?
                         ((FilterWrapper) filter).getFilterType() :
-                        filter.getClass();
+                        targetClass(filter, aopProxyProvider);
                 if (expectedType.isAssignableFrom(actualType)) {
                     matched = true;
                     break;
@@ -250,7 +262,7 @@ public class FilterManager implements Filters {
             for (Class<?> expectedType : filterTypes) {
                 Class<?> actualType = filter instanceof FilterWrapper ?
                         ((FilterWrapper) filter).getFilterType() :
-                        filter.getClass();
+                        targetClass(filter, aopProxyProvider);
                 if (expectedType.isAssignableFrom(actualType)) {
                     matched = true;
                     break;
@@ -395,13 +407,22 @@ public class FilterManager implements Filters {
         return new ExportedCacheableFilter(type, (Collection<CacheableFilter<Props>>)(Collection<?>)filters);
     }
 
+    private static Class<?> targetClass(Filter<?> filter, AopProxyProvider provider) {
+        Class<?> type = provider.getTargetClass(filter);
+        return type != null ? type : filter.getClass();
+    }
+
     public static ImmutableType getImmutableType(Filter<?> filter) {
+        return getImmutableType(filter, Object::getClass);
+    }
+
+    private static ImmutableType getImmutableType(Filter<?> filter, AopProxyProvider aopProxyProvider) {
 
         if (filter instanceof FilterWrapper) {
             return ((FilterWrapper)filter).getImmutableType();
         }
 
-        Class<?> filterClass = filter.getClass();
+        Class<?> filterClass = targetClass(filter, aopProxyProvider);
         Type[] filterTypeArguments = Generics
                 .getTypeArguments(filterClass, Filter.class);
         if (filterTypeArguments.length == 0) {
@@ -519,14 +540,14 @@ public class FilterManager implements Filters {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, List<Filter<Props>>> filterMap(
+    private Map<String, List<Filter<Props>>> filterMap(
             Collection<Filter<?>> filters,
             Collection<Filter<?>> disabledFilters
     ) {
         Map<String, List<Filter<Props>>> map = new HashMap<>();
         for (Filter<?> filter : filters) {
             if (filter != null && !disabledFilters.contains(filter)) {
-                ImmutableType immutableType = getImmutableType(filter);
+                ImmutableType immutableType = getImmutableType(filter, aopProxyProvider);
                 map
                         .computeIfAbsent(immutableType.toString(), it -> new ArrayList<>())
                         .add((Filter<Props>) filter);

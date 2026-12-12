@@ -1,15 +1,30 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it
 
 import io.github.flynndi.jimmer.reactive.kt.model.Book
+import io.github.flynndi.jimmer.reactive.kt.model.id
 import io.github.flynndi.jimmer.reactive.kt.model.name
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyKSqlClient
+import io.quarkus.arc.profile.IfBuildProfile
 import io.quarkus.reactive.datasource.ReactiveDataSource
 import io.quarkus.runtime.QuarkusApplication
 import io.quarkus.runtime.annotations.QuarkusMain
 import io.vertx.sqlclient.Pool
 import jakarta.enterprise.inject.Instance
 import jakarta.inject.Inject
+import jakarta.inject.Singleton
+import org.babyfish.jimmer.sql.kt.ast.expression.eq
+import org.babyfish.jimmer.sql.kt.filter.KFilter
+import org.babyfish.jimmer.sql.kt.filter.KFilterArgs
 import java.time.Duration
+
+@Singleton
+@IfBuildProfile("prod")
+@ReactiveDataSource("inventory")
+class InventoryBooks : KFilter<Book> {
+    override fun filter(args: KFilterArgs<Book>) {
+        args.where(args.table.id eq 7L)
+    }
+}
 
 @QuarkusMain(name = "kotlin-smoke")
 class KotlinNativeSmoke : QuarkusApplication {
@@ -27,9 +42,10 @@ class KotlinNativeSmoke : QuarkusApplication {
             )
         """).execute().await()
         try {
-            pool.query("insert into pg_temp.book(id, name) values (7, 'Stock')").execute().await()
+            pool.query("insert into pg_temp.book(id, name) values (7, 'Stock'), (8, 'Hidden')").execute().await()
             val book = sql.findById(Book::class, 7L).await().atMost(timeout)
             check(book?.name == "Stock") { "Expected the inventory book with ID 7" }
+            check(sql.findById(Book::class, 8L).await().atMost(timeout) == null) { "Missing Kotlin filter" }
             val names = sql.executeQuery(Book::class) { select(table.name) }.await().atMost(timeout)
             check(names == listOf("Stock")) { "Unexpected inventory projection: $names" }
         } finally {

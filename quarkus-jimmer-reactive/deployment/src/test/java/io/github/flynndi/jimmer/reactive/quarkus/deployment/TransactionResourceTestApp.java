@@ -8,6 +8,8 @@ import io.quarkus.reactive.transaction.runtime.ReactiveResource;
 import io.quarkus.test.QuarkusExtensionTest;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Context;
+import io.vertx.sqlclient.Pool;
+import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Singleton;
 import jakarta.transaction.Transactional;
 
@@ -34,6 +36,11 @@ abstract class TransactionResourceTestApp implements ReactiveResource {
     @Singleton
     @Unremovable
     static class Boundary {
+        @Produces
+        Pool pool() {
+            throw new AssertionError("Transaction resource selection must not create a pool");
+        }
+
         @Transactional
         Uni<Void> run() {
             return Uni.createFrom().voidItem();
