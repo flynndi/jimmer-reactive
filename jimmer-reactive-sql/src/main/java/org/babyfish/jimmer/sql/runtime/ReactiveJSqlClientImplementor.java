@@ -1,6 +1,9 @@
 package org.babyfish.jimmer.sql.runtime;
 
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import org.jspecify.annotations.Nullable;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
@@ -11,13 +14,16 @@ import org.babyfish.jimmer.sql.ast.table.AssociationTable;
 import org.babyfish.jimmer.sql.ast.table.TableEx;
 import org.babyfish.jimmer.sql.event.EntityListener;
 import org.babyfish.jimmer.sql.fetcher.DtoMetadata;
+import org.babyfish.jimmer.sql.fetcher.Field;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.filter.Filters;
 import org.babyfish.jimmer.sql.meta.GeneratorContext;
 
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 /**
@@ -30,11 +36,15 @@ public non-sealed interface ReactiveJSqlClientImplementor extends ReactiveJSqlCl
             ImmutableType type, Function<MutableRootQuery<?>, Selection<R>> block
     );
 
+    CompletionStage<Map<Object, Object>> resolveTransient(
+            Field field, List<Object> ids, ReactiveConnection connection, BooleanSupplier cancelled
+    );
     <SE, ST extends TableEx<SE>, TE, TT extends TableEx<TE>>
     MutableSubQuery createAssociationSubQuery(AssociationTable<SE, ST, TE, TT> table);
     boolean isReverseSortOptimizationEnabled();
     int getOffsetOptimizingThreshold();
     EntityManager getEntityManager();
+    @Nullable ReactiveTransactionCacheOperator getTransactionCacheOperator();
     GeneratorContext getGeneratorContext();
     SqlFormatter getSqlFormatter();
     boolean isSqlLoggingEnabled();

@@ -1,14 +1,15 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder.ScopeType;
 import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 
 /** Update by resolved ID, with an optional key and optimistic version guard. */
-record ScalarUpdateContext(ScalarSaveSql plan, BatchSqlBuilder builder, long resolvedId) implements Dialect.UpdateContext {
+record ScalarUpdateContext(ScalarSaveSql plan, BatchSqlBuilder builder, Object resolvedId) implements Dialect.UpdateContext {
 
-    @Override public boolean isIdInteger() { return true; }
+    @Override public boolean isIdInteger() { return Classes.INT_TYPES.contains(plan.id.prop().getReturnClass()); }
     @Override public boolean isUpdatedByKey() { return false; }
     @Override public boolean hasUpdatedColumns() { return plan.hasAssignments(); }
     @Override public boolean isFakeUpdateRequired() { return false; }

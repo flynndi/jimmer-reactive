@@ -1,0 +1,65 @@
+package io.github.flynndi.jimmer.reactive.quarkus.runtime.cache;
+
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
+import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
+import io.smallrye.mutiny.Uni;
+import io.vertx.core.Future;
+import io.vertx.core.Vertx;
+import io.vertx.sqlclient.Pool;
+import org.jboss.logging.Logger;
+
+/** Drains committed invalidations using this data source's pool outside the business transaction. */
+public final class ReactiveCacheFlusherImpl implements ReactiveCacheFlusher {
+    private static final Logger LOG = Logger.getLogger(ReactiveCacheFlusherImpl.class);
+    private final String name;
+    private final Vertx vertx;
+    private final Pool pool;
+    private final ReactiveTransactionCacheOperator operator;
+    private final long interval;
+    private long timer;
+    private boolean stopped;
+
+    ReactiveCacheFlusherImpl(String name, Vertx vertx, Pool pool, ReactiveTransactionCacheOperator operator, long interval) {
+        this.name = name;
+        this.vertx = vertx;
+        this.pool = pool;
+        this.operator = operator;
+        this.interval = interval;
+    }
+
+    @Override
+    public ReactiveTransactionCacheOperator operator() {
+        return operator;
+    }
+
+    Future<Void> start() {
+        return pool.withTransaction(c -> Future.fromCompletionStage(operator.initialize(new VertxReactiveConnection(c))))
+                .onSuccess(ignored -> schedule());
+    }
+
+    private synchronized void schedule() {
+        if (!stopped) {
+            timer = vertx.setTimer(interval, ignored -> flushTransaction().onComplete(result -> {
+                if (result.failed()) {
+                    LOG.warnf(result.cause(), "Failed to flush Jimmer cache invalidations for '%s'; will retry", name);
+                }
+                schedule();
+            }));
+        }
+    }
+
+    @Override
+    public Uni<Integer> flush() {
+        return Uni.createFrom().completionStage(() -> flushTransaction().toCompletionStage());
+    }
+
+    private Future<Integer> flushTransaction() {
+        return pool.withTransaction(c -> Future.fromCompletionStage(operator.flush(new VertxReactiveConnection(c))));
+    }
+
+    synchronized void stop() {
+        stopped = true;
+        vertx.cancelTimer(timer);
+    }
+}

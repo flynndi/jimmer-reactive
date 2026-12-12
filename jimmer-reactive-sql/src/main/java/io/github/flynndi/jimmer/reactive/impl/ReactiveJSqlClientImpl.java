@@ -1,11 +1,15 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import org.babyfish.jimmer.impl.util.PropCache;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.GeneratorManager;
 import org.babyfish.jimmer.sql.ScalarProviderManager;
+import org.babyfish.jimmer.sql.Transient;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.query.FilterLevel;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
@@ -18,6 +22,7 @@ import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.event.EntityListener;
 import org.babyfish.jimmer.sql.fetcher.DtoMetadata;
+import org.babyfish.jimmer.sql.fetcher.Field;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.filter.*;
 import org.babyfish.jimmer.sql.filter.impl.FilterManager;
@@ -31,11 +36,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+
+import static java.util.concurrent.CompletableFuture.completedFuture;
 
 final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
+    private final PropCache<ReactiveTransientResolver<?, ?>> resolvers;
+    private final TransientValues.Path resolving;
     private final Metadata metadata;
     private final ReaderManager readers;
     private final QueryExecution execution;
@@ -47,13 +58,31 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
             ReactiveConnectionManager manager, ReactiveExecutor executor,
             ScalarProviderManager scalarProviders, MetadataStrategy metadataStrategy
     ) {
-        metadata = new Metadata(dialect, entityManager, filters, options, scalarProviders, metadataStrategy);
+        resolving = null;
+        resolvers = new PropCache<>(prop -> {
+            var annotation = prop.getAnnotation(Transient.class);
+            var provider = options.transientResolverProvider;
+            try {
+                if (!annotation.ref().isEmpty()) {
+                    return Objects.requireNonNull(provider.get(annotation.ref(), this), "No resolver for " + prop);
+                }
+                @SuppressWarnings("unchecked")
+                var type = (Class<? extends ReactiveTransientResolver<?, ?>>)
+                        annotation.value().asSubclass(ReactiveTransientResolver.class);
+                return Objects.requireNonNull(provider.get(type, this), "No resolver for " + prop);
+            } catch (Exception ex) {
+                throw new IllegalArgumentException("Cannot obtain a reactive transient resolver for " + prop, ex);
+            }
+        });
+        metadata = new Metadata(this, dialect, entityManager, filters, options, scalarProviders, metadataStrategy);
         readers = new ReaderManager(this);
         execution = new QueryExecution(this, manager, executor, null);
         entities = new ReactiveEntitiesImpl(execution);
     }
 
-    private ReactiveJSqlClientImpl(ReactiveJSqlClientImpl source, QueryExecution.Binding scope) {
+    private ReactiveJSqlClientImpl(ReactiveJSqlClientImpl source, QueryExecution.Binding scope, TransientValues.Path resolving) {
+        this.resolving = resolving;
+        resolvers = source.resolvers;
         metadata = source.metadata;
         readers = source.readers;
         execution = new QueryExecution(this, source.execution.manager(), source.execution.executor(), scope);
@@ -84,6 +113,11 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     }
 
     @Override
+    public ReactiveTransactionCacheOperator getTransactionCacheOperator() {
+        return metadata.options.transactionCacheOperator;
+    }
+
+    @Override
     public ReactiveTriggers getTriggers() {
         return metadata.triggers;
     }
@@ -108,15 +142,38 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
             if (execution.binding() != null) {
                 execution.binding().get();
             }
-            var scope = new QueryExecution.Binding(statements.connection(), statements.cancelled());
-            try {
-                var bound = new ReactiveJSqlClientImpl(this, scope);
-                return work.apply(bound).whenComplete((value, error) -> scope.close());
-            } catch (RuntimeException | Error failure) {
-                scope.close();
-                throw failure;
-            }
+            return withBinding(statements.connection(), statements.cancelled(), resolving, work);
         });
+    }
+
+    private <R> CompletionStage<R> withBinding(
+            ReactiveConnection connection, BooleanSupplier cancelled, TransientValues.Path path,
+            Function<ReactiveJSqlClient, CompletionStage<R>> work
+    ) {
+        var scope = new QueryExecution.Binding(connection, cancelled);
+        try {
+            return work.apply(new ReactiveJSqlClientImpl(this, scope, path)).whenComplete((value, error) -> scope.close());
+        } catch (RuntimeException | Error failure) {
+            scope.close();
+            throw failure;
+        }
+    }
+
+    @Override
+    public CompletionStage<Map<Object, Object>> resolveTransient(
+            Field field, List<Object> ids, ReactiveConnection connection, BooleanSupplier cancelled
+    ) {
+        var prop = field.getProp();
+        var resolver = resolvers.get(prop);
+        var path = new TransientValues.Path(resolving, resolver, Set.copyOf(ids));
+        return withBinding(connection, cancelled, path, bound -> TransientValues.resolve(resolver, ids, bound, cancelled))
+                .thenCompose(values -> {
+                    if (cancelled.getAsBoolean()) throw new CancellationException();
+                    if (!prop.isAssociation(TargetLevel.ENTITY)) {
+                        return completedFuture(values);
+                    }
+                    return withBinding(connection, cancelled, resolving, bound -> TransientValues.fetch(field, values, bound));
+                });
     }
 
     @Override
@@ -302,7 +359,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         private final ReactiveTriggersImpl triggers = new ReactiveTriggersImpl();
 
         Metadata(
-                Dialect dialect, EntityManager entityManager, Collection<Filter<?>> filters,
+                ReactiveJSqlClient rootClient, Dialect dialect, EntityManager entityManager, Collection<Filter<?>> filters,
                 ReactiveJSqlClientBuilder.Options options, ScalarProviderManager scalarProviders, MetadataStrategy metadataStrategy
         ) {
             this.dialect = dialect;
@@ -316,7 +373,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
                     List.copyOf(filters), Set.of()
             );
             filterManager.validateAssociations(this.entityManager, "");
-            generators = new GeneratorManager(metadataStrategy);
+            generators = new GeneratorManager(metadataStrategy, rootClient, options.userIdGeneratorProvider, options.logicalDeletedValueGeneratorProvider);
         }
     }
 }

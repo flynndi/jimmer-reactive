@@ -27,7 +27,7 @@ record AssociationLoader(
     }
 
     private CompletionStage<List<?>> load(List<?> rows, int remaining) {
-        var index = new AssociationIndex(fetch, rows);
+        var index = new AssociationIndex(fetch.target(), rows);
         var keys = index.keys();
         if (keys.isEmpty()) {
             return completedFuture(rows);

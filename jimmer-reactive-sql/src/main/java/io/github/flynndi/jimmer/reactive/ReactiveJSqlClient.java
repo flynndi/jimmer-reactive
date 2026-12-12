@@ -1,6 +1,11 @@
 package io.github.flynndi.jimmer.reactive;
 
+import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
+import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+
 import io.github.flynndi.jimmer.reactive.impl.ReactiveJSqlClientBuilder;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TypedProp;
@@ -100,6 +105,9 @@ public interface ReactiveJSqlClient {
         Builder setConnectionManager(ReactiveConnectionManager manager);
         Builder setExecutor(ReactiveExecutor executor);
 
+        /** Enlist cache invalidations in each mutation's transaction. */
+        Builder setTransactionCacheOperator(@Nullable ReactiveTransactionCacheOperator operator);
+
         /** Format generated SQL. Bound values are only substituted in diagnostic output. */
         Builder setSqlFormatter(SqlFormatter formatter);
 
@@ -110,6 +118,9 @@ public interface ReactiveJSqlClient {
         Builder setExecutorContextPrefixes(Collection<String> prefixes);
         Builder setDialect(Dialect dialect);
         Builder setEntityManager(EntityManager entityManager);
+        Builder setUserIdGeneratorProvider(ReactiveUserIdGeneratorProvider provider);
+        Builder setLogicalDeletedValueGeneratorProvider(ReactiveLogicalDeletedValueGeneratorProvider provider);
+        Builder setTransientResolverProvider(ReactiveTransientResolverProvider provider);
         Builder setDefaultReferenceFetchType(ReferenceFetchType defaultReferenceFetchType);
         Builder setDatabaseSchemaStrategy(@Nullable DatabaseSchemaStrategy strategy);
 

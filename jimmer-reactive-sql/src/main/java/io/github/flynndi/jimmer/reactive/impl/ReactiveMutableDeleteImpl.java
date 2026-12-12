@@ -54,13 +54,19 @@ final class ReactiveMutableDeleteImpl<T extends TableProxy<?>> implements Reacti
             var dialect = client.getDialect();
             var tableName = template.getType().getTableName(client.getMetadataStrategy());
             var plan = MutationQuerySupport.render(query, List.of(), (builder, alias) -> {
+                var logical = template.getType().getLogicalDeletedInfo();
+                if (logical != null && mode != DeleteMode.PHYSICAL) {
+                    builder.sql("update ").sql(tableName).sql(" ").sql(alias)
+                            .sql(" set ").logicalDeleteAssignment(logical, null, null);
+                    return;
+                }
                 builder.sql("delete");
                 if (dialect.isDeletedAliasRequired()) {
                     builder.sql(" ").sql(alias);
                 }
                 builder.from().sql(tableName).sql(dialect.isDeleteNeedsAsKeyword() ? " as " : " ").sql(alias);
             });
-            return execution.onConnection(existing, statements -> {
+            return execution.onMutationConnection(existing, statements -> {
                 statements.checkTransaction(client.isMutationTransactionRequired());
                 return statements.update(plan.get_1(), plan.get_3(), plan.get_2());
             });
@@ -72,8 +78,11 @@ final class ReactiveMutableDeleteImpl<T extends TableProxy<?>> implements Reacti
     private void validateDirectDelete() {
         var client = execution.client();
         var type = template.getType();
-        if (mode == DeleteMode.LOGICAL || type.getLogicalDeletedInfo() != null) {
-            throw new UnsupportedOperationException("Direct DELETE does not support logical deletion: " + type);
+        if (mode == DeleteMode.LOGICAL && type.getLogicalDeletedInfo() == null) {
+            throw new UnsupportedOperationException("No logical deletion property is declared by " + type);
+        }
+        if (mode == DeleteMode.PHYSICAL && type.getLogicalDeletedInfo() != null) {
+            throw new UnsupportedOperationException("Physical deletion of logically deleted entities is unsupported: " + type);
         }
         if (!client.getEntityListeners(type).isEmpty()) {
             throw new UnsupportedOperationException("Transactional delete events are unsupported for " + type);

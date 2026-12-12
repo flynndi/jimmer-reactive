@@ -67,13 +67,14 @@ public class NativeSmoke implements QuarkusApplication {
         @Transactional
         public Uni<Void> writeAndFail() {
             var sql = clients.get();
-            var model = TxEntryDraft.$.produce(draft -> draft.setId(1L));
+            var model = TxEntryDraft.$.produce(draft -> {});
             var table = TxEntryTable.$;
             return sql.saveCommand(model).setMode(SaveMode.INSERT_ONLY).execute()
-                    .chain(() -> sql.createQuery(table).where(table.id().eq(1L)).select(table).fetchOne())
-                    .chain(row -> row.id() == 1L
+                    .chain(saved -> sql.createQuery(table).where(table.id().eq(saved.getModifiedEntity().id()))
+                            .select(table.fetch(TxEntryFetcher.$.label())).fetchOne())
+                    .chain(row -> row.id() == 301L && row.label().equals("entry-301")
                             ? Uni.createFrom().failure(new ExpectedRollback())
-                            : Uni.createFrom().failure(new IllegalStateException("Unexpected generated model ID")));
+                            : Uni.createFrom().failure(new IllegalStateException("Unexpected generated ID or transient label")));
         }
     }
 

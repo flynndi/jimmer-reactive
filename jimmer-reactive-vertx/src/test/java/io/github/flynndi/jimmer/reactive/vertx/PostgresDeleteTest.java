@@ -13,6 +13,7 @@ import org.babyfish.jimmer.sql.model.fetcher.Issue1434Department;
 import org.babyfish.jimmer.sql.model.fetcher.Issue1434DepartmentTable;
 import org.babyfish.jimmer.sql.model.fetcher.Issue1434User;
 import org.babyfish.jimmer.sql.model.hr.Department;
+import org.babyfish.jimmer.sql.model.hr.DepartmentTable;
 import org.babyfish.jimmer.sql.model.hr.Employee;
 import org.babyfish.jimmer.sql.model.hr.EmployeeTable;
 import org.junit.jupiter.api.Test;
@@ -92,7 +93,7 @@ class PostgresDeleteTest extends PostgresSaveSupport {
         assertFailure(UnsupportedOperationException.class, client.createDelete(book).setMode(DeleteMode.LOGICAL).execute());
         var otherModels = clientBuilder(false, Department.class, Employee.class,
                 Issue1434User.class, Issue1434Department.class).build();
-        assertFailure(UnsupportedOperationException.class, otherModels.createDelete(EmployeeTable.$).execute());
+        assertFailure(UnsupportedOperationException.class, otherModels.createDelete(DepartmentTable.$).execute());
         assertFailure(UnsupportedOperationException.class, otherModels.createDelete(EmployeeTable.$).setMode(DeleteMode.PHYSICAL).execute());
         assertFailure(UnsupportedOperationException.class, otherModels.createDelete(Issue1434DepartmentTable.$).execute());
         assertFailure(UnsupportedOperationException.class,

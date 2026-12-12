@@ -1,6 +1,11 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
+import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+
 import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -38,6 +43,7 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     private DatabaseSchemaStrategy databaseSchemaStrategy = DatabaseSchemaStrategy.IMPLICIT;
     private DatabaseNamingStrategy databaseNamingStrategy = DefaultDatabaseNamingStrategy.UPPER_CASE;
     private MetaStringResolver metaStringResolver = MetaStringResolver.NO_OP;
+    private ReactiveTransientResolverProvider transientResolverProvider = new ReactiveTransientResolverProvider() {};
     private ZoneId zoneId;
     private JsonCodec<?> jsonCodec;
     private EnumType.Strategy defaultEnumStrategy = EnumType.Strategy.NAME;
@@ -46,6 +52,8 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     private int offsetOptimizingThreshold = Integer.MAX_VALUE;
     private boolean reverseSortOptimizationEnabled;
     private EntityManager entityManager;
+    private ReactiveUserIdGeneratorProvider userIdGeneratorProvider = ReactiveUserIdGeneratorProvider.DEFAULT;
+    private ReactiveLogicalDeletedValueGeneratorProvider logicalDeletedValueGeneratorProvider = ReactiveLogicalDeletedValueGeneratorProvider.DEFAULT;
     private LogicalDeletedBehavior logicalDeletedBehavior = LogicalDeletedBehavior.DEFAULT;
     private int maxJoinFetchDepth = 3;
     private int defaultBatchSize = DEFAULT_BATCH_SIZE;
@@ -63,10 +71,17 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     private final Map<Class<?>, ScalarProvider<?, ?>> typeProviders = new HashMap<>();
     private final Map<ImmutableProp, ScalarProvider<?, ?>> propProviders = new HashMap<>();
     private ReactiveConnectionManager manager;
+    private ReactiveTransactionCacheOperator transactionCacheOperator;
     private ReactiveExecutor executor = ReactiveExecutor.DEFAULT;
     private SqlFormatter sqlFormatter = SqlFormatter.SIMPLE;
     private boolean sqlLoggingEnabled;
     private List<String> executorContextPrefixes = List.of();
+
+    @Override
+    public ReactiveJSqlClientBuilder setTransientResolverProvider(ReactiveTransientResolverProvider provider) {
+        transientResolverProvider = Objects.requireNonNull(provider, "provider");
+        return this;
+    }
 
     @Override
     public ReactiveJSqlClientBuilder setSqlFormatter(SqlFormatter formatter) {
@@ -94,6 +109,12 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     }
 
     @Override
+    public ReactiveJSqlClientBuilder setTransactionCacheOperator(ReactiveTransactionCacheOperator operator) {
+        transactionCacheOperator = operator;
+        return this;
+    }
+
+    @Override
     public ReactiveJSqlClientBuilder setExecutor(ReactiveExecutor executor) {
         this.executor = Objects.requireNonNull(executor, "executor");
         return this;
@@ -111,6 +132,18 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             throw new IllegalStateException("The entity manager can only be set once");
         }
         this.entityManager = entityManager;
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setUserIdGeneratorProvider(ReactiveUserIdGeneratorProvider provider) {
+        userIdGeneratorProvider = Objects.requireNonNull(provider, "provider");
+        return this;
+    }
+
+    @Override
+    public ReactiveJSqlClientBuilder setLogicalDeletedValueGeneratorProvider(ReactiveLogicalDeletedValueGeneratorProvider provider) {
+        logicalDeletedValueGeneratorProvider = Objects.requireNonNull(provider, "provider");
         return this;
     }
 
@@ -348,6 +381,7 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
 
     /** Settings shared by the root client and its connection-bound views. */
     static final class Options {
+        final ReactiveTransactionCacheOperator transactionCacheOperator;
         final ReferenceFetchType defaultReferenceFetchType;
         final int offsetOptimizingThreshold;
         final boolean reverseSortOptimizationEnabled;
@@ -357,6 +391,8 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
         final boolean inListPaddingEnabled;
         final boolean expandedInListPaddingEnabled;
         final LogicalDeletedBehavior logicalDeletedBehavior;
+        final ReactiveUserIdGeneratorProvider userIdGeneratorProvider;
+        final ReactiveLogicalDeletedValueGeneratorProvider logicalDeletedValueGeneratorProvider;
         final ZoneId zoneId;
         final SqlFormatter sqlFormatter;
         final boolean sqlLoggingEnabled;
@@ -367,9 +403,11 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
         final boolean dissociationLogicalDeleteEnabled;
         final int maxCommandJoinCount;
         final IdOnlyTargetCheckingLevel idOnlyTargetCheckingLevel;
+        final ReactiveTransientResolverProvider transientResolverProvider;
         final boolean targetTransferable;
 
         private Options(ReactiveJSqlClientBuilder builder) {
+            transactionCacheOperator = builder.transactionCacheOperator;
             defaultReferenceFetchType = builder.defaultReferenceFetchType;
             offsetOptimizingThreshold = builder.offsetOptimizingThreshold;
             reverseSortOptimizationEnabled = builder.reverseSortOptimizationEnabled;
@@ -379,6 +417,8 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             inListPaddingEnabled = builder.inListPaddingEnabled;
             expandedInListPaddingEnabled = builder.expandedInListPaddingEnabled;
             logicalDeletedBehavior = builder.logicalDeletedBehavior;
+            userIdGeneratorProvider = builder.userIdGeneratorProvider;
+            logicalDeletedValueGeneratorProvider = builder.logicalDeletedValueGeneratorProvider;
             zoneId = builder.zoneId != null ? builder.zoneId : ZoneId.systemDefault();
             sqlFormatter = builder.sqlFormatter;
             sqlLoggingEnabled = builder.sqlLoggingEnabled;
@@ -389,6 +429,7 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             dissociationLogicalDeleteEnabled = builder.dissociationLogicalDeleteEnabled;
             maxCommandJoinCount = builder.maxCommandJoinCount;
             idOnlyTargetCheckingLevel = builder.idOnlyTargetCheckingLevel;
+            transientResolverProvider = builder.transientResolverProvider;
             targetTransferable = builder.targetTransferable;
         }
     }

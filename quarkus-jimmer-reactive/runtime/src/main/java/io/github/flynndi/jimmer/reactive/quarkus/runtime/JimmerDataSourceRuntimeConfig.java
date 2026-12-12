@@ -6,6 +6,7 @@ import org.babyfish.jimmer.sql.EnumType;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -16,6 +17,24 @@ public interface JimmerDataSourceRuntimeConfig {
     /** Whether the Jimmer client for this data source is active. */
     @WithDefault("true")
     boolean active();
+
+    /** Transactional invalidation and retry settings for this data source. */
+    TransactionCache transactionCache();
+
+    @ConfigGroup
+    interface TransactionCache {
+        /** Persist invalidations in the same PostgreSQL transaction as each write. */
+        @WithDefault("false")
+        boolean enabled();
+
+        /** Maximum number of committed records consumed in one transaction. */
+        @WithDefault("32")
+        int batchSize();
+
+        /** Delay between flush attempts, including after a failed cache eviction. */
+        @WithDefault("1s")
+        Duration flushInterval();
+    }
 
     /** Log executed statements and bindings. */
     @WithDefault("false")

@@ -89,6 +89,21 @@ record QueryExecution(
         return statements.select(plan).thenApply(rows -> QueryRows.read(client, plan, rows).getFirst());
     }
 
+    <R> CompletionStage<R> onMutationConnection(
+            @Nullable ReactiveConnection existing, Function<StatementExecution, CompletionStage<R>> work
+    ) {
+        var operator = client.getTransactionCacheOperator();
+        if (operator == null) return onConnection(existing, work);
+        return onConnection(existing, statements -> {
+            statements.checkCancelled();
+            // Record first: cancellation or a listener failure can occur after the driver has changed a row.
+            return operator.recordAll(statements.connection()).thenCompose(ignored -> {
+                statements.checkCancelled();
+                return work.apply(statements);
+            });
+        });
+    }
+
     <R> CompletionStage<R> onConnection(
             @Nullable ReactiveConnection existing, Function<StatementExecution, CompletionStage<R>> work
     ) {

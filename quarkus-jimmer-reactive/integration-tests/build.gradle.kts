@@ -15,6 +15,7 @@ dependencies {
 
     testImplementation(libs.quarkus.junit)
     testImplementation(project(":jimmer-reactive-vertx"))
+    testRuntimeOnly(libs.jackson2.databind)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

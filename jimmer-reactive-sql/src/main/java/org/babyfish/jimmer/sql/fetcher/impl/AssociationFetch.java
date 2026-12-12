@@ -2,8 +2,6 @@ package org.babyfish.jimmer.sql.fetcher.impl;
 
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.PropId;
-import org.babyfish.jimmer.runtime.DraftSpi;
-import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ManyToOne;
 import org.babyfish.jimmer.sql.OneToMany;
 import org.babyfish.jimmer.sql.ast.Selection;
@@ -16,8 +14,7 @@ import java.util.List;
 
 /** One SELECT-loaded association and its zero-based position in the root projection. */
 public record AssociationFetch(
-        Field field, int batchSize, int depth, int selectionIndex,
-        List<PropId> ownerPath, @Nullable AssociationFetch continuation
+        FetchTarget target, int depth, @Nullable AssociationFetch continuation
 ) {
 
     public static @Nullable AssociationFetch describe(ReactiveJSqlClientImplementor client, List<Selection<?>> selections) {
@@ -83,22 +80,12 @@ public record AssociationFetch(
             return null;
         }
         int size = FetcherUtil.determineBatchSize(client, selected);
-        return new AssociationFetch(selected, size, depth, selectionIndex, inspector.ownerPath, continuation);
+        return new AssociationFetch(new FetchTarget(selected, selectionIndex, inspector.ownerPath, size), depth, continuation);
     }
 
-    public @Nullable ImmutableSpi owner(@Nullable ImmutableSpi row) {
-        for (var id : ownerPath) {
-            if (row == null) {
-                return null;
-            }
-            row = (ImmutableSpi) row.__get(id);
-        }
-        return row;
-    }
-
-    public void setDraftProp(DraftSpi draft, Object value) {
-        FetcherUtil.setDraftProp(draft, value, field);
-    }
+    public Field field() { return target.field(); }
+    public int batchSize() { return target.batchSize(); }
+    public int selectionIndex() { return target.selectionIndex(); }
 
     // Use the same JOIN traversal and depth cutoff as the SQL renderer and row reader.
     private static final class Inspector extends JoinFetchFieldVisitor {
@@ -140,7 +127,7 @@ public record AssociationFetch(
             if (field.isSimpleField() && field.getFilter() != null) {
                 throw new UnsupportedOperationException("Field filters on ID-only references are not supported");
             }
-            if (!FetcherUtil.isFetchRequired(client, field)) {
+            if (field.getProp().hasTransientResolver() || !FetcherUtil.isFetchRequired(client, field)) {
                 return;
             }
             // visit receives a joinable field only when the SQL JOIN depth has been exhausted.

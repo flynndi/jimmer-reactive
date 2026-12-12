@@ -4,6 +4,7 @@ import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import org.babyfish.jimmer.runtime.DraftSpi;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.runtime.Internal;
+import org.babyfish.jimmer.sql.ast.impl.mutation.GeneratedIds;
 import org.babyfish.jimmer.sql.ast.mutation.AffectedTable;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
@@ -51,7 +52,7 @@ final class ScalarSaves<E> {
             if (plan.mode == SaveMode.INSERT_IF_ABSENT) {
                 return CompletableFuture.completedFuture(rejected());
             }
-            long id = requiredId(row);
+            Object id = requiredId(row);
             if (!plan.hasAssignments()) {
                 return CompletableFuture.completedFuture(result(id, null, 0));
             }
@@ -79,7 +80,7 @@ final class ScalarSaves<E> {
                 if (upsert && plan.mode == SaveMode.INSERT_IF_ABSENT) return rejected();
                 if (upsert && plan.expectedVersion != null) throw optimisticLock();
                 if (upsert && plan.hasId && !plan.hasAssignments()) {
-                    return result((Long) plan.entity.__get(plan.id.prop().getId()), null, 0);
+                    return result(plan.entity.__get(plan.id.prop().getId()), null, 0);
                 }
                 throw new ExecutionException("Single-row INSERT ... RETURNING returned no row");
             }
@@ -100,7 +101,7 @@ final class ScalarSaves<E> {
         return new SimpleSaveResult<>(Map.of(), original, original, false);
     }
 
-    private SimpleSaveResult<E> result(long id, @Nullable Integer version, int count) {
+    private SimpleSaveResult<E> result(Object id, @Nullable Integer version, int count) {
         E modified = Internal.requiresNewDraftContext(ctx -> {
             DraftSpi draft = ctx.toDraftObject(original);
             draft.__set(plan.id.prop().getId(), id);
@@ -116,8 +117,7 @@ final class ScalarSaves<E> {
         return result.rows().isEmpty() ? null : result.rows().getFirst();
     }
 
-    private static long requiredId(ReactiveResultSet.Row row) {
-        if (row.get(0) instanceof Long id) return id;
-        throw new ExecutionException("Expected a non-null bigint ID");
+    private Object requiredId(ReactiveResultSet.Row row) {
+        return GeneratedIds.requireValue(plan.id.prop(), row.get(0));
     }
 }

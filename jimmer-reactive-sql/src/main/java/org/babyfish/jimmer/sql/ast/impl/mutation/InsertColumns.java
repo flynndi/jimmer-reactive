@@ -33,12 +33,12 @@ record InsertColumns(Shape shape, int pendingIndex) {
         var type = full.getType();
         var id = type.getIdProp();
         if (!(client.getDialect() instanceof PostgresDialect) ||
-                Classes.boxTypeOf(id.getReturnClass()) != Long.class || client.getScalarProvider(id) != null ||
+                !GeneratedIds.supports(id) || client.getScalarProvider(id) != null ||
                 (entity.__isLoaded(id.getId()) && !allowAssignedId) || type.getVersionProp() != null ||
                 type.getLogicalDeletedInfo() != null || type.getInheritanceInfo() != null ||
                 !type.getMappedIds().isEmpty() ||
                 (!entity.__isLoaded(id.getId()) && !(client.getGeneratorContext().getIdGenerator(type) instanceof IdentityIdGenerator))) {
-            throw new UnsupportedOperationException("Expected a PostgreSQL long identity insert for " + type);
+            throw new UnsupportedOperationException("Expected a PostgreSQL single-column ID insert for " + type);
         }
         // Shape.of(entity) omits a reference whose target has no ID yet. Reserve that column
         // before executing the parent insert, so unsupported child shapes fail before either write.
@@ -65,8 +65,8 @@ record InsertColumns(Shape shape, int pendingIndex) {
                     throw new IllegalArgumentException("Unexpected foreign key state for " + prop);
                 }
                 if (unresolved) {
-                    if (Classes.boxTypeOf(value.getReturnClass()) != Long.class || client.getScalarProvider(value) != null) {
-                        throw new UnsupportedOperationException("Expected a generated long parent ID for " + prop);
+                    if (!GeneratedIds.supports(value) || client.getScalarProvider(value) != null) {
+                        throw new UnsupportedOperationException("Expected a generated scalar parent ID for " + prop);
                     }
                     pendingIndex = columns.size();
                 }

@@ -84,7 +84,7 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
             var write = prepareRoot(root, parent);
             // Only a single-table statement unambiguously identifies the offending entity.
             var diagnosticEntity = children == null && parent == null ? (ImmutableSpi) root : null;
-            return execution.onConnection(existing, statements -> {
+            return execution.onMutationConnection(existing, statements -> {
                 statements.checkTransaction(options.transactionRequired());
                 return SaveErrors.execute(statements, execution.client(), diagnosticEntity, options.mode(),
                         options.constraintViolationTranslatable(), () -> {

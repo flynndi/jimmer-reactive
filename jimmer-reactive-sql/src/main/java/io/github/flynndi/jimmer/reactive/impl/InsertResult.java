@@ -14,10 +14,10 @@ final class InsertResult {
 
     private InsertResult() {}
 
-    record ParentId(ImmutableProp prop, long value) {}
+    record ParentId(ImmutableProp prop, Object value) {}
 
     // No draft can escape across an asynchronous boundary.
-    static <E> SimpleSaveResult<E> finish(E original, long id, @Nullable ParentId parent) {
+    static <E> SimpleSaveResult<E> finish(E original, Object id, @Nullable ParentId parent) {
         var counts = new LinkedHashMap<AffectedTable, Integer>();
         E modified = Internal.requiresNewDraftContext(ctx -> {
             DraftSpi draft = ctx.toDraftObject(original);
@@ -30,7 +30,7 @@ final class InsertResult {
         return new SimpleSaveResult<>(counts, original, modified);
     }
 
-    private static void assign(DraftSpi draft, long id, Map<AffectedTable, Integer> counts) {
+    private static void assign(DraftSpi draft, Object id, Map<AffectedTable, Integer> counts) {
         var type = draft.__type();
         draft.__set(type.getIdProp().getId(), id);
         counts.merge(AffectedTable.of(type), 1, Integer::sum);

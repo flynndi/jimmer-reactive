@@ -1,0 +1,189 @@
+package io.github.flynndi.jimmer.reactive.vertx;
+
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreDraft;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
+import io.vertx.core.Future;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator.TABLE_NAME;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PostgresTransactionCacheOperatorTest extends PostgresSaveSupport {
+
+    @Test
+    void allMutationPathsShareTheCallersTransactionAndRetriesRetainTheLog() throws Exception {
+        var attempts = new AtomicInteger();
+        var operator = new ReactiveTransactionCacheOperator(null, 8, () -> attempts.incrementAndGet() == 1
+                ? CompletableFuture.failedFuture(new IllegalStateException("Cache offline"))
+                : CompletableFuture.completedFuture(null));
+        await(pool.withTransaction(c -> Future.fromCompletionStage(operator.initialize(new VertxReactiveConnection(c)))));
+        var client = clientBuilder(false).setTransactionCacheOperator(operator).build();
+        var store = StoreTable.$;
+        var bookTable = StoreBookTable.$;
+        var update = client.createUpdate(store).set(store.name(), "updated");
+        assertInstanceOf(IllegalStateException.class, assertThrows(ExecutionException.class, () -> await(update.execute())).getCause());
+        assertEquals(0L, pending());
+        var writer = await(pool.getConnection());
+        try {
+            var conn = new VertxReactiveConnection(writer);
+            var tx = await(writer.begin());
+            await(client.withConnection(conn, sql -> sql.save(book("rolled back"), INSERT_ONLY, APPEND)));
+            assertEquals(0L, pending());
+            await(tx.rollback());
+            assertEquals(0L, pending());
+
+            tx = await(writer.begin());
+            await(client.withConnection(conn, sql -> sql.save(book("cascade"), INSERT_ONLY, APPEND)));
+            var stores = List.of(StoreDraft.$.produce(d -> d.setName("first")), StoreDraft.$.produce(d -> d.setName("second")));
+            await(client.withConnection(conn, sql -> sql.saveEntities(stores, INSERT_ONLY, APPEND)));
+            await(client.withConnection(conn, sql -> sql.createUpdate(store).set(store.name(), "updated").execute()));
+            await(client.withConnection(conn, sql -> sql.createDelete(bookTable).execute()));
+            assertEquals(0L, pending());
+            await(tx.commit());
+        } finally {
+            await(writer.close());
+        }
+        assertEquals(4L, pending());
+        assertEquals("Cache offline", assertThrows(ExecutionException.class, () -> await(
+                pool.withTransaction(c -> Future.fromCompletionStage(operator.flush(new VertxReactiveConnection(c)))))).getCause().getMessage());
+        assertEquals(4L, pending());
+        assertEquals(4, flush(operator));
+        assertEquals(0L, pending());
+        assertEquals(2, attempts.get());
+    }
+
+    @Test
+    void separateDataSourcesUsingTheSameTableDeliverOnlyToTheirOwnSink() throws Exception {
+        var delivered = new java.util.ArrayList<String>();
+        var catalog = new ReactiveTransactionCacheOperator("catalog", null, 8, () -> {
+            delivered.add("catalog");
+            return CompletableFuture.completedFuture(null);
+        });
+        var inventory = new ReactiveTransactionCacheOperator("inventory", null, 8, () -> {
+            delivered.add("inventory");
+            return CompletableFuture.completedFuture(null);
+        });
+        await(pool.withTransaction(c -> {
+            var conn = new VertxReactiveConnection(c);
+            return Future.fromCompletionStage(catalog.initialize(conn)
+                    .thenCompose(v -> catalog.recordAll(conn))
+                    .thenCompose(v -> inventory.recordAll(conn))
+                    .thenCompose(v -> inventory.recordAll(conn)));
+        }));
+        assertEquals(2, flush(inventory));
+        assertEquals(0, flush(inventory));
+        assertEquals(1L, pending());
+        assertEquals(List.of("inventory"), delivered);
+        assertEquals(1, flush(catalog));
+        assertEquals(0L, pending());
+        assertEquals(List.of("inventory", "catalog"), delivered);
+    }
+
+    @Test
+    void concurrentStartupUsesTheSameTableForFoldedAndQuotedSchemaNames() throws Exception {
+        String schema = await(observer.query("select current_schema()").execute()).iterator().next().getString(0);
+        var folded = new ReactiveTransactionCacheOperator(schema.toUpperCase(java.util.Locale.ROOT), 1,
+                () -> CompletableFuture.completedFuture(null));
+        var quoted = new ReactiveTransactionCacheOperator("\"" + schema + "\"", 1,
+                () -> CompletableFuture.completedFuture(null));
+        var first = await(observer.begin());
+        var connection = new VertxReactiveConnection(observer);
+        try {
+            await(folded.initialize(connection));
+            var secondEntered = new CompletableFuture<Void>();
+            var second = pool.withTransaction(c -> {
+                var started = quoted.initialize(new VertxReactiveConnection(c));
+                secondEntered.complete(null);
+                return Future.fromCompletionStage(started);
+            });
+            await(secondEntered);
+            assertFalse(second.isComplete());
+            await(folded.recordAll(connection));
+            await(first.commit());
+            await(second);
+        } catch (Throwable failure) {
+            if (observer.transaction() != null) await(first.rollback());
+            throw failure;
+        }
+        assertEquals(1, flush(quoted));
+    }
+
+    @Test
+    void separateWorkersSkipLockedRowsAndRolledBackAcknowledgementsCanReplay() throws Exception {
+        var calls = new AtomicInteger();
+        var firstAck = new CompletableFuture<Void>();
+        var entered = new CompletableFuture<Void>();
+        var operator = new ReactiveTransactionCacheOperator(null, 1, () -> {
+            if (calls.incrementAndGet() == 1) {
+                entered.complete(null);
+                return firstAck;
+            }
+            return CompletableFuture.completedFuture(null);
+        });
+        await(pool.withTransaction(c -> {
+            var conn = new VertxReactiveConnection(c);
+            return Future.fromCompletionStage(operator.initialize(conn).thenCompose(v -> operator.recordAll(conn))
+                    .thenCompose(v -> operator.recordAll(conn)));
+        }));
+        var firstTx = await(observer.begin());
+        var first = operator.flush(new VertxReactiveConnection(observer));
+        await(entered);
+        try {
+            assertEquals(1, flush(operator));
+            firstAck.complete(null);
+            assertEquals(1, await(first));
+        } finally {
+            firstAck.complete(null);
+            await(firstTx.rollback());
+        }
+        assertEquals(1L, pending());
+        assertEquals(1, flush(operator));
+        assertEquals(3, calls.get());
+        assertEquals(0L, pending());
+    }
+
+    @Test
+    void anInFlightDeliveryCannotAcknowledgeAfterItsOwnerRollsBack() throws Exception {
+        var entered = new CompletableFuture<Void>();
+        var release = new CompletableFuture<Void>();
+        var operator = new ReactiveTransactionCacheOperator(null, 1, () -> {
+            entered.complete(null);
+            return release;
+        });
+        await(pool.withTransaction(c -> {
+            var conn = new VertxReactiveConnection(c);
+            return Future.fromCompletionStage(operator.initialize(conn).thenCompose(v -> operator.recordAll(conn)));
+        }));
+        var tx = await(observer.begin());
+        var delivery = operator.flush(new VertxReactiveConnection(observer));
+        await(entered);
+        await(tx.rollback());
+        var nextTx = await(observer.begin());
+        try {
+            release.complete(null);
+            assertInstanceOf(IllegalStateException.class, assertThrows(ExecutionException.class, () -> await(delivery)).getCause());
+            await(nextTx.commit());
+        } finally {
+            release.complete(null);
+        }
+        assertEquals(1L, pending());
+        assertEquals(1, flush(operator));
+    }
+
+    private int flush(ReactiveTransactionCacheOperator operator) throws Exception {
+        return await(pool.withTransaction(c -> Future.fromCompletionStage(operator.flush(new VertxReactiveConnection(c)))));
+    }
+
+    private long pending() throws Exception {
+        return await(observer.query("select count(*) from " + TABLE_NAME).execute()).iterator().next().getLong(0);
+    }
+}

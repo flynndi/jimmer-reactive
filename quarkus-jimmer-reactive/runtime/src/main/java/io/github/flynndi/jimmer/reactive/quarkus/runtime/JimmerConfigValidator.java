@@ -8,7 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-final class JimmerConfigValidator {
+public final class JimmerConfigValidator {
 
     static String property(String name, String setting) {
         String prefix = "quarkus.jimmer-reactive.";
@@ -18,7 +18,7 @@ final class JimmerConfigValidator {
         return prefix + "\"" + name.replace("\\", "\\\\").replace("\"", "\\\"") + "\"." + setting;
     }
 
-    static void validate(String name, JimmerDataSourceRuntimeConfig config) {
+    public static void validate(String name, JimmerDataSourceRuntimeConfig config) {
         var problems = new LinkedHashMap<String, String>();
         if (config.defaultReferenceFetchType() == ReferenceFetchType.AUTO) {
             problems.put(property(name, "default-reference-fetch-type"), "must not be AUTO");
@@ -34,6 +34,14 @@ final class JimmerConfigValidator {
         }
         if (config.maxCommandJoinCount() < 0 || config.maxCommandJoinCount() > 8) {
             problems.put(property(name, "max-command-join-count"), "must be between 0 and 8");
+        }
+        if (config.transactionCache().enabled()) {
+            if (config.transactionCache().batchSize() < 1) {
+                problems.put(property(name, "transaction-cache.batch-size"), "must be at least 1");
+            }
+            if (config.transactionCache().flushInterval().compareTo(java.time.Duration.ofMillis(1)) < 0) {
+                problems.put(property(name, "transaction-cache.flush-interval"), "must be at least one millisecond");
+            }
         }
         if (!problems.isEmpty()) {
             String message = problems.entrySet().stream().map(entry -> entry.getKey() + " " + entry.getValue())

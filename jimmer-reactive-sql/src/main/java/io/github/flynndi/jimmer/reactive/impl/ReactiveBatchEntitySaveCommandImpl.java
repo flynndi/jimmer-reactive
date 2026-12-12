@@ -6,6 +6,7 @@ import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.runtime.DraftSpi;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
+import org.babyfish.jimmer.sql.ast.impl.mutation.GeneratedIds;
 import org.babyfish.jimmer.sql.ast.impl.mutation.InsertPlan;
 import org.babyfish.jimmer.sql.ast.impl.mutation.Shape;
 import org.babyfish.jimmer.sql.ast.mutation.*;
@@ -73,7 +74,7 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
                 }
             }
             var work = prepare();
-            return execution.onConnection(existing, statements -> {
+            return execution.onMutationConnection(existing, statements -> {
                 statements.checkTransaction(options.transactionRequired());
                 return SaveErrors.execute(statements, execution.client(), null, options.mode(), options.constraintViolationTranslatable(),
                         () -> work.apply(statements));
@@ -107,7 +108,7 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
         var assignedIds = new HashSet<>();
         for (int i = 0; i < entities.size(); i++) {
             E entity = entities.get(i);
-            var spi = (ImmutableSpi) entity;
+            var spi = GeneratedIds.forInsert(client, (ImmutableSpi) entity);
             var id = spi.__type().getIdProp();
             if (!spi.__isLoaded(id.getId()) && !execution.client().getDialect().isInsertBatchReturningByOrderSupported()) {
                 throw new UnsupportedOperationException("The dialect does not guarantee ordered generated IDs for batched inserts");
@@ -118,7 +119,7 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
             var shape = InsertPlan.batchShape(client, full, spi);
             var batch = groups.computeIfAbsent(shape,
                     key -> new Batch<>(InsertPlan.batchTemplate(client, key), new ArrayList<>()));
-            batch.rows().add(new Row<>(i, entity, batch.template().mapper().variables(spi)));
+            batch.rows().add(new Row<>(i, entity, spi, batch.template().mapper().variables(spi)));
         }
         return statements -> {
             List<BatchSaveResult.Item<E>> items = new ArrayList<>(Collections.nCopies(entities.size(), null));
@@ -143,7 +144,7 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
 
     private record Batch<E>(InsertPlan.Template template, List<Row<E>> rows) {}
 
-    private record Row<E>(int index, E entity, List<Object> variables) {
+    private record Row<E>(int index, E entity, ImmutableSpi input, List<Object> variables) {
         BatchSaveResult.Item<E> finish(ReactiveResultSet result) {
             if (result.rows().size() != 1) {
                 throw new ExecutionException("Expected one RETURNING row for batch input " + index);
@@ -154,12 +155,9 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
             } catch (IndexOutOfBoundsException ex) {
                 throw new ExecutionException("Missing RETURNING ID column for batch input " + index, ex);
             }
-            if (!(value instanceof Long id)) {
-                throw new ExecutionException("Expected a non-null bigint ID for batch input " + index);
-            }
-            var spi = (ImmutableSpi) entity;
-            var idProp = spi.__type().getIdProp().getId();
-            if (spi.__isLoaded(idProp) && !id.equals(spi.__get(idProp))) {
+            var idProp = input.__type().getIdProp();
+            var id = GeneratedIds.requireValue(idProp, value);
+            if (input.__isLoaded(idProp.getId()) && !id.equals(input.__get(idProp.getId()))) {
                 throw new ExecutionException("Batched INSERT returned a different ID for its input");
             }
             return new BatchSaveResult.Item<>(entity, InsertResult.finish(entity, id, null).getModifiedEntity());

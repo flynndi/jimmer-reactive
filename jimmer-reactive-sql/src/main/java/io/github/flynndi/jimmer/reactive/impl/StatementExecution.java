@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive.impl;
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import org.babyfish.jimmer.sql.ast.impl.mutation.GeneratedIds;
 import org.babyfish.jimmer.sql.ast.impl.mutation.InsertPlan;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
@@ -39,13 +40,13 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
         });
     }
 
-    CompletionStage<Long> insert(InsertPlan plan) {
+    CompletionStage<Object> insert(InsertPlan plan) {
         return select(plan.sql(), plan.variablePositions(), plan.variables()).thenApply(result -> {
             var rows = result.rows();
-            if (rows.size() != 1 || !(rows.getFirst().get(0) instanceof Long id)) {
-                throw new ExecutionException("INSERT ... RETURNING must return exactly one non-null bigint ID");
+            if (rows.size() != 1) {
+                throw new ExecutionException("INSERT ... RETURNING must return exactly one ID");
             }
-            return id;
+            return GeneratedIds.requireValue(plan.idProp(), rows.getFirst().get(0));
         });
     }
 

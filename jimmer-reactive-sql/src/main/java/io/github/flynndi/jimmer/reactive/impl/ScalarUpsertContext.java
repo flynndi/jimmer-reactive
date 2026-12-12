@@ -1,5 +1,6 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder.ScopeType;
 import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
@@ -27,7 +28,7 @@ final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.Insert
     @Override public boolean isFakeUpdateRequired() { return !isUpdateIgnored() && !hasUpdatedColumns(); }
     @Override public boolean isUpdateIgnored() { return plan.mode == SaveMode.INSERT_IF_ABSENT || plan.hasId && !hasUpdatedColumns(); }
     @Override public boolean isComplete() { return false; }
-    @Override public boolean isIdInteger() { return true; }
+    @Override public boolean isIdInteger() { return Classes.INT_TYPES.contains(plan.id.prop().getReturnClass()); }
     @Override public boolean hasConflictPredicate() { return false; }
     @Override public boolean isCurrentRowReturningRequired() { return true; }
     @Override public List<ValueGetter> getConflictGetters() { return List.of(plan.match); }

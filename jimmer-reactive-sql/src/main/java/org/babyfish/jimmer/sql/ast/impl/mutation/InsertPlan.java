@@ -15,12 +15,14 @@ import java.util.List;
 /** One PostgreSQL identity insert. A pending parent key must be bound before execution. */
 public final class InsertPlan {
 
+    private final ImmutableProp idProp;
     private final String sql;
     private final List<Object> variables;
     private final List<Integer> variablePositions;
     private final int pendingIndex;
 
-    private InsertPlan(String sql, List<Object> variables, List<Integer> variablePositions, int pendingIndex) {
+    private InsertPlan(ImmutableProp idProp, String sql, List<Object> variables, List<Integer> variablePositions, int pendingIndex) {
+        this.idProp = idProp;
         this.sql = sql;
         this.variables = List.copyOf(variables);
         this.variablePositions = List.copyOf(variablePositions);
@@ -32,9 +34,10 @@ public final class InsertPlan {
     }
 
     public static InsertPlan prepare(ReactiveJSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending) {
-        var columns = InsertColumns.of(client, entity, pending, false);
+        var input = GeneratedIds.forInsert(client, entity);
+        var columns = InsertColumns.of(client, input, pending, input != entity);
         var template = template(client, columns.shape(), pending);
-        return new InsertPlan(template.sql(), template.mapper().variables(entity),
+        return new InsertPlan(entity.__type().getIdProp(), template.sql(), template.mapper().variables(input),
                 template.variablePositions(), columns.pendingIndex());
     }
 
@@ -94,12 +97,20 @@ public final class InsertPlan {
     }
 
     public InsertPlan withForeignKey(long id) {
+        return withForeignKey(Long.valueOf(id));
+    }
+
+    public InsertPlan withForeignKey(Object id) {
         if (pendingIndex == -1) {
             throw new IllegalStateException("No foreign key to bind");
         }
         var bound = new ArrayList<>(variables);
         bound.set(pendingIndex, id);
-        return new InsertPlan(sql, bound, variablePositions, -1);
+        return new InsertPlan(idProp, sql, bound, variablePositions, -1);
+    }
+
+    public ImmutableProp idProp() {
+        return idProp;
     }
 
     public String sql() {
