@@ -9,6 +9,8 @@
         <option name="modules">
           <set>
             <option value="$PROJECT_DIR$" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-r2dbc" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-spring-boot-starter" />
             <option value="$PROJECT_DIR$/jimmer-reactive-sql" />
             <option value="$PROJECT_DIR$/jimmer-reactive-sql-kotlin" />
             <option value="$PROJECT_DIR$/jimmer-reactive-sql-test" />

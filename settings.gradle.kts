@@ -17,6 +17,8 @@ include(
     "jimmer-reactive-sql",
     "jimmer-reactive-sql-kotlin",
     "jimmer-reactive-vertx",
+    "jimmer-reactive-r2dbc",
+    "jimmer-reactive-spring-boot-starter",
     "jimmer-reactive-sql-test:jimmer-reactive-sql-test-model-base",
     "jimmer-reactive-sql-test:jimmer-reactive-sql-test-model",
     "jimmer-reactive-sql-test:jimmer-reactive-sql-test-kotlin",

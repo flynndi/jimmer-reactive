@@ -6,7 +6,7 @@
 
 [设计决策](#设计决策) · [模块与发布](#模块与发布) · [Kotlin 兼容计划](#kotlin-兼容计划) · [独立客户端与执行边界](#独立客户端与执行边界) · [查询与保存](#查询与保存) · [事务契约](#事务契约) · [Quarkus 接入](#quarkus-接入) · [实验记录](#实验记录) · [实施与验收](#实施与验收)
 
-开发从 [任务与 Review 清单](TASKS.md) 开始。每项列出预计变更行数、改动范围和可验证的结果。
+开发从 [任务与 Review 清单](TASKS.md) 开始。每项列出预计变更行数、改动范围和可验证的结果。Spring 路线单列 [WebFlux 任务清单](SPRING-WEBFLUX-TASKS.md) 和 [Spring Boot 接入设计](SPRING-WEBFLUX.md)。
 
 ## 设计决策
 
@@ -31,7 +31,7 @@
 
 复用以行为和类型契约兼容为前提。遇到同步返回值、显式 JDBC 连接、依赖当前线程的草稿上下文，或必须等待上一条 SQL 才能安排下一步的操作，可以采用独立的响应式接口与实现。连接借还、取消和外部事务都按响应式连接的真实生命周期处理。
 
-**Kotlin 业务 API 以 JDBC 版 Jimmer 的调用体验为设计目标。** 以同一段 Kotlin 业务代码能否复用查询条件、投影、命令配置和结果访问方式作为验收标准。异步执行通过协程或 Uni 表达。[Kotlin 调用体验的设计约束](#kotlin-调用体验的设计约束)
+**Kotlin 业务 API 以 JDBC 版 Jimmer 的调用体验为设计目标。** 以同一段 Kotlin 业务代码能否复用查询条件、投影、命令配置和结果访问方式作为验收标准。异步执行通过协程或 Uni 表达，Spring 扩展计划使用 Mono。[Kotlin 调用体验的设计约束](#kotlin-调用体验的设计约束)
 
 ### 命名与源码边界
 
@@ -73,6 +73,8 @@ JDK 21 兼容性改动位于 [AbstractWeakJoinLambdaFactory](../jimmer-reactive-
 | `jimmer-reactive-sql` | `jimmer-reactive-sql` | `io.github.flynndi.jimmer.reactive`、`org.babyfish.jimmer.sql` | Java 客户端、实体与命令、异步调度、连接作用域、查询准备、映射和生成模型所需的类型 |
 | `jimmer-reactive-sql-kotlin` | `jimmer-reactive-sql-kotlin` | `io.github.flynndi.jimmer.reactive.kt` | 用 KSP 模型、官方 Kotlin 表达式和协程执行响应式查询 |
 | `jimmer-reactive-vertx` | `jimmer-reactive-vertx` | `io.github.flynndi.jimmer.reactive.vertx` | 适配 Vert.x SQL Client 的连接、参数、结果行、批处理和数据库错误 |
+| `jimmer-reactive-r2dbc` | `jimmer-reactive-r2dbc` | `io.github.flynndi.jimmer.reactive.r2dbc` | 已建模块，计划适配 R2DBC SPI，首个数据库为 PostgreSQL |
+| `jimmer-reactive-spring-boot-starter` | `jimmer-reactive-spring-boot-starter` | `io.github.flynndi.jimmer.reactive.spring` | 聚合 Spring Boot R2DBC 与驱动适配模块，计划在同一 starter 中提供 Reactor 客户端、Spring 事务和自动配置 |
 
 驱动模块沿用短名，具体数据库驱动由应用或框架选择。同仓的 `quarkus-jimmer-reactive` 扩展包含 runtime、deployment 和两个独立的消费端 integration-tests-java、integration-tests-kotlin。扩展在 runtime 模块的 `io.github.flynndi.jimmer.reactive.quarkus` 包公开 Mutiny 客户端、DSL 和协程扩展函数 `ReactiveKSqlClient.uni`，`.quarkus.runtime` 子包负责配置、CDI 客户端创建和事务接入。下图箭头从使用方指向依赖项。
 
@@ -87,6 +89,11 @@ flowchart BT
     ext -. Kotlin 模式由应用提供 .-> kt
     ext --> tx["Quarkus Reactive Transactions"]
     ext --> ds["Quarkus Reactive DataSource"]
+    starter["jimmer-reactive-spring-boot-starter"] --> r2dbc["jimmer-reactive-r2dbc"]
+    starter --> bootds["Spring Boot R2DBC Starter"]
+    starter --> reactor["Reactor Core"]
+    r2dbc --> sql
+    r2dbc --> spi["R2DBC SPI"]
     jdbc["现有项目 quarkus-jimmer"] --> official["官方 jimmer-sql"]
     official --> core
 ```
@@ -1122,4 +1129,4 @@ Java 21、Quarkus 4.0.1、Jimmer 0.12.6、Vert.x 5.2.3、Mutiny 3.3.1、H2 2.5.2
 
 第 2 阶段加入编译测试。正例将 `where(…).select(…).limit(…).execute()` 赋给 `CompletionStage<List<Book>>`，将根查询的 `exists()` 赋给 `CompletionStage<Boolean>`。反例要求把结果直接赋给 `List<Book>`、传入 `java.sql.Connection`、经 `reselect` 回调取回同步查询等代码编译失败。每新增一类查询或命令，同步补充边界测试。
 
-第 3 阶段参照 [RecursiveTest.testFindTwoLevel](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/test/java/org/babyfish/jimmer/sql/fetcher/RecursiveTest.java#L23)。第 3、4 阶段通过后再扩大公开 API。[Kotlin 验收清单](TASKS.md#kotlin-兼容) 覆盖 KSP 消费端、协程查询、关联加载、实体保存和连接作用域。MySQL 和 R2DBC 适配器按后续需求分别评估。
+第 3 阶段参照 [RecursiveTest.testFindTwoLevel](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/test/java/org/babyfish/jimmer/sql/fetcher/RecursiveTest.java#L23)。第 3、4 阶段通过后再扩大公开 API。[Kotlin 验收清单](TASKS.md#kotlin-兼容) 覆盖 KSP 消费端、协程查询、关联加载、实体保存和连接作用域。R2DBC 见 [Spring WebFlux 任务](SPRING-WEBFLUX-TASKS.md)。MySQL 另行评估。

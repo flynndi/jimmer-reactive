@@ -12,7 +12,10 @@ kotlinxCoroutines = "1.9.0"
 ksp = "2.1.20-2.0.0"
 lombok = "1.18.38"
 quarkus = "4.0.1"
+r2dbcSpi = "1.0.0.RELEASE"
+reactor = "3.9.0"
 slf4j = "2.0.13"
+springBoot = "4.2.0"
 vertx = "5.2.3"
 
 [libraries]
@@ -44,7 +47,13 @@ quarkus-reactive-datasource-deployment = { module = "io.quarkus:quarkus-reactive
 quarkus-reactive-pg-client = { module = "io.quarkus:quarkus-reactive-pg-client" }
 quarkus-reactive-transactions = { module = "io.quarkus:quarkus-reactive-transactions" }
 quarkus-reactive-transactions-deployment = { module = "io.quarkus:quarkus-reactive-transactions-deployment" }
+r2dbc-postgresql = { module = "org.postgresql:r2dbc-postgresql" }
+r2dbc-spi = { module = "io.r2dbc:r2dbc-spi", version.ref = "r2dbcSpi" }
+reactor-core = { module = "io.projectreactor:reactor-core", version.ref = "reactor" }
+reactor-test = { module = "io.projectreactor:reactor-test" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
+spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
+spring-boot-starter-r2dbc = { module = "org.springframework.boot:spring-boot-starter-r2dbc" }
 vertx-pg-client = { module = "io.vertx:vertx-pg-client", version.ref = "vertx" }
 vertx-sql-client = { module = "io.vertx:vertx-sql-client", version.ref = "vertx" }
 

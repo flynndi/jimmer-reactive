@@ -2,6 +2,8 @@
 
 [架构与事务设计](README.md) · [连接与驱动](#连接与驱动) · [基础查询](#基础查询) · [关联加载](#关联加载) · [级联保存](#级联保存) · [扩展覆盖](#扩展覆盖) · [Kotlin 兼容](#kotlin-兼容) · [独立 Quarkus 扩展](#独立-quarkus-扩展) · [下一轮开发任务](#下一轮开发任务) · [验收方法](#验收方法)
 
+Spring Boot 与 R2DBC 的后续任务见 [WebFlux 任务清单](SPRING-WEBFLUX-TASKS.md)，对应 [Spring 设计](SPRING-WEBFLUX.md)。
+
 本清单保留各阶段的实现顺序和 review 记录。新增能力沿用[纯响应式运行时与命名约束](README.md#命名与源码边界)。每个复选框对应一份能独立编译、能跑针对性测试的改动。勾选表示代码和验收证据都已 review。
 
 | 里程碑 | 最后核对的行为 |
@@ -1019,7 +1021,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 ### PostgreSQL 真库测试
 
-Vert.x 模块和 Kotlin 消费模块都通过 `JIMMER_TEST_PG_URI` 选择独立测试库，密码可通过 `JIMMER_TEST_PG_PASSWORD` 单独提供。未配置 URI 时跳过真库用例，指定 `-PrequirePostgres` 时缺少 URI 会失败。连接信息有效时，每次均重新执行测试。S 阶段用例要求测试账号能创建 schema。每例建立随机命名的独立 schema，保留一条观察连接检查写入结果，结束后清理本例的 schema。
+Vert.x 模块、Kotlin 消费模块和 Spring Boot starter 测试都通过 `JIMMER_TEST_PG_URI` 选择独立测试库，密码可通过 `JIMMER_TEST_PG_PASSWORD` 单独提供。未配置 URI 时跳过真库用例，指定 `-PrequirePostgres` 时缺少 URI 会失败。连接信息有效时，每次均重新执行测试。S 阶段用例要求测试账号能创建 schema。每例建立随机命名的独立 schema，保留一条观察连接检查写入结果，结束后清理本例的 schema。
 
 Quarkus 扩展可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-tests-java:test :quarkus-jimmer-reactive:integration-tests-kotlin:test`。可使用 Docker Dev Services，也可将 `QUARKUS_DATASOURCE_REACTIVE_URL`、`QUARKUS_DATASOURCE_USERNAME`、`QUARKUS_DATASOURCE_PASSWORD` 指向现有 PostgreSQL。双库用例的第二个库使用 `QUARKUS_DATASOURCE__INVENTORY__REACTIVE_URL`、`QUARKUS_DATASOURCE__INVENTORY__USERNAME`、`QUARKUS_DATASOURCE__INVENTORY__PASSWORD`，两个 URL 的数据库名须不同。用例使用会话临时表验证连接池隔离。
 
@@ -1038,7 +1040,7 @@ Quarkus 扩展可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-te
   done
   export JIMMER_TEST_PG_URI="postgresql://jr_test@$(docker port "$pg" 5432/tcp)/jr_test"
   export JIMMER_TEST_PG_PASSWORD="$POSTGRES_PASSWORD"
-  ./gradlew :jimmer-reactive-vertx:test -PrequirePostgres
+  ./gradlew :jimmer-reactive-vertx:test :jimmer-reactive-spring-boot-starter:test -PrequirePostgres
 )
 ```
 
@@ -1085,4 +1087,4 @@ PostgreSQL 17.12 上，原生进程在同一事务中先按 ID 删除预置记�
 - 可控连接挂起书店插入时只有一条 SQL。返回 ID 91 后图书参数为 `["child", 91]`，第二次返回 ID 23。全程借还各一次。父 ID 缺失或取消时不再插入图书。
 - PostgreSQL 17 使用上面的 `-PrequirePostgres` 命令验证。[PostgresSaveTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTest.java) 的 3 个用例和 [PostgresSaveTransactionTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTransactionTest.java) 的 4 个用例全部通过，无跳过。真库夹具从 101 和 501 分别分配书店与图书 ID，另持独立连接检查提交结果。
 
-**评审边界**　仅有编译通过、H2 兼容模式通过或 PostgreSQL 用例被跳过，都不能勾选对应的真库验收项。若实际工作需要新的独立行为，先补一条有测试的小任务。MySQL、R2DBC 和流式背压（包括 Kotlin `Flow`）仍留待单独定范围。
+**评审边界**　仅有编译通过、H2 兼容模式通过或 PostgreSQL 用例被跳过，都不能勾选对应的真库验收项。若实际工作需要新的独立行为，先补一条有测试的小任务。R2DBC 按 [Spring WebFlux 清单](SPRING-WEBFLUX-TASKS.md) 推进。MySQL 和流式背压（包括 Kotlin `Flow`）仍留待单独定范围。
