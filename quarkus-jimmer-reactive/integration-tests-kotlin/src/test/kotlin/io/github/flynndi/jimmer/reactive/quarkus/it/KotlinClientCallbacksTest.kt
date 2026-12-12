@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient
+import io.github.flynndi.jimmer.reactive.kt.ReactiveKSqlClient
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyKCustomizer
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyKInitializer
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyKSqlClient
@@ -53,10 +54,13 @@ class KotlinClientCallbacksTest {
     @Inject lateinit var defaults: MutinyKSqlClient
     @Inject @ReactiveDataSource("inventory") lateinit var java: ReactiveJSqlClient
     @Inject @ReactiveDataSource("inventory") lateinit var clients: Instance<MutinyKSqlClient>
+    @Inject @ReactiveDataSource("inventory") lateinit var coroutine: Instance<ReactiveKSqlClient>
 
     @Test
     fun customizesTheSharedBuilderAndInitializesTheInjectedClientOnce() {
         assertEquals(23, (java as ReactiveJSqlClientImplementor).defaultBatchSize)
+        assertSame(java.caches, coroutine.get().caches)
+        assertEquals(listOf("customize"), trace.events)
         val client = clients.get()
         assertSame(client, clients.get())
         assertSame(client, trace.initialized)

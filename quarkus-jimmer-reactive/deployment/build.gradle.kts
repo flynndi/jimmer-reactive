@@ -5,6 +5,7 @@ plugins {
 dependencies {
     implementation(platform(libs.quarkus.bom))
     api(project(":quarkus-jimmer-reactive:runtime"))
+    compileOnly(project(":jimmer-reactive-sql-kotlin"))
     implementation(libs.quarkus.reactive.datasource.deployment)
     implementation(libs.quarkus.reactive.transactions.deployment)
 

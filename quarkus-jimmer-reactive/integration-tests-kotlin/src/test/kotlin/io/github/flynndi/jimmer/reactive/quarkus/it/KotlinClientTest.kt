@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it
 
 import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider
+import io.github.flynndi.jimmer.reactive.kt.ReactiveKSqlClient
 import io.github.flynndi.jimmer.reactive.kt.model.*
 import io.github.flynndi.jimmer.reactive.kt.model.dto.BookInput
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient
@@ -15,6 +16,8 @@ import io.vertx.sqlclient.Tuple
 import jakarta.enterprise.inject.Produces
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.babyfish.jimmer.kt.isLoaded
 import org.babyfish.jimmer.kt.new
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
@@ -46,6 +49,8 @@ class KotlinClientTest {
     @Inject lateinit var creations: ProviderCreations
     @Inject lateinit var pool: Pool
     @Inject lateinit var sql: MutinyKSqlClient
+    @Inject lateinit var coroutine: ReactiveKSqlClient
+    @Inject @ReactiveDataSource("inventory") lateinit var inventoryCoroutine: ReactiveKSqlClient
     @Inject lateinit var javaSql: MutinyJSqlClient
     @Inject @ReactiveDataSource("inventory") lateinit var inventoryPool: Pool
     @Inject @ReactiveDataSource("inventory") lateinit var inventory: MutinyKSqlClient
@@ -81,10 +86,19 @@ class KotlinClientTest {
     fun routesKspModelsToTheQualifiedPool() {
         pool.createBook("Catalog")
         inventoryPool.createBook("Stock")
+        assertSame(sql.caches, coroutine.caches)
+        assertSame(inventory.caches, inventoryCoroutine.caches)
+        assertNotSame(coroutine.caches, inventoryCoroutine.caches)
         assertEquals("Catalog", sql.findById(Book::class, 7L).result()?.name)
         assertEquals("Catalog", javaSql.findById(Book::class.java, 7L).result()?.name)
         assertEquals("Stock", inventory.findById(Book::class, 7L).result()?.name)
         assertEquals("Stock", inventoryJava.findById(Book::class.java, 7L).result()?.name)
+        runBlocking {
+            withTimeout(timeout.toMillis()) {
+                assertEquals("Catalog", coroutine.findById(Book::class, 7L)?.name)
+                assertEquals(listOf("Stock"), inventoryCoroutine.executeQuery(Book::class) { select(table.name) })
+            }
+        }
         assertEquals(1, creations.defaults.get())
         assertEquals(1, creations.inventory.get())
         assertNull(sql.findById(Book::class, 8L).result())

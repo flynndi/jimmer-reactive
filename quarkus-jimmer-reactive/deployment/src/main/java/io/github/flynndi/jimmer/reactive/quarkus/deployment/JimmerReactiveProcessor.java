@@ -8,6 +8,7 @@ import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
 import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
 import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
 import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.kt.ReactiveKSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyKCustomizer;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyKInitializer;
@@ -20,6 +21,7 @@ import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveConfig;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveResource;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.MutinyJSqlClientCreator;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.MutinyKSqlClientCreator;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveKSqlClientCreator;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveSqlClientCreator;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.cache.ReactiveCacheFlusherCreator;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.cache.ReactiveCacheFlusherImpl;
@@ -81,7 +83,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 class JimmerReactiveProcessor {
-    private static final String KOTLIN_ADAPTER = "io.github.flynndi.jimmer.reactive.kt.ReactiveKMutableRootQuery";
+    private static final String KOTLIN_ADAPTER = "io.github.flynndi.jimmer.reactive.kt.ReactiveKSqlClient";
     private static final String MAPPER3 = "tools.jackson.databind.json.JsonMapper";
     private static final String MAPPER2 = "com.fasterxml.jackson.databind.ObjectMapper";
 
@@ -159,6 +161,10 @@ class JimmerReactiveProcessor {
                     .creator(MutinyJSqlClientCreator.class)
                     .done());
             if (kotlin) {
+                beans.produce(clientBean(ReactiveKSqlClient.class, name)
+                        .addInjectionPoint(ClassType.create(ReactiveJSqlClient.class), qualifier)
+                        .creator(ReactiveKSqlClientCreator.class)
+                        .done());
                 beans.produce(clientBean(MutinyKSqlClient.class, name)
                         .addInjectionPoint(ClassType.create(MutinyJSqlClient.class), qualifier)
                         .addInjectionPoint(ClassType.create(SqlClientBeans.Dependencies.class))

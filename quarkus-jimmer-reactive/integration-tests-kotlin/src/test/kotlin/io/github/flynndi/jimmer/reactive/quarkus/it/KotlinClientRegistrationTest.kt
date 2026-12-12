@@ -1,5 +1,6 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it
 
+import io.github.flynndi.jimmer.reactive.kt.ReactiveKSqlClient
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyKSqlClient
 import io.quarkus.arc.InactiveBeanException
@@ -33,6 +34,10 @@ class KotlinClientRegistrationTest {
     @Inject @ReactiveDataSource("inventory") lateinit var inventory: InjectableInstance<MutinyKSqlClient>
     @Inject @ReactiveDataSource("paused") lateinit var paused: InjectableInstance<MutinyKSqlClient>
     @Inject @ReactiveDataSource("offline") lateinit var offline: InjectableInstance<MutinyKSqlClient>
+    @Inject lateinit var coroutineClient: Instance<ReactiveKSqlClient>
+    @Inject @ReactiveDataSource("inventory") lateinit var inventoryCoroutine: InjectableInstance<ReactiveKSqlClient>
+    @Inject @ReactiveDataSource("paused") lateinit var pausedCoroutine: InjectableInstance<ReactiveKSqlClient>
+    @Inject @ReactiveDataSource("offline") lateinit var offlineCoroutine: InjectableInstance<ReactiveKSqlClient>
 
     @Test
     fun followsEachNamedPoolsActivationWithoutADefaultPool() {
@@ -42,6 +47,10 @@ class KotlinClientRegistrationTest {
         assertTrue(paused.handle.bean.checkActive().inactiveReason().contains("quarkus.jimmer-reactive.\"paused\".active"))
         assertThrows(InactiveBeanException::class.java) { paused.get() }
         assertThrows(InactiveBeanException::class.java) { offline.get() }
+        assertTrue(coroutineClient.isUnsatisfied)
+        assertSame(inventory.get().caches, inventoryCoroutine.get().caches)
+        assertThrows(InactiveBeanException::class.java) { pausedCoroutine.get() }
+        assertThrows(InactiveBeanException::class.java) { offlineCoroutine.get() }
     }
 }
 
@@ -55,12 +64,16 @@ class JavaLanguageTest {
     @Inject lateinit var javaClient: Instance<MutinyJSqlClient>
     @Inject lateinit var kotlinClient: Instance<MutinyKSqlClient>
     @Inject @ReactiveDataSource("inventory") lateinit var inventory: Instance<MutinyKSqlClient>
+    @Inject lateinit var coroutineClient: Instance<ReactiveKSqlClient>
+    @Inject @ReactiveDataSource("inventory") lateinit var inventoryCoroutine: Instance<ReactiveKSqlClient>
 
     @Test
     fun kotlinClassesOnTheClasspathDoNotEnableKotlinClients() {
         assertTrue(javaClient.isResolvable)
         assertTrue(kotlinClient.isUnsatisfied)
         assertTrue(inventory.isUnsatisfied)
+        assertTrue(coroutineClient.isUnsatisfied)
+        assertTrue(inventoryCoroutine.isUnsatisfied)
     }
 }
 
@@ -73,10 +86,12 @@ class DisabledKotlinExtensionTest {
 
     @Inject lateinit var javaClient: Instance<MutinyJSqlClient>
     @Inject lateinit var kotlinClient: Instance<MutinyKSqlClient>
+    @Inject lateinit var coroutineClient: Instance<ReactiveKSqlClient>
 
     @Test
-    fun disabledExtensionRegistersNeitherClient() {
+    fun disabledExtensionRegistersNoClients() {
         assertTrue(javaClient.isUnsatisfied)
         assertTrue(kotlinClient.isUnsatisfied)
+        assertTrue(coroutineClient.isUnsatisfied)
     }
 }

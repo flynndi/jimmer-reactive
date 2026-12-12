@@ -16,7 +16,7 @@
 | API | `ReactiveJSqlClient`、`ReactiveEntities` 和响应式命令提供用户入口，终结操作返回 `CompletionStage` | 客户端的构建、查询、关联加载及保存路径只通过响应式连接访问数据库 |
 | 执行与驱动 | 核心返回 JDK `CompletionStage`，首个驱动适配器为 `jimmer-reactive-vertx` | PostgreSQL 优先。核心不依赖 Vert.x、Mutiny、Reactor、Quarkus 或 Spring |
 | 事务 | 框架控制事务边界。写入是否要求事务沿用 Jimmer 配置 | 一次操作复用同一连接，级联保存不自动开启事务 |
-| 框架集成 | 现有 `quarkus-jimmer` 继续负责 JDBC。独立的 `quarkus-jimmer-reactive` 负责 CDI、事务和返回惰性 `Uni` 的 `MutinyJSqlClient`、`MutinyKSqlClient` | 两条扩展依赖路径分别验收。首版暂不承诺两个扩展可以同时安装 |
+| 框架集成 | 现有 `quarkus-jimmer` 继续负责 JDBC。独立的 `quarkus-jimmer-reactive` 负责按库注入、框架事务、Mutiny 客户端和协程接入 | 两条扩展依赖路径分别验收。首版暂不承诺两个扩展可以同时安装 |
 | 验证顺序 | 用 APT 生成模型，从 Java 响应式入口验证基础查询，再验证 Fetcher 和级联保存 | 先确认跨多条 SQL 的状态和事务语义，再扩展 API 覆盖面 |
 
 这一决策从第一条查询起生效。`executeAsync(executor)` 已完成[对照实验](#executeasync-入口验证)，仅保留为设计取舍的证据，不作为公开 API 或后续开发路线。
@@ -74,7 +74,7 @@ JDK 21 兼容性改动位于 [AbstractWeakJoinLambdaFactory](../jimmer-reactive-
 | `jimmer-reactive-sql-kotlin` | `jimmer-reactive-sql-kotlin` | `io.github.flynndi.jimmer.reactive.kt` | 用 KSP 模型、官方 Kotlin 表达式和协程执行响应式查询 |
 | `jimmer-reactive-vertx` | `jimmer-reactive-vertx` | `io.github.flynndi.jimmer.reactive.vertx` | 适配 Vert.x SQL Client 的连接、参数、结果行、批处理和数据库错误 |
 
-驱动模块沿用短名，具体数据库驱动由应用或框架选择。同仓的 `quarkus-jimmer-reactive` 扩展包含 runtime、deployment 和两个独立的消费端 integration-tests-java、integration-tests-kotlin。扩展在 runtime 模块的 `io.github.flynndi.jimmer.reactive.quarkus` 包公开 Mutiny 客户端和 DSL，`.quarkus.runtime` 子包负责配置、CDI 客户端创建和事务接入。下图箭头从使用方指向依赖项。
+驱动模块沿用短名，具体数据库驱动由应用或框架选择。同仓的 `quarkus-jimmer-reactive` 扩展包含 runtime、deployment 和两个独立的消费端 integration-tests-java、integration-tests-kotlin。扩展在 runtime 模块的 `io.github.flynndi.jimmer.reactive.quarkus` 包公开 Mutiny 客户端、DSL 和协程扩展函数 `ReactiveKSqlClient.uni`，`.quarkus.runtime` 子包负责配置、CDI 客户端创建和事务接入。下图箭头从使用方指向依赖项。
 
 ```mermaid
 flowchart BT
@@ -158,7 +158,7 @@ Kotlin 可以使用 Java APT 模型调用 `ReactiveJSqlClient`。使用 KSP 实�
 | Java，或 Kotlin 调用 Java API | `ReactiveJSqlClient`，查询返回 `CompletionStage<List<R>>` | Java APT 与 Kotlin 调用 Java Table 的异步查询已验证 |
 | Quarkus 的 Java DSL | `MutinyJSqlClient`，查询返回 `Uni<List<R>>` | 已提供，可通过 CDI 注入 |
 | Quarkus 的 Kotlin DSL | `MutinyKSqlClient`，查询返回 `Uni<List<R>>` | 按库注入，支持分页、组合查询、实体读写、直接更新与删除、绑定连接 |
-| Kotlin 原生 DSL | `ReactiveKSqlClient`，挂起查询返回 `List<R>`，按 ID 查询返回 `E?`，保存返回 `KSimpleSaveResult<E>` | 已验证投影、子查询、递归 Fetcher、实体读写和外部事务 |
+| Kotlin 原生 DSL | `ReactiveKSqlClient`，挂起查询返回 `List<R>`，按 ID 查询返回 `E?`，保存返回 `KSimpleSaveResult<E>` | 支持独立构造和 Quarkus 按库注入，已验证投影、子查询、递归 Fetcher、实体读写和外部事务 |
 
 Kotlin 入口从 `Book::class` 取得 `ImmutableType`，以实体元数据创建根查询。DSL 复用官方 `KNonNullTable`、`KMutableQuery` 和 `subQueries`，将选定的标量或 Fetcher 投影交给与 Java 查询相同的 `QueryExecution`。协程通过 `await()` 等待驱动完成。业务代码按以下方式调用，KSP 生成的属性扩展和官方 `eq` 运算符需导入当前作用域。[DSL](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKMutableRootQuery.kt) · [协程回归](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinCoroutineQueryTest.kt)
 
@@ -227,7 +227,7 @@ class BookService @Inject constructor(private val sql: MutinyKSqlClient) {
 
 **共用查询 DSL。** 查询接收者通过委托实现官方 `KMutableQuery<KNonNullTable<E>>`，已有的 `KMutableQuery<KNonNullTable<Book>>.byName(...)` 扩展函数就能在两种客户端的查询块中复用。`KMutableRootQuery` 带有 `jdbc { … }`，其父接口 `KRootSelectable.select` 返回的查询暴露同步 `execute(Connection)`。因此在 `select` 这一层保留类型化的投影与查询配置，由外层客户端提供各自的终结方法。现有 `executeQuery(Book::class) { select(…) }` 写法继续可用。对直接声明上游可执行查询类型的业务函数，需要调整类型声明。[现有 Kotlin 接收者](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKMutableRootQuery.kt) · [现有分页执行](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveConfigurableRootQueryImpl.java)
 
-**执行与事务。** Kotlin 模块共享查询构造和核心异步执行。协程终结方法挂起等待，Quarkus 扩展在每次 Uni 订阅时启动执行，各次订阅独立应用当前上下文中的过滤器。声明式事务沿用返回 Uni 的 CDI 方法，在安全的 Vert.x duplicated context 上调用。框架订阅并决定提交、回滚或取消。协程调用方可继续使用 `withConnection` 加入外部事务。直接在 `suspend fun` 上标注 `@Transactional` 需要独立验证框架支持。[Quarkus 事务约束](#资源策略和限制)
+**执行与事务。** Kotlin 模块共享查询构造和核心异步执行。协程终结方法挂起等待，Quarkus 扩展在每次 Uni 订阅时启动执行，各次订阅独立应用当前上下文中的过滤器。声明式事务沿用返回 Uni 的 CDI 方法，在安全的 Vert.x duplicated context 上调用。事务拦截器包装返回的 Uni，订阅后由 Quarkus 处理提交、回滚和取消。协程调用方可继续使用 `withConnection` 加入外部事务。Quarkus 4.0.1 的响应式事务拦截器要求方法返回 `Uni`。在事务方法里用 [`sql.uni { … }`](#在-quarkus-注入-kotlin-客户端) 调用挂起函数。[Quarkus 事务约束](#资源策略和限制)
 
 **保存默认值也属于兼容范围。** 无模式的 `save(entity)` 沿用命令默认值。给已有两本书的书店只传其中一本，上游 Kotlin 的 `save(entity, mode)` 默认使用 `AssociatedSaveMode.MERGE`，会保留另一本。`saveCommand(entity, mode).execute()` 默认使用 `REPLACE`，会按解关联策略处理未传入的书。`saveEntities` 和 `saveInputs` 及各自的命令重载沿用这两组默认值。无模式调用沿用 `UPSERT` 与 `REPLACE`，可用尾随 lambda 覆盖。显式传 `mode` 后，配置块与上游的 `KSaveCommandPartialDsl` 一样只开放其他策略，避免在块内重复指定保存或关联模式。两个 Kotlin 客户端都接受 `block = null`。[集合保存实现](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ChildSaves.java)
 
@@ -791,19 +791,35 @@ Future<ReactiveResultSet> result = pool.withTransaction(raw ->
 
 在扩展 runtime 和 `quarkus-reactive-pg-client` 基础上，应用增加 `jimmer-reactive-sql-kotlin`，配置 `quarkus.jimmer-reactive.language=kotlin`。原生构建示例使用 `io.quarkus:quarkus-kotlin` 处理 Kotlin 反射资源。语言是全局构建期选项，忽略大小写，缺省为 `java`。Java 模式可以省去 Kotlin 适配模块。扩展关闭时跳过依赖检查与 Bean 注册。
 
-```kotlin
-@ApplicationScoped
-class InventoryService @Inject constructor(
-    @ReactiveDataSource("inventory") private val sql: MutinyKSqlClient
-) {
-    fun find(id: Long): Uni<Book?> = sql.findById(Book::class, id)
+同一个数据源可同时注入两个 Kotlin 客户端。`ReactiveKSqlClient` 直接包装同库的 `ReactiveJSqlClient`，`MutinyKSqlClient` 通过 `MutinyJSqlClient` 使用它。两个入口共享配置、过滤器、缓存与连接管理器。去掉 `@ReactiveDataSource` 即使用默认库。[按库注册](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) · [协程客户端创建](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/ReactiveKSqlClientCreator.java)
 
-    fun names(): Uni<List<String>> =
-        sql.executeQuery(Book::class) { select(table.name) }
+普通查询可以直接调用挂起方法。需要声明式事务时，在返回 `Uni` 的 CDI 方法上标注 `@Transactional`，把挂起逻辑放进 `sql.uni { … }`。下面的 `find` 可以从普通协程调用，也可以在事务内复用。
+
+```kotlin
+import io.github.flynndi.jimmer.reactive.kt.ReactiveKSqlClient
+import io.github.flynndi.jimmer.reactive.quarkus.uni
+import io.quarkus.reactive.datasource.ReactiveDataSource
+import io.smallrye.mutiny.Uni
+import jakarta.inject.Singleton
+import jakarta.transaction.Transactional
+
+@Singleton
+open class InventoryService(
+    @ReactiveDataSource("inventory") private val sql: ReactiveKSqlClient
+) {
+    suspend fun find(id: Long): Book? = sql.findById(Book::class, id)
+
+    @Transactional
+    open fun saveAndRead(book: Book): Uni<Book> = sql.uni {
+        val saved = save(book) { setTransactionRequired(true) }
+        requireNotNull(find(saved.modifiedEntity.id))
+    }
 }
 ```
 
-去掉限定符即可注入默认库。扩展的 [runtime](../quarkus-jimmer-reactive/runtime/src/main/kotlin/io/github/flynndi/jimmer/reactive/quarkus/MutinyKSqlClient.kt) 提供 `MutinyKSqlClient`，[deployment](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) 按数据源注册。每个 Kotlin 客户端委托同名 `MutinyJSqlClient`，沿用底层 `ReactiveJSqlClient` 的配置、连接和事务。每次订阅才构建并执行查询。调用方可以用 `withConnection` 绑定外部事务连接，回调结束后绑定失效。[消费端配置](../quarkus-jimmer-reactive/integration-tests-kotlin/build.gradle.kts) · [双库与事务测试](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinClientTest.kt)
+**事务边界。** Quarkus 4.0.1 在 EventLoop 上拦截 `@Transactional` 方法时返回延迟执行的 `Uni`。直接标注 `suspend fun` 的 CDI 验证中，调用方收到了 `Uni`，方法体没有执行。上例由框架入口或调用方订阅返回的 `Uni`，事务归 Quarkus 管理。`sql.uni` 每次订阅启动挂起代码，本身不会开启事务。`setTransactionRequired(true)` 在缺少事务时拒绝写入。独立管理连接的应用仍可用 `withConnection` 加入外部事务。
+
+**上下文与取消。** 在安全的 Vert.x duplicated context 内调用事务方法、订阅和取消。若在 Worker 线程调用 CDI 方法，仅切换订阅线程无法补上事务拦截。协程挂起后回到该次订阅的上下文。事务内按顺序执行数据库操作，避免在 `withContext(Dispatchers.IO)` 中访问客户端，否则可能失去事务连接。协程取消会使 Uni 失败。取消外层订阅时，Quarkus 处理回滚后向上游传递取消。已提交给驱动的 SQL 可能仍要等待数据库响应。[协程扩展函数](../quarkus-jimmer-reactive/runtime/src/main/kotlin/io/github/flynndi/jimmer/reactive/quarkus/ReactiveKSqlClientExtensions.kt) · [挂起、混合事务和取消](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyKTransactionTest.kt) · [消费端配置](../quarkus-jimmer-reactive/integration-tests-kotlin/build.gradle.kts) · [双库与事务测试](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinClientTest.kt)
 
 ### 注入默认与命名 PostgreSQL 客户端（K01–K02）
 
@@ -914,7 +930,7 @@ DatabaseSchemaStrategy inventorySchema() {
 | 构建语言 | 定制 | 初始化 |
 | --- | --- | --- |
 | Java | `ReactiveCustomizer.customize(builder)` | `ReactiveInitializer.initialize(client)` 收到刚构建的 `ReactiveJSqlClient` |
-| Kotlin | `MutinyKCustomizer.customize(builder)` 操作同一底层 Builder | `MutinyKInitializer.initialize(client)` 在创建该库的 `MutinyKSqlClient` 时运行，收到注入端实际使用的实例 |
+| Kotlin | `MutinyKCustomizer.customize(builder)` 操作同一底层 Builder | `MutinyKInitializer.initialize(client)` 仅在创建该库的 `MutinyKSqlClient` 时执行。注入 `ReactiveKSqlClient` 共享定制后的底层客户端，不触发 Mutiny 初始化 |
 
 定制、初始化和保存回调只做内存操作。依赖数据库的启动工作由应用在客户端创建后异步组合。Java Builder 将定制或初始化错误包装为 `ExecutionException`，原异常保留在 `getCause()`。CDI 构造失败时释放该客户端已经取得的依赖。
 
@@ -926,7 +942,7 @@ DatabaseSchemaStrategy inventorySchema() {
 
 | 能力 | 响应式实现现状 | 待补的行为 |
 | --- | --- | --- |
-| Java / Kotlin 选择 | 全局构建期 `language` 默认 `java`。选择 `kotlin` 后按库增加 `MutinyKSqlClient`，保留两个 Java 客户端，构建时检查 Kotlin 模块。 | [分页和写命令](#kotlin-调用体验的设计约束)已接入。协程客户端暂不接入 CDI。[构建配置](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerReactiveBuildTimeConfig.java) · [Bean 注册](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) |
+| Java / Kotlin 选择 | 全局构建期 `language` 默认 `java`。选择 `kotlin` 后按库增加 `ReactiveKSqlClient` 和 `MutinyKSqlClient`，保留两个 Java 客户端，构建时检查 Kotlin 模块。 | [分页和写命令](#kotlin-调用体验的设计约束)已接入。协程与 Mutiny 客户端共享同库配置。[构建配置](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerReactiveBuildTimeConfig.java) · [Bean 注册](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) |
 | 已有 Builder 策略的 CDI 装配 | 已支持按库选择和合并策略、映射占位符、Java/Kotlin 过滤器、CDI 代理类型检查及应用 Jackson mapper 复用。[规则](#按数据源装配应用策略) | 新增的 Builder 扩展点随对应功能分别接入。 |
 | 保存、异常和生命周期扩展点 | 三个 Provider、草稿预处理和拦截、业务异常翻译、Java/Kotlin 定制和初始化均已接入。 | 业务键关联短引用还不能通过命令开启。 |
 | 事件和缓存 | [变更事件](#变更事件)支持按库选择来源、事务内实体与关联通知、CDI 观察者和 BinLog 输入。[查询缓存](#查询缓存)支持对象、关联 ID、关联 ID 列表和临时属性，可通过原生回调观察放弃原因。 | 应用通过 `ReactiveCacheFactory` 提供异步存储。旧扩展的全局缓存重试默认 5 秒，响应式扩展按数据源定时消费，默认 1 秒。[事件接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveTriggers.java) · [事务缓存失效](#事务缓存失效) |
