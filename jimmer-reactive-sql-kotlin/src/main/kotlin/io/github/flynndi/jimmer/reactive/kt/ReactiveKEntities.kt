@@ -6,6 +6,7 @@ import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand
 import io.github.flynndi.jimmer.reactive.kt.runtime.KotlinMutationResults
 import io.github.flynndi.jimmer.reactive.kt.runtime.saveEntitiesKCommand
 import io.github.flynndi.jimmer.reactive.kt.runtime.saveKCommand
+import io.github.flynndi.jimmer.reactive.kt.runtime.saveOptions
 import kotlin.reflect.KClass
 import kotlinx.coroutines.future.await
 import org.babyfish.jimmer.Input
@@ -70,11 +71,7 @@ abstract class ReactiveKEntityOperations internal constructor(private val delega
         entity: E, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
         block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
     ): ReactiveKSimpleEntitySaveCommand<E> =
-        saveCommand(entity) {
-            setMode(mode)
-            setAssociatedModeAll(associatedMode)
-            block?.invoke(this)
-        }
+        saveCommand(entity, saveOptions(mode, associatedMode, block))
 
     suspend fun <E : Any> save(
         input: Input<E>,
@@ -98,11 +95,7 @@ abstract class ReactiveKEntityOperations internal constructor(private val delega
         input: Input<E>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
         block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
     ): ReactiveKSimpleEntitySaveCommand<E> =
-        saveCommand(input) {
-            setMode(mode)
-            setAssociatedModeAll(associatedMode)
-            block?.invoke(this)
-        }
+        saveCommand(input, saveOptions(mode, associatedMode, block))
 
     suspend fun <E : Any> saveEntities(
         entities: Iterable<E>,
@@ -126,11 +119,7 @@ abstract class ReactiveKEntityOperations internal constructor(private val delega
         entities: Iterable<E>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
         block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
     ): ReactiveKBatchEntitySaveCommand<E> =
-        saveEntitiesCommand(entities) {
-            setMode(mode)
-            setAssociatedModeAll(associatedMode)
-            block?.invoke(this)
-        }
+        saveEntitiesCommand(entities, saveOptions(mode, associatedMode, block))
 
     suspend fun <E : Any> saveInputs(
         inputs: Iterable<Input<E>>,
@@ -154,11 +143,7 @@ abstract class ReactiveKEntityOperations internal constructor(private val delega
         inputs: Iterable<Input<E>>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
         block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
     ): ReactiveKBatchEntitySaveCommand<E> =
-        saveInputsCommand(inputs) {
-            setMode(mode)
-            setAssociatedModeAll(associatedMode)
-            block?.invoke(this)
-        }
+        saveInputsCommand(inputs, saveOptions(mode, associatedMode, block))
 }
 
 class ReactiveKSimpleEntitySaveCommand<E : Any> internal constructor(

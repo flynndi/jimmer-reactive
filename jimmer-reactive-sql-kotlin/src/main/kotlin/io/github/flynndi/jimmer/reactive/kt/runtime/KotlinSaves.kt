@@ -4,6 +4,19 @@ import io.github.flynndi.jimmer.reactive.ReactiveBatchEntitySaveCommand
 import io.github.flynndi.jimmer.reactive.ReactiveEntities
 import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand
 import io.github.flynndi.jimmer.reactive.kt.ReactiveKSaveCommandDsl
+import io.github.flynndi.jimmer.reactive.kt.ReactiveKSaveCommandPartialDsl
+import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode
+
+fun saveOptions(
+    mode: SaveMode,
+    associatedMode: AssociatedSaveMode,
+    block: (ReactiveKSaveCommandPartialDsl.() -> Unit)?
+): ReactiveKSaveCommandDsl.() -> Unit = {
+    setMode(mode)
+    setAssociatedModeAll(associatedMode)
+    block?.invoke(this)
+}
 
 fun <E : Any> ReactiveEntities.saveKCommand(
     entity: E,

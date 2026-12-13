@@ -8,7 +8,7 @@ import org.babyfish.jimmer.meta.ImmutableType
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor
 import kotlin.reflect.KClass
 
-/** Shared by coroutine queries at construction time and Mutiny queries at subscription time. */
+/** Shared by coroutine queries at construction time and Mutiny or Reactor queries at subscription time. */
 fun <E : Any, R> ReactiveJSqlClient.createKQuery(
     entityType: KClass<E>,
     block: ReactiveKMutableRootQuery<E>.() -> ReactiveKQuerySelection<R>

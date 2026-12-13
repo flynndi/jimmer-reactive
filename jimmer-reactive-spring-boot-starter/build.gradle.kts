@@ -1,5 +1,7 @@
 plugins {
     `java-library`
+    `java-test-fixtures`
+    alias(libs.plugins.kotlin.jvm)
 }
 
 dependencies {
@@ -7,11 +9,15 @@ dependencies {
     api(libs.spring.boot.starter.r2dbc)
     api(project(":jimmer-reactive-r2dbc"))
     api(libs.reactor.core)
+    // Kotlin 2.1 cannot read the 2.4 stdlib metadata selected by Spring Boot.
+    compileOnly(enforcedPlatform(libs.kotlin.bom))
+    compileOnly(project(":jimmer-reactive-sql-kotlin"))
     compileOnly(libs.jackson2.databind)
     compileOnly(libs.jackson3.databind)
     annotationProcessor(libs.spring.boot.configuration.processor)
 
     testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
+    testFixturesImplementation(libs.junit.jupiter)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.reactor.test)
     testImplementation(libs.r2dbc.pool)

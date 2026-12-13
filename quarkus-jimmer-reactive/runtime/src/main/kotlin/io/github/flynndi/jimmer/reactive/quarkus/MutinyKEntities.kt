@@ -7,6 +7,7 @@ import io.github.flynndi.jimmer.reactive.kt.ReactiveKSaveCommandPartialDsl
 import io.github.flynndi.jimmer.reactive.kt.runtime.KotlinMutationResults
 import io.github.flynndi.jimmer.reactive.kt.runtime.saveEntitiesKCommand
 import io.github.flynndi.jimmer.reactive.kt.runtime.saveKCommand
+import io.github.flynndi.jimmer.reactive.kt.runtime.saveOptions
 import io.smallrye.mutiny.Uni
 import kotlin.reflect.KClass
 import org.babyfish.jimmer.Input
@@ -68,11 +69,7 @@ abstract class MutinyKEntityOperations internal constructor(private val client: 
         entity: E, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
         block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
     ): MutinyKSimpleEntitySaveCommand<E> =
-        saveCommand(entity) {
-            setMode(mode)
-            setAssociatedModeAll(associatedMode)
-            block?.invoke(this)
-        }
+        saveCommand(entity, saveOptions(mode, associatedMode, block))
 
     fun <E : Any> save(
         input: Input<E>,
@@ -96,11 +93,7 @@ abstract class MutinyKEntityOperations internal constructor(private val client: 
         input: Input<E>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
         block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
     ): MutinyKSimpleEntitySaveCommand<E> =
-        saveCommand(input) {
-            setMode(mode)
-            setAssociatedModeAll(associatedMode)
-            block?.invoke(this)
-        }
+        saveCommand(input, saveOptions(mode, associatedMode, block))
 
     fun <E : Any> saveEntities(
         entities: Iterable<E>,
@@ -124,11 +117,7 @@ abstract class MutinyKEntityOperations internal constructor(private val client: 
         entities: Iterable<E>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
         block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
     ): MutinyKBatchEntitySaveCommand<E> =
-        saveEntitiesCommand(entities) {
-            setMode(mode)
-            setAssociatedModeAll(associatedMode)
-            block?.invoke(this)
-        }
+        saveEntitiesCommand(entities, saveOptions(mode, associatedMode, block))
 
     fun <E : Any> saveInputs(
         inputs: Iterable<Input<E>>,
@@ -152,11 +141,7 @@ abstract class MutinyKEntityOperations internal constructor(private val client: 
         inputs: Iterable<Input<E>>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
         block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
     ): MutinyKBatchEntitySaveCommand<E> =
-        saveInputsCommand(inputs) {
-            setMode(mode)
-            setAssociatedModeAll(associatedMode)
-            block?.invoke(this)
-        }
+        saveInputsCommand(inputs, saveOptions(mode, associatedMode, block))
 }
 
 class MutinyKSimpleEntitySaveCommand<E : Any> internal constructor(

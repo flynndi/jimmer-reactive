@@ -13,3 +13,7 @@ input BookInput {
     name
     subtitle
 }
+
+specification BookSpecification {
+    name
+}

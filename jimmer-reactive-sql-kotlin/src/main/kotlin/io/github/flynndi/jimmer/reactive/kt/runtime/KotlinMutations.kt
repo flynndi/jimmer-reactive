@@ -1,12 +1,17 @@
 package io.github.flynndi.jimmer.reactive.kt.runtime
 
+import io.github.flynndi.jimmer.reactive.ReactiveDeleteCommand
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient
+import io.github.flynndi.jimmer.reactive.kt.ReactiveKDeleteCommandDsl
 import io.github.flynndi.jimmer.reactive.kt.ReactiveKMutableDelete
 import io.github.flynndi.jimmer.reactive.kt.ReactiveKMutableUpdate
 import org.babyfish.jimmer.meta.ImmutableType
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor
 import java.util.concurrent.CompletionStage
 import kotlin.reflect.KClass
+
+fun ReactiveDeleteCommand.configureKDelete(block: ReactiveKDeleteCommandDsl.() -> Unit): ReactiveDeleteCommand =
+    ReactiveKDeleteCommandDsl(this).apply(block).command
 
 fun <E : Any> ReactiveJSqlClient.executeKUpdate(
     entityType: KClass<E>,

@@ -4,7 +4,7 @@
 
 **每轮第一项检查是[最大限度复用已有基础设施](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施)。** 开工前对照 Quarkus、Vert.x、SQL 核心与上游 Jimmer 的同一调用链。优先直接复用，其次共享纯逻辑。无法复用或有更好的设计时，先提出具体差异、取舍与验证方法。评审记录须列出复用的实现、必要新增和回归证据。
 
-**SP、RD、ST、RP、RJ、SC 已完成，下一步从 RK01 开始。** Spring 直接使用容器选出的一个 `ConnectionFactory`。SC 已接通 Java 业务参数与扩展点，数据库结构校验、自动初始化和消费事务缓存日志分别在 SX02–03、SX05–06 实施。
+**SP、RD、ST、RP、RJ、SC、RK 已完成，下一步从 SX01 开始。** 两个 Reactor 客户端共用 Spring 选出的一个 `ConnectionFactory`。数据库结构校验、自动初始化和消费事务缓存日志分别在 SX02–03、SX05–06 实施。
 
 勾选项附有可检查的测试或实验记录。每项括号是实现与构建配置行数 + 测试与夹具行数，按[通用评审预算规则](QUARKUS-TASKS.md#如何控制每次-review-的大小)计算。每项独立可编译，先测内部路径再公开能力。超过 180 行先拆分。每次附上游复用点、必要差异和实测结果。涉及 PostgreSQL 的任务不能用跳过测试或仅编译通过代替。
 
@@ -142,17 +142,24 @@
 
 ## RK · ReactorKSqlClient 与协程
 
-依赖 RJ、SC。沿用[现有 Kotlin 体验约束](QUARKUS-DESIGN.md#kotlin-调用体验的设计约束)。先让独立 Kotlin 消费端通过编译和运行，再接可选协程。
+沿用[Kotlin 体验约束](QUARKUS-DESIGN.md#kotlin-调用体验的设计约束)和[按订阅执行的设计](SPRING-BOOT-DESIGN.md#kotlin-客户端与协程)。评审可先看 [ReactorKSqlClient](../jimmer-reactive-spring-boot-starter/src/main/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKSqlClient.kt) 和 [ReactorKEntities](../jimmer-reactive-spring-boot-starter/src/main/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKEntities.kt)。Java 客户端负责 Spring 事务，Kotlin 模块提供 DSL 与结果转换，starter 负责按订阅执行和按语言装配。共用文件按职责分摊，迁移夹具和提取代码包含原位置的删除。
 
-- [ ] **RK01 Kotlin 版本与模型**（45 + 70 = 115 行） 隔离验证仓库 Kotlin 2.1.20、KSP 与 Boot BOM 选择的 stdlib 2.4.21。用官方 KSP 生成模型，核对运行时 DSL 签名和排除项。不能用跳过元数据检查掩盖冲突。
-- [ ] **RK02 注入**（55 + 60 = 115 行） Kotlin 模式复用 Java 客户端注册 `ReactorKSqlClient`，Java 模式缺少 Kotlin SQL DSL 时照常启动。
-- [ ] **RK03 查询 DSL**（60 + 60 = 120 行） 复用 `createKQuery`、属性表达式和隐式子查询，验证 `executeQuery` 和每次订阅的作用域。
-- [ ] **RK04 投影与分页**（65 + 55 = 120 行） 验证元组、DTO、可空投影、单行基数、Page、Slice 和集合运算的 Kotlin 类型。
-- [ ] **RK05 实体与过滤**（65 + 60 = 125 行） 对齐 `KClass`、Fetcher DSL、KFilter、KSpecification、按 ID 查询以及客户端定制和初始化。
-- [ ] **RK06 保存**（70 + 60 = 130 行） 覆盖实体和 Input，验证普通保存、显式模式保存和命令默认关联策略，检查 `KSimpleSaveResult`。
-- [ ] **RK07 批量和删除**（70 + 60 = 130 行） 核对批量结果顺序、删除命令、关联配置及 Kotlin 结果访问方式。
-- [ ] **RK08 条件写入与作用域**（55 + 65 = 120 行） 复用 `executeKUpdate`、`executeKDelete` 和 `withConnection`，回调外派生对象失效。
-- [ ] **RK09 可选协程**（45 + 70 = 115 行） 使用 `kotlinx-coroutines-reactor` 验证 `awaitSingleOrNull`、`executeAndAwait` 和 Spring 挂起事务。取消后无已提交写入。
+- [x] **RK01a 版本与模型**（29 + 30 = 59 行） [独立消费端](../jimmer-reactive-spring-boot-starter-test-kotlin/build.gradle.kts) 将 Kotlin 2.1.20 限定在编译期，保留 Boot 的 2.4.21 运行时。验证官方 KSP 的 Draft、Fetcher、Input 和 [SQL 类来源](../jimmer-reactive-spring-boot-starter-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/spring/KotlinConsumerTest.kt)。将 DTO 目录列为 KSP 输入。
+- [x] **RK01b 真库隔离**（0 + 111 = 111 行） 提取 [SpringPostgresTestSupport](../jimmer-reactive-spring-boot-starter/src/testFixtures/java/io/github/flynndi/jimmer/reactive/spring/SpringPostgresTestSupport.java)，Java 与 Kotlin 共用随机 schema、连接工厂、事务操作器及清理。Java 模型建表仍在原测试中。
+- [x] **RK01c 启动夹具**（0 + 100 = 100 行） [上下文创建](../jimmer-reactive-spring-boot-starter/src/testFixtures/java/io/github/flynndi/jimmer/reactive/spring/SpringContextTestSupport.java) 沿用 Spring 自动配置。[Kotlin 测试](../jimmer-reactive-spring-boot-starter-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/spring/PostgresKotlinTestSupport.kt) 仅声明模型和建表语句，Java 测试类路径继续排除 Kotlin SQL。
+- [x] **RK02 注入与回调**（78 + 60 = 138 行） [自动配置](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerReactiveAutoConfiguration.java) 用 Boot Binder 统一语言判断。验证大小写、首尾空格、用户 Bean 优先、定制器与初始化器顺序、两个客户端共用运行时。已有 Java 测试覆盖缺少 Kotlin 模块。
+- [x] **RK03 查询 DSL**（49 + 64 = 113 行） [关联子查询](../jimmer-reactive-spring-boot-starter-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKQueryTest.kt) 复用 `createKQuery` 和 KSP 属性表达式。重复订阅同一个 `executeQuery`，对照事务中途和回滚后的读取结果、构造次数。
+- [x] **RK04 投影与分页**（74 + 50 = 124 行） [查询终结方法](../jimmer-reactive-spring-boot-starter/src/main/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKConfigurableRootQuery.kt) 覆盖元组、DTO、可空单列和列表、单行基数、Page、Slice、`union` 和 `unionAll`。
+- [x] **RK05a 实体和 Specification**（52 + 28 = 80 行） KClass、Fetcher DSL、按 ID 查询和映射复用 `ReactorEntities`。用 KSP 生成的 `BookSpecification` 和 `KSpecificationArgs` 在内部执行关联子查询。保留 A10 对公开 `where(spec)` 的限制。
+- [x] **RK05b 过滤器**（93 + 65 = 158 行） [共享过滤器元数据](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/runtime/KotlinFilterMetadata.kt) 复用代理目标类与 Jimmer 转换器。覆盖[特殊接口](../jimmer-reactive-spring-boot-starter-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/spring/KotlinFilterMetadataTest.kt)、[代理过滤和按订阅启停](../jimmer-reactive-spring-boot-starter-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKConfigurationTest.kt)，Quarkus 保留原 CDI 注册路径。
+- [x] **RK06a 保存默认值**（63 + 26 = 89 行） 在 [KotlinSaves](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/runtime/KotlinSaves.kt) 共用显式模式配置，协程、Mutiny 和 Reactor 入口沿用各自签名。通过关联行数区分普通保存、显式模式快捷方法和显式模式命令。
+- [x] **RK06b 单条保存**（58 + 52 = 110 行） [实体和 Input 保存](../jimmer-reactive-spring-boot-starter-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKMutationTest.kt) 验证订阅前不配置、每次订阅检查事务、Fetcher 返回列和 `KSimpleSaveResult`。
+- [x] **RK07a 批量保存**（65 + 17 = 82 行） 保存一次性 Iterable 快照，每次订阅转换 Input，验证 `KBatchSaveResult` 输入顺序、生成 ID 和重复订阅。
+- [x] **RK07b 按 ID 删除**（65 + 21 = 86 行） [删除配置](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKDeleteCommandDsl.kt) 将属性引用转成 Jimmer 元数据。复用 `ReactiveDeleteCommand`，验证解除关联规则、事务要求、重复 ID 和 `KDeleteResult`。
+- [x] **RK08 条件写入与作用域**（25 + 47 = 72 行） 复用 `executeKUpdate`、`executeKDelete` 和 Java 的 `withConnection`。验证重订阅时重建写入条件，回调外派生查询和写操作失效，调用方仍可使用原连接。
+- [x] **RK09 可选协程**（0 + 106 = 106 行） 直接使用 [Spring 和 kotlinx 的协程扩展](../jimmer-reactive-spring-boot-starter-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKCoroutineTest.kt)。验证 `awaitSingleOrNull`、挂起事务提交与异常回滚。分别取消 `executeAndAwait` 和代理调用的 `@Transactional suspend`，确认回滚完成且写入不可见。
+
+**RK 验收**　JDK 21、PostgreSQL 17.12 下强制全仓 `check`，1,048 项通过，零失败、零跳过。Spring Java 104 项，独立 Kotlin 消费端 22 项。另见[独立 Gradle 应用与依赖验证](SPRING-BOOT-DESIGN.md#独立消费验证)。
 
 ## SX · 事件、缓存和验收
 
@@ -171,9 +178,9 @@
 
 ## 运行本轮测试
 
-沿用[一次性 PostgreSQL 的启动和清理脚本](QUARKUS-TASKS.md#postgresql-真库测试)，配置 `JIMMER_TEST_PG_URI` 和可选的 `JIMMER_TEST_PG_PASSWORD` 后执行以下命令。未配置 URI 且没有 `-PrequirePostgres` 时，可运行离线上下文、可控连接及更新数测试。R2DBC 的 31 项和 starter 的 55 项真库用例会跳过。测试账号需要能创建临时表和测试 schema。
+沿用[一次性 PostgreSQL 的启动和清理脚本](QUARKUS-TASKS.md#postgresql-真库测试)，配置 `JIMMER_TEST_PG_URI` 和可选的 `JIMMER_TEST_PG_PASSWORD` 后执行以下命令。未配置 URI 且没有 `-PrequirePostgres` 时，可运行离线上下文、可控连接及更新数测试。R2DBC 的 31 项、starter 的 55 项和独立 Kotlin 消费端的 20 项真库用例会跳过。测试账号需要能创建临时表和测试 schema。
 
 ```sh
-./gradlew :jimmer-reactive-sql:test :jimmer-reactive-vertx:test :jimmer-reactive-r2dbc:test :jimmer-reactive-spring-boot-starter:test -PrequirePostgres
+./gradlew :jimmer-reactive-sql:test :jimmer-reactive-vertx:test :jimmer-reactive-r2dbc:test :jimmer-reactive-spring-boot-starter:test :jimmer-reactive-spring-boot-starter-test-kotlin:test -PrequirePostgres
 ./gradlew :quarkus-jimmer-reactive:integration-tests-java:test --tests "*MutinyApiParityTest"
 ```

@@ -4,28 +4,40 @@ import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.kt.runtime.KotlinFilters;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
 import io.github.flynndi.jimmer.reactive.spring.ReactorJSqlClient;
+import io.github.flynndi.jimmer.reactive.spring.ReactorKCustomizer;
+import io.github.flynndi.jimmer.reactive.spring.ReactorKInitializer;
+import io.github.flynndi.jimmer.reactive.spring.ReactorKSqlClient;
 import io.r2dbc.spi.ConnectionFactory;
 import org.babyfish.jimmer.sql.DraftInterceptor;
 import org.babyfish.jimmer.sql.DraftPreProcessor;
 import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
 import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.filter.Filter;
+import org.babyfish.jimmer.sql.kt.filter.KFilter;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.r2dbc.autoconfigure.R2dbcAutoConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.util.ClassUtils;
 
 @AutoConfiguration(after = R2dbcAutoConfiguration.class)
@@ -34,6 +46,8 @@ import org.springframework.util.ClassUtils;
 @EnableConfigurationProperties(JimmerReactiveProperties.class)
 public final class JimmerReactiveAutoConfiguration {
 
+    private static final String KOTLIN_CLIENT = "io.github.flynndi.jimmer.reactive.kt.ReactiveKSqlClient";
+
     @Bean
     @ConditionalOnMissingBean
     ReactorJSqlClient reactorJSqlClient(
@@ -41,14 +55,14 @@ public final class JimmerReactiveAutoConfiguration {
     ) {
         var beans = new SqlClientBeans(beanFactory);
         if (properties.language() == JimmerReactiveProperties.Language.KOTLIN &&
-                !ClassUtils.isPresent("io.github.flynndi.jimmer.reactive.kt.ReactiveKSqlClient", beans.classLoader())) {
+                !ClassUtils.isPresent(KOTLIN_CLIENT, beans.classLoader())) {
             throw new IllegalStateException("jimmer.reactive.language=kotlin requires io.github.flynndi:jimmer-reactive-sql-kotlin");
         }
         var builder = ReactiveJSqlClient.newBuilder();
         properties.configure(builder);
         JimmerMetadataBeans.configure(beans, builder, properties);
         JimmerProviderBeans.configure(beans, builder);
-        configureExtensions(beans, builder);
+        configureExtensions(beans, builder, properties.language());
         if (properties.transactionCache().enabled()) {
             builder.setTransactionCacheOperator(beans.optional(ReactiveTransactionCacheOperator.class));
         }
@@ -59,10 +73,12 @@ public final class JimmerReactiveAutoConfiguration {
         return ReactorJSqlClient.create(factory, builder.build());
     }
 
-    private static void configureExtensions(SqlClientBeans beans, ReactiveJSqlClient.Builder builder) {
+    private static void configureExtensions(
+            SqlClientBeans beans, ReactiveJSqlClient.Builder builder, JimmerReactiveProperties.Language language
+    ) {
         var aop = beans.optional(AopProxyProvider.class);
-        builder.setAopProxyProvider(aop != null ? aop : AopUtils::getTargetClass);
-        beans.matching(Filter.class).forEach(builder::addFilters);
+        if (aop == null) aop = AopUtils::getTargetClass;
+        builder.setAopProxyProvider(aop);
         beans.matching(DraftPreProcessor.class).forEach(builder::addDraftPreProcessor);
         beans.matching(DraftInterceptor.class).forEach(builder::addDraftInterceptor);
         beans.matching(ReactiveExceptionTranslator.class).forEach(builder::addExceptionTranslator);
@@ -76,7 +92,41 @@ public final class JimmerReactiveAutoConfiguration {
         var cache = beans.optional(ReactiveCacheFactory.class);
         if (cache != null) builder.setCacheFactory(cache);
         builder.addCacheAbandonedCallbacks(beans.matching(CacheAbandonedCallback.class));
-        builder.addCustomizers(beans.matching(ReactiveCustomizer.class));
-        builder.addInitializers(beans.matching(ReactiveInitializer.class));
+        if (language == JimmerReactiveProperties.Language.KOTLIN) {
+            KotlinConfiguration.configure(beans, builder, aop);
+        } else {
+            beans.matching(Filter.class).forEach(builder::addFilters);
+            builder.addCustomizers(beans.matching(ReactiveCustomizer.class));
+            builder.addInitializers(beans.matching(ReactiveInitializer.class));
+        }
+    }
+
+    // Match the enum binding used by JimmerReactiveProperties, including case and whitespace.
+    static class KotlinLanguage implements Condition {
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            return Binder.get(context.getEnvironment())
+                    .bind("jimmer.reactive.language", JimmerReactiveProperties.Language.class)
+                    .orElse(JimmerReactiveProperties.Language.JAVA) == JimmerReactiveProperties.Language.KOTLIN;
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = KOTLIN_CLIENT)
+    @Conditional(KotlinLanguage.class)
+    static class KotlinConfiguration {
+
+        static void configure(SqlClientBeans beans, ReactiveJSqlClient.Builder builder, AopProxyProvider aop) {
+            beans.matching(KFilter.class).forEach(filter -> builder.addFilters(KotlinFilters.toJavaFilter(filter, aop)));
+            beans.matching(ReactorKCustomizer.class).forEach(customizer -> builder.addCustomizers(customizer::customize));
+        }
+
+        @Bean
+        @ConditionalOnMissingBean
+        ReactorKSqlClient reactorKSqlClient(ReactorJSqlClient client, ConfigurableListableBeanFactory factory) {
+            var kotlin = new ReactorKSqlClient(client);
+            new SqlClientBeans(factory).matching(ReactorKInitializer.class).forEach(it -> it.initialize(kotlin));
+            return kotlin;
+        }
     }
 }

@@ -24,6 +24,11 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
+// KSP does not track changes to Jimmer DTO definitions as Kotlin source changes.
+tasks.named { it == "kspKotlin" }.configureEach {
+    inputs.dir("src/main/dto")
+}
+
 val verifySqlClasspaths = tasks.register("verifySqlClasspaths") {
     group = "verification"
     description = "Verify that the Kotlin consumer uses the reactive SQL implementation on every classpath."
