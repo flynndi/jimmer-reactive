@@ -1,4 +1,4 @@
-package io.github.flynndi.jimmer.reactive.vertx;
+package io.github.flynndi.jimmer.reactive.runtime;
 
 import org.jspecify.annotations.Nullable;
 
@@ -6,10 +6,11 @@ import java.util.List;
 import java.util.Objects;
 
 @FunctionalInterface
-interface ParameterMarkers {
+public interface ParameterMarkers {
 
     ParameterMarkers POSTGRES = (sql, index) -> sql.append('$').append(index + 1);
 
+    /** Appends a marker for the zero-based parameter index. */
     void append(StringBuilder sql, int index);
 
     /**

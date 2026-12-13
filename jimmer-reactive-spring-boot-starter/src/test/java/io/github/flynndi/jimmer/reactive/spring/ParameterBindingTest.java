@@ -2,8 +2,8 @@ package io.github.flynndi.jimmer.reactive.spring;
 
 import io.github.flynndi.jimmer.reactive.*;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
 import io.r2dbc.spi.Parameter;
-import io.r2dbc.spi.Parameters;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
@@ -35,7 +35,7 @@ class ParameterBindingTest {
         var client = ReactiveJSqlClient.newBuilder().setDialect(new PostgresDialect())
                 .setEntityManager(new EntityManager(SysUser.class))
                 .setConnectionManager(ReactiveConnectionManager.of(() -> completedFuture(connection), c -> completedFuture(null)))
-                .setExecutor(preserveTypes ? new TypedExecutor() : ReactiveExecutor.DEFAULT).build();
+                .setExecutor(preserveTypes ? R2dbcReactiveExecutor.INSTANCE : ReactiveExecutor.DEFAULT).build();
         var user = SysUserTable.$;
         var type = Expression.string().sql("pg_typeof(%v)::text", ctx -> ctx.value(new DbLiteral.DbNull(Long.class)));
         client.createQuery(user).select(type).execute().toCompletableFuture().resultNow();
@@ -75,27 +75,6 @@ class ParameterBindingTest {
             return completedFuture(1);
         }).toCompletableFuture().resultNow();
         assertNull(connection.updates.get(1).get(2)); // property_name in the marker replacement
-    }
-
-    private static final class TypedExecutor implements ReactiveExecutor {
-        private List<Object> bind(List<Object> args) {
-            return args.stream().map(arg -> arg instanceof DbLiteral.DbNull n ? Parameters.in(n.getType()) : arg).toList();
-        }
-
-        @Override
-        public CompletionStage<ReactiveResultSet> select(ReactiveConnection c, String sql, List<Object> args) {
-            return DEFAULT.select(c, sql, bind(args));
-        }
-
-        @Override
-        public CompletionStage<Integer> update(ReactiveConnection c, String sql, List<Object> args) {
-            return DEFAULT.update(c, sql, bind(args));
-        }
-
-        @Override
-        public CompletionStage<List<ReactiveResultSet>> selectBatch(ReactiveConnection c, String sql, List<List<Object>> rows) {
-            return DEFAULT.selectBatch(c, sql, rows.stream().map(this::bind).toList());
-        }
     }
 
     private static final class BindingConnection implements ReactiveConnection {

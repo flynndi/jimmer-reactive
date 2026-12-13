@@ -55,8 +55,4 @@ val verifySqlClasspaths = tasks.register("verifySqlClasspaths") {
 
 tasks.test {
     dependsOn(verifySqlClasspaths)
-    val postgres = providers.environmentVariable("JIMMER_TEST_PG_URI").map { it.isNotBlank() }.orElse(false)
-    inputs.property("postgresConfigured", postgres)
-    systemProperty("jimmer.test.requirePostgres", providers.gradleProperty("requirePostgres").isPresent)
-    outputs.upToDateWhen { !postgres.get() }
 }

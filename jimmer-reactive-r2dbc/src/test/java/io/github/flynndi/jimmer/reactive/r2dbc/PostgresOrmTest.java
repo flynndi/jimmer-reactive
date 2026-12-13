@@ -1,0 +1,120 @@
+package io.github.flynndi.jimmer.reactive.r2dbc;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import org.babyfish.jimmer.ImmutableObjects;
+import org.babyfish.jimmer.sql.ast.Expression;
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.filter.Filter;
+import org.babyfish.jimmer.sql.filter.FilterArgs;
+import org.babyfish.jimmer.sql.model.*;
+import org.babyfish.jimmer.sql.runtime.DbLiteral;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.UUID;
+
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PostgresOrmTest extends PostgresTestSupport {
+
+    private R2dbcReactiveConnection db;
+    private ReactiveJSqlClient client;
+    private int borrowed;
+    private int released;
+
+    @BeforeEach
+    void createClient() {
+        db = new R2dbcReactiveConnection(connection);
+        client = ReactiveJSqlClient.newBuilder()
+                .setDialect(new PostgresDialect())
+                .setExecutor(R2dbcReactiveExecutor.INSTANCE)
+                .setEntityManager(new EntityManager(
+                        Book.class, BookStore.class, Author.class, Country.class, SysUser.class
+                ))
+                .addFilters(new Filter<BookProps>() {
+                    @Override
+                    public void filter(FilterArgs<BookProps> args) {
+                        args.where(args.getTable().name().ne("hidden"));
+                    }
+                })
+                .setConnectionManager(ReactiveConnectionManager.of(() -> {
+                    assertEquals(borrowed, released);
+                    borrowed++;
+                    return completedFuture(db);
+                }, used -> {
+                    assertSame(db, used);
+                    released++;
+                    return completedFuture(null);
+                }))
+                .build();
+    }
+
+    @Test
+    void findByIdAppliesRootFilterAndFetchesStoreOnTheSameConnection() throws Exception {
+        var visible = UUID.randomUUID();
+        var hidden = UUID.randomUUID();
+        var store = UUID.randomUUID();
+        await(db.update("create temporary table book_store(id uuid primary key, name text)", List.of()));
+        await(db.update("create temporary table book(id uuid primary key, name text, store_id uuid)", List.of()));
+        await(db.update("insert into pg_temp.book_store values ($1, 'Downtown')", List.of(store)));
+        await(db.update("insert into pg_temp.book values ($1, 'Jimmer', $2), ($3, 'hidden', null)",
+                List.of(visible, store, hidden)));
+
+        var fetch = BookFetcher.$.name().store(BookStoreFetcher.$.name());
+        var book = await(client.findById(fetch, visible));
+        assertEquals(visible, book.id());
+        assertEquals("Jimmer", book.name());
+        assertFalse(ImmutableObjects.isLoaded(book, BookProps.PRICE));
+        assertEquals(store, book.store().id());
+        assertEquals("Downtown", book.store().name());
+        assertReleased(1);
+
+        assertNull(await(client.findById(fetch, hidden)));
+        assertReleased(2);
+        assertNull(await(client.findById(fetch, UUID.randomUUID())));
+        assertReleased(3);
+    }
+
+    @Test
+    void jimmerReadersSeeBothColumnsAndATypedNullAfterMapping() throws Exception {
+        await(db.update("create temporary table sys_user(id bigint, description text)", List.of()));
+        await(db.update("insert into pg_temp.sys_user values (42, null)", List.of()));
+        var user = SysUserTable.$;
+        var type = Expression.string().sql("pg_typeof(%v)::text",
+                ctx -> ctx.value(new DbLiteral.DbNull(UUID.class)));
+        var row = await(client.createQuery(user).select(user.id(), user.description(), type).fetchOne());
+        assertEquals(42L, row.get_1());
+        assertNull(row.get_2());
+        assertEquals("uuid", row.get_3());
+        assertReleased(1);
+    }
+
+    @Test
+    void insertReturnsGeneratedIdentityAndCanBeReadBack() throws Exception {
+        await(db.update("""
+                create temporary table sys_user(
+                    id bigint generated always as identity (start with 41) primary key,
+                    description text
+                )
+                """, List.of()));
+        var user = SysUserDraft.$.produce(draft -> draft.setDescription("saved"));
+        var result = await(client.saveCommand(user).setMode(SaveMode.INSERT_ONLY).execute());
+        assertEquals(1, result.getAffectedRowCount(SysUser.class));
+        assertEquals(41L, result.getModifiedEntity().id());
+        assertReleased(1);
+
+        var saved = await(client.findById(SysUserFetcher.$.description(), result.getModifiedEntity().id()));
+        assertEquals("saved", saved.description());
+        assertReleased(2);
+    }
+
+    private void assertReleased(int operations) {
+        assertEquals(operations, borrowed);
+        assertEquals(operations, released);
+    }
+}
