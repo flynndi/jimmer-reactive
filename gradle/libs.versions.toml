@@ -48,6 +48,7 @@ quarkus-reactive-datasource-deployment = { module = "io.quarkus:quarkus-reactive
 quarkus-reactive-pg-client = { module = "io.quarkus:quarkus-reactive-pg-client" }
 quarkus-reactive-transactions = { module = "io.quarkus:quarkus-reactive-transactions" }
 quarkus-reactive-transactions-deployment = { module = "io.quarkus:quarkus-reactive-transactions-deployment" }
+r2dbc-pool = { module = "io.r2dbc:r2dbc-pool" }
 r2dbc-postgresql = { module = "org.postgresql:r2dbc-postgresql", version.ref = "r2dbcPostgresql" }
 r2dbc-spi = { module = "io.r2dbc:r2dbc-spi", version.ref = "r2dbcSpi" }
 reactor-core = { module = "io.projectreactor:reactor-core", version.ref = "reactor" }

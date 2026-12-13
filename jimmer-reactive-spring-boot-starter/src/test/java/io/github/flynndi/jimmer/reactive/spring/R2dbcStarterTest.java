@@ -4,9 +4,13 @@ import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.Parameters;
 import io.r2dbc.spi.R2dbcException;
+import org.babyfish.jimmer.sql.model.SysUser;
+import org.babyfish.jimmer.sql.model.TreeNode;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.r2dbc.connection.ConnectionFactoryUtils;
@@ -34,7 +38,13 @@ class R2dbcStarterTest {
 
     @Configuration(proxyBeanMethods = false)
     @EnableAutoConfiguration
-    static class Application {}
+    static class Application {
+        // The shared model JAR contains several independent applications.
+        @Bean
+        EntityManager entityManager() {
+            return new EntityManager(SysUser.class, TreeNode.class);
+        }
+    }
 
     @Test
     void bootProvidesR2dbcWithoutJdbcOrAWebServer() {

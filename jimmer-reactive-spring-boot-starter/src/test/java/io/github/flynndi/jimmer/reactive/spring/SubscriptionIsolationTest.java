@@ -94,7 +94,7 @@ class SubscriptionIsolationTest {
         assertEquals(0, existing.releases);
     }
 
-    private static final class WarmCache implements ReactiveCacheFactory, ReactiveCache<Long, TreeNode> {
+    static final class WarmCache implements ReactiveCacheFactory, ReactiveCache<Long, TreeNode> {
         int reads;
 
         @Override

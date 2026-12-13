@@ -37,6 +37,9 @@ import java.util.function.Consumer;
  * Connection ownership and statement submission belong to the reactive execution layer.
  */
 public non-sealed interface ReactiveJSqlClientImplementor extends ReactiveJSqlClient, JSqlClientImplementor {
+    /** Derive a per-operation client without opening a connection or entering an explicit binding. */
+    ReactiveJSqlClientImplementor withConnectionManager(ReactiveConnectionManager manager);
+
     /** Build a projection against an entity's metadata, using this client's current connection scope. */
     <R> R createQuery(
             ImmutableType type, BiFunction<MutableRootQuery<?>, ReactiveMutableRootQuery<?>, R> block

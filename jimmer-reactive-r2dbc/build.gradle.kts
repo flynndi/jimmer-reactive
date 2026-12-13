@@ -5,7 +5,7 @@ plugins {
 dependencies {
     api(project(":jimmer-reactive-sql"))
     api(libs.r2dbc.spi)
-    implementation(libs.reactor.core)
+    api(libs.reactor.core)
 
     testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
     testImplementation(platform(libs.junit.bom))

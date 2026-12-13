@@ -12,11 +12,14 @@ import io.r2dbc.spi.RowMetadata;
 import org.jspecify.annotations.Nullable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.util.context.Context;
+import reactor.util.context.ContextView;
 
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Predicate;
 
 /**
  * PostgreSQL R2DBC adapter. The caller owns the supplied connection and its transaction.
@@ -25,9 +28,23 @@ import java.util.concurrent.CompletionStage;
 public final class R2dbcReactiveConnection implements ReactiveConnection {
 
     private final Connection connection;
+    private final ContextView context;
+    private final boolean transactionAllowed;
 
     public R2dbcReactiveConnection(Connection connection) {
+        this(connection, Context.empty(), true);
+    }
+
+    /** Framework scopes can rule out a transaction even when auto-commit is disabled. */
+    public R2dbcReactiveConnection(Connection connection, ContextView context, boolean transactionAllowed) {
         this.connection = Objects.requireNonNull(connection, "connection");
+        this.context = Objects.requireNonNull(context, "context");
+        this.transactionAllowed = transactionAllowed;
+    }
+
+    /** Recheck an explicit connection against the transaction of the current subscriber. */
+    public R2dbcReactiveConnection withContext(ContextView context, Predicate<Connection> participates) {
+        return new R2dbcReactiveConnection(connection, context, transactionAllowed && participates.test(connection));
     }
 
     /** Standalone use only. Framework-managed transactions supply their own connection manager. */
@@ -41,7 +58,7 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
 
     @Override
     public boolean isTransactionActive() {
-        return !connection.isAutoCommit();
+        return transactionAllowed && !connection.isAutoCommit();
     }
 
     @Override
@@ -53,14 +70,16 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
     public CompletionStage<ReactiveResultSet> select(String sql, List<@Nullable Object> args) {
         return execute(sql, args)
                 .concatMap(result -> result.map(R2dbcReactiveConnection::snapshot), 1)
-                .collectList().map(ReactiveResultSet::new).toFuture();
+                .collectList().map(ReactiveResultSet::new)
+                .contextWrite(context).toFuture();
     }
 
     @Override
     public CompletionStage<Integer> update(String sql, List<@Nullable Object> args) {
         return execute(sql, args)
                 .concatMap(Result::getRowsUpdated, 1)
-                .reduce(0, R2dbcReactiveConnection::addCount).toFuture();
+                .reduce(0, R2dbcReactiveConnection::addCount)
+                .contextWrite(context).toFuture();
     }
 
     static int addCount(int total, long count) {

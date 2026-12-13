@@ -113,7 +113,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     }
 
     private ReactiveJSqlClientImpl(
-            ReactiveJSqlClientImpl source, FilterManager filterManager,
+            ReactiveJSqlClientImpl source, FilterManager filterManager, ReactiveConnectionManager manager,
             QueryExecution.Binding scope, TransientValues.Path resolving
     ) {
         this.filterManager = filterManager;
@@ -122,7 +122,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         metadata = source.metadata;
         readers = source.readers;
         binLog = source.binLog;
-        execution = new QueryExecution(this, source.execution.manager(), source.execution.executor(), scope);
+        execution = new QueryExecution(this, manager, source.execution.executor(), scope);
         entities = new ReactiveEntitiesImpl(execution);
     }
 
@@ -340,6 +340,12 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     }
 
     @Override
+    public ReactiveJSqlClientImplementor withConnectionManager(ReactiveConnectionManager manager) {
+        Objects.requireNonNull(manager, "manager");
+        return new ReactiveJSqlClientImpl(this, filterManager, manager, execution.binding(), resolving);
+    }
+
+    @Override
     public <R> CompletionStage<R> withConnection(
             ReactiveConnection connection, Function<ReactiveJSqlClient, CompletionStage<R>> work
     ) {
@@ -359,7 +365,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     ) {
         var scope = new QueryExecution.Binding(connection, cancelled);
         try {
-            var bound = new ReactiveJSqlClientImpl(this, filterManager, scope, path);
+            var bound = new ReactiveJSqlClientImpl(this, filterManager, execution.manager(), scope, path);
             return work.apply(bound).whenComplete((value, error) -> scope.close());
         } catch (RuntimeException | Error failure) {
             scope.close();
@@ -470,7 +476,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         if (derived == filterManager) {
             return this;
         }
-        return new ReactiveJSqlClientImpl(this, derived, execution.binding(), resolving);
+        return new ReactiveJSqlClientImpl(this, derived, execution.manager(), execution.binding(), resolving);
     }
 
     @Override
