@@ -10,7 +10,6 @@ dependencies {
     implementation(libs.quarkus.reactive.transactions.deployment)
 
     testImplementation(libs.quarkus.junit.internal)
-    testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 tasks.test {

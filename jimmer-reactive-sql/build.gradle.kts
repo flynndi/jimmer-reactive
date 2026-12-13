@@ -18,24 +18,23 @@ dependencies {
     api(libs.jackson.annotations)
     implementation(libs.slf4j.api)
     implementation(libs.kotlin.stdlib)
-    implementation(libs.jetbrains.annotations)
     antlr(libs.antlr.tool)
 
     // Only the string-based FetcherCompiler needs ANTLR at runtime.
     compileOnly(libs.antlr.runtime)
+    compileOnly(libs.jetbrains.annotations)
     compileOnly(libs.jackson2.databind)
     compileOnly(libs.jackson3.databind)
 
     testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
     testFixturesImplementation(platform(libs.junit.bom))
-    testFixturesImplementation(libs.junit.jupiter)
+    testFixturesImplementation(libs.junit.jupiter.api)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(libs.antlr.runtime)
-    testImplementation(libs.bundles.jackson)
-    // Generated test-model drafts use the validation exception type at runtime.
-    testRuntimeOnly(libs.javax.validation.api)
+    testImplementation(libs.bundles.jackson.databind)
+    testCompileOnly(libs.jetbrains.annotations)
 }
 
 // Keep the grammar generator off the library's public classpath.

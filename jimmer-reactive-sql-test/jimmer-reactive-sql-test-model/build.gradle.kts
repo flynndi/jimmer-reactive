@@ -11,7 +11,7 @@ dependencies {
     }
     annotationProcessor(files("src/main/dto-bundle"))
 
-    compileOnly(libs.bundles.jackson)
+    compileOnly(libs.bundles.jackson.databind)
     compileOnly(libs.javax.validation.api)
     compileOnly(libs.jetbrains.annotations)
 }

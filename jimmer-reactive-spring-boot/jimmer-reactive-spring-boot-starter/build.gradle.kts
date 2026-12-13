@@ -17,7 +17,7 @@ dependencies {
     annotationProcessor(libs.spring.boot.configuration.processor)
 
     testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
-    testFixturesImplementation(libs.junit.jupiter)
+    testFixturesImplementation(libs.junit.jupiter.api)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.reactor.test)
     testImplementation(libs.r2dbc.pool)

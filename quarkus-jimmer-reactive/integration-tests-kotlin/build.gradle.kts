@@ -16,7 +16,6 @@ dependencies {
     implementation(project(":jimmer-reactive-sql-kotlin"))
     implementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-kotlin"))
     implementation(libs.quarkus.reactive.pg.client)
-    implementation(libs.quarkus.reactive.transactions)
     runtimeOnly(libs.quarkus.kotlin)
 
     testImplementation(libs.quarkus.junit)
