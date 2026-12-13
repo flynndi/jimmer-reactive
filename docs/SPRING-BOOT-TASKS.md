@@ -4,7 +4,7 @@
 
 **每轮第一项检查是[最大限度复用已有基础设施](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施)。** 开工前对照 Quarkus、Vert.x、SQL 核心与上游 Jimmer 的同一调用链。优先直接复用，其次共享纯逻辑。无法复用或有更好的设计时，先提出具体差异、取舍与验证方法。评审记录须列出复用的实现、必要新增和回归证据。
 
-**SP、RD、ST、RP、RJ 已完成，下一步从 SC01 开始。** `ReactorJSqlClient` 已覆盖 17 组 Java 业务类型。预建查询和命令在订阅时加入 Spring 事务。后续 SC 补充配置与 Bean 装配，RK 复用同一条执行和事务路径。
+**SP、RD、ST、RP、RJ、SC 已完成，下一步从 RK01 开始。** Spring 直接使用容器选出的一个 `ConnectionFactory`。SC 已接通 Java 业务参数与扩展点，数据库结构校验、自动初始化和消费事务缓存日志分别在 SX02–03、SX05–06 实施。
 
 勾选项附有可检查的测试或实验记录。每项括号是实现与构建配置行数 + 测试与夹具行数，按[通用评审预算规则](QUARKUS-TASKS.md#如何控制每次-review-的大小)计算。每项独立可编译，先测内部路径再公开能力。超过 180 行先拆分。每次附上游复用点、必要差异和实测结果。涉及 PostgreSQL 的任务不能用跳过测试或仅编译通过代替。
 
@@ -114,21 +114,31 @@
 
 ## SC · Spring Boot 配置与扩展点
 
-依赖 ST03。按[配置表](SPRING-BOOT-DESIGN.md#jimmer-配置)核对 `jimmer.reactive` 下的开关、语言、校验模式、26 个运行选项、事件来源和 Builder 补充项。每项核对默认值及应用覆盖后的行为。连接工厂与事务管理器沿用 Spring 配置。
+参照[配置清单和生效范围](SPRING-BOOT-DESIGN.md#jimmer-配置)。建议先看 SC01b 的共享逻辑和 SC08 的候选查找，再看 SC10c 的泛型校验。配置绑定和共用测试夹具只在首处计数。迁移到 `jimmer-reactive-sql-test` 的模型按测试夹具统计，计入原位置的删除和新位置的新增。
 
-- [ ] **SC01 全局配置**（50 + 60 = 110 行） 绑定 `enabled`、`language`、`database-validation-mode`。校验语言大小写、未知值和 Kotlin 依赖缺失。生成 IDE 配置元数据。
-- [ ] **SC02 映射配置**（45 + 60 = 105 行） 方言、schema、枚举与外键策略传到 Builder，按[方言优先级](SPRING-BOOT-DESIGN.md#jimmer-配置)验证显式类名、应用 Bean、默认 `R2dbcPostgresDialect` 以及通用 `PostgresDialect` 类名的映射。
-- [ ] **SC03 Fetcher 配置**（45 + 60 = 105 行） 引用策略、两种批次大小、JOIN 深度分别验证实际 SQL 和非法范围。
-- [ ] **SC04 查询优化**（40 + 60 = 100 行） 两种 IN 填充、offset 阈值、反向分页，验证适用与不适用的方言路径。
-- [ ] **SC05 保存约束**（45 + 60 = 105 行） 补齐约束翻译、严格事务、仅 ID 校验、解关联检查、转移、逻辑删除和命令 JOIN 上限。
-- [ ] **SC06 保存结果**（35 + 60 = 95 行） 分别验证类型变更、默认 RETURNING、保存后读全字段，检查单命令覆盖。
-- [ ] **SC07 SQL 日志**（45 + 60 = 105 行） 覆盖四个日志选项、自定义执行器和格式化器。核对调用点、NULL 类型及日志开关不改变预编译参数。
-- [ ] **SC08 扩展点查找**（55 + 60 = 115 行） 单值策略按 Spring 候选规则注入，集合策略按顺序收集并按 Bean 身份去重。测试父子容器、排序、代理和歧义。
-- [ ] **SC09 元数据与标量**（50 + 60 = 110 行） 沿用 ST03 的实体管理器接入，补齐命名、schema、占位符、时区、标量和 JSON 编解码。Jackson 2、3 和缺少 Databind 分别验证。
-- [ ] **SC10 生成器**（55 + 60 = 115 行） 对接主键及逻辑删除值 Provider。按类型和名称选 Bean，验证代理调用和未找到实现时的诊断。
-- [ ] **SC11 解析器**（50 + 65 = 115 行） 对接 `ReactiveTransientResolverProvider`。由解析器执行的查询复用事务连接，取消和递归保护仍生效。
-- [ ] **SC12 过滤与回调**（55 + 65 = 120 行） 覆盖 Filter、草稿预处理、拦截器和异常翻译。委托现有 Jimmer 规则，保留 Spring AOP。
-- [ ] **SC13 定制与初始化**（45 + 60 = 105 行） 校验定制器与初始化器顺序。验证客户端和缓存复用注入的工厂，初始化失败不关闭应用池。
+- [x] **SC01a 属性绑定与 IDE 元数据**（99 + 65 = 164 行） 用 [Boot 配置处理器](../jimmer-reactive-spring-boot-starter/build.gradle.kts) 为 [JimmerReactiveProperties](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerReactiveProperties.java) 生成元数据。[启动测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/JimmerReactivePropertiesTest.java) 校验语言、缺少 Kotlin 模块、校验模式、缓存参数及错误配置名。
+- [x] **SC01b 共用 Builder 映射**（89 + 79 = 168 行） 从 Quarkus 提取 [ReactiveSqlClientConfig](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/ReactiveSqlClientConfig.java)。两端共用 16 项设置的应用逻辑及方言选择。[配置对照](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SqlClientSettingsTest.java) 逐项检查运行时默认值和覆盖值。
+- [x] **SC01c IDE 属性说明**（40 + 0 = 40 行） 在属性记录中标明各选项用途和生效条件，检查 starter JAR 中的 `META-INF/spring-configuration-metadata.json`，34 个配置键均含说明。
+- [x] **SC02 方言与映射**（66 + 85 = 151 行） [元数据装配](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerMetadataBeans.java) 按显式类、应用 Bean、驱动默认值选择方言。[映射测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/MappingConfigTest.java) 核对通用 PostgreSQL 类名、多个候选、schema、命名、时区与枚举转换。
+- [x] **SC03 Fetcher 配置**（0 + 95 = 95 行） 通过[真库 SQL 记录](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresConfigTestSupport.java)和[抓取测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresFetcherConfigTest.java)核对两种批次大小、引用抓取策略和 JOIN 深度。
+- [x] **SC04 查询优化**（0 + 89 = 89 行） [PostgreSQL](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresQueryConfigTest.java) 验证 `ANY`、offset 优化阈值和逆序尾页。[离线方言](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/InListConfigTest.java) 验证普通与展开的 IN 列表填充彼此独立。
+- [x] **SC05a 复用解关联模型**（0 + 86 = 86 行） 把 Vert.x 的 [DissociationParent](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-model/src/main/java/org/babyfish/jimmer/sql/model/wild/DissociationParent.java) 和子表迁到共享 APT 测试模型。原用例调整导入，保留真实外键和逻辑删除列。
+- [x] **SC05b 保存约束**（0 + 95 = 95 行） [保存测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresSaveConfigTest.java) 对照严格事务、约束翻译、仅 ID 校验、转移、解关联、逻辑删除和命令 JOIN 上限。
+- [x] **SC06 保存结果**（0 + 65 = 65 行） [结果测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresSaveResultConfigTest.java) 通过数据库触发器和继承模型验证默认 RETURNING、保存后读全字段与类型变更。命令覆盖不修改客户端默认值。
+- [x] **SC07 SQL 日志**（8 + 77 = 85 行） [日志测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SqlLoggingConfigTest.java) 同时核对四项日志设置、自定义格式化器、调用点及传给执行器的实际 SQL、类型化 NULL 与绑定参数。
+- [x] **SC08 Spring 候选查找**（48 + 51 = 99 行） [SqlClientBeans](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/SqlClientBeans.java) 按 Spring 候选规则选择单值，按顺序和实例身份收集集合。共用[上下文夹具](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SpringClientTestSupport.java)，歧义、父子容器、代理和别名分别由 SC02、SC10、SC12、SC13 验证。
+- [x] **SC09a 元数据和标量**（0 + 14 = 14 行） [默认扫描](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/JimmerReactiveAutoConfigurationTest.java) 通过 Spring 解析表、列和 schema 占位符。策略 Bean 与属性级标量读写分别由 SC02、SC12 验证。
+- [x] **SC09b 可选 JSON 依赖**（89 + 72 = 161 行） [JacksonCodecs](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/JacksonCodecs.java) 共用 Quarkus 的 Mapper 适配逻辑。[JSONB 读写](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresJsonConfigTest.java) 覆盖显式编解码器优先级、两代 Jackson 和延迟探测。独立消费端另验缺少 Databind。
+- [x] **SC10a 共享 Provider 装配**（127 + 0 = 127 行） 抽取 [ReactiveStrategyProviders](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/di/ReactiveStrategyProviders.java)。复用三种 Provider 的优先级和默认实例化逻辑，Quarkus 保留按数据源和 CDI 限定符查找。
+- [x] **SC10b Spring 策略查找**（54 + 53 = 107 行） [Spring Provider](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerProviderBeans.java) 支持按类型和名称查找。具体类不能直接命中 JDK 代理时核对代理目标。复用 Vert.x 已有主键和逻辑删除值模型。
+- [x] **SC10c 代理与生成器校验**（15 + 103 = 118 行） [GeneratorManager](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/GeneratorManager.java) 使用 `AopProxyProvider` 校验泛型。[真库测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresGeneratorProviderTest.java) 验证主键实际值、两次代理拦截、逻辑删除值、自定义 Provider 及缺失引用名。
+- [x] **SC11a 解析器与事务**（0 + 133 = 133 行） 将 [ResolverNode](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-model/src/main/java/org/babyfish/jimmer/sql/model/provider/ResolverNode.java) 迁到共享测试模型。[解析器测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresResolverProviderTest.java) 用按类和名称解析的策略读取同一 Spring 事务内的新行。
+- [x] **SC11b 解析器生命周期**（0 + 64 = 64 行） [作用域测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/ResolverScopeTest.java) 覆盖重叠 ID 的递归保护、取消后不再发 SQL 和回调客户端失效。
+- [x] **SC12 过滤器和保存回调**（8 + 103 = 111 行） [扩展点测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresExtensionBeansTest.java) 验证重复注册同一标量 Bean、写入和条件参数转换、过滤器、草稿预处理、拦截器和异常翻译的 Spring AOP 调用。
+- [x] **SC13a 定制与初始化**（15 + 96 = 111 行） [生命周期测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/ClientLifecycleTest.java) 对照父子容器排序、同名覆盖、别名、定制器先于初始化器，以及子容器初始化失败时父容器仍持有连接池。
+- [x] **SC13b 工厂与缓存**（14 + 55 = 69 行） [缓存测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresCacheFactoryTest.java) 验证实际使用注入的缓存，事务内绕过缓存并与 `DatabaseClient` 共享事务。定制器不能把查询改派给单独的从库。事务缓存开关只接入应用已有的操作器。
+
+**SC 验收**　JDK 21、PostgreSQL 17.12 下清理 Vert.x 和 Kotlin 测试输出，强制重跑全仓 `check`，1,026 项通过，零失败、零跳过。starter 104 项。[独立应用](SPRING-BOOT-DESIGN.md#独立消费验证)覆盖缺少 Databind、只有 Jackson 2、只有 Jackson 3 三种运行时类路径。starter 在无数据库环境执行 49 项，另有 55 项需要 PostgreSQL。
 
 ## RK · ReactorKSqlClient 与协程
 
@@ -148,11 +158,11 @@
 
 依赖 SC，Kotlin 和 Native 验收另依赖 RK。先对照现有 Quarkus 的启动顺序和事件时点。
 
-- [ ] **SX01 事件**（55 + 65 = 120 行） 绑定 `trigger-type`，验证实体和关联事件、监听器抛错、回滚与提交后监听。
+- [ ] **SX01 事件**（55 + 65 = 120 行） 沿用 SC 的 `trigger-type` 设置，接入 Spring 事件分发，验证实体和关联事件、监听器抛错、回滚与提交后监听。
 - [ ] **SX02 数据库元数据**（55 + 60 = 115 行） 复用纯校验规则，用 R2DBC 获取 PG 元数据，检查 schema、表、列和外键。
 - [ ] **SX03 启动校验**（40 + 65 = 105 行） NONE 零借用，WARNING 汇总，ERROR 清理后阻止启动。校验先于缓存初始化。
-- [ ] **SX04 查询缓存**（50 + 60 = 110 行） 从 Spring 注入缓存工厂和放弃回调。验证事务、显式连接、租户和派生查询的缓存边界。
-- [ ] **SX05 事务失效**（45 + 70 = 115 行） 绑定事务缓存开关并复用 `ReactiveTransactionCacheOperator`，核对初始化、提交可见、回滚不可见和可空日志列。
+- [ ] **SX04 查询缓存**（50 + 60 = 110 行） 沿用 SC13 的缓存工厂和放弃回调，补齐显式连接、租户、派生查询和缓存回填的行为测试。
+- [ ] **SX05 事务失效**（45 + 70 = 115 行） 在 SC13 的开关和应用 Bean 退让规则上自动创建 `ReactiveTransactionCacheOperator`，核对初始化、提交可见、回滚不可见和可空日志列。
 - [ ] **SX06 消费与停机**（50 + 65 = 115 行） 绑定批次大小和间隔，在 Spring 独立事务中消费，验证失败重试、无重入和关闭等待。
 - [ ] **SX07 Java WebFlux**（40 + 75 = 115 行） 在独立应用加入 WebFlux 和驱动，APT 生成 Book。用 `WebTestClient` 验证查询、404、保存与失败回滚。确认无 JDBC 和 Quarkus 依赖。
 - [ ] **SX08 Kotlin WebFlux**（35 + 70 = 105 行） 独立 KSP 应用复用同样的业务请求，核对 Kotlin DSL、序列化和挂起事务。
@@ -161,7 +171,7 @@
 
 ## 运行本轮测试
 
-沿用[一次性 PostgreSQL 的启动和清理脚本](QUARKUS-TASKS.md#postgresql-真库测试)，配置 `JIMMER_TEST_PG_URI` 和可选的 `JIMMER_TEST_PG_PASSWORD` 后执行以下命令。未配置 URI 且没有 `-PrequirePostgres` 时，可运行离线上下文、可控连接及更新数测试。R2DBC 的 31 项和 starter 的 36 项真库用例会跳过。测试账号需要能创建临时表和测试 schema。
+沿用[一次性 PostgreSQL 的启动和清理脚本](QUARKUS-TASKS.md#postgresql-真库测试)，配置 `JIMMER_TEST_PG_URI` 和可选的 `JIMMER_TEST_PG_PASSWORD` 后执行以下命令。未配置 URI 且没有 `-PrequirePostgres` 时，可运行离线上下文、可控连接及更新数测试。R2DBC 的 31 项和 starter 的 55 项真库用例会跳过。测试账号需要能创建临时表和测试 schema。
 
 ```sh
 ./gradlew :jimmer-reactive-sql:test :jimmer-reactive-vertx:test :jimmer-reactive-r2dbc:test :jimmer-reactive-spring-boot-starter:test -PrequirePostgres

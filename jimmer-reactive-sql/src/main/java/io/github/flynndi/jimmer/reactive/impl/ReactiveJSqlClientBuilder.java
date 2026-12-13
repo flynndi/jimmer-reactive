@@ -712,6 +712,7 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
         final int defaultListBatchSize;
         final boolean inListPaddingEnabled;
         final boolean expandedInListPaddingEnabled;
+        final AopProxyProvider aopProxyProvider;
         final ReactiveUserIdGeneratorProvider userIdGeneratorProvider;
         final Map<Class<?>, IdGenerator> idGeneratorMap;
         final ReactiveLogicalDeletedValueGeneratorProvider logicalDeletedValueGeneratorProvider;
@@ -775,7 +776,7 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             dissociationLogicalDeleteEnabled = builder.dissociationLogicalDeleteEnabled;
             maxCommandJoinCount = builder.maxCommandJoinCount;
             idOnlyTargetCheckingLevel = builder.idOnlyTargetCheckingLevel;
-            var aopProxyProvider = builder.aopProxyProvider;
+            aopProxyProvider = builder.aopProxyProvider;
             draftPreProcessors = builder.draftPreProcessors.isEmpty() ? null :
                     new DraftPreProcessorManager(builder.draftPreProcessors, aopProxyProvider);
             draftInterceptors = builder.draftInterceptors.isEmpty() ? null :

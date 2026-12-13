@@ -1,5 +1,6 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime;
 
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveSqlClientConfig;
 import io.quarkus.runtime.annotations.ConfigGroup;
 import io.smallrye.config.WithDefault;
 import org.babyfish.jimmer.sql.EnumType;
@@ -12,7 +13,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 
 @ConfigGroup
-public interface JimmerDataSourceRuntimeConfig {
+public interface JimmerDataSourceRuntimeConfig extends ReactiveSqlClientConfig {
 
     /** Whether the Jimmer client for this data source is active. */
     @WithDefault("true")

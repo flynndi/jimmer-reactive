@@ -632,7 +632,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
                     rootClient.filterManager, options.cacheFactory, options.cacheCallbacks);
             generators = new GeneratorManager(
                     metadataStrategy, rootClient, options.idGeneratorMap,
-                    options.userIdGeneratorProvider, options.logicalDeletedValueGeneratorProvider
+                    options.userIdGeneratorProvider, options.logicalDeletedValueGeneratorProvider, options.aopProxyProvider
             );
         }
     }

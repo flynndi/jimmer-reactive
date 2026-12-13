@@ -1,4 +1,4 @@
-package io.github.flynndi.jimmer.reactive.vertx.model.save;
+package org.babyfish.jimmer.sql.model.wild;
 
 import org.babyfish.jimmer.sql.Entity;
 import org.babyfish.jimmer.sql.Id;

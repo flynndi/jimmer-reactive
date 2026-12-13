@@ -1,4 +1,4 @@
-package io.github.flynndi.jimmer.reactive.vertx.model;
+package org.babyfish.jimmer.sql.model.provider;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;

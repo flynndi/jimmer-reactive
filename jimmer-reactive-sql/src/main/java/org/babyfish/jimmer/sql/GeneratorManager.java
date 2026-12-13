@@ -13,6 +13,7 @@ import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.LogicalDeletedInfo;
 import org.babyfish.jimmer.meta.ModelException;
 import org.babyfish.jimmer.meta.TargetLevel;
+import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.meta.*;
 import org.babyfish.jimmer.sql.meta.impl.IdGenerators;
 import org.babyfish.jimmer.sql.meta.impl.LogicalDeletedValueGenerators;
@@ -37,6 +38,7 @@ public final class GeneratorManager implements GeneratorContext {
             new PropCache<>(this::createLogicalDeletedValueGenerator, true);
 
     private final ReactiveJSqlClient client;
+    private final AopProxyProvider aop;
     private final Map<Class<?>, IdGenerator> idGeneratorMap;
     private final ReactiveUserIdGeneratorProvider userIdProvider;
     private final ReactiveLogicalDeletedValueGeneratorProvider logicalDeletedProvider;
@@ -44,9 +46,11 @@ public final class GeneratorManager implements GeneratorContext {
     public GeneratorManager(MetadataStrategy metadataStrategy, ReactiveJSqlClient client,
                             Map<Class<?>, IdGenerator> idGeneratorMap,
                             ReactiveUserIdGeneratorProvider userIdProvider,
-                            ReactiveLogicalDeletedValueGeneratorProvider logicalDeletedProvider) {
+                            ReactiveLogicalDeletedValueGeneratorProvider logicalDeletedProvider,
+                            AopProxyProvider aop) {
         this.metadataStrategy = metadataStrategy;
         this.client = client;
+        this.aop = aop;
         this.idGeneratorMap = idGeneratorMap;
         this.userIdProvider = userIdProvider;
         this.logicalDeletedProvider = logicalDeletedProvider;
@@ -141,7 +145,9 @@ public final class GeneratorManager implements GeneratorContext {
         } catch (Exception ex) {
             throw new ModelException("Cannot resolve generator '" + ref + "' for " + prop, ex);
         }
-        new GenericValidator(prop, annotation, generator.getClass(), generatorInterface)
+        // A JDK proxy erases the type argument. Validate its target, but keep invoking the proxy.
+        var type = Objects.requireNonNullElse(aop.getTargetClass(generator), generator.getClass());
+        new GenericValidator(prop, annotation, type, generatorInterface)
                 .expect(0, valueType).validate();
         return generator;
     }

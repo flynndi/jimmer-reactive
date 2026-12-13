@@ -1,11 +1,11 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.vertx.model.save.DissociationChild;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.DissociationParent;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.DissociationParentDraft;
 import io.vertx.sqlclient.SqlConnection;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.babyfish.jimmer.sql.model.wild.DissociationChild;
+import org.babyfish.jimmer.sql.model.wild.DissociationParent;
+import org.babyfish.jimmer.sql.model.wild.DissociationParentDraft;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 

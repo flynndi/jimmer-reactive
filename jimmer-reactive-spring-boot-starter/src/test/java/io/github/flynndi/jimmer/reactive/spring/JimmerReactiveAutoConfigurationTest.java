@@ -7,6 +7,7 @@ import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.ConnectionFactoryMetadata;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.pg.JsonWrapper;
+import org.babyfish.jimmer.sql.model.placeholders.PlayerTable;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -33,10 +34,23 @@ class JimmerReactiveAutoConfigurationTest {
     void scansSerializedPropertiesWithoutAnEntityManagerBean() {
         try (var context = new AnnotationConfigApplicationContext()) {
             context.registerBean(ConnectionFactory.class, () -> selected);
+            // The APT test JAR also contains Player, whose mappings use Spring placeholders.
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("mappings", Map.of(
+                    "schema", "sports", "tables.player", "players",
+                    "columns.player.name", "display_name", "columns.player.teamId", "team_id"
+            )));
             context.register(ScanningApplication.class);
             context.refresh();
             assertTrue(context.getBeansOfType(EntityManager.class).isEmpty());
             var client = context.getBean(ReactorJSqlClient.class);
+            var connection = new RecordingConnection();
+            connection.reply("Alice");
+            var player = PlayerTable.$;
+            StepVerifier.create(client.withConnection(connection, bound ->
+                    bound.createQuery(player).select(player.name()).fetchOne())).expectNext("Alice").verifyComplete();
+            var statement = connection.statements.getFirst();
+            assertTrue(statement.contains("sports.players"), statement);
+            assertTrue(statement.contains("display_name"), statement);
             StepVerifier.create(client.findById(JsonWrapper.class, 1L)).expectErrorSatisfies(error ->
                     assertSame(selected.failure, NestedExceptionUtils.getMostSpecificCause(error))).verify();
         }

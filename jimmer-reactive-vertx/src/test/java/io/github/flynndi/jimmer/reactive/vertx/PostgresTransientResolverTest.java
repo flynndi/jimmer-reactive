@@ -3,7 +3,7 @@ package io.github.flynndi.jimmer.reactive.vertx;
 import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
 
 import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.vertx.model.*;
+import org.babyfish.jimmer.sql.model.provider.*;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;

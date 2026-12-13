@@ -2,16 +2,12 @@ package io.github.flynndi.jimmer.reactive.quarkus.runtime.di;
 
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.runtime.JacksonCodecs;
 import io.quarkus.arc.All;
 import jakarta.annotation.Priority;
 import jakarta.enterprise.util.TypeLiteral;
 import jakarta.inject.Inject;
-import org.babyfish.jimmer.jackson.codec.ImmutableModuleCustomization;
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
-import org.babyfish.jimmer.jackson.v2.ImmutableModuleV2;
-import org.babyfish.jimmer.jackson.v2.JsonCodecV2;
-import org.babyfish.jimmer.jackson.v3.ImmutableModuleV3;
-import org.babyfish.jimmer.jackson.v3.JsonCodecV3;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 import org.jspecify.annotations.Nullable;
 
@@ -46,12 +42,7 @@ public final class JimmerExecutionBeans {
     public static final class Jackson3 implements Mapper {
         @Override
         public @Nullable JsonCodec<?> codec(SqlClientBeans beans) {
-            var mapper = beans.optional(tools.jackson.databind.json.JsonMapper.class);
-            if (mapper == null) return null;
-            var codec = new JsonCodecV3(mapper);
-            boolean registered = mapper.registeredModules().stream()
-                    .anyMatch(m -> ImmutableModuleV3.MODULE_ID.equals(m.getRegistrationId()));
-            return registered ? codec : codec.withCustomizations(new ImmutableModuleCustomization());
+            return JacksonCodecs.V3.from(beans.optional(tools.jackson.databind.json.JsonMapper.class));
         }
     }
 
@@ -59,11 +50,7 @@ public final class JimmerExecutionBeans {
     public static final class Jackson2 implements Mapper {
         @Override
         public @Nullable JsonCodec<?> codec(SqlClientBeans beans) {
-            var mapper = beans.optional(com.fasterxml.jackson.databind.ObjectMapper.class);
-            if (mapper == null) return null;
-            var codec = new JsonCodecV2(mapper);
-            return mapper.getRegisteredModuleIds().contains(ImmutableModuleV2.MODULE_ID)
-                    ? codec : codec.withCustomizations(new ImmutableModuleCustomization());
+            return JacksonCodecs.V2.from(beans.optional(com.fasterxml.jackson.databind.ObjectMapper.class));
         }
     }
 }

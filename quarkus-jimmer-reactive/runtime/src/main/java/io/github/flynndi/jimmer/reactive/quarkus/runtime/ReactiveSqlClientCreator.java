@@ -9,6 +9,7 @@ import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerMetadataBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerProviderBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.SqlClientBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.event.QuarkusEventDispatcher;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveSqlClientConfig;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.arc.ActiveResult;
 import io.quarkus.arc.Arc;
@@ -21,7 +22,6 @@ import io.vertx.sqlclient.Pool;
 import jakarta.enterprise.util.TypeLiteral;
 import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
 import org.babyfish.jimmer.sql.meta.DefaultDatabaseSchemaStrategy;
-import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 
 import java.util.function.Consumer;
 
@@ -90,28 +90,12 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
     }
 
     static void configure(ReactiveJSqlClient.Builder builder, JimmerDataSourceRuntimeConfig config) {
-        builder.setDefaultReferenceFetchType(config.defaultReferenceFetchType())
-                .setDefaultEnumStrategy(config.defaultEnumStrategy())
-                .setForeignKeyEnabledByDefault(config.isForeignKeyEnabledByDefault())
-                .setReverseSortOptimizationEnabled(config.reverseSortOptimizationEnabled())
-                .setDefaultDissociateActionCheckable(config.defaultDissociationActionCheckable())
-                .setIdOnlyTargetCheckingLevel(config.idOnlyTargetCheckingLevel())
-                .setTargetTransferable(config.targetTransferable())
-                .setDissociationLogicalDeleteEnabled(config.dissociationLogicalDeleteEnabled())
-                .setMaxCommandJoinCount(config.maxCommandJoinCount())
-                .setSqlLoggingEnabled(config.showSql())
-                .setInListPaddingEnabled(config.inListPaddingEnabled())
-                .setExpandedInListPaddingEnabled(config.expandedInListPaddingEnabled())
-                .setMutationTransactionRequired(config.mutationTransactionRequired())
-                .setConstraintViolationTranslatable(config.constraintViolationTranslatable());
+        ReactiveSqlClientConfig.configure(builder, config);
         config.maxJoinFetchDepth().ifPresent(builder::setMaxJoinFetchDepth);
         config.defaultBatchSize().ifPresent(builder::setDefaultBatchSize);
         config.defaultListBatchSize().ifPresent(builder::setDefaultListBatchSize);
         config.offsetOptimizingThreshold().ifPresent(builder::setOffsetOptimizingThreshold);
         config.defaultSchema().ifPresent(schema -> builder.setDatabaseSchemaStrategy(new DefaultDatabaseSchemaStrategy(schema)));
         config.executorContextPrefixes().ifPresent(builder::setExecutorContextPrefixes);
-        if (config.prettySql()) {
-            builder.setSqlFormatter(config.inlineSqlVariables() ? SqlFormatter.INLINE_PRETTY : SqlFormatter.PRETTY);
-        }
     }
 }

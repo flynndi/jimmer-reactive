@@ -1,13 +1,13 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime.di;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveSqlClientConfig;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerConfigValidator;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerDataSourceRuntimeConfig;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.meta.QuarkusMetaStringResolver;
 import io.github.flynndi.jimmer.reactive.vertx.VertxPostgresDialect;
 import io.quarkus.runtime.configuration.ConfigurationException;
 import org.babyfish.jimmer.sql.dialect.Dialect;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.meta.DatabaseNamingStrategy;
 import org.babyfish.jimmer.sql.meta.DatabaseSchemaStrategy;
 import org.babyfish.jimmer.sql.meta.MetaStringResolver;
@@ -40,19 +40,13 @@ public final class JimmerMetadataBeans {
     }
 
     private static Dialect dialect(SqlClientBeans beans, JimmerDataSourceRuntimeConfig config) {
-        var configured = config.dialect();
-        if (configured.isEmpty()) {
-            return Objects.requireNonNullElseGet(beans.optional(Dialect.class), VertxPostgresDialect::new);
-        }
-        if (PostgresDialect.class.getName().equals(configured.get())) {
-            return new VertxPostgresDialect();
-        }
+        var configured = config.dialect().orElse(null);
         try {
-            return Class.forName(configured.get(), false, Thread.currentThread().getContextClassLoader())
-                    .asSubclass(Dialect.class).getConstructor().newInstance();
+            return ReactiveSqlClientConfig.resolveDialect(configured, Thread.currentThread().getContextClassLoader(),
+                    () -> beans.optional(Dialect.class), VertxPostgresDialect::new);
         } catch (ReflectiveOperationException | ClassCastException | LinkageError ex) {
             var key = JimmerConfigValidator.property(beans.dataSourceName(), "dialect");
-            throw new ConfigurationException(key + " cannot instantiate " + configured.get(), ex, Set.of(key));
+            throw new ConfigurationException(key + " cannot instantiate " + configured, ex, Set.of(key));
         }
     }
 }
