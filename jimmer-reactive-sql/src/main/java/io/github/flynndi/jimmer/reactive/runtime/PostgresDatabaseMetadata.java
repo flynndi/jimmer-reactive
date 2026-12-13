@@ -1,11 +1,10 @@
-package io.github.flynndi.jimmer.reactive.vertx;
+package io.github.flynndi.jimmer.reactive.runtime;
 
-import io.vertx.core.Future;
-import io.vertx.sqlclient.Row;
-import io.vertx.sqlclient.SqlConnection;
-import io.vertx.sqlclient.Tuple;
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 /** One catalog snapshot for every mapped relation on the caller's PostgreSQL connection. */
 final class PostgresDatabaseMetadata {
@@ -14,9 +13,9 @@ final class PostgresDatabaseMetadata {
     // Pair each local FK column with the referenced column at the same constraint position.
     private static final String METADATA = """
             select x.mapping, t.oid::bigint, pg_catalog.format('%I.%I', n.nspname, t.relname),
-                   a.attname, not (a.attnotnull or (typ.typtype = 'd' and typ.typnotnull)),
-                   k.contype::text, k.conname, k.confrelid::bigint,
-                   k.confrelid::regclass::text, target.attname
+                   a.attname::text, not (a.attnotnull or (typ.typtype = 'd' and typ.typnotnull)),
+                   k.contype::text, k.conname::text, k.confrelid::bigint,
+                   k.confrelid::regclass::text, target.attname::text
             from pg_catalog.unnest($1::text[]) x(mapping)
             join pg_catalog.pg_class t on t.oid = pg_catalog.to_regclass(x.mapping)
                                       and t.relkind in ('r', 'p', 'f', 'v', 'm')
@@ -31,21 +30,22 @@ final class PostgresDatabaseMetadata {
 
     private PostgresDatabaseMetadata() {}
 
-    static Future<Map<String, Table>> read(SqlConnection connection, Set<String> names) {
-        if (names.isEmpty()) return Future.succeededFuture(Map.of());
-        return connection.preparedQuery(METADATA).execute(Tuple.of((Object) names.toArray(String[]::new))).map(rows -> {
+    static CompletionStage<Map<String, Table>> read(ReactiveConnection connection, Set<String> names) {
+        if (names.isEmpty()) return CompletableFuture.completedFuture(Map.of());
+        return connection.select(METADATA, List.of((Object) names.toArray(String[]::new))).thenApply(result -> {
             Map<String, Table> tables = new HashMap<>();
-            for (Row row : rows) {
-                var table = tables.computeIfAbsent(row.getString(0), key -> new Table(row.getLong(1), row.getString(2)));
-                String column = row.getString(3);
+            for (var row : result.rows()) {
+                var table = tables.computeIfAbsent((String) row.get(0),
+                        key -> new Table((Long) row.get(1), (String) row.get(2)));
+                String column = (String) row.get(3);
                 if (column == null) continue;
-                table.columns.put(column, row.getBoolean(4));
-                if ("p".equals(row.getString(5))) {
+                table.columns.put(column, (Boolean) row.get(4));
+                if ("p".equals(row.get(5))) {
                     table.primaryKey.add(column);
-                } else if ("f".equals(row.getString(5))) {
-                    var fk = table.foreignKeys.computeIfAbsent(row.getString(6),
-                            key -> new ForeignKey(key, row.getLong(7), row.getString(8), new LinkedHashMap<>()));
-                    fk.columns.put(column, row.getString(9));
+                } else if ("f".equals(row.get(5))) {
+                    var fk = table.foreignKeys.computeIfAbsent((String) row.get(6),
+                            key -> new ForeignKey(key, (Long) row.get(7), (String) row.get(8), new LinkedHashMap<>()));
+                    fk.columns.put(column, (String) row.get(9));
                 }
             }
             return tables;

@@ -1,6 +1,8 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
 import io.github.flynndi.jimmer.reactive.*;
+import org.babyfish.jimmer.sql.event.*;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
@@ -12,6 +14,22 @@ import java.util.function.Function;
  * Only the execution for this invocation is derived. Never mutate the prepared statement.
  */
 public final class ReactiveStatements {
+
+    /** For frameworks whose event publisher needs the transaction of the current subscription. */
+    @FunctionalInterface
+    public interface ScopedListener extends EntityListener<Object>, AssociationListener {
+        void onChange(@Nullable ReactiveConnectionManager manager, DatabaseEvent event);
+
+        @Override
+        default void onChange(EntityEvent<Object> event) {
+            onChange(null, event);
+        }
+
+        @Override
+        default void onChange(AssociationEvent event) {
+            onChange(null, event);
+        }
+    }
 
     private final ReactiveConnectionManager manager;
 

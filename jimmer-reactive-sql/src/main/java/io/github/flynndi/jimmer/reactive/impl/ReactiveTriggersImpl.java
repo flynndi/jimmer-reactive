@@ -1,12 +1,14 @@
 // Jimmer Reactive: Adapt TriggersImpl's entity, foreign-key and middle-table notifications.
 package io.github.flynndi.jimmer.reactive.impl;
 
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.event.AssociationEvent;
 import org.babyfish.jimmer.sql.event.AssociationListener;
+import org.babyfish.jimmer.sql.event.DatabaseEvent;
 import org.babyfish.jimmer.sql.event.EntityEvent;
 import org.babyfish.jimmer.sql.event.EntityListener;
 import org.jspecify.annotations.Nullable;
@@ -14,27 +16,34 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 
 final class ReactiveTriggersImpl implements ReactiveTriggers {
 
     private record Registration<K, L>(K key, L listener) {}
 
     private final boolean transaction;
+    private final @Nullable ReactiveConnectionManager manager;
     private final List<Registration<ImmutableType, EntityListener<?>>> entities;
     private final List<Registration<ImmutableProp, AssociationListener>> associations;
     private final @Nullable BiConsumer<ImmutableProp, Object> cacheKeys;
 
     ReactiveTriggersImpl(boolean transaction) {
         this.transaction = transaction;
+        manager = null;
         entities = new CopyOnWriteArrayList<>();
         associations = new CopyOnWriteArrayList<>();
         cacheKeys = null;
     }
 
-    // Only the current command sees this collector. Never register it on the shared client.
+    // Share listener registrations, never the transaction scope or a mutation's cache collector.
     ReactiveTriggersImpl(ReactiveTriggersImpl source, BiConsumer<ImmutableProp, Object> cacheKeys) {
+        this(source, source.manager, cacheKeys);
+    }
+
+    ReactiveTriggersImpl(ReactiveTriggersImpl source, @Nullable ReactiveConnectionManager manager,
+                         @Nullable BiConsumer<ImmutableProp, Object> cacheKeys) {
         transaction = source.transaction;
+        this.manager = manager;
         entities = source.entities;
         associations = source.associations;
         this.cacheKeys = cacheKeys;
@@ -112,7 +121,7 @@ final class ReactiveTriggersImpl implements ReactiveTriggers {
         var delivery = new Delivery();
         for (var registration : entities) {
             if (registration.key == null || event.getAffectedTypes().stream().anyMatch(registration.key::isAssignableFrom)) {
-                delivery.notify(((EntityListener<ImmutableSpi>) registration.listener)::onChange, event);
+                delivery.notify((EntityListener<ImmutableSpi>) registration.listener, event, EntityListener::onChange);
             }
         }
         if (cacheKeys != null || !associations.isEmpty()) {
@@ -168,14 +177,18 @@ final class ReactiveTriggersImpl implements ReactiveTriggers {
             for (var registration : associations) {
                 if (registration.key == null || registration.key.equals(prop)) {
                     if (event == null) event = new AssociationEvent(prop, source, oldId, newId, reason);
-                    notify(registration.listener::onChange, event);
+                    notify(registration.listener, event, AssociationListener::onChange);
                 }
             }
         }
 
-        <E> void notify(Consumer<E> listener, E event) {
+        <L, E extends DatabaseEvent> void notify(L listener, E event, BiConsumer<L, E> callback) {
             try {
-                listener.accept(event);
+                if (manager != null && listener instanceof ReactiveStatements.ScopedListener scoped) {
+                    scoped.onChange(manager, event);
+                } else {
+                    callback.accept(listener, event);
+                }
             } catch (RuntimeException | Error ex) {
                 if (failure == null) failure = ex;
             }

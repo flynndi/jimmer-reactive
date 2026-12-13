@@ -5,6 +5,7 @@ jackson3 = "3.0.3"
 jacksonAnnotations = "2.21"
 javaxValidation = "2.0.1.Final"
 jetbrainsAnnotations = "24.0.0"
+graalvmNative = "1.1.21"
 jimmer = "0.12.6"
 junit = "5.13.4"
 kotlin = "2.1.20"
@@ -60,6 +61,8 @@ slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
 spring-boot-configuration-processor = { module = "org.springframework.boot:spring-boot-configuration-processor", version.ref = "springBoot" }
 spring-boot-starter-r2dbc = { module = "org.springframework.boot:spring-boot-starter-r2dbc" }
+spring-boot-starter-webflux = { module = "org.springframework.boot:spring-boot-starter-webflux" }
+spring-test = { module = "org.springframework:spring-test" }
 vertx-pg-client = { module = "io.vertx:vertx-pg-client", version.ref = "vertx" }
 vertx-sql-client = { module = "io.vertx:vertx-sql-client", version.ref = "vertx" }
 
@@ -67,6 +70,8 @@ vertx-sql-client = { module = "io.vertx:vertx-sql-client", version.ref = "vertx"
 jackson = ["jackson-annotations", "jackson3-databind", "jackson2-databind"]
 
 [plugins]
+graalvm-native = { id = "org.graalvm.buildtools.native", version.ref = "graalvmNative" }
+spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 quarkus-application = { id = "io.quarkus", version.ref = "quarkus" }

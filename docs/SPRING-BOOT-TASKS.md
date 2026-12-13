@@ -4,7 +4,7 @@
 
 **每轮第一项检查是[最大限度复用已有基础设施](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施)。** 开工前对照 Quarkus、Vert.x、SQL 核心与上游 Jimmer 的同一调用链。优先直接复用，其次共享纯逻辑。无法复用或有更好的设计时，先提出具体差异、取舍与验证方法。评审记录须列出复用的实现、必要新增和回归证据。
 
-**SP、RD、ST、RP、RJ、SC、RK 已完成，下一步从 SX01 开始。** 两个 Reactor 客户端共用 Spring 选出的一个 `ConnectionFactory`。数据库结构校验、自动初始化和消费事务缓存日志分别在 SX02–03、SX05–06 实施。
+**SP 至 SX 已完成。** Java 与 Kotlin 客户端共用 Spring 选出的 `ConnectionFactory`。见[启动、事件和事务缓存](SPRING-BOOT-DESIGN.md#事件与启动顺序)及[消费端验收](SPRING-BOOT-DESIGN.md#webflux-应用与消费验证)。
 
 勾选项附有可检查的测试或实验记录。每项括号是实现与构建配置行数 + 测试与夹具行数，按[通用评审预算规则](QUARKUS-TASKS.md#如何控制每次-review-的大小)计算。每项独立可编译，先测内部路径再公开能力。超过 180 行先拆分。每次附上游复用点、必要差异和实测结果。涉及 PostgreSQL 的任务不能用跳过测试或仅编译通过代替。
 
@@ -163,24 +163,37 @@
 
 ## SX · 事件、缓存和验收
 
-依赖 SC，Kotlin 和 Native 验收另依赖 RK。先对照现有 Quarkus 的启动顺序和事件时点。
+沿用 Quarkus 的启动顺序和事件时点。校验规则、缓存投递与测试夹具放在共享模块，Spring 只处理订阅上下文、Bean 生命周期、事务和 AOT。以下按评审范围分组，涉及既有文件的移动按新增与删除双计。
 
-- [ ] **SX01 事件**（55 + 65 = 120 行） 沿用 SC 的 `trigger-type` 设置，接入 Spring 事件分发，验证实体和关联事件、监听器抛错、回滚与提交后监听。
-- [ ] **SX02 数据库元数据**（55 + 60 = 115 行） 复用纯校验规则，用 R2DBC 获取 PG 元数据，检查 schema、表、列和外键。
-- [ ] **SX03 启动校验**（40 + 65 = 105 行） NONE 零借用，WARNING 汇总，ERROR 清理后阻止启动。校验先于缓存初始化。
-- [ ] **SX04 查询缓存**（50 + 60 = 110 行） 沿用 SC13 的缓存工厂和放弃回调，补齐显式连接、租户、派生查询和缓存回填的行为测试。
-- [ ] **SX05 事务失效**（45 + 70 = 115 行） 在 SC13 的开关和应用 Bean 退让规则上自动创建 `ReactiveTransactionCacheOperator`，核对初始化、提交可见、回滚不可见和可空日志列。
-- [ ] **SX06 消费与停机**（50 + 65 = 115 行） 绑定批次大小和间隔，在 Spring 独立事务中消费，验证失败重试、无重入和关闭等待。
-- [ ] **SX07 Java WebFlux**（40 + 75 = 115 行） 在独立应用加入 WebFlux 和驱动，APT 生成 Book。用 `WebTestClient` 验证查询、404、保存与失败回滚。确认无 JDBC 和 Quarkus 依赖。
-- [ ] **SX08 Kotlin WebFlux**（35 + 70 = 105 行） 独立 KSP 应用复用同样的业务请求，核对 Kotlin DSL、序列化和挂起事务。
-- [ ] **SX09 AOT 与 Native**（45 + 65 = 110 行） 核对 Java 模式可选类型隔离和运行提示，再执行原生程序的真实 PG 查询。Kotlin 原生验收另列结果，不能用 AOT 编译通过代替。
-- [ ] **SX10 消费端与发布检查**（30 + 65 = 95 行） 用独立 Gradle 和 Maven 示例验证 starter 依赖、BOM、驱动选择和类来源。复跑原 Java、Kotlin、Vert.x、Quarkus 真库回归。
+- [x] **SX01a 订阅中的事件来源**（70 + 0 = 70 行） [触发器](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveTriggersImpl.java) 共享 Jimmer 监听器注册表。每次订阅只绑定当前连接管理器，复用 Spring 的事务上下文，核心无 Spring 依赖。
+- [x] **SX01b Spring 事件**（82 + 0 = 82 行） [SpringEventDispatcher](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/SpringEventDispatcher.java) 按 `trigger-type` 和监听器泛型注册。保留实体与关联事件类型，复用 Spring 的阶段监听。
+- [x] **SX01c 事件时点**（0 + 121 = 121 行） [真库事件测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresSpringEventTest.java) 验证重订阅、监听器异常、提交和回滚后通知、关联事件与外部变更。
+- [x] **SX02a 元数据**（138 + 0 = 138 行） 将 [PostgreSQL 目录查询](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresDatabaseMetadata.java) 从 Vert.x 移到 SQL，沿用一次快照与列顺序，改用 `ReactiveConnection`。
+- [x] **SX02b 映射与主表**（170 + 0 = 170 行） 将原校验器的实体枚举、映射名称、主表和主键检查移入 [PostgresDatabaseValidator](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresDatabaseValidator.java)。移动的行按新增和删除双计。
+- [x] **SX02c 列与关联**（145 + 0 = 145 行） 共用空值、中间表、组合外键、目标列和忽略规则。继续汇总为上游 `DatabaseValidationException`。
+- [x] **SX02d 两个驱动**（80 + 67 = 147 行） [Vert.x 入口](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveDatabaseValidators.java) 保留 `Future` 和直接异常。复跑原驱动用例，[R2DBC](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/PostgresDatabaseValidationTest.java) 覆盖当前事务的 schema、外键和连接归属。
+- [x] **SX03 启动校验**（25 + 116 = 141 行） 复用 Boot 初始化顺序。[单连接池](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresDatabaseValidationTest.java) 验证 NONE 零借用、WARNING 汇总后初始化缓存、ERROR 释放连接并阻止建表。
+- [x] **SX04a 共用缓存夹具**（1 + 127 = 128 行） 把 Vert.x 原有的 [TestCache](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/TestCache.java) 移入 SQL 测试夹具，供两边使用。保留原有版本检查与失效行为。
+- [x] **SX04b 查询缓存**（0 + 91 = 91 行） [Spring 缓存测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresCacheFactoryTest.java) 覆盖租户、派生过滤视图、回填、事务和显式连接绕过缓存、放弃原因。
+- [x] **SX05a 失效目标**（83 + 0 = 83 行） 抽取 [TransactionCacheTargets](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/TransactionCacheTargets.java)。Quarkus 与 Spring 共用本地失效和外部投递顺序，保留各自的 Bean 解析。
+- [x] **SX05b 自动装配**（66 + 12 = 78 行） [自动配置](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerReactiveAutoConfiguration.java) 复用现有 JSON 策略与 `ReactiveTransactionCacheOperator`。验证应用自管时退让、缺少失效目标时启动失败。
+- [x] **SX05c 事务失效**（0 + 146 = 146 行） [真库测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresTransactionCacheTest.java) 覆盖按键失效、可空日志列、提交可见、回滚不可见、独立消费与失败重试。投递尚未结束时取消手动订阅，对比外层事务前后的 PostgreSQL 事务 ID。
+- [x] **SX06 消费与停机**（92 + 72 = 164 行） [ReactorCacheFlusher](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/cache/ReactorCacheFlusher.java) 沿用 Quarkus 的批次和完成后调度策略。用 Spring 独立事务验证定时重试、无重入、订阅取消和停机等待。
+- [x] **SX07 Java WebFlux**（91 + 59 = 150 行） [Java 应用](../jimmer-reactive-spring-boot-starter-integration-tests-java) 独立运行 APT，真实 HTTP 验证 404、保存、读回、失败回滚、依赖隔离和数据库最终状态。
+- [x] **SX08 Kotlin WebFlux**（94 + 0 = 94 行） [Kotlin 应用](../jimmer-reactive-spring-boot-starter-integration-tests-kotlin) 独立运行 KSP，复用 SX07 的 HTTP 测试。在 `suspend` 方法中验证 Kotlin DSL、序列化和事务。
+- [x] **SX09 AOT 与 Native**（72 + 44 = 116 行） [模型提示](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerRuntimeHints.java) 对齐 Quarkus 的生成类约定。两个示例共用 Netty 反射声明。见[原生验收](SPRING-BOOT-DESIGN.md#原生验收)。
+- [x] **SX10 消费端与发布检查**（11 + 0 = 11 行） 将模块和测试接入版本目录与统一构建。[独立应用](SPRING-BOOT-DESIGN.md#webflux-应用与消费验证) 从临时仓库分别消费 Gradle 元数据与 Maven POM，校验 BOM、驱动选择和类来源。
+
+**SX 验收**　JDK 21、PostgreSQL 17.12 下强制重跑全仓 `check`，86 个 Gradle 任务执行，1,067 项测试通过，零失败、零跳过。SQL 398 项，Kotlin SQL 35 项，Vert.x 350 项，R2DBC 36 项，Spring starter 120 项，Spring Kotlin 22 项，WebFlux 两个应用各 1 项，Quarkus 部署与应用合计 104 项。
+
+独立 Gradle 和 Maven 消费者各 2 项通过。GraalVM 25 构建的 Java、Kotlin 程序分别连接独立的 PostgreSQL，5 个 HTTP 请求均符合预期，并通过最终表数据断言。这些独立验证另计。详见[原生程序复验步骤](SPRING-BOOT-DESIGN.md#原生验收)。
 
 ## 运行本轮测试
 
-沿用[一次性 PostgreSQL 的启动和清理脚本](QUARKUS-TASKS.md#postgresql-真库测试)，配置 `JIMMER_TEST_PG_URI` 和可选的 `JIMMER_TEST_PG_PASSWORD` 后执行以下命令。未配置 URI 且没有 `-PrequirePostgres` 时，可运行离线上下文、可控连接及更新数测试。R2DBC 的 31 项、starter 的 55 项和独立 Kotlin 消费端的 20 项真库用例会跳过。测试账号需要能创建临时表和测试 schema。
+沿用[一次性 PostgreSQL 的启动和清理脚本](QUARKUS-TASKS.md#postgresql-真库测试)，配置 `JIMMER_TEST_PG_URI` 和可选的 `JIMMER_TEST_PG_PASSWORD` 后执行以下命令。未配置 URI 且没有 `-PrequirePostgres` 时，可运行离线上下文、可控连接及更新数测试。真库测试与两个 WebFlux HTTP 用例会跳过。测试账号需要能创建临时表和测试 schema。
 
 ```sh
 ./gradlew :jimmer-reactive-sql:test :jimmer-reactive-vertx:test :jimmer-reactive-r2dbc:test :jimmer-reactive-spring-boot-starter:test :jimmer-reactive-spring-boot-starter-test-kotlin:test -PrequirePostgres
+./gradlew :jimmer-reactive-spring-boot-starter-integration-tests-java:test :jimmer-reactive-spring-boot-starter-integration-tests-kotlin:test -PrequirePostgres
 ./gradlew :quarkus-jimmer-reactive:integration-tests-java:test --tests "*MutinyApiParityTest"
 ```

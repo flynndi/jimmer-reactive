@@ -78,6 +78,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     private final BinLog binLog;
     private final QueryExecution execution;
     private final ReactiveEntities entities;
+    private final ReactiveTriggersImpl transactionTriggers;
 
     ReactiveJSqlClientImpl(
             Dialect dialect, EntityManager entityManager, FilterManager filterManager,
@@ -108,6 +109,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         binLog = metadata.triggers.isTransaction() ? null : new BinLogImpl(
                 this, options.binLogJsonCodec, options.binLogPropReaders, options.binLogTypeReaders, metadata.triggers
         );
+        transactionTriggers = metadata.transactionTriggers;
         execution = new QueryExecution(this, manager, executor, null);
         entities = new ReactiveEntitiesImpl(execution);
     }
@@ -122,6 +124,8 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         metadata = source.metadata;
         readers = source.readers;
         binLog = source.binLog;
+        transactionTriggers = manager == source.execution.manager() || metadata.transactionTriggers == null ?
+                source.transactionTriggers : new ReactiveTriggersImpl(metadata.transactionTriggers, manager, null);
         execution = new QueryExecution(this, manager, source.execution.executor(), scope);
         entities = new ReactiveEntitiesImpl(execution);
     }
@@ -306,11 +310,11 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     @Override
     public ReactiveTriggers getTriggers(boolean transaction) {
-        if (!transaction) return metadata.triggers;
-        if (metadata.transactionTriggers == null) {
+        if (!transaction && !metadata.triggers.isTransaction()) return metadata.triggers;
+        if (transactionTriggers == null) {
             throw new IllegalStateException("Transaction triggers are disabled for this SQL client");
         }
-        return metadata.transactionTriggers;
+        return transactionTriggers;
     }
 
     @Override

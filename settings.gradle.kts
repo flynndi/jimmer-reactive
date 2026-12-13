@@ -20,6 +20,8 @@ include(
     "jimmer-reactive-r2dbc",
     "jimmer-reactive-spring-boot-starter",
     "jimmer-reactive-spring-boot-starter-test-kotlin",
+    "jimmer-reactive-spring-boot-starter-integration-tests-java",
+    "jimmer-reactive-spring-boot-starter-integration-tests-kotlin",
     "jimmer-reactive-sql-test:jimmer-reactive-sql-test-model-base",
     "jimmer-reactive-sql-test:jimmer-reactive-sql-test-model",
     "jimmer-reactive-sql-test:jimmer-reactive-sql-test-kotlin",

@@ -1,4 +1,4 @@
-package io.github.flynndi.jimmer.reactive.vertx;
+package io.github.flynndi.jimmer.reactive.testing;
 
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
 
@@ -7,13 +7,13 @@ import java.util.concurrent.CompletionStage;
 
 import static java.util.concurrent.CompletableFuture.completedFuture;
 
-class TestCache implements ReactiveCache<Object, Object> {
+public class TestCache implements ReactiveCache<Object, Object> {
 
-    final List<List<Object>> requests = new ArrayList<>();
+    public final List<List<Object>> requests = new ArrayList<>();
     private final Map<Scope, Map<Object, Object>> data = new HashMap<>();
     private long version;
-    int reads;
-    int writes;
+    public int reads;
+    public int writes;
 
     @Override
     public synchronized CompletionStage<Snapshot<Object, Object>> getAll(Scope scope, Collection<Object> keys) {

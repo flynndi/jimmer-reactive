@@ -14,6 +14,8 @@ import org.springframework.r2dbc.connection.ConnectionHolder;
 import org.springframework.r2dbc.connection.R2dbcTransactionManager;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.transaction.NoTransactionException;
+import org.springframework.transaction.reactive.TransactionContext;
+import org.springframework.transaction.reactive.TransactionContextManager;
 import org.springframework.transaction.reactive.TransactionSynchronization;
 import org.springframework.transaction.reactive.TransactionSynchronizationManager;
 import reactor.core.publisher.Mono;
@@ -32,26 +34,33 @@ public final class SpringConnectionManager implements ReactiveConnectionManager 
     private final DatabaseClient database;
     private final TransactionProbe transactions;
     private final ContextView context;
+    private final @Nullable TransactionContext transaction;
     private final @Nullable TransactionSynchronizationManager synchronization;
 
     private SpringConnectionManager(
             DatabaseClient database, TransactionProbe transactions, ContextView context,
-            @Nullable TransactionSynchronizationManager synchronization
+            @Nullable TransactionContext transaction
     ) {
         this.database = database;
         this.transactions = transactions;
         this.context = context;
-        this.synchronization = synchronization;
+        this.transaction = transaction;
+        synchronization = transaction == null ? null : new TransactionSynchronizationManager(transaction);
     }
 
     /** Only the factory-level helpers are shared. Resolve the current transaction on each subscription. */
     public static Mono<SpringConnectionManager> forFactory(ConnectionFactory factory) {
         var database = DatabaseClient.create(factory);
         var transactions = new TransactionProbe(factory);
-        return Mono.deferContextual(context -> TransactionSynchronizationManager.forCurrentTransaction()
-                .map(manager -> new SpringConnectionManager(database, transactions, context, manager))
+        return Mono.deferContextual(context -> TransactionContextManager.currentContext()
+                .map(tx -> new SpringConnectionManager(database, transactions, context, tx))
                 .onErrorResume(NoTransactionException.class,
                         ex -> Mono.just(new SpringConnectionManager(database, transactions, context, null))));
+    }
+
+    /** Source required by Spring's reactive transactional event listeners. */
+    public @Nullable TransactionContext transactionContext() {
+        return transaction;
     }
 
     @Override

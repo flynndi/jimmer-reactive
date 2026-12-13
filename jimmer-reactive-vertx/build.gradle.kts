@@ -12,6 +12,7 @@ dependencies {
     // PgException exposes the PostgreSQL constraint name and relation. The application supplies its driver.
     compileOnly(libs.vertx.pg.client)
     testImplementation(libs.vertx.pg.client)
+    testImplementation(testFixtures(project(":jimmer-reactive-sql")))
     testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

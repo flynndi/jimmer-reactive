@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive.vertx;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.testing.TestCache;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
 import org.babyfish.jimmer.meta.ImmutableType;

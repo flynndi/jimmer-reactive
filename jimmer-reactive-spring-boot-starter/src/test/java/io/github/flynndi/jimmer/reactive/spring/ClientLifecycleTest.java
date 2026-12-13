@@ -5,6 +5,7 @@ import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
 import io.github.flynndi.jimmer.reactive.spring.autoconfigure.JimmerReactiveAutoConfiguration;
+import io.github.flynndi.jimmer.reactive.spring.cache.ReactorCacheFlusher;
 import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.ConnectionFactoryMetadata;
@@ -18,6 +19,7 @@ import org.springframework.beans.BeansException;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.Ordered;
+import org.springframework.r2dbc.connection.R2dbcTransactionManager;
 import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
@@ -77,8 +79,18 @@ class ClientLifecycleTest {
                     c.registerBean(ReactiveTransactionCacheOperator.class, () -> operator),
                     "transaction-cache.enabled", Boolean.toString(enabled))) {
                 assertSame(enabled ? operator : null, runtime(ctx).getTransactionCacheOperator());
+                assertTrue(ctx.getBeansOfType(ReactorCacheFlusher.class).isEmpty());
             }
         }
+    }
+
+    @Test
+    void autoConsumptionRequiresAnInvalidationTargetBeforeBorrowing() {
+        var failure = assertThrows(BeansException.class, () -> application(c ->
+                c.registerBean(R2dbcTransactionManager.class,
+                        () -> new R2dbcTransactionManager(c.getBean(ConnectionFactory.class))),
+                "transaction-cache.enabled", "true"));
+        assertTrue(NestedExceptionUtils.getMostSpecificCause(failure).getMessage().contains("ReactiveCacheInvalidator"));
     }
 
     @Test

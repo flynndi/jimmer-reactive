@@ -2,6 +2,7 @@ package io.github.flynndi.jimmer.reactive.quarkus.runtime.cache;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
+import io.github.flynndi.jimmer.reactive.cache.TransactionCacheTargets;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveConfig;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveSqlClientCreator;
 import io.quarkus.arc.ActiveResult;
@@ -34,8 +35,9 @@ public final class ReactiveCacheFlusherCreator implements BeanCreator<ReactiveCa
             throw new ConfigurationException("Multiple ReactiveCacheInvalidators for Jimmer data source '" + name + "'");
         }
         // The client itself requires this flusher's operator, so defer resolving it until startup.
-        var targets = new ReactiveCacheFlusherImpl.Targets(
-                context.getInjectedReference(CLIENT, qualifier), sink.isResolvable() ? sink.getHandle() : null);
+        var client = context.getInjectedReference(CLIENT, qualifier);
+        var targets = new TransactionCacheTargets(
+                () -> client.get().getCaches(), sink.isResolvable() ? sink.getHandle()::get : null);
         return new ReactiveCacheFlusherImpl(name, context.getInjectedReference(Vertx.class),
                 ReactiveSqlClientCreator.pool(context, name), config, targets);
     }

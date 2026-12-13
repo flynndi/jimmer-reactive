@@ -4,6 +4,7 @@ import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.testing.TestCache;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookFetcher;

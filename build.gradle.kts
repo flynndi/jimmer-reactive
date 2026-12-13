@@ -35,6 +35,8 @@ configure(listOf(
     project(":jimmer-reactive-r2dbc"),
     project(":jimmer-reactive-spring-boot-starter"),
     project(":jimmer-reactive-spring-boot-starter-test-kotlin"),
+    project(":jimmer-reactive-spring-boot-starter-integration-tests-java"),
+    project(":jimmer-reactive-spring-boot-starter-integration-tests-kotlin"),
     project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-kotlin")
 )) {
     tasks.withType<Test>().configureEach {

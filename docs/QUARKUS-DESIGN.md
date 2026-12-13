@@ -929,7 +929,7 @@ DatabaseSchemaStrategy inventorySchema() {
 
 全局运行配置 `quarkus.jimmer-reactive.database-validation-mode` 默认 `NONE`，不会为校验借连接。`WARNING` 汇总所有活动数据源的问题并记录日志。`ERROR` 在归还连接后使启动失败。校验先于事务缓存初始化，等待发生在 Quarkus 启动线程。应用自行管理数据库迁移。迁移旧扩展配置时，把已废弃的 `database-validation.mode` 改写为 `quarkus.jimmer-reactive.database-validation-mode`。
 
-非 Quarkus 应用可在已有 Vert.x 连接上调用 `ReactiveDatabaseValidators.validate(client, connection)` 并组合返回的 `Future<Void>`。当前连接的 `search_path`、显式 schema 和带引号的表名决定实际关系。适配层一次读取 PostgreSQL 目录，按 Jimmer 映射核对物理列、空值约束、主外键及中间表，遵守 `@DatabaseValidationIgnore`。可空性同时考虑列和 PostgreSQL DOMAIN 的 `NOT NULL` 约束。校验不创建或修改表。[元数据读取](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/PostgresDatabaseMetadata.java) · [多库校验](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/DatabaseValidationTest.java)
+非 Quarkus 应用可在已有 Vert.x 连接上调用 `ReactiveDatabaseValidators.validate(client, connection)` 并组合返回的 `Future<Void>`。当前连接的 `search_path`、显式 schema 和带引号的表名决定实际关系。Vert.x 与 R2DBC 共用 [PostgresDatabaseValidator](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresDatabaseValidator.java)，一次读取 PostgreSQL 目录，按 Jimmer 映射核对物理列、空值约束、主外键及中间表，遵守 `@DatabaseValidationIgnore`。可空性同时考虑列和 PostgreSQL DOMAIN 的 `NOT NULL` 约束。校验不创建或修改表。[元数据读取](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresDatabaseMetadata.java) · [多库校验](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/DatabaseValidationTest.java)
 
 ### 客户端生命周期
 

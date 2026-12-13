@@ -190,6 +190,7 @@ class PostgresDatabaseValidationTest extends PostgresTestSupport {
 
     private static DatabaseValidationException failure(Future<Void> result) {
         var error = assertThrows(ExecutionException.class, () -> await(result));
-        return assertInstanceOf(DatabaseValidationException.class, error.getCause());
+        assertSame(error.getCause(), result.cause());
+        return assertInstanceOf(DatabaseValidationException.class, result.cause());
     }
 }

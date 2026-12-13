@@ -19,7 +19,7 @@ import java.util.List;
  *
  * @param enabled enable the Jimmer reactive client auto-configuration
  * @param language client language. Kotlin requires jimmer-reactive-sql-kotlin
- * @param databaseValidationMode requested startup validation mode. This preview binds the setting only
+ * @param databaseValidationMode validate PostgreSQL mappings at startup before cache log initialization
  * @param dialect fully qualified dialect class name. Takes precedence over an application Dialect bean
  * @param defaultSchema schema used if the application supplies no DatabaseSchemaStrategy
  * @param zoneId time zone for mapping temporal values if the application supplies no ZoneId
@@ -89,9 +89,9 @@ public record JimmerReactiveProperties(
     public enum Language { JAVA, KOTLIN }
 
     /**
-     * @param enabled use an application-managed transaction cache operator
-     * @param batchSize invalidation records per batch, reserved for the managed consumer
-     * @param flushInterval delay between batches, reserved for the managed consumer
+     * @param enabled record transactional invalidations and manage delivery unless the application supplies an operator
+     * @param batchSize maximum committed records per delivery
+     * @param flushInterval delay between completed batches
      */
     public record TransactionCache(
             boolean enabled, @DefaultValue("32") int batchSize, @DefaultValue("1s") Duration flushInterval
