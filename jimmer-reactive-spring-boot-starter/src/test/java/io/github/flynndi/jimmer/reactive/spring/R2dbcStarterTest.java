@@ -2,6 +2,7 @@ package io.github.flynndi.jimmer.reactive.spring;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.r2dbc.spi.ConnectionFactory;
+import io.r2dbc.spi.Parameters;
 import io.r2dbc.spi.R2dbcException;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -60,6 +61,10 @@ class R2dbcStarterTest {
             StepVerifier.create(client.sql(sql).bindNull(0, Object.class).mapValue(Boolean.class).one())
                     .expectErrorSatisfies(error -> assertEquals("42P18",
                             assertInstanceOf(R2dbcException.class, error.getCause()).getSqlState()))
+                    .verify(Duration.ofSeconds(15));
+            StepVerifier.create(client.sql(sql).bind(0, Parameters.in(Long.class)).mapValue(Boolean.class).one())
+                    .expectNext(true)
+                    .expectComplete()
                     .verify(Duration.ofSeconds(15));
             StepVerifier.create(client.sql(sql).bindNull(0, Long.class).mapValue(Boolean.class).one())
                     .expectNext(true)

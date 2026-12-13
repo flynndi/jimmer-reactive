@@ -1,4 +1,4 @@
-# Jimmer Reactive 架构与事务设计
+# Jimmer Reactive 核心与 Quarkus 架构设计
 
 2026 年 12 月 9 日 · 设计基线 · Jimmer 0.12.6 / Quarkus 4.0.1
 
@@ -6,7 +6,7 @@
 
 [设计决策](#设计决策) · [模块与发布](#模块与发布) · [Kotlin 兼容计划](#kotlin-兼容计划) · [独立客户端与执行边界](#独立客户端与执行边界) · [查询与保存](#查询与保存) · [事务契约](#事务契约) · [Quarkus 接入](#quarkus-接入) · [实验记录](#实验记录) · [实施与验收](#实施与验收)
 
-开发从 [任务与 Review 清单](TASKS.md) 开始。每项列出预计变更行数、改动范围和可验证的结果。Spring 路线单列 [WebFlux 任务清单](SPRING-WEBFLUX-TASKS.md) 和 [Spring Boot 接入设计](SPRING-WEBFLUX.md)。
+开发从 [核心与 Quarkus 任务清单](QUARKUS-TASKS.md) 开始。每项列出预计变更行数、改动范围和可验证的结果。Spring 路线单列 [WebFlux 任务清单](SPRING-BOOT-TASKS.md) 和 [Spring Boot 接入设计](SPRING-BOOT-DESIGN.md)。
 
 ## 设计决策
 
@@ -25,7 +25,7 @@
 
 为了让已有 Jimmer 用户沿用熟悉的类型、DSL 写法和查询行为，每项新功能都应先检查上游是否已有语义相符的类、接口或扩展点。公共 API 优先接收原生 Table、Predicate、Fetcher、View 等类型。只构造查询的接口可以直接继承，例如响应式根查询继承 `MutableQuery`，已有接收该接口的业务方法即可用于两种客户端。链式方法保留响应式返回类型。
 
-**每轮任务都要核对上游实现。** 从公开入口追到实际执行，先确认能直接复用的类型、接口和方法。需要适配时，优先沿用上游的职责划分、方法名和内部类归属。只有一处使用的私有实现留在所属类内。遇到契约不兼容时，在该轮评审说明中写明具体原因、保留的上游行为及验证用例。[每轮设计检查](TASKS.md#每轮设计检查)
+**每轮任务都要核对上游实现。** 从公开入口追到实际执行，先确认能直接复用的类型、接口和方法。需要适配时，优先沿用上游的职责划分、方法名和内部类归属。只有一处使用的私有实现留在所属类内。遇到契约不兼容时，在该轮评审说明中写明具体原因、保留的上游行为及验证用例。[每轮设计检查](QUARKUS-TASKS.md#每轮设计检查)
 
 **上游兼容的默认范围是模型生成。** 官方 Java APT 覆盖实体、Draft、Table、Fetcher 和使用到的 DTO。官方 KSP 在独立 Kotlin 消费模块中生成实体的 Draft、属性表达式和 Fetcher DSL。生成物依赖的包名、类型及方法签名需要保留。复用官方预编译 Kotlin DSL 时，也需要保留已接入的查询与表达式实际调用的 JVM 签名。上游 JDBC 测试可以帮助理解预期行为；本项目将相关断言写到响应式用例中，独立决定内部类、方法签名和执行流程。
 
@@ -52,7 +52,7 @@
 
 普通全局过滤器与可缓存过滤器的查询谓词都参与 SQL 渲染。框架负责初始化自定义过滤器依赖的应用状态。
 
-从查询准备到保存，改动涉及运行时类型、实体与命令的归属、测试类路径和发布产物。仅替换底层 `execute` 会漏掉建 Client、发第二条 SQL 及回调泄漏这三条路径。[分组检查和验收命令](TASKS.md#验收方法)
+从查询准备到保存，改动涉及运行时类型、实体与命令的归属、测试类路径和发布产物。仅替换底层 `execute` 会漏掉建 Client、发第二条 SQL 及回调泄漏这三条路径。[分组检查和验收命令](QUARKUS-TASKS.md#验收方法)
 
 ## 模块与发布
 
@@ -66,7 +66,7 @@ JDK 21 兼容性改动位于 [AbstractWeakJoinLambdaFactory](../jimmer-reactive-
 
 根目录 `jimmer-reactive/` 是 Gradle 聚合项目（路径 `:`）。公开的 `io.github.flynndi.jimmer.reactive` API、其实现和生成模型使用的 `org.babyfish.jimmer.sql` 类型，都随 `jimmer-reactive-sql` 发布。现有 Java import 可沿用。
 
-所有主模块和测试辅助模块统一使用 JDK 21 工具链。运行 `./gradlew build` 构建工程，`./gradlew :jimmer-reactive-sql:test` 验证 SQL 规则、客户端与连接作用域，`./gradlew :jimmer-reactive-vertx:test` 验证适配器。需要使用 PostgreSQL 的测试见[真库运行方式](TASKS.md#postgresql-真库测试)。
+所有主模块和测试辅助模块统一使用 JDK 21 工具链。运行 `./gradlew build` 构建工程，`./gradlew :jimmer-reactive-sql:test` 验证 SQL 规则、客户端与连接作用域，`./gradlew :jimmer-reactive-vertx:test` 验证适配器。需要使用 PostgreSQL 的测试见[真库运行方式](QUARKUS-TASKS.md#postgresql-真库测试)。
 
 | Gradle 子项目 | 目标 artifactId | Java 包前缀 | 职责 |
 | --- | --- | --- | --- |
@@ -118,7 +118,7 @@ SQL 模块的单元测试覆盖模型、SQL 规则、连接与执行契约，Ver
 
 响应式应用使用 `jimmer-reactive-sql` 的客户端与 `jimmer-reactive-vertx` 的驱动适配器。JDBC 应用使用官方 SQL 库，现有 `quarkus-jimmer` 仍走官方 JDBC 路径。两个 SQL artifact 有同名模型基类。单个应用类加载器只能有一个提供方。首版的消费端验收以独立依赖路径为范围。
 
-真实 PostgreSQL 用例通过 Vert.x 建表、准备数据并调用响应式客户端，直接断言 SQL、绑定参数、返回对象、字段加载状态和事务后的库内记录。[验收命令](TASKS.md#验收方法)
+真实 PostgreSQL 用例通过 Vert.x 建表、准备数据并调用响应式客户端，直接断言 SQL、绑定参数、返回对象、字段加载状态和事务后的库内记录。[验收命令](QUARKUS-TASKS.md#验收方法)
 
 ### 为什么保留上游包名
 
@@ -194,7 +194,7 @@ suspend fun saveAndRead(
 
 #### Kotlin 调用体验的设计约束
 
-以 Jimmer 0.12.6 的 `KSqlClient` 为 Kotlin 调用方式的基准。迁移常见的业务查询时，尽量让用户只改注入类型、函数的返回类型或 `suspend` 修饰符。保留 `Book::class`、属性引用、具名参数、默认值、尾随 lambda、空安全推断、Fetcher 和 DTO 投影。已有的 Kotlin 查询辅助函数也应能继续使用。[开发与验收任务](TASKS.md#kd-kotlin-查询与命令-dsl)
+以 Jimmer 0.12.6 的 `KSqlClient` 为 Kotlin 调用方式的基准。迁移常见的业务查询时，尽量让用户只改注入类型、函数的返回类型或 `suspend` 修饰符。保留 `Book::class`、属性引用、具名参数、默认值、尾随 lambda、空安全推断、Fetcher 和 DTO 投影。已有的 Kotlin 查询辅助函数也应能继续使用。[开发与验收任务](QUARKUS-TASKS.md#kd-kotlin-查询与命令-dsl)
 
 **Quarkus 调用示例。** 在 Quarkus 中将 `quarkus.jimmer-reactive.language` 设为 `kotlin`，由扩展为每个数据源注入对应的 Kotlin 客户端。默认库使用下面的构造器，具名库在参数上加 `@ReactiveDataSource("inventory")`。示例沿用本项目 KSP 生成的 Book 模型和官方 Kotlin 表达式扩展。
 
@@ -390,7 +390,7 @@ var affected = sql.createUpsert(game, source)
 - **类型与参数。** PostgreSQL 方言沿用 Jimmer 的类型元数据，给无法从上下文推断的显式 NULL 生成带类型的参数，例如 `pg_typeof($1::uuid)`。按列保存时，未加载属性可使用数据库默认值，显式 NULL 和空字符串各自绑定。UUID 主键、可空外键直接读写 UUID。`timestamp` 保存本地日期时间，`timestamptz` 保存时刻。读为 `OffsetDateTime` 时按客户端时区呈现。真库用例覆盖微秒精度。[类型测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresScalarTypeTest.java)
 - **数组与 JSONB。** ORM 生成的 `TypedList` 在 Vert.x 连接处转为驱动数组。根查询和全局过滤器的多值 `IN` 可以共用这条路径。`VertxPostgresDialect` 继承 PostgreSQL 方言，在驱动边界处理对象、数组、JSON 字符串和 JSON `null`。Java `null` 表示 SQL NULL。通用 `PostgresDialect` 遇到 JSON 映射时会提示配置驱动方言，以免对象文本被存为 JSON 字符串。提供 JSON 文本的 `ScalarProvider` 可以直接使用，默认 `@Serialized` 属性沿用 Jimmer 的 JSON 编解码器。[驱动方言](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxPostgresDialect.java) · [数组往返](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresArrayTest.java) · [JSONB 往返](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresJsonbTest.java)
 - **自定义标量。** Builder 的 `addScalarProvider(provider)` 支持按类型注册或使用 `getHandledProps()`，`setScalarProvider(StoreProps.NAME, provider)` 指定单个属性。非空属性值在保存和谓词绑定时调用 `toSql`，读取时调用 `toScalar`。属性转换失败保留属性名和原始异常。[转换测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresScalarProviderTest.java)
-- **读行。** 驱动异步取回行后，原生 Jimmer Reader 通过包私有的 `MemoryResultSet` 按索引取值，并继续负责标量、实体和 Fetcher 映射。SQL 模块源码中的包私有基类 `AbstractResultSet` 实现 JDK 21 的 `ResultSet` 接口。`MemoryResultSet` 覆盖所需的 getter，直接读取内存中的驱动行。需要 JDBC Statement 的 Reader 会在取值时收到明确异常。[内存行适配器](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/MemoryResultSet.java) · [验证与性能测量](TASKS.md#t--postgresql-类型)
+- **读行。** 驱动异步取回行后，原生 Jimmer Reader 通过包私有的 `MemoryResultSet` 按索引取值，并继续负责标量、实体和 Fetcher 映射。SQL 模块源码中的包私有基类 `AbstractResultSet` 实现 JDK 21 的 `ResultSet` 接口。`MemoryResultSet` 覆盖所需的 getter，直接读取内存中的驱动行。需要 JDBC Statement 的 Reader 会在取值时收到明确异常。[内存行适配器](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/MemoryResultSet.java) · [验证与性能测量](QUARKUS-TASKS.md#t--postgresql-类型)
 
 ### 查询结果与回调边界
 
@@ -746,7 +746,7 @@ Quarkus 托管客户端按数据源固定使用本库事务池。事务首次读
 
 ### Vert.x 连接适配
 
-[VertxReactiveConnection](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 使用应用提供的 `Pool` 或 `SqlConnection`。生产依赖只需通用 Vert.x SQL Client，具体驱动由应用选择。Vert.x 模块以 `compileOnly` 引用 PostgreSQL 驱动的结构化异常类型，真库测试显式加上该驱动，见 [PostgreSQL 真库测试](TASKS.md#postgresql-真库测试)。
+[VertxReactiveConnection](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 使用应用提供的 `Pool` 或 `SqlConnection`。生产依赖只需通用 Vert.x SQL Client，具体驱动由应用选择。Vert.x 模块以 `compileOnly` 引用 PostgreSQL 驱动的结构化异常类型，真库测试显式加上该驱动，见 [PostgreSQL 真库测试](QUARKUS-TASKS.md#postgresql-真库测试)。
 
 ```java
 ReactiveConnectionManager manager = VertxReactiveConnection.manager(pool, PgDriver.INSTANCE);
@@ -1023,7 +1023,7 @@ quarkus.jimmer-reactive."inventory".transaction-cache.flush-interval=1s
 
 **扩展的设计目标。** Quarkus 用户只注入 `MutinyJSqlClient`，就能用相同的方法名、参数和链式 DSL 完成 `ReactiveJSqlClient` 的全部公开业务操作。普通构造方法仍返回可继续组合的查询或命令；执行 SQL 的终结方法返回惰性的 `Uni<T>`。`withConnection` 的回调接收绑定到该连接的 Mutiny 客户端，并用返回的 `Uni` 表达整段工作的生命周期。
 
-Table、Predicate、Fetcher、子查询、触发器、分页工厂及保存结果沿用原类型，配置沿用核心 Builder 和 Quarkus 的数据源配置。扩展测试逐项核对客户端及其查询、实体和写命令的公开方法，包括投影重载和回调的泛型签名。[Mutiny API 对齐任务](TASKS.md#mutiny-业务-api-对齐)
+Table、Predicate、Fetcher、子查询、触发器、分页工厂及保存结果沿用原类型，配置沿用核心 Builder 和 Quarkus 的数据源配置。扩展测试逐项核对客户端及其查询、实体和写命令的公开方法，包括投影重载和回调的泛型签名。[Mutiny API 对齐任务](QUARKUS-TASKS.md#mutiny-业务-api-对齐)
 
 默认数据源直接注入 `MutinyJSqlClient`，命名数据源加上 `@ReactiveDataSource("inventory")`。`getEntities()`、单条与批量保存命令、实体删除命令、直接更新和删除均委托给同一数据源的核心客户端。[Mutiny 客户端](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/MutinyJSqlClient.java)
 
@@ -1073,7 +1073,7 @@ Java 客户端已提供 `save(entity)` 和 `findById`。事务回调中通过绑
 - 同一事务内的 SQL 顺序串联。避免默认线程池切换丢失上下文，以及多个并行分支共享同一事务。Panache 的 `@WithTransaction` 等机制与这里的声明式事务分开使用。
 - 在原事务的安全 duplicated context 上取消 Uni 订阅会触发回滚。在 PostgreSQL 实测中，已经送达且等待表锁的 INSERT 会在解锁后执行，随后随事务回滚。后续 `chain` 中的写入没有启动，池归还原连接后，可在同一上下文提交新事务。[取消用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionCancellationTest.java)
 
-Java APT 实体查询、保存、关联写入和声明式回滚也已在 macOS arm64 原生可执行文件和 PostgreSQL 上验证。[Native Image 冒烟与复现命令](TASKS.md#quarkus-native-image-冒烟)
+Java APT 实体查询、保存、关联写入和声明式回滚也已在 macOS arm64 原生可执行文件和 PostgreSQL 上验证。[Native Image 冒烟与复现命令](QUARKUS-TASKS.md#quarkus-native-image-冒烟)
 
 ## 实验记录
 
@@ -1129,4 +1129,4 @@ Java 21、Quarkus 4.0.1、Jimmer 0.12.6、Vert.x 5.2.3、Mutiny 3.3.1、H2 2.5.2
 
 第 2 阶段加入编译测试。正例将 `where(…).select(…).limit(…).execute()` 赋给 `CompletionStage<List<Book>>`，将根查询的 `exists()` 赋给 `CompletionStage<Boolean>`。反例要求把结果直接赋给 `List<Book>`、传入 `java.sql.Connection`、经 `reselect` 回调取回同步查询等代码编译失败。每新增一类查询或命令，同步补充边界测试。
 
-第 3 阶段参照 [RecursiveTest.testFindTwoLevel](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/test/java/org/babyfish/jimmer/sql/fetcher/RecursiveTest.java#L23)。第 3、4 阶段通过后再扩大公开 API。[Kotlin 验收清单](TASKS.md#kotlin-兼容) 覆盖 KSP 消费端、协程查询、关联加载、实体保存和连接作用域。R2DBC 见 [Spring WebFlux 任务](SPRING-WEBFLUX-TASKS.md)。MySQL 另行评估。
+第 3 阶段参照 [RecursiveTest.testFindTwoLevel](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql/src/test/java/org/babyfish/jimmer/sql/fetcher/RecursiveTest.java#L23)。第 3、4 阶段通过后再扩大公开 API。[Kotlin 验收清单](QUARKUS-TASKS.md#kotlin-兼容) 覆盖 KSP 消费端、协程查询、关联加载、实体保存和连接作用域。R2DBC 见 [Spring WebFlux 任务](SPRING-BOOT-TASKS.md)。MySQL 另行评估。

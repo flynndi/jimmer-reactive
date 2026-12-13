@@ -8,9 +8,11 @@ dependencies {
     api(project(":jimmer-reactive-r2dbc"))
     api(libs.reactor.core)
 
+    testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.reactor.test)
     testRuntimeOnly(libs.junit.platform.launcher)
+    testRuntimeOnly(libs.jackson3.databind)
     testRuntimeOnly(libs.r2dbc.postgresql)
 }
 

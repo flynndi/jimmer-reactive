@@ -1,10 +1,20 @@
 # Spring Boot 与 WebFlux 接入设计
 
-[任务清单](SPRING-WEBFLUX-TASKS.md) · [项目设计约束](README.md#设计约束--优先复用-jimmer-的类与接口) · [Quarkus 接入](README.md#quarkus-接入)
+[任务清单](SPRING-BOOT-TASKS.md) · [项目设计约束](QUARKUS-DESIGN.md#设计约束--优先复用-jimmer-的类与接口) · [Quarkus 接入](QUARKUS-DESIGN.md#quarkus-接入)
 
-**评审结论**　沿用 `ReactiveJSqlClient`、SQL 生成、映射和异步调度。新增 R2DBC 适配、Reactor 业务入口和 Spring 事务接入。本轮只建模块、接通依赖并验证 Spring 自身的行为。应用目前还不能注入 Jimmer 的 Reactor 客户端。
+## 首要约束 · 最大限度复用已有基础设施
 
-**待评审**　单行 SQL NULL 如何表示，以及预构建命令如何取得订阅时的连接。先跑通按 ID 查询和一次真实事务，再全面补齐 API。当前没有修改 SQL 核心。若执行作用域、类型信息或取消时序无法在适配层正确表达，须由失败用例说明最小改动。
+每项 Spring 任务先从 [Quarkus 扩展](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus)、[Vert.x 适配器](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx) 追到 [SQL 核心](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive) 和上游 Jimmer。优先直接调用已验证的接口和实现，沿用用户熟悉的 DSL、命令、配置语义和测试模型。查询计划、对象映射、保存、连接借还、取消、缓存和异常规则各自保留一份实现。
+
+- 现有实现中与框架无关的部分如有第二个调用方，优先提取到现有共享模块，保留原调用方的行为测试。避免复制代码或为尚未出现的需求新建抽象。
+- Spring 只适配确有差异的部分，例如 R2DBC 的绑定与行生命周期、Reactor 订阅上下文、Spring 的事务和 Bean 装配。保持 SQL 核心无框架依赖，Spring 运行时不引入 Quarkus、Vert.x 或 Mutiny。
+- **无法复用或发现更合适的设计时，先提出差异与方案。** 指出核对过的类和方法、原契约在哪里不适用、替代方案的收益和代价、对已有调用方的影响及验证用例。涉及公共契约或核心行为变化时单独评审。
+
+## 当前进度
+
+**评审结论**　沿用 `ReactiveJSqlClient`、SQL 生成、映射和异步调度。新增 R2DBC 适配、Reactor 业务入口和 Spring 事务接入。已完成模块搭建、Spring 框架验证和 [SP 阶段实验](#sp-阶段验证结果)。应用目前还不能注入 Jimmer 的 Reactor 客户端。
+
+**待评审**　单行 SQL NULL 的表示方式和按订阅创建操作的方案。先跑通按 ID 查询和一次真实事务，再全面补齐 API。修改核心前须有复现用例并单独评审。
 
 ## 模块和命名
 
@@ -42,7 +52,22 @@
 | --- | --- | --- |
 | 只引入 starter 及测试驱动 | Boot 提供的 `DatabaseClient`、`R2dbcTransactionManager` 使用同一工厂，能创建核心 Builder。无 Spring JDBC、PG JDBC、WebFlux、Vert.x、Quarkus 或 Kotlin SQL 客户端 | 继续把服务器、驱动和可选 DSL 留给应用 |
 | 在 `TransactionalOperator` 内以 `DatabaseClient` 取得 `txid_current()`，另经 `ConnectionFactoryUtils` 查询 | `Mono.fromCompletionStage(() -> work.toFuture())` 转出的查询得到不同事务 ID。改为 `work.contextWrite(subscriber).toFuture()` 后两者一致 | 保存订阅上下文，覆盖每个独立订阅点。只延迟创建 Stage 不能保证事务传播 |
-| `select $1 is null` | `bindNull(0, Object.class)` 得到 SQLSTATE `42P18`，`bindNull(0, Long.class)` 返回 true | SQL 不能推断参数类型时，必须在解包前保留类型。不能对所有 NULL 猜固定类型 |
+| `select $1 is null` | `bindNull(0, Object.class)` 得到 SQLSTATE `42P18`，`bindNull(0, Long.class)` 与 `bind(0, Parameters.in(Long.class))` 均返回 true | SQL 不能推断参数类型时，必须在解包前保留类型。不能对所有 NULL 猜固定类型 |
+
+### SP 阶段验证结果
+
+**本阶段保留 SQL 核心接口。** 第一条查询和写入可以先在适配层使用现有接口。SP01–SP05 新增 12 个用例，以真实的 Jimmer 查询、命令、过滤器和缓存配合可控连接，分别观察 SQL、参数和资源的完成顺序。测试复用官方 APT 生成的 `SysUser` 和 `TreeNode`。保存用例采用自增主键的 `SysUser`。`TreeNode` 的序列主键不在当前自动生成 ID 的插入路径支持范围内，仅用于查询。上表中的 Spring 事务和 NULL 对照使用 PostgreSQL 17.12。完整的 Jimmer 到 R2DBC 执行链仍待 RD 和 ST 验证。
+
+| 评审入口 | 观察到的行为 | 实现选择 |
+| --- | --- | --- |
+| [SP01 查询与 SP02 保存](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SubscriptionScopeTest.java) | 在 `withConnection` 里调用旧查询或旧命令的 `execute()`，仍借用原客户端的连接。每次用回调参数构建操作，两个订阅各自拿到对应连接返回的 ID。`limit(0)` 无借用。回调抛错后，泄漏的命令失效，调用方仍能使用原连接 | Reactor 入口保存构建操作所需的参数，在订阅作用域内创建查询或命令。仅把已建对象的 `execute` 方法引用放进 Supplier 不会更换所有者 |
+| [SP03 过滤与对象缓存](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SubscriptionIsolationTest.java) | 两个订阅共享一个 Mono，使用相同父子 ID，按相反顺序完成根查询。两组根、子 SQL 分别保留各自的过滤值。普通按 ID 查询命中预置缓存，事务和显式连接绕过缓存并向可控连接发送查询 | 用 `filters` 从同一客户端按订阅派生视图，再构造查询。测试用两个预注册的不可变 Filter，尚未验证任意动态租户值。普通读取不能全部包进 `withConnection` |
+| [SP04 SQL NULL](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/ParameterBindingTest.java) | `ReactiveExecutor.DEFAULT` 会丢失 `DbNull` 的类型。自定义执行器在查询、更新、批次解包前转换为 `Parameters.in(type)`，三条路径都保留类型。事务缓存的 `recordKeys` 和 `replaceMarker` 直接传 Java null，绕过执行器 | RD03 先做 R2DBC 侧转换和自定义执行器组合测试。缓存日志的可空列单独用真实 PG 验证，不能从普通查询推断 |
+| [SP05 取消与清理](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SubscriptionCancellationTest.java) | 等待借用时取消，晚到的连接仍会归还。COUNT 在途时取消，等待 COUNT 结束后释放，未发送数据查询。归还中取消不会打断归还。显式连接上，外层取消后回调内的 Stage 要等驱动结束才完成 | 对受管借用，观察释放回调返回的 Stage。对显式连接，观察回调内工作的完成。ST09 必须单独验证 Spring 回滚时点与驱动完成时点的先后关系 |
+
+**核心接口的评审边界**　上游 JDBC 的查询和保存命令有 `execute(Connection)`。本项目的 [查询](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveTypedRootQueryImpl.java) 和 [保存命令](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveSimpleEntitySaveCommandImpl.java) 都固定使用创建时的执行环境。[QueryPlan](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/QueryPlan.java) 首次渲染还会应用过滤器并冻结 AST。对已创建的对象只替换连接，解决不了按订阅选择过滤条件的问题。
+
+ST01 优先验证普通查询能否在不预借连接、保留缓存的前提下传递订阅上下文。如果现有接口无法同时满足，再评审让 `ReactiveJSqlClientImplementor` 派生使用指定 `ReactiveConnectionManager` 的客户端。沿用现有的元数据、Reader 和缓存，在派生客户端上创建新操作。避免逐个给查询和命令增加连接重载。此次没有新增这个入口，也没有在核心引入 Reactor 或 Spring。
 
 ## 业务 API 与空值
 
@@ -94,7 +119,7 @@ class BookQueries(private val sql: ReactorKSqlClient) {
 | 路径 | 复用和差异 |
 | --- | --- |
 | SQL | 沿用 Jimmer 方言和 [ParameterMarkers](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/ParameterMarkers.java) 中的纯渲染逻辑。首次有第二个调用方时评估移到共享的 SQL 包。`variablePositions` 是片段末尾，`?::jsonb` 改为 `$1::jsonb`，保留字面量与运算符中的问号。R2DBC 索引从 0 开始 |
-| 参数 | [ReactiveExecutor](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveExecutor.java) 的默认路径会将 `DbLiteral.DbNull` 解成 Java null。先验证专用执行器能否在 `select`、`update`、`selectBatch` 解包前保留数据库类型，再调用 [Statement.bindNull](https://r2dbc.io/spec/1.0.0.RELEASE/api/io/r2dbc/spi/Statement.html)。另测自定义执行器和绕开执行器直接 `connection.update` 的事务缓存 SQL。仅在 SQL 可推断类型时使用 PG 的未知类型绑定 |
+| 参数 | [ReactiveExecutor](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveExecutor.java) 的默认路径会将 `DbLiteral.DbNull` 解成 Java null。SP04 已验证执行器可在 `select`、`update`、`selectBatch` 解包前保留类型。RD03 通过 [Statement](https://r2dbc.io/spec/1.0.0.RELEASE/api/io/r2dbc/spi/Statement.html) 绑定带类型的参数，并核对属性转换后的实际数据库类型。另测自定义执行器和绕开执行器直接 `connection.update` 的事务缓存 SQL。仅在 SQL 可推断类型时使用 PG 的未知类型绑定 |
 | 结果 | [Row](https://r2dbc.io/spec/1.0.0.RELEASE/api/io/r2dbc/spi/Row.html) 仅在映射回调中可读。按索引顺序快照值，复制可能失效的二进制内容，及时消费驱动 JSON。保留重复列名和 SQL NULL。复用 `ReactiveResultSet`、`MemoryResultSet` 和 Jimmer Reader |
 | 批次 | 每个 [Result](https://r2dbc.io/spec/1.0.0.RELEASE/api/io/r2dbc/spi/Result.html) 只消费一次。更新数累加检查溢出，`RETURNING` 读行。`Statement.add()` 只在两组参数之间调用。不能保证输入与结果逐组对应时，在同一连接按顺序执行 |
 | 类型与错误 | 复用 `PostgresDialect`、`ScalarProvider` 和 `SaveErrors`。适配 [PostgreSQL 驱动的 Json](https://github.com/pgjdbc/r2dbc-postgresql)、时间、数组、UUID 和二进制类型。保留 SQLSTATE、表、约束名和 cause，先按核心规则恢复保存点并翻译冲突。避免丢失原始诊断或引入 JDBC 的 `PGobject` |

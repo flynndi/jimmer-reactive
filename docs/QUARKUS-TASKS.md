@@ -1,10 +1,10 @@
-# Jimmer Reactive 开发任务与 Review 清单
+# Jimmer Reactive 核心与 Quarkus 任务清单
 
-[架构与事务设计](README.md) · [连接与驱动](#连接与驱动) · [基础查询](#基础查询) · [关联加载](#关联加载) · [级联保存](#级联保存) · [扩展覆盖](#扩展覆盖) · [Kotlin 兼容](#kotlin-兼容) · [独立 Quarkus 扩展](#独立-quarkus-扩展) · [下一轮开发任务](#下一轮开发任务) · [验收方法](#验收方法)
+[架构与事务设计](QUARKUS-DESIGN.md) · [连接与驱动](#连接与驱动) · [基础查询](#基础查询) · [关联加载](#关联加载) · [级联保存](#级联保存) · [扩展覆盖](#扩展覆盖) · [Kotlin 兼容](#kotlin-兼容) · [独立 Quarkus 扩展](#独立-quarkus-扩展) · [下一轮开发任务](#下一轮开发任务) · [验收方法](#验收方法)
 
-Spring Boot 与 R2DBC 的后续任务见 [WebFlux 任务清单](SPRING-WEBFLUX-TASKS.md)，对应 [Spring 设计](SPRING-WEBFLUX.md)。
+Spring Boot 与 R2DBC 的后续任务见 [WebFlux 任务清单](SPRING-BOOT-TASKS.md)，对应 [Spring 设计](SPRING-BOOT-DESIGN.md)。
 
-本清单保留各阶段的实现顺序和 review 记录。新增能力沿用[纯响应式运行时与命名约束](README.md#命名与源码边界)。每个复选框对应一份能独立编译、能跑针对性测试的改动。勾选表示代码和验收证据都已 review。
+本清单保留各阶段的实现顺序和 review 记录。新增能力沿用[纯响应式运行时与命名约束](QUARKUS-DESIGN.md#命名与源码边界)。每个复选框对应一份能独立编译、能跑针对性测试的改动。勾选表示代码和验收证据都已 review。
 
 | 里程碑 | 最后核对的行为 |
 | --- | --- |
@@ -18,7 +18,7 @@ Spring Boot 与 R2DBC 的后续任务见 [WebFlux 任务清单](SPRING-WEBFLUX-T
 
 ## 每轮设计检查
 
-每轮实现、重构和修复都遵守[优先复用 Jimmer 的类与接口](README.md#设计约束--优先复用-jimmer-的类与接口)和[命名与源码边界](README.md#命名与源码边界)。
+每轮实现、重构和修复都遵守[优先复用 Jimmer 的类与接口](QUARKUS-DESIGN.md#设计约束--优先复用-jimmer-的类与接口)和[命名与源码边界](QUARKUS-DESIGN.md#命名与源码边界)。
 
 1. 开工前对照上游入口、实现类和扩展点，确认可以直接复用的类型与行为。涉及 Quarkus 时同时核对原扩展。
 2. 提交前逐一检查新增类型。能复用现有实现的就复用。必须适配的部分沿用上游职责、命名和内部类归属，保留响应式连接、取消和框架事务的生命周期。
@@ -39,7 +39,7 @@ Spring Boot 与 R2DBC 的后续任务见 [WebFlux 任务清单](SPRING-WEBFLUX-T
 
 ### C · 一次操作的连接归属
 
-从 [连接契约](README.md#谁负责获取和释放连接) 开始。连接契约使用 JDK 异步类型及项目的连接与行接口。用测试替身记录获取、工作完成、释放三个事件，测试自己决定 Future 的完成顺序。
+从 [连接契约](QUARKUS-DESIGN.md#谁负责获取和释放连接) 开始。连接契约使用 JDK 异步类型及项目的连接与行接口。用测试替身记录获取、工作完成、释放三个事件，测试自己决定 Future 的完成顺序。
 
 - [x] **C01 显式连接归调用方**（40 + 60 = 100 行）\
   客户端定义最小 `ReactiveConnection` 与 `ReactiveConnectionManager.execute(existing, work)`，用 `@Nullable` 标记 `existing`，补测试用 JUnit。SQL 与 Vert.x 模块统一使用 `jimmer-core` 已公开的 `org.jspecify.annotations.Nullable`。传入连接 A，回调收到同一个 A，获取和释放均为 0 次。
@@ -345,7 +345,7 @@ T08 在 Apple M1 Pro、Zulu JDK 21.0.11、Vert.x 5.2.3 和 PostgreSQL 17.12 上�
 
 ## Kotlin 兼容
 
-[设计与目标 API](README.md#kotlin-兼容计划) 分三步验收。KT01 验证 Kotlin 调用 Java 入口，KT02–KT03 验证独立消费端的依赖和 KSP 模型。KT04 起接入纯 Kotlin 查询和协程。KT 与独立 Quarkus 扩展的 K 编号互不依赖。
+[设计与目标 API](QUARKUS-DESIGN.md#kotlin-兼容计划) 分三步验收。KT01 验证 Kotlin 调用 Java 入口，KT02–KT03 验证独立消费端的依赖和 KSP 模型。KT04 起接入纯 Kotlin 查询和协程。KT 与独立 Quarkus 扩展的 K 编号互不依赖。
 
 - [x] **KT01 用 Kotlin 调用 Java 客户端**（30 + 55 = 85 行）\
   Kotlin 使用 APT 生成的 Java `BookTable.$` 按书名计数，将 `execute()` 赋给 `CompletionStage<List<Long>>`。用可控连接核对 SQL、绑定值、等待状态及最终结果。[互操作测试](../jimmer-reactive-sql/src/test/kotlin/io/github/flynndi/jimmer/reactive/KotlinJavaClientTest.kt)
@@ -356,9 +356,9 @@ T08 在 Apple M1 Pro、Zulu JDK 21.0.11、Vert.x 5.2.3 和 PostgreSQL 17.12 上�
 - [x] **KT04 用实体元数据准备查询**（65 + 55 = 120 行）\
   通过 `Book::class` 和 `ImmutableType` 构造根查询，复用官方 Kotlin 表和谓词。可控连接断言单列投影、SQL 和绑定值，PostgreSQL 验证可空字段读回。[协程与查询测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinCoroutineQueryTest.kt) · [真库测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinQueryTest.kt)
 - [x] **KT04a 恢复隐式子查询使用的 JVM 签名**（约 100 行）\
-  内部运行时使用 `ReactiveJSqlClientImplementor`。为官方 Kotlin 字节码保留旧名 `JSqlClientImplementor`，用 `javap -s` 核对子查询调用的旧返回类型桥接方法和旧参数构造器。表达式渲染和变量绑定所用的兼容入口见[设计说明](README.md#kotlin-dsl-的二进制兼容性)。在排除官方 Java SQL 的 KSP 消费端，`table.books { … }` 生成的相关 EXISTS 查询通过 SQL、参数和 PostgreSQL 结果断言。[子查询测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinSubQueryTest.kt)
+  内部运行时使用 `ReactiveJSqlClientImplementor`。为官方 Kotlin 字节码保留旧名 `JSqlClientImplementor`，用 `javap -s` 核对子查询调用的旧返回类型桥接方法和旧参数构造器。表达式渲染和变量绑定所用的兼容入口见[设计说明](QUARKUS-DESIGN.md#kotlin-dsl-的二进制兼容性)。在排除官方 Java SQL 的 KSP 消费端，`table.books { … }` 生成的相关 EXISTS 查询通过 SQL、参数和 PostgreSQL 结果断言。[子查询测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinSubQueryTest.kt)
 - [x] **KT04b 验证 KSpecification 子查询**（30 + 60 = 90 行）\
-  DSL 复用 `KSpecificationArgs.subQueries` 构造关联到父表的子查询。根语句有非空 `StatementContext`，因此上游工厂调用接收父语句的构造器。保留 A10 的谓词边界，编译反例覆盖直接传入任意 `KSpecification`。[二进制兼容设计](README.md#kotlin-dsl-的二进制兼容性)
+  DSL 复用 `KSpecificationArgs.subQueries` 构造关联到父表的子查询。根语句有非空 `StatementContext`，因此上游工厂调用接收父语句的构造器。保留 A10 的谓词边界，编译反例覆盖直接传入任意 `KSpecification`。[二进制兼容设计](QUARKUS-DESIGN.md#kotlin-dsl-的二进制兼容性)
 - [x] **KT05 接通协程查询**（65 + 55 = 120 行）\
   可选模块 `jimmer-reactive-sql-kotlin` 通过 `ReactiveKSqlClient.executeQuery` 执行并挂起等待结果。覆盖驱动等待、恢复、异常传播，协程依赖留在适配器。[客户端](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKSqlClient.kt)
 - [x] **KT06 验证 Kotlin 类型边界**（25 + 65 = 90 行）\
@@ -388,13 +388,13 @@ T08 在 Apple M1 Pro、Zulu JDK 21.0.11、Vert.x 5.2.3 和 PostgreSQL 17.12 上�
 
 ## 独立 Quarkus 扩展
 
-Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime、deployment、integration-tests-java 和 integration-tests-kotlin 四个子项目和[Quarkus 4.0.1 验证基线](README.md#quarkus-事务原型)。SQL 和 Vert.x 驱动模块继续独立使用，现有 `quarkus-jimmer` 负责 JDBC。
+Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime、deployment、integration-tests-java 和 integration-tests-kotlin 四个子项目和[Quarkus 4.0.1 验证基线](QUARKUS-DESIGN.md#quarkus-事务原型)。SQL 和 Vert.x 驱动模块继续独立使用，现有 `quarkus-jimmer` 负责 JDBC。
 
 - [x] **K01 建立扩展骨架**（80 + 40 = 120 行）\
   扩展包含 runtime、deployment 和最小应用启动测试。引入响应式事务，PG 驱动由测试应用选择。检查启动依赖中只有一份 SQL 实现。
   [扩展描述](../quarkus-jimmer-reactive/runtime/src/main/resources/META-INF/quarkus-extension.yaml) · [无驱动启动](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/NoDriverTest.java)
 - [x] **K02 注入 Client**（50 + 50 = 100 行）\
-  为默认及命名 PostgreSQL 池分别注册客户端，并按数据源应用 [ORM 配置](README.md#quarkus-接入)。覆盖仅命名池、客户端停用、连接池停用和构建期开关。两个活动库用相同主键读取不同数据，分别断言配置。事务内禁止跨库另见 K13。[双库用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MultipleDataSourcesTest.java) · [配置覆盖用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ReactiveConfigTest.java)
+  为默认及命名 PostgreSQL 池分别注册客户端，并按数据源应用 [ORM 配置](QUARKUS-DESIGN.md#quarkus-接入)。覆盖仅命名池、客户端停用、连接池停用和构建期开关。两个活动库用相同主键读取不同数据，分别断言配置。事务内禁止跨库另见 K13。[双库用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MultipleDataSourcesTest.java) · [配置覆盖用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ReactiveConfigTest.java)
   [客户端注册](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) · [池的所有权和实体发现](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ReactiveClientTest.java) · [严格事务与回滚](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutationTransactionTest.java)
   K02 配置改动可按以下顺序独立 review。
   1. **数据源注册与启停。** 从 [Processor](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) 跟到 [Creator](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/ReactiveSqlClientCreator.java)，核对每个客户端使用同名池和配置。
@@ -408,7 +408,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 ### Mutiny 业务 API 对齐
 
-接 K04，在 K05 前完成。K03–K04 已验证惰性订阅；这一组让业务代码只用 Mutiny 客户端即可完成相同操作，后续事务用例可以直接使用最终的公开 API。[设计约束](README.md#mutinyjsqlclient-的订阅语义) · [核心客户端接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveJSqlClient.java)
+接 K04，在 K05 前完成。K03–K04 已验证惰性订阅；这一组让业务代码只用 Mutiny 客户端即可完成相同操作，后续事务用例可以直接使用最终的公开 API。[设计约束](QUARKUS-DESIGN.md#mutinyjsqlclient-的订阅语义) · [核心客户端接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveJSqlClient.java)
 
 - [x] **K04a 根查询与子查询**（85 + 45 = 130 行）\
   开放 `createQuery`、`where`、排序、分组、`having`、`exists` 和单项 `select(...).execute()`，保留构造方法的重载和链式返回类型。`createSubQuery` 复用现有类型。用同一个查询 Uni 交错完成两次订阅，验证结果独立。
@@ -463,7 +463,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 ## 下一轮开发任务
 
-对照[旧扩展与响应式实现的差异](README.md#与旧-quarkus-扩展的能力对照)，本轮从应用实际使用的入口验收。已有的三个 Provider、事务缓存失效和框架事务都沿用现有实现。已完成的任务以勾选标记。行数用于控制单次 review，遇到新增的依赖行为时，先按[拆分规则](#如何控制每次-review-的大小)追加子项。
+对照[旧扩展与响应式实现的差异](QUARKUS-DESIGN.md#与旧-quarkus-扩展的能力对照)，本轮从应用实际使用的入口验收。已有的三个 Provider、事务缓存失效和框架事务都沿用现有实现。已完成的任务以勾选标记。行数用于控制单次 review，遇到新增的依赖行为时，先按[拆分规则](#如何控制每次-review-的大小)追加子项。
 
 **第一轮先看 L01、L02、L02a、L03。** 两个库各有 ID 为 7 的书，默认库书名为 `Catalog`，inventory 库为 `Stock`。从 CDI 注入两个 `MutinyKSqlClient`，调用相同的 `findById(Book::class, 7L)`，应分别读到这两个书名。第二轮 DI01–DI05 再验证同库共享配置、跨库过滤器隔离。L04–L06 覆盖停用、外部事务和原生构建，作为语言接入的最终验收。
 
@@ -476,7 +476,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 | 按前置条件并行 | [DB 结构校验](#db-postgresql-结构校验) · [QX 查询扩展](#qx-派生表与集合写入) · [KD Kotlin DSL](#kd-kotlin-查询与命令-dsl) → [MK Kotlin Uni](#mk-kotlin-的-uni-入口) → [KC Quarkus 协程](#kc-quarkus-协程接入) | 各自以启动结果、数据库行集、订阅时机验收 |
 | 另行定范围 | [可选集成](#可选集成与迁移边界) | 记录旧扩展的外围能力、启用条件与第一项可验证的行为 |
 
-**公开入口的验收。** 新公开的 Java 业务方法同一项补齐 Mutiny 入口和 [MutinyApiParityTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyApiParityTest.java) 映射。新增命令先在内部验证，再公开能执行的部分。涉及上游代码时先查已有 AST、元数据与结果类型，沿用[复用与命名约束](README.md#命名与源码边界)。所有多步写入都用同一连接，事务交给调用方或框架，沿用 [K07–K13](#框架事务与-native-image) 验证失败、取消和跨库边界。
+**公开入口的验收。** 新公开的 Java 业务方法同一项补齐 Mutiny 入口和 [MutinyApiParityTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyApiParityTest.java) 映射。新增命令先在内部验证，再公开能执行的部分。涉及上游代码时先查已有 AST、元数据与结果类型，沿用[复用与命名约束](QUARKUS-DESIGN.md#命名与源码边界)。所有多步写入都用同一连接，事务交给调用方或框架，沿用 [K07–K13](#框架事务与-native-image) 验证失败、取消和跨库边界。
 
 **复核配置时从四个入口查起。** 旧扩展的全局构建配置对应 L01，每数据源构建配置对应 G09，全局运行配置对应 DB05 和已有的事务缓存，每数据源运行配置对应 K02、DI12。四处之外，再核对旧 `QuarkusSqlClientFactory` 收集的 Bean 和 `JimmerProcessor` 注册的客户端。以业务查询或写入结果作为装配证据。
 
@@ -545,7 +545,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 **DI 验收结果**　JDK 21、Quarkus 4.0.1 和 PostgreSQL 17.12 上，`./gradlew -PrequirePostgres check` 的 680 个测试全部通过，无跳过。Java 原生应用的模型清单含 `@Serialized` 属性，未引入 Kotlin SQL 或 Jackson Databind，普通查询与事务回滚均已验证。Kotlin 原生应用在 `inventory` 注册 `KFilter<Book>`，ID 7 可见，按 ID 查询 8 返回空，投影只返回 `Stock`。
 
-**DI 评审入口**　[装配规则](README.md#按数据源装配应用策略) · [启动校验](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/InvalidDataSourceConfigTest.java) · [实例销毁](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/ClientLifecycleTest.java)
+**DI 评审入口**　[装配规则](QUARKUS-DESIGN.md#按数据源装配应用策略) · [启动校验](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/InvalidDataSourceConfigTest.java) · [实例销毁](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/ClientLifecycleTest.java)
 
 | 范围 | 可复查的行为 |
 | --- | --- |
@@ -592,7 +592,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 **H 验收结果**　JDK 21、Quarkus 4.0.1、PostgreSQL 17.12 上运行 `./gradlew -PrequirePostgres check`，706 项通过，零失败、零跳过，较 DI 新增 26 项。Java 和 Kotlin 原生程序都已重新构建并连接 PostgreSQL，分别通过生成模型查询及事务回滚、具名库 KSP 查询及过滤。生命周期、保存回调和自定义异常翻译的专项断言在 JVM 测试中执行。
 
-**H 评审入口**　[生命周期](README.md#客户端生命周期) · [保存回调和异常翻译](README.md#保存回调和异常翻译)
+**H 评审入口**　[生命周期](QUARKUS-DESIGN.md#客户端生命周期) · [保存回调和异常翻译](QUARKUS-DESIGN.md#保存回调和异常翻译)
 
 | 范围 | 建议对照的测试和实现 |
 | --- | --- |
@@ -644,7 +644,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 **B 验收结果**　JDK 21、PostgreSQL 17.12 的全量检查共 730 项通过，零失败、零跳过。Java 原生程序验证生成模型查询及事务回滚，Kotlin 原生程序验证具名库上的 KSP 实体与投影。触发器、按条选择返回列、类型变更策略和 Kotlin 保存配置由 JVM 用例覆盖。
 
-**B 评审入口**　[策略优先级](README.md#客户端策略与派生查询) · [保存结果与单表继承](README.md#postgresql-实体保存) · [副库与事务归属](README.md#只读副库与事务归属)
+**B 评审入口**　[策略优先级](QUARKUS-DESIGN.md#客户端策略与派生查询) · [保存结果与单表继承](QUARKUS-DESIGN.md#postgresql-实体保存) · [副库与事务归属](QUARKUS-DESIGN.md#只读副库与事务归属)
 
 | 范围 | 建议对照的测试和实现 |
 | --- | --- |
@@ -671,7 +671,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 **E 验收结果**　JDK 21、PostgreSQL 17.12 上全量检查共 739 项通过，零失败、零跳过。两个独立事务通过 `pg_blocking_pids` 验证目标行实际阻塞，解锁后同一笔更新成功。Java [原生事务用例](../quarkus-jimmer-reactive/integration-tests-java/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/it/NativeSmoke.java) 在回滚前通过加锁查询、示例查询和 ID Map 读取同一行。Kotlin 原生程序验证具名库上的已有 KSP 查询，Kotlin 实体接口扩展仍归 KD08 和 MK03。
 
-**E 评审入口**　[接口与示例](README.md#实体查询) · [ID、过滤器与 View](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresIdQueryTest.java) · [空输入与返回顺序](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/IdQueryTest.java) · [排序与示例查询](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityExampleTest.java) · [并发行锁](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityLockTest.java) · [主库与副库](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresConnectionRoutingTest.java) · [Uni 订阅](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinySubscriptionTest.java)
+**E 评审入口**　[接口与示例](QUARKUS-DESIGN.md#实体查询) · [ID、过滤器与 View](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresIdQueryTest.java) · [空输入与返回顺序](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/IdQueryTest.java) · [排序与示例查询](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityExampleTest.java) · [并发行锁](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityLockTest.java) · [主库与副库](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresConnectionRoutingTest.java) · [Uni 订阅](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinySubscriptionTest.java)
 
 ### M 关联表操作
 
@@ -698,11 +698,11 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 - [x] **M09 处理有附加列的中间表**（55 + 60 = 115 行）\
   按 `MiddleTable` 的过滤值和逻辑删除定义限定读写。让两种关联共用表和相同两端 ID，断言替换、删除或恢复其中一种关系时另一种仍可见。
 
-**M 复用检查**　[ReactiveMiddleTableOperator](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMiddleTableOperator.java) 复用 Jimmer 的关联元数据、取值器、比较谓词和方言。上游 `MiddleTableOperator.UpsertContextImpl` 是依附同步执行器的私有内部类。这里在对应位置实现 `Dialect.UpsertContext`，用 `SqlBuilder` 生成带参数位置的多行 `VALUES`，沿用 `Dialect.upsert` 的冲突处理。显式解关联只删除有效行，差异和约束见[关联表操作](README.md#关联表操作)。
+**M 复用检查**　[ReactiveMiddleTableOperator](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMiddleTableOperator.java) 复用 Jimmer 的关联元数据、取值器、比较谓词和方言。上游 `MiddleTableOperator.UpsertContextImpl` 是依附同步执行器的私有内部类。这里在对应位置实现 `Dialect.UpsertContext`，用 `SqlBuilder` 生成带参数位置的多行 `VALUES`，沿用 `Dialect.upsert` 的冲突处理。显式解关联只删除有效行，差异和约束见[关联表操作](QUARKUS-DESIGN.md#关联表操作)。
 
 **M 验收结果**　JDK 21 和 PostgreSQL 17.12 全量检查共 758 项通过，零失败、零跳过。其中 19 项是新增的关联表用例。第二批写入失败后，调用方回滚首批写入。替换时，任一批 ID 转换失败都会在首条 DELETE 前终止。Java [原生事务用例](../quarkus-jimmer-reactive/integration-tests-java/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/it/NativeSmoke.java) 验证实体与中间表写入随 Quarkus 事务一起回滚。Kotlin 原生程序回归了具名库的 KSP 查询与过滤。本阶段只新增 Java 与 Mutiny Java 关联表入口。
 
-**M 评审入口**　[接口与示例](README.md#关联表操作) · [输入、选项和连接](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveAssociationsImpl.java) · [中间表与冲突键](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMiddleTableOperator.java) · [校验与取消](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveAssociationsTest.java) · [分批与回滚](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresAssociationsTest.java) · [复合键、转换与历史行](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresAssociationMappingTest.java) · [Uni 订阅与事务](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyAssociationTest.java)
+**M 评审入口**　[接口与示例](QUARKUS-DESIGN.md#关联表操作) · [输入、选项和连接](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveAssociationsImpl.java) · [中间表与冲突键](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMiddleTableOperator.java) · [校验与取消](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveAssociationsTest.java) · [分批与回滚](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresAssociationsTest.java) · [复合键、转换与历史行](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresAssociationMappingTest.java) · [Uni 订阅与事务](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyAssociationTest.java)
 
 ### X 实体删除
 
@@ -731,7 +731,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 **X 验收结果**　JDK 21 与 PostgreSQL 17.12 全量检查 782 项通过，零失败、零跳过。覆盖复合主键、属性级转换、逻辑删除历史行、单向中间表、引用检查、树和真实循环、条件过滤及外部事务回滚。校验失败时尚未写入缓存失效记录，取消时等在途子表语句结束后归还连接。Java 原生程序验证删除、保存与关联写入一起回滚。Kotlin 原生程序回归具名库的 KSP 查询与过滤。本阶段新增 Java 和 Mutiny Java 删除入口，事务删除事件留给 G 阶段。
 
-**X 评审入口**　先看[用法和过滤边界](README.md#实体删除)。`ReactiveDeleter` 可按下面的顺序分段看。
+**X 评审入口**　先看[用法和过滤边界](QUARKUS-DESIGN.md#实体删除)。`ReactiveDeleter` 可按下面的顺序分段看。
 
 | 任务 | 实现 | 对应测试 |
 | --- | --- | --- |
@@ -773,7 +773,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 **G 验收结果**　JDK 21、PostgreSQL 17.12 全量检查 806 项通过，零失败、零跳过。新增 24 项，覆盖外部变更、事务快照、保存与删除顺序、关联两端和按库分发。Java 原生程序核对提交前的 `DELETE 300`、`INSERT 301`、`ATTACH 7` 及事务回滚后的实际数据。Kotlin 原生程序回归具名库的 KSP 查询与过滤。
 
-**G 评审入口**　[来源、事务要求和 CDI 示例](README.md#变更事件)
+**G 评审入口**　[来源、事务要求和 CDI 示例](QUARKUS-DESIGN.md#变更事件)
 
 | 任务 | 主要改动 | 行为验证 |
 | --- | --- | --- |
@@ -786,7 +786,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 ### RC 查询缓存与事务失效
 
-接 B06 和[事务缓存失效](README.md#事务缓存失效)。RC01–RC07 用可控后端验证读路径，RC08–RC09 验证写后清理和并发安全后再开放应用配置。RC10 单独优化精确键。读取共享缓存前必须能判断事务归属，框架事务内的首次读取也要覆盖。以缓存读取次数、实际 SQL 和失效后的值共同验收。
+接 B06 和[事务缓存失效](QUARKUS-DESIGN.md#事务缓存失效)。RC01–RC07 用可控后端验证读路径，RC08–RC09 验证写后清理和并发安全后再开放应用配置。RC10 单独优化精确键。读取共享缓存前必须能判断事务归属，框架事务内的首次读取也要覆盖。以缓存读取次数、实际 SQL 和失效后的值共同验收。
 
 - [x] **RC01 定义异步批量读写**（55 + 60 = 115 行）\
   参照 `CacheFactory` 的对象、单关联 ID、关联 ID 列表和 Resolver 四种用途，先实现对象缓存的最小异步契约。以可控 Future 区分未命中、命中空值、加载失败，取消后不继续回填。
@@ -815,7 +815,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 **RC 评审入口**　本轮实际改动超过最初估算。按新增和删除合计，生产源码 1,342 行，测试与夹具 1,113 行，含迁回的上游源码。建议按下表分次核对，每次只看指定方法及相关测试。标有「上游」的文件可直接和 `jimmer-sql` 同包同名文件比对。
 
-[工厂与后端契约](README.md#查询缓存) · [写入、消费与重试](README.md#事务缓存失效)
+[工厂与后端契约](QUARKUS-DESIGN.md#查询缓存) · [写入、消费与重试](QUARKUS-DESIGN.md#事务缓存失效)
 
 | 任务 | 主要改动 | 行为验证 |
 | --- | --- | --- |
@@ -901,7 +901,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 ### KD Kotlin 查询与命令 DSL
 
-接 KT04–KT11。以[上游 Kotlin 调用体验](README.md#kotlin-调用体验的设计约束)为标准，执行仍走现有响应式核心。KD 负责两种 Kotlin 客户端共用的构造逻辑与协程终结方法，MK 负责 Quarkus 的 Uni 入口。第一组按 KD01–KD05、MK01–MK02a 验收同一段分页查询。
+接 KT04–KT11。以[上游 Kotlin 调用体验](QUARKUS-DESIGN.md#kotlin-调用体验的设计约束)为标准，执行仍走现有响应式核心。KD 负责两种 Kotlin 客户端共用的构造逻辑与协程终结方法，MK 负责 Quarkus 的 Uni 入口。第一组按 KD01–KD05、MK01–MK02a 验收同一段分页查询。
 
 - [x] **KD01 复用上游查询接收者**（55 + 60 = 115 行）\
   在 [ReactiveKMutableRootQuery](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKMutableRootQuery.kt) 实现纯构造接口 `KMutableQuery<KNonNullTable<E>>`。复用官方表、子查询工厂和表达式转换。用已有 `where`、`where +=`、`subQuery`、`wildSubQuery` 检查条件与绑定值。
@@ -973,7 +973,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 ### KC Quarkus 协程接入
 
-接 KT08、L03、MK04。对照上游 `JSqlClient.toKSqlClient()` 和旧扩展的 `JimmerProcessor.generateKSqlClientBeans`。直接复用 `ReactiveKSqlClient`、同库 Java 客户端和已有的 KSP DSL。上游 `KSqlClient.transaction` 要求同步返回值，这里沿用 Quarkus 的 Uni 事务边界。[注入和调用示例](README.md#在-quarkus-注入-kotlin-客户端)
+接 KT08、L03、MK04。对照上游 `JSqlClient.toKSqlClient()` 和旧扩展的 `JimmerProcessor.generateKSqlClientBeans`。直接复用 `ReactiveKSqlClient`、同库 Java 客户端和已有的 KSP DSL。上游 `KSqlClient.transaction` 要求同步返回值，这里沿用 Quarkus 的 Uni 事务边界。[注入和调用示例](QUARKUS-DESIGN.md#在-quarkus-注入-kotlin-客户端)
 
 - [x] **KC01 按数据源注入协程客户端**（30 + 50 = 80 行）\
   复用 `clientBean` 的限定符、激活条件和已有 Java Bean。Kotlin 模块在扩展中只作 `compileOnly` 依赖。[注册测试](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinClientRegistrationTest.kt)覆盖仅具名库、禁用库、Java 模式和关闭扩展。[双库查询](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinClientTest.kt)核对缓存共享和 Provider 创建次数。
@@ -1001,7 +1001,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 | TS、OpenAPI、Swagger UI 与 Dev UI | 先确认是否需要 `client.*` 配置和开发期页面。首例从返回 Uni 的端点生成实体响应模型，验证类型解包和 URI 前缀。 |
 | 微服务 | 将 `micro-service-name` 与 `MicroServiceExchange` 一起评估。先验证一次跨服务批量取关联，检查失败传播与请求取消。 |
 
-旧扩展的 JDBC 批处理开关、JDBC 连接探测、JTA 执行器及已失效的 `database-validation.catalog/schema` 不列迁移任务。事务缓存继续按数据源配置 `transaction-cache.flush-interval`。Quarkus 4.0.1 的 [afterCommit 回调](README.md#资源策略和限制) 在回滚与取消后也会执行，消费资格始终以独立事务可见的失效记录为准。
+旧扩展的 JDBC 批处理开关、JDBC 连接探测、JTA 执行器及已失效的 `database-validation.catalog/schema` 不列迁移任务。事务缓存继续按数据源配置 `transaction-cache.flush-interval`。Quarkus 4.0.1 的 [afterCommit 回调](QUARKUS-DESIGN.md#资源策略和限制) 在回滚与取消后也会执行，消费资格始终以独立事务可见的失效记录为准。
 
 ## 验收方法
 
@@ -1087,4 +1087,4 @@ PostgreSQL 17.12 上，原生进程在同一事务中先按 ID 删除预置记�
 - 可控连接挂起书店插入时只有一条 SQL。返回 ID 91 后图书参数为 `["child", 91]`，第二次返回 ID 23。全程借还各一次。父 ID 缺失或取消时不再插入图书。
 - PostgreSQL 17 使用上面的 `-PrequirePostgres` 命令验证。[PostgresSaveTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTest.java) 的 3 个用例和 [PostgresSaveTransactionTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTransactionTest.java) 的 4 个用例全部通过，无跳过。真库夹具从 101 和 501 分别分配书店与图书 ID，另持独立连接检查提交结果。
 
-**评审边界**　仅有编译通过、H2 兼容模式通过或 PostgreSQL 用例被跳过，都不能勾选对应的真库验收项。若实际工作需要新的独立行为，先补一条有测试的小任务。R2DBC 按 [Spring WebFlux 清单](SPRING-WEBFLUX-TASKS.md) 推进。MySQL 和流式背压（包括 Kotlin `Flow`）仍留待单独定范围。
+**评审边界**　仅有编译通过、H2 兼容模式通过或 PostgreSQL 用例被跳过，都不能勾选对应的真库验收项。若实际工作需要新的独立行为，先补一条有测试的小任务。R2DBC 按 [Spring WebFlux 清单](SPRING-BOOT-TASKS.md) 推进。MySQL 和流式背压（包括 Kotlin `Flow`）仍留待单独定范围。

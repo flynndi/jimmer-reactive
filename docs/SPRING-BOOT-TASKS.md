@@ -1,25 +1,29 @@
-# Spring WebFlux 任务与 Review 清单
+# Spring Boot 与 WebFlux 任务清单
 
-[Spring Boot 接入设计](SPRING-WEBFLUX.md) · [主任务清单](TASKS.md) · [每轮设计检查](TASKS.md#每轮设计检查)
+[Spring Boot 接入设计](SPRING-BOOT-DESIGN.md) · [核心与 Quarkus 任务清单](QUARKUS-TASKS.md) · [每轮设计检查](QUARKUS-TASKS.md#每轮设计检查)
 
-**下一步从 SP01 开始。** 首个可用目标是注入 `ReactorJSqlClient`，在 Spring 事务中与 `DatabaseClient` 读写同一条数据，异常后从独立连接查不到写入。先验证执行作用域，再展开其余重载。`ReactorKSqlClient` 复用相同的执行和事务路径。
+**每轮第一项检查是[最大限度复用已有基础设施](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施)。** 开工前对照 Quarkus、Vert.x、SQL 核心与上游 Jimmer 的同一调用链。优先直接复用，其次共享纯逻辑。无法复用或有更好的设计时，先提出具体差异、取舍与验证方法。评审记录须列出复用的实现、必要新增和回归证据。
 
-本轮仅完成模块和框架试验。下面的实现项均待 review。每项括号是实现与构建配置行数 + 测试与夹具行数，按[主清单的预算规则](TASKS.md#如何控制每次-review-的大小)计算。每项独立可编译，先测内部路径再公开能力。超过 180 行先拆分。每次附上游复用点、必要差异和实测结果。涉及 PostgreSQL 的任务不能用跳过测试或仅编译通过代替。
+**SP01–SP05 已完成，下一步从 RD01 开始。** 首个可用目标是注入 `ReactorJSqlClient`，在 Spring 事务中与 `DatabaseClient` 读写同一条数据，异常后从独立连接查不到写入。先验证执行作用域，再展开其余重载。`ReactorKSqlClient` 复用相同的执行和事务路径。
+
+勾选项附有可检查的测试或实验记录。每项括号是实现与构建配置行数 + 测试与夹具行数，按[通用评审预算规则](QUARKUS-TASKS.md#如何控制每次-review-的大小)计算。每项独立可编译，先测内部路径再公开能力。超过 180 行先拆分。每次附上游复用点、必要差异和实测结果。涉及 PostgreSQL 的任务不能用跳过测试或仅编译通过代替。
 
 ## 已建立的基线
 
 - [x] **SB00a 模块和版本目录**（44 + 0 = 44 行） 独立 R2DBC 适配模块和单一 Spring Boot starter，JDK 21、Boot 4.2.0、R2DBC SPI、Reactor。IDE 与 Gradle 项目列表一致。
-- [x] **SB00b Spring 框架验证**（0 + 127 = 127 行） [starter 测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/R2dbcStarterTest.java) 覆盖无 Web 服务启动、事务 ID 对照和 NULL 类型绑定。见[观测结果](SPRING-WEBFLUX.md#现有验证)。没有实现 Jimmer 自动配置或 R2DBC 执行。
+- [x] **SB00b Spring 框架验证**（0 + 127 = 127 行） [starter 测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/R2dbcStarterTest.java) 覆盖无 Web 服务启动、事务 ID 对照和 NULL 类型绑定。见[观测结果](SPRING-BOOT-DESIGN.md#现有验证)。没有实现 Jimmer 自动配置或 R2DBC 执行。
 
 ## SP · 先判断是否需要调整核心
 
-用可控连接记录 SQL、执行者和释放顺序。SP 阶段优先写适配层测试。发现无法满足下列行为，先给最小复现和修改范围，单独评审核心改动。
+本轮仅增加测试依赖和实验用例，SQL 核心保持不变。[实验结论与后续边界](SPRING-BOOT-DESIGN.md#sp-阶段验证结果) · [共用可控连接](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/RecordingConnection.java)
 
-- [ ] **SP01 预构建查询**（25 + 75 = 100 行） 在订阅前组装 Java 查询，分别用两个上下文订阅。用两条不同连接验证 `QueryExecution` 的实际归属，覆盖 `limit(0)` 不借连接。
-- [ ] **SP02 保存与回调作用域**（35 + 70 = 105 行） 预构建保存命令，派生客户端只用当前连接。测试回调结束、重复订阅、回调抛错和调用方连接不被关闭。
-- [ ] **SP03 过滤与缓存隔离**（35 + 75 = 110 行） 同一查询并发传入两个租户，校验根和子查询参数。非事务可命中缓存，事务和显式连接不读共享缓存。
-- [ ] **SP04 类型信息**（40 + 65 = 105 行） 跟踪 `DbLiteral.DbNull` 从 SQL 到执行器的路径，分别检查查询、更新、批次以及自定义执行器。补查事务缓存直接传入的 null。
-- [ ] **SP05 取消信号与实际完成**（30 + 80 = 110 行） 模拟借连接未完成与第一条 SQL 在途。分别记录 Future 取消、停止调度、驱动完成和归还时点，确定扩展能否观测底层完成。
+评审时先看 SP01 与 SP02 共用的 `SubscriptionScopeTest`，再看隔离、绑定和取消用例。共新增 12 个用例，另在原有 PostgreSQL 用例中验证 `Parameters.in(Long.class)`。
+
+- [x] **SP01 预构建查询**（25 + 75 = 100 行） 在订阅前组装 Java 查询，分别用两个上下文订阅。用两条不同连接验证 `QueryExecution` 的实际归属，覆盖 `limit(0)` 不借连接。
+- [x] **SP02 保存与回调作用域**（35 + 70 = 105 行） 对照旧命令与回调内新建命令实际使用的连接。验证重复订阅、回调抛错、命令失效，以及调用方连接可继续使用。
+- [x] **SP03 过滤与缓存隔离**（35 + 75 = 110 行） 同一个 Mono 同时传入两个租户，按订阅派生过滤器并创建查询。交错完成，校验根和子查询参数。非事务可命中缓存，事务和显式连接不读共享缓存。
+- [x] **SP04 类型信息**（40 + 65 = 105 行） 跟踪 `DbLiteral.DbNull` 从 SQL 到执行器的路径，分别检查查询、更新、批次以及自定义执行器。补查事务缓存直接传入的 null。
+- [x] **SP05 取消信号与实际完成**（30 + 80 = 110 行） 覆盖等待借用、COUNT 在途、归还中和显式连接上的取消。记录 Future 取消、驱动完成、停止后续 SQL 和归还时点。
 
 ## RD · 第一条 PostgreSQL 查询
 
@@ -27,7 +31,7 @@
 
 - [ ] **RD01 连接与测试夹具**（45 + 60 = 105 行） 用 `ConnectionFactory` 建立真库夹具，区分外部连接和自借连接。连接失败、释放失败和重复关闭分别断言。
 - [ ] **RD02 占位符**（45 + 55 = 100 行） 核对 Vert.x 的 `ParameterMarkers`，共享纯渲染逻辑。验证后缀、JSON 运算符、字面量、重复值与错误偏移，原驱动回归。
-- [ ] **RD03 单组绑定**（55 + 60 = 115 行） 按 SP04 结论复用 `DbLiteral` 和转换结果。`$1` 绑定第 0 项，`Long`、`String`、UUID 和有类型 NULL 真库往返。
+- [ ] **RD03 单组绑定**（55 + 60 = 115 行） 按 SP04 结论复用 `DbLiteral` 和转换结果。`$1` 绑定第 0 项，`Long`、`String`、UUID 和有类型 NULL 真库往返。另测缓存日志直传 null 时的列类型推断。
 - [ ] **RD04 结果快照**（50 + 65 = 115 行） 在 `Result.map` 内按顺序读列并复制必要值。覆盖重名列、空行集和 NULL，回调结束后通过现有 Reader 读取。
 - [ ] **RD05 ORM 按 ID 查询**（40 + 70 = 110 行） 从 `ReactiveJSqlClient` 查询 APT 生成的 Book。核对投影、缺行、根过滤和单连接释放，禁止重写 `ReactiveEntities`。
 - [ ] **RD06 写入与返回值**（45 + 65 = 110 行） 聚合实际更新数并检查溢出。用保存命令读取 `INSERT RETURNING` 的主键，多条结果逐项消费。
@@ -36,7 +40,7 @@
 
 依赖 SP、RD01–RD06。Spring 事务、自动配置和 Reactor 业务入口统一放在 `jimmer-reactive-spring-boot-starter`。先验证普通 Spring 上下文，不依赖 HTTP。首个交付点为 ST05。ST06–ST10 补齐失败和取消路径后，再扩展写 API。
 
-- [ ] **ST01 订阅与连接借还**（50 + 65 = 115 行） `deferContextual` 捕获订阅上下文，按同一工厂配对获取和释放。未订阅零调用，完成、失败后各释放一次。
+- [ ] **ST01 订阅与连接借还**（50 + 65 = 115 行） `deferContextual` 捕获订阅上下文，按同一工厂配对获取和释放。未订阅和 `limit(0)` 零借用，完成、失败后各释放一次。普通查询保留缓存，不能一律预借连接。
 - [ ] **ST02 最小 Java 入口**（50 + 60 = 110 行） 提供 `ReactorJSqlClient.findById`、`findOneById`。跨 `publishOn` 对照 `DatabaseClient` 的事务 ID 和后端 PID。
 - [ ] **ST03 Spring 自动配置**（45 + 75 = 120 行） 通过 `AutoConfiguration.imports` 装配客户端，直接注入 `ConnectionFactory`。验证 Boot 创建与用户自定义的工厂均按原实例使用，`@Primary` 生效。无唯一候选、禁用或已有同类型客户端时退让。
 - [ ] **ST04 写入和严格事务**（45 + 65 = 110 行） `save(entity)` 沿用现有命令。校验无事务普通写、严格模式拒绝、事务中允许写，检查首条 SQL 的执行次数。
@@ -60,7 +64,7 @@
 
 ## RJ · ReactorJSqlClient 的业务 API
 
-依赖 ST、RP。按[业务 API 约定](SPRING-WEBFLUX.md#业务-api-与空值)逐组启用签名测试，已完成的组不允许回退。每项同时覆盖未订阅和重复订阅行为。
+依赖 ST、RP。按[业务 API 约定](SPRING-BOOT-DESIGN.md#业务-api-与空值)逐组启用签名测试，已完成的组不允许回退。每项同时覆盖未订阅和重复订阅行为。
 
 - [ ] **RJ01 终结操作和签名对照**（35 + 80 = 115 行） 对照 `ReactiveExecutable` 和 `MutinyApiParityTest` 解析继承泛型，增加 `CompletionStage` 到 `Mono` 映射，先验证 `execute` 和回调异常。
 - [ ] **RJ02 根查询**（70 + 50 = 120 行） 保留 `MutableQuery` 的条件、排序、分组、子查询和 `exists`。预构建查询用订阅时的事务。
@@ -80,7 +84,7 @@
 
 ## SC · Spring Boot 配置与扩展点
 
-依赖 ST03。按[配置表](SPRING-WEBFLUX.md#jimmer-配置)核对 `jimmer.reactive` 下的开关、语言、校验模式、26 个运行选项、事件来源和 Builder 补充项。每项核对默认值及应用覆盖后的行为。连接工厂与事务管理器沿用 Spring 配置。
+依赖 ST03。按[配置表](SPRING-BOOT-DESIGN.md#jimmer-配置)核对 `jimmer.reactive` 下的开关、语言、校验模式、26 个运行选项、事件来源和 Builder 补充项。每项核对默认值及应用覆盖后的行为。连接工厂与事务管理器沿用 Spring 配置。
 
 - [ ] **SC01 全局配置**（50 + 60 = 110 行） 绑定 `enabled`、`language`、`database-validation-mode`。校验语言大小写、未知值和 Kotlin 依赖缺失。生成 IDE 配置元数据。
 - [ ] **SC02 映射配置**（45 + 60 = 105 行） 方言、schema、枚举与外键策略传到 Builder，验证方言类和 Bean 优先级。
@@ -98,7 +102,7 @@
 
 ## RK · ReactorKSqlClient 与协程
 
-依赖 RJ、SC。沿用[现有 Kotlin 体验约束](README.md#kotlin-调用体验的设计约束)。先让独立 Kotlin 消费端通过编译和运行，再接可选协程。
+依赖 RJ、SC。沿用[现有 Kotlin 体验约束](QUARKUS-DESIGN.md#kotlin-调用体验的设计约束)。先让独立 Kotlin 消费端通过编译和运行，再接可选协程。
 
 - [ ] **RK01 Kotlin 版本与模型**（45 + 70 = 115 行） 隔离验证仓库 Kotlin 2.1.20、KSP 与 Boot BOM 选择的 stdlib 2.4.21。用官方 KSP 生成模型，核对运行时 DSL 签名和排除项。不能用跳过元数据检查掩盖冲突。
 - [ ] **RK02 注入**（55 + 60 = 115 行） Kotlin 模式复用 Java 客户端注册 `ReactorKSqlClient`，Java 模式缺少 Kotlin SQL DSL 时照常启动。
@@ -127,7 +131,7 @@
 
 ## 运行本轮测试
 
-沿用[一次性 PostgreSQL 的启动和清理脚本](TASKS.md#postgresql-真库测试)，配置 `JIMMER_TEST_PG_URI` 和可选的 `JIMMER_TEST_PG_PASSWORD` 后执行以下命令。没有 URI 且没有 `-PrequirePostgres` 时只执行离线上下文用例。
+沿用[一次性 PostgreSQL 的启动和清理脚本](QUARKUS-TASKS.md#postgresql-真库测试)，配置 `JIMMER_TEST_PG_URI` 和可选的 `JIMMER_TEST_PG_PASSWORD` 后执行以下命令。未配置 URI 且没有 `-PrequirePostgres` 时，运行离线上下文及 SP 可控连接测试，跳过两个真库用例。
 
 ```sh
 ./gradlew :jimmer-reactive-r2dbc:build :jimmer-reactive-spring-boot-starter:build -PrequirePostgres
