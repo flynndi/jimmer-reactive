@@ -1,6 +1,6 @@
 # Jimmer Reactive 核心与 Quarkus 任务清单
 
-[架构与事务设计](QUARKUS-DESIGN.md) · [连接与驱动](#连接与驱动) · [基础查询](#基础查询) · [关联加载](#关联加载) · [级联保存](#级联保存) · [扩展覆盖](#扩展覆盖) · [Kotlin 兼容](#kotlin-兼容) · [独立 Quarkus 扩展](#独立-quarkus-扩展) · [下一轮开发任务](#下一轮开发任务) · [验收方法](#验收方法)
+[架构与事务设计](QUARKUS-DESIGN.md) · [连接与驱动](#连接与驱动) · [基础查询](#基础查询) · [关联加载](#关联加载) · [级联保存](#级联保存) · [扩展覆盖](#扩展覆盖) · [Kotlin 兼容](#kotlin-兼容) · [独立 Quarkus 扩展](#独立-quarkus-扩展) · [下一轮开发任务](#下一轮开发任务) · [验收方法](#验收方法) · [R2DBC 与 Vert.x 数据库适配](DATABASE-TASKS.md)
 
 Spring Boot 与 R2DBC 的后续任务见 [WebFlux 任务清单](SPRING-BOOT-TASKS.md)，对应 [Spring 设计](SPRING-BOOT-DESIGN.md)。
 

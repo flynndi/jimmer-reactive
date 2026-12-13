@@ -1,0 +1,192 @@
+# R2DBC 与 Vert.x 数据库适配任务清单
+
+[核心设计](QUARKUS-DESIGN.md#设计约束--优先复用-jimmer-的类与接口) · [Spring 复用约束](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施) · [每轮设计检查](QUARKUS-TASKS.md#每轮设计检查) · [评审预算](QUARKUS-TASKS.md#如何控制每次-review-的大小)
+
+2026 年 12 月 13 日调研，代码基线 `c41a547`。**目前只有 PostgreSQL 有本项目的端到端验收记录。** 下表其余项是待验证目标。此次核对源码、BOM 和驱动资料，未执行新增数据库的真库测试。
+
+[驱动矩阵](#支持范围) · [复用点](#复用边界与现有缺口) · [实施顺序](#实施顺序) · [分库任务](#分库任务) · [逐库验收](#逐库验收)
+
+**建议先做 MySQL。** 它能同时检验两端的匿名参数、无 `RETURNING` 写入、自增键和框架事务。先让同一段 `Book` 查询和 `INSERT_ONLY` 在两个驱动跑通，再验证默认 `save` 的 UPSERT 语义。MariaDB 可复用这条链路，仍须独立跑库。之后依次验证 SQL Server 和 Oracle 的返回键与方言。H2 仅用于 R2DBC 内存测试，可并行推进。
+
+## 支持范围
+
+**只适配 Jimmer 已有专用方言、且对应响应式驱动明确支持的数据库。** 以 [Jimmer 0.12.6 发布源码](https://repo.maven.apache.org/maven2/org/babyfish/jimmer/jimmer-sql/0.12.6/jimmer-sql-0.12.6-sources.jar)和[本项目的方言实现](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/dialect)为准，分别核对 R2DBC 和 Vert.x 的驱动目录。沿用已有方言，不为扩充数据库范围新建方言，也不通过兼容协议或 JDBC 桥接增加支持项。
+
+两端共同覆盖 PostgreSQL、MySQL、MariaDB、SQL Server 和 Oracle，R2DBC 另含 H2 内存测试。合计 6 种数据库、11 个组合，其中 PostgreSQL 两个组合沿用现有回归测试。
+
+[根构建](../build.gradle.kts) 统一使用 JDK 21。[项目版本目录](../gradle/libs.versions.toml)锁定 Jimmer 0.12.6、R2DBC SPI 1.0.0.RELEASE、Spring Boot 4.2.0、Vert.x 5.2.3 和 Quarkus 4.0.1。驱动可连接、独立适配器通过、框架事务通过三项分别记录。服务端版本及可用特性以实际测试矩阵为准。
+
+### R2DBC 与 Spring Boot
+
+[R2DBC 驱动目录](https://r2dbc.io/drivers/)与 Jimmer 方言取交集后保留以下 6 项。本项目使用 Spring R2DBC 提供的连接与事务，无需引入 Spring Data。候选版本来自 [Spring Boot BOM](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-dependencies/4.2.0/spring-boot-dependencies-4.2.0.pom)，新增驱动仍待接入。
+
+| 数据库 | R2DBC 驱动与候选版本 | 标记与键值路径 | 目标 |
+| --- | --- | --- | --- |
+| PostgreSQL | [org.postgresql:r2dbc-postgresql](https://github.com/pgjdbc/r2dbc-postgresql) 1.1.3.RELEASE | `$1`，`RETURNING`，JSONB 和数组保持现状 | 回归 |
+| MySQL | [io.asyncer:r2dbc-mysql](https://github.com/asyncer-io/r2dbc-mysql) 1.4.3 | `?`，单行 `returnGeneratedValues` 取最后插入的 ID | 首批读写 |
+| MariaDB | [org.mariadb:r2dbc-mariadb](https://github.com/mariadb-corporation/mariadb-connector-r2dbc) 1.4.2 | `?`，独立验证驱动对 10.5 起 `RETURNING` 的使用 | 首批读写 |
+| SQL Server | [io.r2dbc:r2dbc-mssql](https://github.com/r2dbc/r2dbc-mssql) 1.0.7.RELEASE | `@P0`，按 `P0` 绑定，验证 `OUTPUT INSERTED` | 读写 |
+| Oracle | [com.oracle.database.r2dbc:oracle-r2dbc](https://github.com/oracle/oracle-r2dbc) 1.3.0 | `:P0`，按 `P0` 绑定，取键必须指定实际 ID 列，空列名列表会返回 ROWID | 依赖与线程验收后开放 |
+| H2 | [io.r2dbc:r2dbc-h2](https://github.com/r2dbc/r2dbc-h2) 1.1.0.RELEASE | `$1`，验证 `H2Dialect` 的 `FINAL TABLE` | 仅内存测试，H2 的文件和网络 I/O 可能阻塞 |
+
+标记约定对照 [Spring 的解析器](https://github.com/spring-projects/spring-framework/blob/main/spring-r2dbc/src/main/java/org/springframework/r2dbc/core/binding/BindMarkersFactoryResolver.java)和本地 Spring Framework 7.1.0 源码。命名方式只是所选驱动的一种可验证用法。
+
+### Vert.x 与 Quarkus
+
+核对 [Vert.x 客户端目录](https://vertx.io/docs/)、[Quarkus 扩展及占位符表](https://quarkus.io/guides/reactive-sql-clients/) 和 [Quarkus 平台 BOM](https://repo.maven.apache.org/maven2/io/quarkus/platform/quarkus-bom/4.0.1/quarkus-bom-4.0.1.pom)。本轮使用 4 个驱动覆盖 5 种 `db-kind`，MySQL 与 MariaDB 共用驱动。表中后缀分别对应 `io.vertx:vertx-<后缀>-client` 和 `io.quarkus:quarkus-reactive-<后缀>-client`。消费应用选择驱动。
+
+| 数据库 / `db-kind` | 后缀 | 标记与键值路径 | 复用的 Jimmer 方言 |
+| --- | --- | --- | --- |
+| PostgreSQL / `postgresql` | [pg](https://vertx.io/docs/vertx-pg-client/java/) | `$1`，`RETURNING` | `VertxPostgresDialect`，回归 |
+| MySQL / `mysql` | [mysql](https://vertx.io/docs/vertx-mysql-client/java/) | `?`，单行 `MySQLClient.LAST_INSERTED_ID` | `MySqlDialect` |
+| MariaDB / `mariadb` | [mysql](https://vertx.io/docs/vertx-mysql-client/java/) | `?`，先验证单行 ID 属性，显式配置 `db-kind=mariadb` | `MariaDbDialect`，按版本启用锁语法 |
+| SQL Server / `mssql` | [mssql](https://vertx.io/docs/vertx-mssql-client/java/) | `@P1` 起，`OUTPUT INSERTED.id` 位于 `VALUES` 前 | `SqlServerDialect` |
+| Oracle / `oracle` | [oracle](https://vertx.io/docs/vertx-oracle-client/java/) | `?`，`PrepareOptions` 指定键列，取 `OracleClient.GENERATED_KEYS` | `OracleDialect` |
+
+Vert.x 文档随版本更新，标记优先交给实际 `Driver`，例如 [5.2.3 的 MSSQL 源码](https://repo.maven.apache.org/maven2/io/vertx/vertx-mssql-client/5.2.3/vertx-mssql-client-5.2.3-sources.jar)。[Oracle R2DBC](https://github.com/oracle/oracle-r2dbc) 使用 Oracle JDBC Reactive Extensions，[Vert.x Oracle 5.2.3](https://repo.maven.apache.org/maven2/io/vertx/vertx-oracle-client/5.2.3/vertx-oracle-client-5.2.3.pom) 也依赖 `ojdbc11`。这项依赖仅限实际选择 Oracle 的应用。若部署要求运行时完全不含 JDBC 驱动，两端 Oracle 组合都不符合该条件。
+
+## 复用边界与现有缺口
+
+| 责任 | 直接沿用 | 需要改的地方 |
+| --- | --- | --- |
+| SQL 语义 | [Dialect](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/dialect/Dialect.java)、[QueryPlan](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/QueryPlan.java)、`SqlBuilder`、`BatchSqlBuilder`、`ReaderManager`、[MemoryResultSet](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/MemoryResultSet.java) | 在 SQL 生成前确定方言。分页、锁、别名、IN 拆分、冲突语法和返回列由方言决定。新驱动不复制 DSL、Reader 或保存流程 |
+| 执行与回填 | [StatementExecution](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/StatementExecution.java)、[ReactiveExecutor](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveExecutor.java)、[ReactiveConnection](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnection.java)、[ParameterMarkers](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/ParameterMarkers.java) | 方言决定 SQL 能否返回行，驱动决定如何取回键。保留连接所有权、取消、日志及异常装饰器。只有现有三种执行方法无法表达驱动生成键时，才补最小默认方法 |
+| 两端驱动 | [R2dbcReactiveConnection](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveConnection.java)、[R2dbcReactiveExecutor](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveExecutor.java)、[VertxReactiveConnection](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) | R2DBC 固定 `$n`、`bind(i)` 和 PG 类型。Vert.x 已支持 `Driver`，但未提供时只识别 PG。两端均须隔离 `PostgresParameters`、保存点及异常类型 |
+| 框架接入 | [ReactiveSqlClientConfig](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/ReactiveSqlClientConfig.java)、[Spring 装配](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerMetadataBeans.java)、[Quarkus 装配](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/di/JimmerMetadataBeans.java) | 保留显式方言类名优先，其次按现有规则选 Bean，最后按数据源推断。现有 `resolveDialect` 将显式 `PostgresDialect` 和缺省值共用一个 supplier，要分开处理。未知来源不能默认为 PG |
+| 启动与缓存 | [PG 元数据校验](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresDatabaseValidator.java)、[事务缓存日志](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveTransactionCacheOperator.java) | 校验读取 PG 系统目录。缓存使用事务 ID、advisory lock、`ANY` 和 `SKIP LOCKED`。按数据源检查，支持前拦截这些选项，普通缓存和本地事件继续独立验收 |
+
+两种框架共用同一套 Java / Kotlin 业务接口。保留 `ReactiveJSqlClient`、`ReactiveKSqlClient` 与现有 Reactor、Mutiny 门面。先在现有模块中适配，SQL 核心不引入驱动、Spring 或 Quarkus。驱动依赖由消费应用选择，确需引用厂商类型时沿用 `compileOnly` 和隔离实现，真库测试按驱动隔离运行时类路径。版本在 [libs.versions.toml](../gradle/libs.versions.toml) 管理，已由对应 BOM 管理的依赖不重复定版。
+
+**第一轮取舍**　独立应用继续通过 Builder 设置 `Dialect`，框架从已经选定的数据源推断。以 MySQL 为例，SQL 计划由 `MySqlDialect` 生成，R2DBC 取驱动返回的键，Vert.x 读取结果属性，两个值最后走同一个实体回填逻辑。驱动识别不得覆写用户的自定义方言。遇到明确冲突的系统内置组合，在首条业务 SQL 之前提示检查方言、驱动与数据源。
+
+## 实施顺序
+
+1. **第一个可评审结果**　DB01–DB04 先锁住现有 PG 结果、配置选择和真库测试入口，随后 DR01–DR04、DV01–DV03 可以并行。RM01 和 VM01 各自在只装 MySQL 驱动的应用中执行一条带参 `Book` 查询。
+2. **第一个读写闭环**　DB05–DB07、DW01–DW03 完成后先做 DR05 和 DV04，再做 DW04–DW05、RM02 和 VM02，打通显式 ID 和自增 ID。DS01–DS03、DQ01–DQ03 复用框架事务，RM03、VM03 验证提交和回滚，DQ04 验证异构数据源。此时只标已通过的查询和单行写入。
+3. **保存语义与后续数据库**　DW06 起补默认保存、批量、关联和冲突恢复。先验证 MySQL，再接 MariaDB，随后推进 SQL Server 和 Oracle。每接入一个驱动，按[逐库验收](#逐库验收)记录可用功能。H2 内存测试可独立安排。
+4. **按组合发布**　完成一项只勾对应任务。独立使用、Spring、Quarkus、Kotlin、Native、校验和事务缓存分别标记。尚未支持的写入模式必须在执行 DML 前拒绝。
+
+每项括号为**实现与配置 + 测试与夹具 = 预计改动行数**，含删除。先对照上游和本库同名类型。单次只 review 一个行为，普通改动控制在 80–140 行，涉及连接或回滚尽量不超过 120 行。超过 180 行先拆 `a/b`。每次交付列出复用点、必要差异、实际 diff 和测试证据。下列预算不包含其他任务，按需重复的验收项按每个组合分别计算。
+
+### DB · 共用入口与安全边界
+
+- [ ] **DB01 PG 行为基线**（10 + 80 = 90 行） 从两端 `PostgresTestSupport` 选取同一查询与单行保存，记录 SQL、绑定值、生成键和最终行。直接沿用已覆盖的用例，仅补两端证据的差异。
+- [ ] **DB02 方言优先级**（40 + 65 = 105 行） 拆开默认推断与显式标准 PG 类名适配。配置类、Bean、自定义子类和多候选报错保持原行为。用非 PG 缺省值证明显式 PG 不会被替换为 MySQL。
+- [ ] **DB03 标记替换**（20 + 70 = 90 行） 复用 `ParameterMarkers.render` 的参数末尾偏移。验证 `?`、`$1`、`@P0`、`@P1`、`:P0`、第 10 个参数、引号内问号及 `?::varbinary` 后缀。禁止正则全局替换 SQL。
+- [ ] **DB04 真库选择**（45 + 55 = 100 行） 扩展[现有 Gradle 测试开关](../build.gradle.kts)，保留 `-PrequirePostgres`。增加按驱动与数据库选择的测试任务，选中的库缺配置即失败。连接凭据从环境读取，禁用真库结果复用，DDL、清理和测试数据按库隔离。
+- [ ] **DB05 校验开关**（40 + 60 = 100 行） 非 PG 在读取系统目录前处理 `NONE`、`WARNING`、`ERROR`。分别验证跳过、明确告警未执行校验、启动失败。覆盖独立校验入口和框架启动入口，框架接线随 DS / DQ 提交。
+- [ ] **DB06 事务缓存开关**（40 + 70 = 110 行） 在初始化缓存表与启动定时任务前检查数据库。未支持时显式启用须失败，关闭时不执行 PG SQL。直接调用 operator 也检查，保留普通缓存行为。
+- [ ] **DB07 值读取**（45 + 65 = 110 行） 用 `ReaderManager` 和 `MemoryResultSet` 测布尔值、数值精度及 NULL。驱动特有值在行快照处转换，未知值或越界显式报错，不增加第二套结果集实现。
+
+### DR · R2DBC 独立适配器
+
+- [ ] **DR01 驱动识别**（50 + 55 = 105 行） 使用 `ConnectionFactory.getMetadata()`，覆盖连接池、显式连接及代理隐藏元数据。为独立 Builder 写出方言配对示例，`withContext` 和 `manager` 保留选定驱动行为，推断过程不另借连接。
+- [ ] **DR02 绑定与索引**（50 + 60 = 110 行） 标记与 `Statement.bind` 配对，位置绑定从 0 起，命名绑定剥离 `@` 或 `:` 前缀。沿用 `R2dbcReactiveExecutor` 在解包前保留 `DbNull` 类型，覆盖自定义执行器与批量。
+- [ ] **DR03 PG 类型隔离**（55 + 60 = 115 行） 将 JSONB、数组、`Json.class` 和 `PostgresParameters.nativeType` 限定到 PG 路径。普通 SQL NULL 与 JSON null 分开测，非 PG 避免依赖 `bindNull(i, Object.class)` 猜测类型。
+- [ ] **DR04 结果与异常隔离**（45 + 65 = 110 行） 在 `Row` 有效期内按序号快照，保留重名列、二进制复制与完整结果消费。仅在 PG 连接启用已有 PG 错误和保存点逻辑，移除 PG 驱动的测试类路径也能查询和处理异常。
+- [ ] **DR05 返回生成键**（50 + 60 = 110 行） DW03 后，按驱动能力调用 [Statement.returnGeneratedValues](https://r2dbc.io/spec/1.0.0.RELEASE/api/io/r2dbc/spi/Statement.html)。SPI 默认实现可以不做任何操作。验证键缺失、重复及结果只能消费一次，禁止已写入后重试 INSERT。
+
+### DV · Vert.x 独立适配器
+
+- [ ] **DV01 驱动与标记**（40 + 60 = 100 行） 保持显式 `Driver.appendQueryPlaceholder` 优先，未传时按已知产品补齐规则。覆盖元数据缺失、包装连接和 SQL Server，未知组合要求显式配置，避免盲用 `?`。
+- [ ] **DV02 元组与行**（45 + 65 = 110 行） 将 `Tuple` 的 PG 转换限定在 PG。验证普通参数、`Buffer`、时间和空值。复用 `ReactiveResultSet`，厂商类型转换限定在驱动边界。
+- [ ] **DV03 事务与错误**（35 + 70 = 105 行） 沿用 `SqlConnection.transaction()` 和可选 PG 异常加载方式。非 PG 不执行 PG 保存点 SQL，只有完整性错误分类时不可断言唯一键冲突。
+- [ ] **DV04 返回生成键**（50 + 60 = 110 行） DW03 后保留 `RowSet` 属性读取机会，区分生成键、返回行和影响行数。验证属性缺失、键类型错误、`RowSet.next()` 数量不匹配。
+
+### DW · 两端共用的写入链路
+
+当前 [InsertColumns](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/InsertColumns.java)、[ScalarSaveSql](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ScalarSaveSql.java) 和 [ChildSaves](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ChildSaves.java) 有 PG 限制。[InsertPlan](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/InsertPlan.java) 调用 `insertReturning`，`StatementExecution.insert` 和 `ScalarSaves.write` 按返回行取键。仅关闭保存结果投影仍会要求 ID 行。先对照上游 `PreHandler`、`Operator`、`SaveReturningFactory` 和本地 `Dialect` 的能力方法，保留同步调用以外可直接复用的部分。
+
+- [ ] **DW01 已知 ID**（55 + 55 = 110 行） 在 `InsertPlan` 中复用列、Shape、变量与占位符位置。对显式 ID 或 `UserIdGenerator` 的普通 INSERT 使用更新计数，无返回列时不强制拼 `RETURNING`。保留 PG 快速路径。
+- [ ] **DW02 单行计数**（45 + 65 = 110 行） 让 `StatementExecution` 与 `ScalarSaves` 都消费已知 ID，影响行数必须符合预期。区分更新未命中、值未变化和乐观锁失败。未接通的模式保持写前拒绝。
+- [ ] **DW03 驱动生成键契约**（45 + 65 = 110 行） 用 MySQL 的实际 API 验证现有 select / update 的表达能力。确需扩展时在连接与执行器补默认拒绝方法，保留 `ReactiveExecutor` 的函数式接口、日志和取消。同步覆盖 Spring 的 `UnverifiedConnection` 转发及严格事务限制。
+- [ ] **DW04 单行回填**（50 + 60 = 110 行） `IDENTITY` 按方言返回行或走 DR05 / DV04。取键前不完成草稿。将驱动数值精确转换为目标 ID，再交 `GeneratedIds.requireValue`，验证无符号数、精度溢出和缺键。
+- [ ] **DW05 保存结果**（40 + 65 = 105 行） 复用 [SaveResultFetch](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/SaveResultFetch.java)，仅在请求额外投影且驱动未返回时用原连接按 ID 回查。测默认列、版本、取消和第二条 SQL 失败，不擅自开启事务。
+- [ ] **DW06 普通更新和删除**（50 + 65 = 115 行） 沿用 `UpdatePlan`、`ReactiveDeleter` 与 `Dialect` 别名规则。测影响行数、版本条件和逻辑删除，保留现有模型限制。`INSERT SELECT` 仍由已有 renderer 判定能力。
+- [ ] **DW07 默认保存决策**（50 + 65 = 115 行） 依据 `isUpsertSupported`、多唯一键、可空键及乐观锁能力决定原生语句或上游已有查询分支。用竞争写入验证唯一约束。无法保证语义时在首条写入前拒绝，不自动采用无锁的先查后插。
+- [ ] **DW08 条件更新**（50 + 60 = 110 行） 对照上游 `Operator.appendConditionalUpdatingAssignments` 补 [ScalarUpsertContext](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ScalarUpsertContext.java)。验证 `INSERT_IF_ABSENT`、不覆盖字段与版本不匹配，避免把忽略冲突当作插入成功。
+- [ ] **DW09 批量顺序**（50 + 65 = 115 行） [批量保存](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveBatchEntitySaveCommandImpl.java) 当前逐项分支仍调用 `selectBatch`。只有方言与驱动均保证结果归属才批量取键，否则在原连接串行走单行路径。验证空结果、中途失败和输入顺序，禁止按首个 ID 推算其余 ID。
+- [ ] **DW10 级联写入**（50 + 65 = 115 行） 在 `ChildSaves` 复用父 ID 回填，再绑定子表外键。检查整张待保存对象图的能力，避免父表已写入才发现子操作不支持。测第二次写入失败、外部回滚和取消。
+- [ ] **DW11 关联变更**（55 + 65 = 120 行） [子表](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveChildTableOperator.java) 与[中间表](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMiddleTableOperator.java) 现有路径依赖 `RETURNING`。先支持无需事件的计数路径，按 `isMultiInsertionSupported` 和参数上限拆分，保留同一父行的完整保留集。
+- [ ] **DW12 关联事件**（45 + 70 = 115 行） 对照上游 `ChildTableOperator` 和 `MiddleTableOperator`，验证实际变更 ID、重复关联忽略与回滚。无法准确得到变化集合时在 DML 前拒绝对应监听组合。
+- [ ] **DW13 冲突诊断**（45 + 65 = 110 行） 沿用 [SaveErrors](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/SaveErrors.java) 与 `ReactiveEntityInvestigator`。按 `isTransactionAbortedByError` 和实际保存点能力决定是否可继续诊断。覆盖错误后禁止再查、释放失败和原异常保留。厂商错误码留在适配器。
+- [ ] **DW14 序列**（45 + 65 = 110 行） 首个需要序列的库再做。复用 `Dialect.getSelectIdFromSequenceSql`，在原连接异步取值后走 DW01，验证取值失败或取消不再 INSERT。区分序列、显式 ID 和 identity。
+
+### DS · Spring Boot 接线
+
+- [ ] **DS01 单连接工厂**（40 + 65 = 105 行） 将已选择的 `ConnectionFactory` 传给 [JimmerMetadataBeans](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerMetadataBeans.java) 的默认方言路径。匹配池化工厂、唯一候选和用户覆盖；保持 Boot 的候选选择规则，不新增多数据源配置。
+- [ ] **DS02 上下文与启动**（40 + 70 = 110 行） [SpringConnectionManager](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/transaction/SpringConnectionManager.java) 在订阅内复用事务连接，普通读、显式连接、缓存回源和启动校验使用相同驱动规则。验证 DB05 / DB06 在初始化表前生效。
+- [ ] **DS03 无 PG 的消费端**（30 + 80 = 110 行） 仅引入选定驱动和 starter，检查 [DatabaseClient 的标记解析](https://docs.spring.io/spring-framework/reference/data-access/r2dbc.html)、事务管理器和 Reactor 客户端启动。独立 SPI 可用但 Spring 未识别时单列结果，先验证官方 provider 扩展点。
+
+### DQ · Quarkus 接线
+
+- [ ] **DQ01 按数据源注册**（50 + 60 = 110 行） [registerClients](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) 当前只接受 PostgreSQL。沿用 `ReactiveDataSourceBuildItem`、`DatabaseKind` 和 qualifier，按已接通的驱动和数据库组合注册，保留 inactive、默认与具名数据源的消歧。
+- [ ] **DQ02 方言选择**（50 + 60 = 110 行） 将 kind、显式版本和名称传给 [ReactiveSqlClientCreator](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/ReactiveSqlClientCreator.java)。复用原 `quarkus-jimmer` 的 `DialectResolver` 中产品别名和版本选择逻辑，去掉 JDBC 元数据探测。测试两库各选其方言和 Bean。
+- [ ] **DQ03 事务与启动**（40 + 75 = 115 行） 沿用 [JimmerTransactionalPool](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalPool.java) 和现有响应式事务。调用 CDI 方法与订阅均在安全的 duplicated context 发起。启动校验和缓存按数据源生效，阻止错误配置先创建日志表。
+- [ ] **DQ04 异构数据源**（30 + 85 = 115 行） 默认 PG 与具名 MySQL 共存，验证各自参数、连接、过滤器、缓存与事务回滚隔离。保留框架对同一事务使用多个资源的限制，不承诺跨库原子提交。
+
+## 分库任务
+
+以下 `R` 表示 R2DBC 路线，`V` 表示 Vert.x 路线。每个库都先过独立驱动，再开对应框架入口。共享任务只做一次，第二个驱动直接复用已有 SQL 计划和行为断言。每个新库按 DB04 配置隔离的测试环境，不让本地其他驱动掩盖依赖缺失。
+
+### MySQL · 第一条完整链路
+
+- [ ] **RM01 独立查询**（35 + 70 = 105 行） DR01–DR04 后用 Asyncer 和 `MySqlDialect` 执行带参 Book 查询、排序和分页。验证位置绑定、空值、二进制及取消后连接可用。
+- [ ] **VM01 独立查询**（35 + 70 = 105 行） DV01–DV03 后只装 `vertx-mysql-client`，验证同一查询、`Tuple`、`Buffer` 和事务连接借还，复用 RM01 的期望值。
+- [ ] **RM02 自增 ID**（40 + 70 = 110 行） DW01–DW05、DR05 后验证显式键与自增列、标量读取、生成键类型和同连接回查。普通 MySQL 不请求任意返回列。
+- [ ] **VM02 自增 ID**（40 + 70 = 110 行） DW01–DW05、DV04 后验证结果属性与实际行一致。显式 ID 不依赖属性，缺失键时报告失败并验证没有重放。
+- [ ] **RM03 Spring 事务**（20 + 85 = 105 行） DS01–DS03 后验证 `TransactionalOperator` 和声明式事务。用 Jimmer 保存、`DatabaseClient` 同事务读取，回滚后从另一条连接核对行数。
+- [ ] **VM03 Quarkus 事务**（20 + 85 = 105 行） DQ01–DQ03 后验证 `@Transactional`、Mutiny 延迟订阅、框架 SQL 与 Jimmer 共用同一连接，以及强制事务写入开关。
+- [ ] **MY01 冲突与计数**（40 + 75 = 115 行） DW07–DW08 后分别验证重复键更新的插入、变化、无变化及连接配置对计数的影响。检查多唯一键、版本冲突和原主键回填，不能将计数直接当成 ID。
+- [ ] **MY02 默认保存**（30 + 85 = 115 行） 两端同跑 `save(book)`、按业务键更新、重复输入与批量中途失败。覆盖 DW09 的逐条回退，用最终行与返回实体核对，验证不依赖连续分配的 ID。
+
+### MariaDB · 两条驱动分别验证
+
+- [ ] **RA01 原生驱动**（35 + 70 = 105 行） 使用 MariaDB Connector/R2DBC 验证产品名、`?`、时间精度和 `MariaDbDialect`。排除 Asyncer 仍能在 Spring 启动。
+- [ ] **RA02 保存**（40 + 70 = 110 行） 验证目标服务端版本的生成键、驱动自行生成的 `RETURNING` 与已有 SQL 不重复。验证更新、冲突后 ID 及事务回滚。
+- [ ] **VA01 共享 MySQL 驱动**（40 + 65 = 105 行） 区分独立连接实际产品名与 Quarkus 显式 kind。未知版本使用保守的 `MariaDbDialect()`，仅在已知支持时启用限时锁、跳锁。
+- [ ] **VA02 保存**（30 + 80 = 110 行） 复用 VM02，验证实际 MariaDB 的插入 ID 和批量结果。具名数据源与 MySQL 同时存在时保持方言、主键策略和事务隔离。
+
+### H2 · 仅 R2DBC 测试用途
+
+- [ ] **RH01 内存查询**（30 + 70 = 100 行） 使用独立内存库、H2 原生模式。验证 `$1::varbinary`、大小写、单值与表投影，未证实数组绑定前不用数组优化。关闭最后一条连接后检查测试库生命周期。
+- [ ] **RH02 内存写入**（35 + 75 = 110 行） DW01–DW05 后验证 `H2Dialect.insertReturning` 的 `FINAL TABLE`、identity、更新和事务回滚。独立记录 Spring 测试，不替代其他数据库的真库证据。
+
+### SQL Server · 先验证 SQL，再接两种标记
+
+- [ ] **MS01 查询方言**（45 + 65 = 110 行） 复用 `SqlServerDialect`。验证有序分页、无排序的限制、表级锁提示位置、复合键和 IN 拆分，不能只测格式化文本。
+- [ ] **MS02 写入方言**（50 + 65 = 115 行） 在现有 INSERT 上下文放置 `OUTPUT INSERTED`，确认更新与删除别名。触发器、驱动自动附加返回列或不支持的输出模式分别给出可验证边界。
+- [ ] **RS01 命名绑定**（40 + 65 = 105 行） 用 `r2dbc-mssql` 测 `@P0` 与 `bind("P0", …)`，覆盖同值多次出现、NULL、Unicode 和日期时间。
+- [ ] **VS01 驱动标记**（40 + 65 = 105 行） 对照 Vert.x `@P1`，验证第一个和第十个参数、驱动显式传入及元数据推断。读取同一查询的投影和分页。
+- [ ] **RS02 结果消费**（35 + 75 = 110 行） 验证 SQL Server 的返回行和更新计数消费顺序。Spring 事务内保存、取键、查询后回滚，避免重复请求驱动生成键。
+- [ ] **VS02 结果消费**（35 + 75 = 110 行） 验证 `RowSet`、影响行数和同一 Quarkus 事务，测第二条 SQL 报错后回滚，确认响应结果与数据库状态一致。
+
+### Oracle · 两端先核对线程和依赖
+
+- [ ] **RO01 消费端验证**（20 + 80 = 100 行） 只在 Oracle 测试应用引入驱动。验证 `:P0`、Oracle NUMBER、空字符串、NULL 和时间值。检查冷启动、首次查询与取消时的调用线程。
+- [ ] **VO01 消费端验证**（20 + 80 = 100 行） 以 `vertx-oracle-client` 验证 `?`、元数据和原连接事务。对照[锁定版本源码](https://repo.maven.apache.org/maven2/io/vertx/vertx-oracle-client/5.2.3/vertx-oracle-client-5.2.3-sources.jar)检查驱动内部调度，确认事件循环无同步数据库调用。不得自行包装阻塞 JDBC。
+- [ ] **OR01 SQL 方言**（45 + 65 = 110 行） 对照 `OracleDialect` 验证分页、序列、标识符大小写与参数上限。`isMultiInsertionSupported` 为 false 时，关联写入改为单条有序执行。
+- [ ] **RO02 返回键**（40 + 70 = 110 行） 选择物理 ID 列，验证返回 NUMBER 到 ID 的精确转换，防止将 ROWID 作为实体 ID。覆盖序列和 Spring 事务回滚。
+- [ ] **VO02 返回键**（40 + 70 = 110 行） 用 `PrepareOptions.setAutoGeneratedKeysIndexes` 指明键列，读取生成键属性，验证无键和错列失败。覆盖序列和 Quarkus 事务回滚。
+
+## 逐库验收
+
+下列项目按“数据库 × 驱动”执行。每个新组合在本节下追加独立记录，例如 `MySQL / R2DBC / DA02`。同一项可以复用一个已完成的分库测试，附证据即可。只有全部目标组合已记录结果才勾总项。
+
+- [ ] **DA01 类型与读取**（20 + 90 = 110 行） 同一 APT 模型验证字符串、布尔值、整数边界、精确小数、时间、二进制、可空投影、`findById`、Fetcher 关联、分页和计数。JSON、数组和 LOB 分项记录，未支持的绑定禁止静默转字符串。
+- [ ] **DA02 写入语义**（20 + 95 = 115 行） 分开记录显式键、生成键、默认 UPSERT、UPDATE、DELETE 与批量。断言结果实体、主键、行数和真实表内容，验证同值更新、冲突、空结果和部分失败。
+- [ ] **DA03 事务生命周期**（20 + 90 = 110 行） 同连接先写再读，外部提交和回滚各一次。取消时确认不提前归还或继续发下一条 SQL，连接归还一次。不得阻塞等待结果或在 ORM 中代管事务。
+- [ ] **DA04 异常恢复**（30 + 80 = 110 行） 厂商异常分别测唯一键、非唯一完整性错误和普通错误。只有结构化信息足够时才翻译。验证事务可否继续、保存点回滚及不支持时的原异常传播。
+- [ ] **DA05 关联与事件**（20 + 90 = 110 行） 子表、中间表和级联分别验证受影响行、事件 ID、回滚不误发以及普通缓存失效。缺少对应能力的组合验证拒绝点。
+- [ ] **DA06 框架与 Kotlin**（20 + 85 = 105 行） 对应框架独立执行一套 Java APT 与 Kotlin KSP 查询、保存和回滚。复用 WebFlux 与 Quarkus 已有测试，核对 Reactor / Mutiny API 对齐，无新增按数据库区分的业务方法。
+- [ ] **DA07 依赖与 Native**（30 + 80 = 110 行） 用只带一个驱动的消费应用验证 JVM 运行，另记 AOT、Native 构建和原生进程真库结果。检查发布 POM、Gradle 变体与运行时依赖，禁止其他厂商驱动、另一套框架或同步 Jimmer 被带入。
+- [ ] **DA08 元数据校验**（50 + 65 = 115 行） 需要启用时按库补读库表、列、主外键的元数据查询，逐类拆分。复用已有模型校验逻辑，覆盖大小写和 schema 隔离，验收后才移除 DB05 限制。
+- [ ] **DA09 事务缓存**（30 + 80 = 110 行） 先证明原事务与日志同生共死，再单独拆建表、事务身份、并发领取、失败重试与清理。两实例及回滚测试通过前保留 DB06 限制，普通缓存测试不能替代。
+
+### 交付记录
+
+| 数据库及服务端版本 | 驱动及版本 | 查询 / 单行写 / 默认保存 / 关联 | 独立事务 / 框架事务 | 校验 / 事务缓存 | JVM / Kotlin / Native | 命令、测试报告和限制 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 每个组合一行 | 写明坐标 | 各项独立填写 | 写明框架及连接来源 | 分项填写 | 分项填写 | 记录失败与跳过原因 |
+
+状态使用“通过、失败、未测、不适用”。记录中注明使用目标数据库、H2 内存库或可控连接。只有真实目标环境执行通过的能力进入支持清单。未启动的测试、旧报告和其他数据库的结果均不能代替。现有 PG 验收命令与环境变量见[核心与 Quarkus](QUARKUS-TASKS.md#postgresql-真库测试)和 [Spring Boot](SPRING-BOOT-TASKS.md#运行本轮测试)。每个新组合在 DB04 接通后补充可复现的独立命令。
