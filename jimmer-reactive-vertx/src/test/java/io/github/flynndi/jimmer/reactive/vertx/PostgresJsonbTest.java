@@ -1,10 +1,14 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.*;
-import io.vertx.core.json.JsonArray;
-import io.vertx.core.json.JsonObject;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
@@ -16,42 +20,54 @@ import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
-
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.model.*;
+import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
 
 class PostgresJsonbTest extends PostgresTestSupport {
 
     @Test
     void createsProvidersOnlyForUnboundSerializedProperties() throws Exception {
-        await(pool.query("create temporary table pg_json_wrapper(id bigint primary key, json_4 jsonb, json_5 jsonb)").execute());
+        await(pool.query("create temporary table pg_json_wrapper(id bigint primary key, json_4 jsonb, json_5 jsonb)")
+                .execute());
         var created = new ArrayList<ImmutableProp>();
         var client = ReactiveJSqlClient.newBuilder()
                 .setEntityManager(new EntityManager(JsonWrapper.class))
                 .setConnectionManager(VertxReactiveConnection.manager(pool))
                 .setDialect(new VertxPostgresDialect())
                 .setScalarProvider(JsonWrapperProps.COMPLEX_LIST, new ScalarProvider<List<List<String>>, String>() {
-                    @Override public boolean isJsonScalar() { return true; }
-                    @Override public String toSql(List<List<String>> values) {
+                    @Override
+                    public boolean isJsonScalar() {
+                        return true;
+                    }
+
+                    @Override
+                    public String toSql(List<List<String>> values) {
                         return new JsonArray().add(values.getFirst().getFirst()).encode();
                     }
-                    @Override public List<List<String>> toScalar(String value) {
+
+                    @Override
+                    public List<List<String>> toScalar(String value) {
                         return List.of(List.of(new JsonArray(value).getString(0)));
                     }
                 })
                 .setDefaultJsonProviderCreator(prop -> {
                     created.add(prop);
                     return new ScalarProvider<Map<String, Map<String, String>>, String>() {
-                        @Override public boolean isJsonScalar() { return true; }
-                        @Override public String toSql(Map<String, Map<String, String>> values) {
+                        @Override
+                        public boolean isJsonScalar() {
+                            return true;
+                        }
+
+                        @Override
+                        public String toSql(Map<String, Map<String, String>> values) {
                             return new JsonObject().put("db", values.get("item").get("name")).encode();
                         }
-                        @Override public Map<String, Map<String, String>> toScalar(String value) {
+
+                        @Override
+                        public Map<String, Map<String, String>> toScalar(String value) {
                             return Map.of("item", Map.of("name", new JsonObject(value).getString("db")));
                         }
                     };

@@ -12,7 +12,8 @@ public class WeakJoinMetadata {
 
     private final Class<?> targetEntityType;
 
-    public WeakJoinMetadata(boolean sourceBaseTable, boolean targetBaseTable, Class<?> sourceEntityType, Class<?> targetEntityType) {
+    public WeakJoinMetadata(boolean sourceBaseTable, boolean targetBaseTable, Class<?> sourceEntityType,
+            Class<?> targetEntityType) {
         this.sourceBaseTable = sourceBaseTable;
         this.targetBaseTable = targetBaseTable;
         this.sourceEntityType = sourceEntityType;

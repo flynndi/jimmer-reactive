@@ -1,5 +1,17 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Set;
+
+import jakarta.inject.Inject;
+
+import org.babyfish.jimmer.sql.ast.Expression;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
@@ -7,25 +19,22 @@ import io.quarkus.runtime.configuration.ConfigurationException;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import io.vertx.sqlclient.Pool;
-import jakarta.inject.Inject;
-import org.babyfish.jimmer.sql.ast.Expression;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import org.junit.jupiter.api.Test;
-
-import java.util.Set;
-
-import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 @TestProfile(MetadataProfile.class)
 class MetadataStrategyTest {
-    @Inject EntityManager entities;
-    @Inject ReactiveJSqlClient defaults;
-    @Inject Pool pool;
-    @Inject @ReactiveDataSource("inventory") ReactiveJSqlClient inventory;
-    @Inject @ReactiveDataSource("inventory") Pool inventoryPool;
+    @Inject
+    EntityManager entities;
+    @Inject
+    ReactiveJSqlClient defaults;
+    @Inject
+    Pool pool;
+    @Inject
+    @ReactiveDataSource("inventory")
+    ReactiveJSqlClient inventory;
+    @Inject
+    @ReactiveDataSource("inventory")
+    Pool inventoryPool;
 
     @Test
     void mapsTheSameEntityAndPaginatesUsingEachDataSourcesStrategies() throws Exception {
@@ -44,8 +53,8 @@ class MetadataStrategyTest {
                 await(raw.query("create schema " + schema).execute().toCompletionStage());
                 await(raw.query("create table " + table + " as select 7::bigint as " + id).execute().toCompletionStage());
                 var entry = MappedEntryTable.$;
-                var rows = await(client.withConnection(new VertxReactiveConnection(raw), bound ->
-                        bound.createQuery(entry).where(entry.id().eq(7L))
+                var rows = await(client.withConnection(new VertxReactiveConnection(raw),
+                        bound -> bound.createQuery(entry).where(entry.id().eq(7L))
                                 .select(Expression.string().sql("current_query()")).limit(1).execute()));
                 String sql = rows.getFirst();
                 assertTrue(sql.contains("from " + table + " "), sql);

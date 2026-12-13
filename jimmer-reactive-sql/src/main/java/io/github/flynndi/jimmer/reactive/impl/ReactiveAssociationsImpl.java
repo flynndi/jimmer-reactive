@@ -1,12 +1,6 @@
 // Jimmer Reactive: Adapt AssociationsImpl to immutable commands sharing the client's reactive connection.
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveAssociationSaveCommand;
-import io.github.flynndi.jimmer.reactive.ReactiveAssociations;
-import io.github.flynndi.jimmer.reactive.ReactiveExecutable;
-import org.babyfish.jimmer.sql.association.meta.AssociationType;
-import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -15,10 +9,16 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
+import org.babyfish.jimmer.sql.association.meta.AssociationType;
+import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
+
+import io.github.flynndi.jimmer.reactive.ReactiveAssociationSaveCommand;
+import io.github.flynndi.jimmer.reactive.ReactiveAssociations;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutable;
+
 record ReactiveAssociationsImpl(
         QueryExecution execution, AssociationType type, boolean reversed,
-        boolean defaultIgnoreConflict, boolean defaultDeleteUnnecessary
-) implements ReactiveAssociations {
+        boolean defaultIgnoreConflict, boolean defaultDeleteUnnecessary) implements ReactiveAssociations {
 
     ReactiveAssociationsImpl(QueryExecution execution, AssociationType type) {
         this(execution, type, false, false, false);
@@ -79,7 +79,8 @@ record ReactiveAssociationsImpl(
     }
 
     private List<Tuple2<Object, Object>> cartesianProduct(Collection<?> sourceIds, Collection<?> targetIds) {
-        if (sourceIds.isEmpty() || targetIds.isEmpty()) return List.of();
+        if (sourceIds.isEmpty() || targetIds.isEmpty())
+            return List.of();
         var sources = ids(sourceIds, true);
         var targets = ids(targetIds, false);
         var pairs = new ArrayList<Tuple2<Object, Object>>();
@@ -93,14 +94,16 @@ record ReactiveAssociationsImpl(
 
     private Set<Object> ids(Collection<?> ids, boolean source) {
         Set<Object> unique = new LinkedHashSet<>();
-        for (var id : ids) unique.add(convert(id, source));
+        for (var id : ids)
+            unique.add(convert(id, source));
         return unique;
     }
 
     private List<Tuple2<Object, Object>> pairs(Collection<Tuple2<?, ?>> tuples) {
         var unique = new LinkedHashSet<Tuple2<Object, Object>>();
         for (var tuple : tuples) {
-            if (tuple == null) throw new IllegalArgumentException("An ID pair cannot be null");
+            if (tuple == null)
+                throw new IllegalArgumentException("An ID pair cannot be null");
             unique.add(new Tuple2<>(convert(tuple.get_1(), true), convert(tuple.get_2(), false)));
         }
         return List.copyOf(unique);
@@ -112,17 +115,17 @@ record ReactiveAssociationsImpl(
     }
 
     CompletionStage<Integer> execute(
-            List<Tuple2<Object, Object>> pairs, boolean delete, boolean ignoreConflict, boolean deleteUnnecessary
-    ) {
+            List<Tuple2<Object, Object>> pairs, boolean delete, boolean ignoreConflict, boolean deleteUnnecessary) {
         try {
             var existing = execution.binding() != null ? execution.binding().get() : null;
-            if (pairs.isEmpty()) return CompletableFuture.completedFuture(0);
+            if (pairs.isEmpty())
+                return CompletableFuture.completedFuture(0);
             var client = execution.client();
             // Resolve every ID and SQL parameter before any part of a replacement can run.
             var operator = new ReactiveMiddleTableOperator(client, type, reversed);
             var sql = operator.render(pairs, delete, ignoreConflict, deleteUnnecessary);
-            return execution.onConnection(existing, current ->
-                    current.mutateObserved(client, operator.observedProperty(), statements -> {
+            return execution.onConnection(existing,
+                    current -> current.mutateObserved(client, operator.observedProperty(), statements -> {
                         statements.checkTransaction(client.isMutationTransactionRequired());
                         CompletionStage<Integer> count = CompletableFuture.completedFuture(0);
                         for (var statement : sql) {

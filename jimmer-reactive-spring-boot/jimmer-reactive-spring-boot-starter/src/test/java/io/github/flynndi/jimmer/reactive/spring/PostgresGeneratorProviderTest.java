@@ -1,7 +1,10 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.aopalliance.intercept.MethodInterceptor;
 import org.babyfish.jimmer.meta.ModelException;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
@@ -19,25 +22,30 @@ import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.aop.support.AopUtils;
 
-import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
 
 class PostgresGeneratorProviderTest extends PostgresTestSupport {
 
     private record ItemIds(UUID id) implements UserIdGenerator<UUID> {
-        @Override public UUID generate(Class<?> type) { return id; }
+        @Override
+        public UUID generate(Class<?> type) {
+            return id;
+        }
     }
 
     private record Stamp(long value) implements LogicalDeletedValueGenerator<Long> {
-        @Override public Long generate() { return value; }
+        @Override
+        public Long generate() {
+            return value;
+        }
     }
 
     private static UserIdGenerator<?> advised(UserIdGenerator<?> target, AtomicInteger calls) {
         var proxy = new ProxyFactory(target);
         proxy.addAdvice((MethodInterceptor) invocation -> {
-            if (invocation.getMethod().getName().equals("generate")) calls.incrementAndGet();
+            if (invocation.getMethod().getName().equals("generate"))
+                calls.incrementAndGet();
             return invocation.proceed();
         });
         var bean = proxy.getProxy();
@@ -56,7 +64,10 @@ class PostgresGeneratorProviderTest extends PostgresTestSupport {
             ctx.registerBean("itemIds", UserIdGenerator.class, () -> advised(new ItemIds(itemId), calls));
             ctx.registerBean("deletionStamp", Stamp.class, () -> new Stamp(73));
             ctx.registerBean("documentIds", UserIdGenerator.class, () -> advised(new UUIDIdGenerator() {
-                @Override public UUID generate(Class<?> type) { return documentId; }
+                @Override
+                public UUID generate(Class<?> type) {
+                    return documentId;
+                }
             }, calls));
         })) {
             var sql = context.getBean(ReactorJSqlClient.class);
@@ -79,8 +90,8 @@ class PostgresGeneratorProviderTest extends PostgresTestSupport {
     @Test
     void missingNamedBeanReportsTheReferenceAndAnApplicationProviderCanSupplyIt() {
         var item = GeneratedUuidItemDraft.$.produce(d -> d.setCode("A").setValue("test"));
-        try (var context = SpringClientTestSupport.context(factory, ctx ->
-                ctx.registerBean(EntityManager.class, () -> new EntityManager(GeneratedUuidItem.class)))) {
+        try (var context = SpringClientTestSupport.context(factory,
+                ctx -> ctx.registerBean(EntityManager.class, () -> new EntityManager(GeneratedUuidItem.class)))) {
             var sql = context.getBean(ReactorJSqlClient.class);
             var error = assertThrows(ModelException.class, () -> await(sql.save(item)));
             assertTrue(error.getMessage().contains("itemIds"));
@@ -89,7 +100,8 @@ class PostgresGeneratorProviderTest extends PostgresTestSupport {
         try (var context = SpringClientTestSupport.context(factory, ctx -> {
             ctx.registerBean(EntityManager.class, () -> new EntityManager(GeneratedUuidItem.class));
             ctx.registerBean(ReactiveUserIdGeneratorProvider.class, () -> new ReactiveUserIdGeneratorProvider() {
-                @Override public UserIdGenerator<?> get(String ref, ReactiveJSqlClient client) {
+                @Override
+                public UserIdGenerator<?> get(String ref, ReactiveJSqlClient client) {
                     assertEquals("itemIds", ref);
                     return new ItemIds(id);
                 }

@@ -1,5 +1,11 @@
 package org.babyfish.jimmer.sql.fetcher.impl;
 
+import static java.util.stream.Collectors.toList;
+
+import java.util.*;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+
 import org.babyfish.jimmer.lang.NewChain;
 import org.babyfish.jimmer.meta.*;
 import org.babyfish.jimmer.sql.ManyToManyView;
@@ -10,12 +16,6 @@ import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.fetcher.*;
 import org.babyfish.jimmer.sql.meta.FormulaTemplate;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.*;
-import java.util.function.Consumer;
-import java.util.stream.Stream;
-
-import static java.util.stream.Collectors.toList;
 
 public class FetcherImpl<E> implements FetcherImplementor<E> {
 
@@ -66,8 +66,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                 throw new IllegalArgumentException(
                         "The owner type of base fetcher must be \"" +
                                 javaClass.getName() +
-                                "\""
-                );
+                                "\"");
             }
             this.prev = base.prev;
             this.immutableType = base.immutableType;
@@ -105,8 +104,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
             FetcherImpl<E> prev,
             ImmutableProp prop,
             boolean negative,
-            IdOnlyFetchType idOnlyFetchType
-    ) {
+            IdOnlyFetchType idOnlyFetchType) {
         this.prev = prev;
         this.immutableType = prev.immutableType;
         this.negative = negative;
@@ -131,8 +129,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
     protected FetcherImpl(
             FetcherImpl<E> prev,
             ImmutableProp prop,
-            FieldConfig<?, ? extends Table<?>> fieldConfig
-    ) {
+            FieldConfig<?, ? extends Table<?>> fieldConfig) {
         this.prev = prev;
         this.immutableType = prev.immutableType;
         this.negative = false;
@@ -163,8 +160,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
     FetcherImpl(
             FetcherImpl<E> prev,
             FetcherImpl<E> base,
-            FetcherImpl<?> child
-    ) {
+            FetcherImpl<?> child) {
         this.prev = prev;
         this.immutableType = base.immutableType;
         this.negative = base.negative;
@@ -183,8 +179,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
 
     protected FetcherImpl(
             FetcherImpl<E> prev,
-            FetcherImpl<?> typeBranchFetcher
-    ) {
+            FetcherImpl<?> typeBranchFetcher) {
         this.prev = prev;
         this.immutableType = prev.immutableType;
         this.negative = false;
@@ -205,8 +200,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
             FetcherImpl<E> prev,
             ImmutableProp prop,
             FetcherImpl<?> child,
-            boolean implicit
-    ) {
+            boolean implicit) {
         this.prev = prev;
         this.immutableType = prev != null ? prev.immutableType : prop.getDeclaringType();
         this.negative = false;
@@ -259,12 +253,9 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                             fetcher.offset,
                             fetcher.recursionStrategy,
                             fetcher.fetchType,
-                            fetcher.recursionStrategy == null ?
-                                    fetcher.childFetcher :
-                                    this.realRecursiveChild(fetcher),
+                            fetcher.recursionStrategy == null ? fetcher.childFetcher : this.realRecursiveChild(fetcher),
                             fetcher.implicit,
-                            fetcher.rawId
-                    );
+                            fetcher.rawId);
                 }
                 if (!map.containsKey(name)) {
                     map.putIfAbsent(name, field);
@@ -292,13 +283,11 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                     if (dependencyField == null) {
                         FetcherImpl<?> childFetcher;
                         if (field.getProp().getManyToManyViewBaseProp() != null) {
-                            childFetcher = (FetcherImpl<?>)
-                                    (new FetcherImpl<>((Class<Object>) depProp.getTargetType().getJavaClass())
-                                            .add(
-                                                    deeperDepProp.getName(),
-                                                    field.getChildFetcher()
-                                            )
-                                    );
+                            childFetcher = (FetcherImpl<?>) (new FetcherImpl<>(
+                                    (Class<Object>) depProp.getTargetType().getJavaClass())
+                                    .add(
+                                            deeperDepProp.getName(),
+                                            field.getChildFetcher()));
                         } else if (deeperDepProp != null) {
                             childFetcher = createFormulaChildFetcher(dependency);
                         } else {
@@ -307,12 +296,9 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                         dependencyField = new FieldImpl(
                                 immutableType,
                                 depProp,
-                                deeperDepProp != null && filter != null ?
-                                        new MiddleEntityJoinFieldFilter(
-                                                (FieldFilter<Table<?>>) field.getFilter(),
-                                                deeperDepProp.getName()
-                                        ) :
-                                        null,
+                                deeperDepProp != null && filter != null ? new MiddleEntityJoinFieldFilter(
+                                        (FieldFilter<Table<?>>) field.getFilter(),
+                                        deeperDepProp.getName()) : null,
                                 field.getBatchSize(),
                                 field.getLimit(),
                                 field.getOffset(),
@@ -320,8 +306,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                                 field.getFetchType(),
                                 childFetcher,
                                 true,
-                                field.isRawId()
-                        );
+                                field.isRawId());
                         orderedMap.put(depProp.getName(), dependencyField);
                         if (prop != null && prop.isFormula() && !(prop.getSqlTemplate() instanceof FormulaTemplate)) {
                             extensionFields.add(dependencyField);
@@ -338,8 +323,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                                                     "\" is fetched recursively, " +
                                                     "the base association \"" +
                                                     associationBaseProp +
-                                                    "\" cannot be fetched"
-                                    );
+                                                    "\" cannot be fetched");
                                 }
                                 Field deeperField = childFetcher.getFieldMap().get(deeperDepProp.getName());
                                 Fetcher<?> deeperFetcher = deeperField != null ? deeperField.getChildFetcher() : null;
@@ -348,16 +332,12 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                                         new FetcherMergeContext().merge(
                                                 field.getChildFetcher(),
                                                 deeperFetcher,
-                                                depProp.isEmbedded(EmbeddedLevel.SCALAR)
-                                        )
-                                );
+                                                depProp.isEmbedded(EmbeddedLevel.SCALAR)));
                             } else {
-                                childFetcher =
-                                        (FetcherImplementor<?>) new FetcherMergeContext().merge(
-                                                createFormulaChildFetcher(dependency),
-                                                childFetcher,
-                                                depProp.isEmbedded(EmbeddedLevel.SCALAR)
-                                        );
+                                childFetcher = (FetcherImplementor<?>) new FetcherMergeContext().merge(
+                                        createFormulaChildFetcher(dependency),
+                                        childFetcher,
+                                        depProp.isEmbedded(EmbeddedLevel.SCALAR));
                             }
                         } catch (FetcherMergeContext.ConflictException ex) {
                             throw new IllegalArgumentException(
@@ -371,13 +351,11 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                                             ex.path +
                                             "\", the configuration `" +
                                             ex.cfgName +
-                                            "` is conflict"
-                            );
+                                            "` is conflict");
                         }
                         dependencyField = new FieldImpl(
                                 (FieldImpl) dependencyField,
-                                (FetcherImpl<?>) childFetcher
-                        );
+                                (FetcherImpl<?>) childFetcher);
                         orderedMap.put(depProp.getName(), dependencyField);
                     }
                 }
@@ -415,9 +393,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                                     new FetcherMergeContext().merge(
                                             oldFetcher,
                                             typeBranchFetcher,
-                                            false
-                                    )
-                            );
+                                            false));
                         } catch (FetcherMergeContext.ConflictException ex) {
                             throw new IllegalArgumentException(
                                     "Cannot merge the type branch fetcher \"" +
@@ -425,8 +401,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                                             ex.path +
                                             "\", the configuration `" +
                                             ex.cfgName +
-                                            "` is conflict"
-                            );
+                                            "` is conflict");
                         }
                     }
                 }
@@ -483,8 +458,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
             throw new IllegalArgumentException(
                     "Id property \"" +
                             immutableProp +
-                            "\" cannot be removed"
-            );
+                            "\" cannot be removed");
         }
         return addImpl(immutableProp, true, IdOnlyFetchType.DEFAULT);
     }
@@ -501,8 +475,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
     public FetcherImplementor<E> add(
             String prop,
             Fetcher<?> childFetcher,
-            Consumer<? extends FieldConfig<?, ? extends Table<?>>> loaderBlock
-    ) {
+            Consumer<? extends FieldConfig<?, ? extends Table<?>>> loaderBlock) {
         Objects.requireNonNull(prop, "'prop' cannot be null");
         ImmutableProp immutableProp = immutableType.getProp(prop);
         if (childFetcher != null &&
@@ -511,8 +484,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
             throw new IllegalArgumentException(
                     "Cannot load the property \"" +
                             immutableProp +
-                            "\" with child fetcher because it is neither association nor embeddable"
-            );
+                            "\" with child fetcher because it is neither association nor embeddable");
         }
         if (childFetcher != null && immutableProp.getTargetType().getJavaClass() != childFetcher.getJavaClass()) {
             throw new IllegalArgumentException("Illegal type of childFetcher");
@@ -527,16 +499,14 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                     throw new IllegalArgumentException(
                             "Fetcher field based on \"" +
                                     immutableProp +
-                                    "\" cannot have child fetcher because itself is recursive field"
-                    );
+                                    "\" cannot have child fetcher because itself is recursive field");
                 }
                 if (loaderImpl.getFetchType() == ReferenceFetchType.JOIN_IF_NO_CACHE ||
-                loaderImpl.getFetchType() == ReferenceFetchType.JOIN_ALWAYS) {
+                        loaderImpl.getFetchType() == ReferenceFetchType.JOIN_ALWAYS) {
                     throw new IllegalArgumentException(
                             "Fetcher field based on \"" +
                                     immutableProp +
-                                    "\" cannot use join fetch because itself is recursive field"
-                    );
+                                    "\" cannot use join fetch because itself is recursive field");
                 }
             }
         }
@@ -550,8 +520,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                                 "\" is fetched recursively, " +
                                 "the base association \"" +
                                 associationBaseProp +
-                                "\" cannot be fetched"
-                );
+                                "\" cannot be fetched");
             }
         } else if (associationViewProp != null) {
             FetcherImpl<?> viewFetcher = prev(associationViewProp.getName());
@@ -562,8 +531,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                                 "\" is fetched recursively, " +
                                 "the base association \"" +
                                 prop +
-                                "\" cannot be fetched"
-                );
+                                "\" cannot be fetched");
             }
         }
         return addImpl(immutableProp, loaderImpl);
@@ -583,8 +551,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
     @SuppressWarnings("unchecked")
     public FetcherImplementor<E> addRecursion(
             String prop,
-            Consumer<? extends FieldConfig<?, ? extends Table<?>>> loaderBlock
-    ) {
+            Consumer<? extends FieldConfig<?, ? extends Table<?>>> loaderBlock) {
         Objects.requireNonNull(prop, "'prop' cannot be null");
         ImmutableProp immutableProp = immutableType.getProp(prop);
         validateRecursiveProp(immutableProp);
@@ -625,15 +592,13 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                             branchType +
                             "\" is not supported type branch of \"" +
                             immutableType +
-                            "\"; only strict derived type branch fetchers are supported currently"
-            );
+                            "\"; only strict derived type branch fetchers are supported currently");
         }
         if (inheritanceInfo.getConcreteTypes(branchType).isEmpty()) {
             throw new ExecutionException(
                     "Cannot add type branch fetcher for \"" +
                             branchType +
-                            "\" because it is abstract and has no instantiable type"
-            );
+                            "\" because it is abstract and has no instantiable type");
         }
         return createFetcher((FetcherImpl<?>) typeBranchFetcher);
     }
@@ -647,8 +612,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
             throw new IllegalArgumentException(
                     "Cannot fetch \"" +
                             prop +
-                            "\", it is transient property without resolver"
-            );
+                            "\", it is transient property without resolver");
         }
         return createFetcher(prop, negative, idOnlyFetchType);
     }
@@ -675,7 +639,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
         }
         if (recursivePropHolder.prop.isColumnDefinition()) {
             realRecursiveChild = new FetcherImpl<>(realRecursiveChild, recursivePropHolder, null);
-            FieldImpl deeperField = (FieldImpl)realRecursiveChild.getFieldMap().get(realRecursiveChild.prop.getName());
+            FieldImpl deeperField = (FieldImpl) realRecursiveChild.getFieldMap().get(realRecursiveChild.prop.getName());
             deeperField.initializeRecursiveParent(recursivePropHolder);
         }
         return realRecursiveChild;
@@ -792,8 +756,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
             throw new IllegalArgumentException(
                     "Fetcher field based on \"" +
                             immutableProp +
-                            "\" cannot be recursive because it is the property is not association"
-            );
+                            "\" cannot be recursive because it is the property is not association");
         }
         if (!immutableProp.getDeclaringType().isEntity()) {
             throw new IllegalArgumentException(
@@ -801,8 +764,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                             immutableProp +
                             "\" cannot be recursive because the declaring type \"" +
                             immutableProp.getDeclaringType() +
-                            "\" is not entity type"
-            );
+                            "\" is not entity type");
         }
         if (!immutableProp.getDeclaringType().isAssignableFrom(immutableProp.getTargetType())) {
             throw new IllegalArgumentException(
@@ -812,8 +774,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                             immutableProp.getDeclaringType() +
                             "\" is not assignable from the target type \"" +
                             immutableProp.getTargetType() +
-                            "\""
-            );
+                            "\"");
         }
     }
 
@@ -823,23 +784,20 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                 throw new IllegalArgumentException(
                         "Fetcher field based one \"" +
                                 immutableProp +
-                                "\" does not support `filter` because the association is remote"
-                );
+                                "\" does not support `filter` because the association is remote");
             }
             if (loaderImpl.getLimit() != Integer.MAX_VALUE || loaderImpl.getOffset() != 0) {
                 if (immutableProp.isRemote()) {
                     throw new IllegalArgumentException(
                             "Fetcher field based one \"" +
                                     immutableProp +
-                                    "\" does not support `pagination` because the association is remote"
-                    );
+                                    "\" does not support `pagination` because the association is remote");
                 }
                 if (!immutableProp.isReferenceList(TargetLevel.PERSISTENT)) {
                     throw new IllegalArgumentException(
                             "Fetcher field based one \"" +
                                     immutableProp +
-                                    "\" does not support `pagination` because the association is not list(one-to-many/many-to-many)"
-                    );
+                                    "\" does not support `pagination` because the association is not list(one-to-many/many-to-many)");
                 }
             }
         }
@@ -849,8 +807,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                     "Fetcher field based on \"" +
                             immutableProp +
                             "\" does not support recursion strategy because it is decorated by @" +
-                            ManyToManyView.class.getName()
-            );
+                            ManyToManyView.class.getName());
         }
         if (!immutableProp.isAssociation(TargetLevel.PERSISTENT) || immutableProp.isReferenceList(TargetLevel.PERSISTENT)) {
             ReferenceFetchType fetchType = loaderImpl.getFetchType();
@@ -893,8 +850,7 @@ public class FetcherImpl<E> implements FetcherImplementor<E> {
                     prop.getDeclaringType().isEntity() ? new FetcherImpl<>(prop.getDeclaringType().getJavaClass()) : null,
                     prop,
                     childFetcher,
-                    true
-            );
+                    true);
         }
         return childFetcher;
     }

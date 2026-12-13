@@ -1,24 +1,5 @@
 package io.github.flynndi.jimmer.reactive.spring.autoconfigure;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
-import io.github.flynndi.jimmer.reactive.cache.TransactionCacheTargets;
-import io.github.flynndi.jimmer.reactive.kt.runtime.KotlinFilters;
-import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
-import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.runtime.PostgresDatabaseValidator;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
-import io.github.flynndi.jimmer.reactive.spring.ReactorJSqlClient;
-import io.github.flynndi.jimmer.reactive.spring.ReactorKCustomizer;
-import io.github.flynndi.jimmer.reactive.spring.ReactorKInitializer;
-import io.github.flynndi.jimmer.reactive.spring.ReactorKSqlClient;
-import io.github.flynndi.jimmer.reactive.spring.cache.ReactorCacheFlusher;
-import io.r2dbc.spi.ConnectionFactory;
 import org.babyfish.jimmer.sql.DraftInterceptor;
 import org.babyfish.jimmer.sql.DraftPreProcessor;
 import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
@@ -50,6 +31,26 @@ import org.springframework.context.annotation.ImportRuntimeHints;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.r2dbc.connection.R2dbcTransactionManager;
 import org.springframework.util.ClassUtils;
+
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.cache.TransactionCacheTargets;
+import io.github.flynndi.jimmer.reactive.kt.runtime.KotlinFilters;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.runtime.PostgresDatabaseValidator;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
+import io.github.flynndi.jimmer.reactive.spring.ReactorJSqlClient;
+import io.github.flynndi.jimmer.reactive.spring.ReactorKCustomizer;
+import io.github.flynndi.jimmer.reactive.spring.ReactorKInitializer;
+import io.github.flynndi.jimmer.reactive.spring.ReactorKSqlClient;
+import io.github.flynndi.jimmer.reactive.spring.cache.ReactorCacheFlusher;
+import io.r2dbc.spi.ConnectionFactory;
 import reactor.core.publisher.Mono;
 
 @AutoConfiguration(after = R2dbcAutoConfiguration.class)
@@ -65,26 +66,26 @@ public final class JimmerReactiveAutoConfiguration {
     @ConditionalOnMissingBean
     @DependsOnDatabaseInitialization
     ReactorJSqlClient reactorJSqlClient(
-            ConnectionFactory factory, JimmerReactiveProperties properties, ConfigurableApplicationContext context
-    ) {
+            ConnectionFactory factory, JimmerReactiveProperties properties, ConfigurableApplicationContext context) {
         var beans = new SqlClientBeans(context.getBeanFactory());
         if (properties.language() == JimmerReactiveProperties.Language.KOTLIN &&
                 !ClassUtils.isPresent(KOTLIN_CLIENT, beans.classLoader())) {
-            throw new IllegalStateException("jimmer.reactive.language=kotlin requires io.github.flynndi:jimmer-reactive-sql-kotlin");
+            throw new IllegalStateException(
+                    "jimmer.reactive.language=kotlin requires io.github.flynndi:jimmer-reactive-sql-kotlin");
         }
         var builder = ReactiveJSqlClient.newBuilder();
         properties.configure(builder);
         JimmerMetadataBeans.configure(beans, builder, properties);
         JimmerProviderBeans.configure(beans, builder);
         configureExtensions(beans, builder, properties.language());
-        var operator = properties.transactionCache().enabled() ?
-                beans.optional(ReactiveTransactionCacheOperator.class) : null;
+        var operator = properties.transactionCache().enabled() ? beans.optional(ReactiveTransactionCacheOperator.class) : null;
 
         // Keep both ordinary and cache-backed reads on Spring's selected factory after customization.
         var connections = R2dbcReactiveConnection.manager(factory);
         builder.addCustomizers(b -> {
             b.setConnectionManager(connections).setSlaveConnectionManager(null);
-            if (operator != null) b.setTransactionCacheOperator(operator);
+            if (operator != null)
+                b.setTransactionCacheOperator(operator);
         });
         var client = builder.build();
         var mode = properties.databaseValidationMode();
@@ -93,8 +94,10 @@ public final class JimmerReactiveAutoConfiguration {
             try {
                 Mono.fromCompletionStage(connections.execute(c -> PostgresDatabaseValidator.validate(client, c))).block();
             } catch (RuntimeException ex) {
-                if (mode == DatabaseValidationMode.ERROR) throw ex;
-                LoggerFactory.getLogger(JimmerReactiveAutoConfiguration.class).warn("Jimmer database validation failed: {}", ex.toString());
+                if (mode == DatabaseValidationMode.ERROR)
+                    throw ex;
+                LoggerFactory.getLogger(JimmerReactiveAutoConfiguration.class).warn("Jimmer database validation failed: {}",
+                        ex.toString());
             }
         }
         SpringEventDispatcher.register(context, client);
@@ -102,23 +105,25 @@ public final class JimmerReactiveAutoConfiguration {
     }
 
     private static void configureExtensions(
-            SqlClientBeans beans, ReactiveJSqlClient.Builder builder, JimmerReactiveProperties.Language language
-    ) {
+            SqlClientBeans beans, ReactiveJSqlClient.Builder builder, JimmerReactiveProperties.Language language) {
         var aop = beans.optional(AopProxyProvider.class);
-        if (aop == null) aop = AopUtils::getTargetClass;
+        if (aop == null)
+            aop = AopUtils::getTargetClass;
         builder.setAopProxyProvider(aop);
         beans.matching(DraftPreProcessor.class).forEach(builder::addDraftPreProcessor);
         beans.matching(DraftInterceptor.class).forEach(builder::addDraftInterceptor);
         beans.matching(ReactiveExceptionTranslator.class).forEach(builder::addExceptionTranslator);
 
         var executor = beans.optional(ReactiveExecutor.class);
-        builder.setExecutor(executor == null ? R2dbcReactiveExecutor.INSTANCE :
-                executor instanceof R2dbcReactiveExecutor ? executor : new R2dbcReactiveExecutor(executor));
+        builder.setExecutor(executor == null ? R2dbcReactiveExecutor.INSTANCE
+                : executor instanceof R2dbcReactiveExecutor ? executor : new R2dbcReactiveExecutor(executor));
         var formatter = beans.optional(SqlFormatter.class);
-        if (formatter != null) builder.setSqlFormatter(formatter);
+        if (formatter != null)
+            builder.setSqlFormatter(formatter);
 
         var cache = beans.optional(ReactiveCacheFactory.class);
-        if (cache != null) builder.setCacheFactory(cache);
+        if (cache != null)
+            builder.setCacheFactory(cache);
         builder.addCacheAbandonedCallbacks(beans.matching(CacheAbandonedCallback.class));
         if (language == JimmerReactiveProperties.Language.KOTLIN) {
             KotlinConfiguration.configure(beans, builder, aop);
@@ -131,22 +136,20 @@ public final class JimmerReactiveAutoConfiguration {
 
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnBooleanProperty(prefix = "jimmer.reactive.transaction-cache", name = "enabled")
-    @ConditionalOnMissingBean({ReactiveTransactionCacheOperator.class, ReactorJSqlClient.class})
+    @ConditionalOnMissingBean({ ReactiveTransactionCacheOperator.class, ReactorJSqlClient.class })
     static class TransactionCacheConfiguration {
 
         private final TransactionCacheTargets targets;
 
         TransactionCacheConfiguration(
-                ObjectProvider<ReactorJSqlClient> clients, ObjectProvider<ReactiveCacheInvalidator> invalidators
-        ) {
+                ObjectProvider<ReactorJSqlClient> clients, ObjectProvider<ReactiveCacheInvalidator> invalidators) {
             var sink = invalidators.getIfAvailable();
             targets = new TransactionCacheTargets(() -> clients.getObject().getCaches(), sink == null ? null : () -> sink);
         }
 
         @Bean
         ReactiveTransactionCacheOperator transactionCacheOperator(
-                JimmerReactiveProperties properties, ConfigurableListableBeanFactory factory
-        ) {
+                JimmerReactiveProperties properties, ConfigurableListableBeanFactory factory) {
             return new ReactiveTransactionCacheOperator(properties.defaultSchema(),
                     properties.transactionCache().batchSize(), targets, JimmerJsonBeans.codec(new SqlClientBeans(factory)));
         }
@@ -154,8 +157,7 @@ public final class JimmerReactiveAutoConfiguration {
         @Bean
         ReactorCacheFlusher reactorCacheFlusher(
                 ReactorJSqlClient client, ReactiveTransactionCacheOperator operator,
-                ConnectionFactory factory, R2dbcTransactionManager manager, JimmerReactiveProperties properties
-        ) {
+                ConnectionFactory factory, R2dbcTransactionManager manager, JimmerReactiveProperties properties) {
             if (targets.isEmpty()) {
                 throw new IllegalStateException("Transaction cache requires a ReactiveCacheFactory supplying caches " +
                         "or a ReactiveCacheInvalidator");

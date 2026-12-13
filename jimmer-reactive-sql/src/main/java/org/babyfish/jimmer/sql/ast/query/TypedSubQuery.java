@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.ast.query;
 
+import java.time.temporal.Temporal;
+import java.util.Date;
+
 import org.babyfish.jimmer.sql.ast.*;
 import org.babyfish.jimmer.sql.ast.impl.*;
 import org.babyfish.jimmer.sql.ast.impl.query.MergedTypedSubQueryImpl;
-
-import java.time.temporal.Temporal;
-import java.util.Date;
 
 public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
 
@@ -18,22 +18,22 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
     Predicate notExists();
 
     @SafeVarargs
-    static <R> TypedSubQuery<R> union(TypedSubQuery<R> ... queries) {
+    static <R> TypedSubQuery<R> union(TypedSubQuery<R>... queries) {
         return MergedTypedSubQueryImpl.of("union", queries);
     }
 
     @SafeVarargs
-    static <R> TypedSubQuery<R> unionAll(TypedSubQuery<R> ... queries) {
+    static <R> TypedSubQuery<R> unionAll(TypedSubQuery<R>... queries) {
         return MergedTypedSubQueryImpl.of("union all", queries);
     }
 
     @SafeVarargs
-    static <R> TypedSubQuery<R> minus(TypedSubQuery<R> ... queries) {
+    static <R> TypedSubQuery<R> minus(TypedSubQuery<R>... queries) {
         return MergedTypedSubQueryImpl.of("minus", queries);
     }
 
     @SafeVarargs
-    static <R> TypedSubQuery<R> intersect(TypedSubQuery<R> ... queries) {
+    static <R> TypedSubQuery<R> intersect(TypedSubQuery<R>... queries) {
         return MergedTypedSubQueryImpl.of("intersect", queries);
     }
 
@@ -72,23 +72,23 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
     interface Str extends TypedSubQuery<String>, StringExpressionImplementor {
 
         @SafeVarargs
-        static Str union(TypedSubQuery<String> ... queries) {
-            return (Str)MergedTypedSubQueryImpl.of("union", queries);
+        static Str union(TypedSubQuery<String>... queries) {
+            return (Str) MergedTypedSubQueryImpl.of("union", queries);
         }
 
         @SafeVarargs
-        static Str unionAll(TypedSubQuery<String> ... queries) {
-            return (Str)MergedTypedSubQueryImpl.of("union all", queries);
+        static Str unionAll(TypedSubQuery<String>... queries) {
+            return (Str) MergedTypedSubQueryImpl.of("union all", queries);
         }
 
         @SafeVarargs
-        static Str minus(TypedSubQuery<String> ... queries) {
-            return (Str)MergedTypedSubQueryImpl.of("minus", queries);
+        static Str minus(TypedSubQuery<String>... queries) {
+            return (Str) MergedTypedSubQueryImpl.of("minus", queries);
         }
 
         @SafeVarargs
-        static Str intersect(TypedSubQuery<String> ... queries) {
-            return (Str)MergedTypedSubQueryImpl.of("intersect", queries);
+        static Str intersect(TypedSubQuery<String>... queries) {
+            return (Str) MergedTypedSubQueryImpl.of("intersect", queries);
         }
 
         /**
@@ -96,7 +96,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Str union(TypedSubQuery<String> other) {
-            return (Str)MergedTypedSubQueryImpl.of("union", this, other);
+            return (Str) MergedTypedSubQueryImpl.of("union", this, other);
         }
 
         /**
@@ -104,7 +104,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Str unionAll(TypedSubQuery<String> other) {
-            return (Str)MergedTypedSubQueryImpl.of("union all", this, other);
+            return (Str) MergedTypedSubQueryImpl.of("union all", this, other);
         }
 
         /**
@@ -112,7 +112,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Str minus(TypedSubQuery<String> other) {
-            return (Str)MergedTypedSubQueryImpl.of("minus", this, other);
+            return (Str) MergedTypedSubQueryImpl.of("minus", this, other);
         }
 
         /**
@@ -120,30 +120,30 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Str intersect(TypedSubQuery<String> other) {
-            return (Str)MergedTypedSubQueryImpl.of("intersect", this, other);
+            return (Str) MergedTypedSubQueryImpl.of("intersect", this, other);
         }
     }
 
     interface Num<N extends Number & Comparable<N>> extends TypedSubQuery<N>, NumericExpressionImplementor<N> {
 
         @SafeVarargs
-        static <N extends Number & Comparable<N>> Num<N> union(TypedSubQuery<N> ... queries) {
-            return (Num<N>)MergedTypedSubQueryImpl.of("union", queries);
+        static <N extends Number & Comparable<N>> Num<N> union(TypedSubQuery<N>... queries) {
+            return (Num<N>) MergedTypedSubQueryImpl.of("union", queries);
         }
 
         @SafeVarargs
-        static <N extends Number & Comparable<N>> Num<N> unionAll(TypedSubQuery<N> ... queries) {
-            return (Num<N>)MergedTypedSubQueryImpl.of("union all", queries);
+        static <N extends Number & Comparable<N>> Num<N> unionAll(TypedSubQuery<N>... queries) {
+            return (Num<N>) MergedTypedSubQueryImpl.of("union all", queries);
         }
 
         @SafeVarargs
-        static <N extends Number & Comparable<N>> Num<N> minus(TypedSubQuery<N> ... queries) {
-            return (Num<N>)MergedTypedSubQueryImpl.of("minus", queries);
+        static <N extends Number & Comparable<N>> Num<N> minus(TypedSubQuery<N>... queries) {
+            return (Num<N>) MergedTypedSubQueryImpl.of("minus", queries);
         }
 
         @SafeVarargs
-        static <N extends Number & Comparable<N>> Num<N> intersect(TypedSubQuery<N> ... queries) {
-            return (Num<N>)MergedTypedSubQueryImpl.of("intersect", queries);
+        static <N extends Number & Comparable<N>> Num<N> intersect(TypedSubQuery<N>... queries) {
+            return (Num<N>) MergedTypedSubQueryImpl.of("intersect", queries);
         }
 
         /**
@@ -151,7 +151,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Num<N> union(TypedSubQuery<N> other) {
-            return (Num<N>)MergedTypedSubQueryImpl.of("union", this, other);
+            return (Num<N>) MergedTypedSubQueryImpl.of("union", this, other);
         }
 
         /**
@@ -159,7 +159,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Num<N> unionAll(TypedSubQuery<N> other) {
-            return (Num<N>)MergedTypedSubQueryImpl.of("union all", this, other);
+            return (Num<N>) MergedTypedSubQueryImpl.of("union all", this, other);
         }
 
         /**
@@ -167,7 +167,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Num<N> minus(TypedSubQuery<N> other) {
-            return (Num<N>)MergedTypedSubQueryImpl.of("minus", this, other);
+            return (Num<N>) MergedTypedSubQueryImpl.of("minus", this, other);
         }
 
         /**
@@ -175,30 +175,30 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Num<N> intersect(TypedSubQuery<N> other) {
-            return (Num<N>)MergedTypedSubQueryImpl.of("intersect", this, other);
+            return (Num<N>) MergedTypedSubQueryImpl.of("intersect", this, other);
         }
     }
 
     interface Cmp<T extends Comparable<?>> extends TypedSubQuery<T>, ComparableExpressionImplementor<T> {
 
         @SafeVarargs
-        static <T extends Comparable<?>> Cmp<T> union(TypedSubQuery<T> ... queries) {
-            return (Cmp<T>)MergedTypedSubQueryImpl.of("union", queries);
+        static <T extends Comparable<?>> Cmp<T> union(TypedSubQuery<T>... queries) {
+            return (Cmp<T>) MergedTypedSubQueryImpl.of("union", queries);
         }
 
         @SafeVarargs
-        static <T extends Comparable<?>> Cmp<T> unionAll(TypedSubQuery<T> ... queries) {
-            return (Cmp<T>)MergedTypedSubQueryImpl.of("union all", queries);
+        static <T extends Comparable<?>> Cmp<T> unionAll(TypedSubQuery<T>... queries) {
+            return (Cmp<T>) MergedTypedSubQueryImpl.of("union all", queries);
         }
 
         @SafeVarargs
-        static <T extends Comparable<?>> Cmp<T> minus(TypedSubQuery<T> ... queries) {
-            return (Cmp<T>)MergedTypedSubQueryImpl.of("minus", queries);
+        static <T extends Comparable<?>> Cmp<T> minus(TypedSubQuery<T>... queries) {
+            return (Cmp<T>) MergedTypedSubQueryImpl.of("minus", queries);
         }
 
         @SafeVarargs
-        static <T extends Comparable<?>> Cmp<T> intersect(TypedSubQuery<T> ... queries) {
-            return (Cmp<T>)MergedTypedSubQueryImpl.of("intersect", queries);
+        static <T extends Comparable<?>> Cmp<T> intersect(TypedSubQuery<T>... queries) {
+            return (Cmp<T>) MergedTypedSubQueryImpl.of("intersect", queries);
         }
 
         /**
@@ -206,7 +206,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Cmp<T> union(TypedSubQuery<T> other) {
-            return (Cmp<T>)MergedTypedSubQueryImpl.of("union", this, other);
+            return (Cmp<T>) MergedTypedSubQueryImpl.of("union", this, other);
         }
 
         /**
@@ -214,7 +214,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Cmp<T> unionAll(TypedSubQuery<T> other) {
-            return (Cmp<T>)MergedTypedSubQueryImpl.of("union all", this, other);
+            return (Cmp<T>) MergedTypedSubQueryImpl.of("union all", this, other);
         }
 
         /**
@@ -222,7 +222,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Cmp<T> minus(TypedSubQuery<T> other) {
-            return (Cmp<T>)MergedTypedSubQueryImpl.of("minus", this, other);
+            return (Cmp<T>) MergedTypedSubQueryImpl.of("minus", this, other);
         }
 
         /**
@@ -230,30 +230,30 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Cmp<T> intersect(TypedSubQuery<T> other) {
-            return (Cmp<T>)MergedTypedSubQueryImpl.of("intersect", this, other);
+            return (Cmp<T>) MergedTypedSubQueryImpl.of("intersect", this, other);
         }
     }
 
     interface Dt<T extends Date> extends TypedSubQuery<T>, DateExpressionImplementor<T> {
 
         @SafeVarargs
-        static <T extends Date> Dt<T> union(TypedSubQuery<T> ... queries) {
-            return (Dt<T>)MergedTypedSubQueryImpl.of("union", queries);
+        static <T extends Date> Dt<T> union(TypedSubQuery<T>... queries) {
+            return (Dt<T>) MergedTypedSubQueryImpl.of("union", queries);
         }
 
         @SafeVarargs
-        static <T extends Date> Dt<T> unionAll(TypedSubQuery<T> ... queries) {
-            return (Dt<T>)MergedTypedSubQueryImpl.of("union all", queries);
+        static <T extends Date> Dt<T> unionAll(TypedSubQuery<T>... queries) {
+            return (Dt<T>) MergedTypedSubQueryImpl.of("union all", queries);
         }
 
         @SafeVarargs
-        static <T extends Date> Dt<T> minus(TypedSubQuery<T> ... queries) {
-            return (Dt<T>)MergedTypedSubQueryImpl.of("minus", queries);
+        static <T extends Date> Dt<T> minus(TypedSubQuery<T>... queries) {
+            return (Dt<T>) MergedTypedSubQueryImpl.of("minus", queries);
         }
 
         @SafeVarargs
-        static <T extends Date> Dt<T> intersect(TypedSubQuery<T> ... queries) {
-            return (Dt<T>)MergedTypedSubQueryImpl.of("intersect", queries);
+        static <T extends Date> Dt<T> intersect(TypedSubQuery<T>... queries) {
+            return (Dt<T>) MergedTypedSubQueryImpl.of("intersect", queries);
         }
 
         /**
@@ -261,7 +261,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Dt<T> union(TypedSubQuery<T> other) {
-            return (Dt<T>)MergedTypedSubQueryImpl.of("union", this, other);
+            return (Dt<T>) MergedTypedSubQueryImpl.of("union", this, other);
         }
 
         /**
@@ -269,7 +269,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Dt<T> unionAll(TypedSubQuery<T> other) {
-            return (Dt<T>)MergedTypedSubQueryImpl.of("union all", this, other);
+            return (Dt<T>) MergedTypedSubQueryImpl.of("union all", this, other);
         }
 
         /**
@@ -277,7 +277,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Dt<T> minus(TypedSubQuery<T> other) {
-            return (Dt<T>)MergedTypedSubQueryImpl.of("minus", this, other);
+            return (Dt<T>) MergedTypedSubQueryImpl.of("minus", this, other);
         }
 
         /**
@@ -285,30 +285,30 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Dt<T> intersect(TypedSubQuery<T> other) {
-            return (Dt<T>)MergedTypedSubQueryImpl.of("intersect", this, other);
+            return (Dt<T>) MergedTypedSubQueryImpl.of("intersect", this, other);
         }
     }
 
     interface Tp<T extends Temporal & Comparable<?>> extends TypedSubQuery<T>, TemporalExpressionImplementor<T> {
 
         @SafeVarargs
-        static <T extends Temporal & Comparable<?>> Tp<T> union(TypedSubQuery<T> ... queries) {
-            return (Tp<T>)MergedTypedSubQueryImpl.of("union", queries);
+        static <T extends Temporal & Comparable<?>> Tp<T> union(TypedSubQuery<T>... queries) {
+            return (Tp<T>) MergedTypedSubQueryImpl.of("union", queries);
         }
 
         @SafeVarargs
-        static <T extends Temporal & Comparable<?>> Tp<T> unionAll(TypedSubQuery<T> ... queries) {
-            return (Tp<T>)MergedTypedSubQueryImpl.of("union all", queries);
+        static <T extends Temporal & Comparable<?>> Tp<T> unionAll(TypedSubQuery<T>... queries) {
+            return (Tp<T>) MergedTypedSubQueryImpl.of("union all", queries);
         }
 
         @SafeVarargs
-        static <T extends Temporal & Comparable<?>> Tp<T> minus(TypedSubQuery<T> ... queries) {
-            return (Tp<T>)MergedTypedSubQueryImpl.of("minus", queries);
+        static <T extends Temporal & Comparable<?>> Tp<T> minus(TypedSubQuery<T>... queries) {
+            return (Tp<T>) MergedTypedSubQueryImpl.of("minus", queries);
         }
 
         @SafeVarargs
-        static <T extends Temporal & Comparable<?>> Tp<T> intersect(TypedSubQuery<T> ... queries) {
-            return (Tp<T>)MergedTypedSubQueryImpl.of("intersect", queries);
+        static <T extends Temporal & Comparable<?>> Tp<T> intersect(TypedSubQuery<T>... queries) {
+            return (Tp<T>) MergedTypedSubQueryImpl.of("intersect", queries);
         }
 
         /**
@@ -316,7 +316,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Tp<T> union(TypedSubQuery<T> other) {
-            return (Tp<T>)MergedTypedSubQueryImpl.of("union", this, other);
+            return (Tp<T>) MergedTypedSubQueryImpl.of("union", this, other);
         }
 
         /**
@@ -324,7 +324,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Tp<T> unionAll(TypedSubQuery<T> other) {
-            return (Tp<T>)MergedTypedSubQueryImpl.of("union all", this, other);
+            return (Tp<T>) MergedTypedSubQueryImpl.of("union all", this, other);
         }
 
         /**
@@ -332,7 +332,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Tp<T> minus(TypedSubQuery<T> other) {
-            return (Tp<T>)MergedTypedSubQueryImpl.of("minus", this, other);
+            return (Tp<T>) MergedTypedSubQueryImpl.of("minus", this, other);
         }
 
         /**
@@ -340,7 +340,7 @@ public interface TypedSubQuery<R> extends ExpressionImplementor<R> {
          */
         @Deprecated
         default Tp<T> intersect(TypedSubQuery<T> other) {
-            return (Tp<T>)MergedTypedSubQueryImpl.of("intersect", this, other);
+            return (Tp<T>) MergedTypedSubQueryImpl.of("intersect", this, other);
         }
     }
 }

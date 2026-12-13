@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.model.inheritance.joined.organization;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.Entity;
 import org.babyfish.jimmer.sql.GeneratedValue;
 import org.babyfish.jimmer.sql.GenerationType;
@@ -9,8 +11,6 @@ import org.babyfish.jimmer.sql.InheritanceType;
 import org.babyfish.jimmer.sql.ManyToOne;
 import org.babyfish.jimmer.sql.OneToMany;
 import org.babyfish.jimmer.sql.Table;
-
-import java.util.List;
 
 /*
  * 组织(Organization)的 joined-inheritance 抽象根。

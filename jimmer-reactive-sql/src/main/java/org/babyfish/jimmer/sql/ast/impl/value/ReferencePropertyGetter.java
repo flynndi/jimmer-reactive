@@ -1,13 +1,13 @@
 // Jimmer Reactive: Use the bound ID column type for foreign-key parameters.
 package org.babyfish.jimmer.sql.ast.impl.value;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 class ReferencePropertyGetter extends AbstractPropertyGetter implements GetterMetadata {
 

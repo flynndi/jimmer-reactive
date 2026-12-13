@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.dto;
 
+import java.util.Arrays;
+
 import org.babyfish.jimmer.sql.common.Tests;
 import org.babyfish.jimmer.sql.model.hr.Department;
 import org.babyfish.jimmer.sql.model.hr.DepartmentDraft;
@@ -7,8 +9,6 @@ import org.babyfish.jimmer.sql.model.hr.dto.DepartmentCompositeView;
 import org.babyfish.jimmer.sql.model.hr.dto.DepartmentIdFunView;
 import org.babyfish.jimmer.sql.model.hr.dto.DepartmentView;
 import org.junit.jupiter.api.Test;
-
-import java.util.Arrays;
 
 public class DepartmentViewTest extends Tests {
 
@@ -19,8 +19,7 @@ public class DepartmentViewTest extends Tests {
         view.setEmployeeIds(Arrays.asList("4", "5"));
         assertContentEquals(
                 "{\"id\":\"3\",\"employees\":[{\"id\":\"4\"},{\"id\":\"5\"}]}",
-                view.toEntity()
-        );
+                view.toEntity());
     }
 
     @Test
@@ -31,8 +30,7 @@ public class DepartmentViewTest extends Tests {
         });
         assertContentEquals(
                 "DepartmentView(id=3, employeeIds=[4, 5])",
-                new DepartmentView(department)
-        );
+                new DepartmentView(department));
     }
 
     @Test
@@ -42,8 +40,7 @@ public class DepartmentViewTest extends Tests {
         view.setEmployeeIds(Arrays.asList("4", "5"));
         assertContentEquals(
                 "{\"id\":\"3\",\"employees\":[{\"id\":\"4\"},{\"id\":\"5\"}]}",
-                view.toEntity()
-        );
+                view.toEntity());
     }
 
     @Test
@@ -54,8 +51,7 @@ public class DepartmentViewTest extends Tests {
         });
         assertContentEquals(
                 "DepartmentIdFunView(id=3, employeeIds=[4, 5])",
-                new DepartmentIdFunView(department)
-        );
+                new DepartmentIdFunView(department));
     }
 
     @Test
@@ -82,8 +78,7 @@ public class DepartmentViewTest extends Tests {
                         "--->--->{\"id\":\"5\",\"name\":\"Kat\"}" +
                         "--->]" +
                         "}",
-                view.toEntity()
-        );
+                view.toEntity());
     }
 
     @Test
@@ -101,8 +96,7 @@ public class DepartmentViewTest extends Tests {
                         "--->--->DepartmentCompositeView.TargetOf_employees(id=5, name=Kate)" +
                         "--->]" +
                         ")",
-                new DepartmentCompositeView(department)
-        );
+                new DepartmentCompositeView(department));
     }
 
     @Test

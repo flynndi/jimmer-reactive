@@ -75,8 +75,10 @@ class DeletePurpose implements ExecutionPurpose.Command {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
 
         DeletePurpose dp = (DeletePurpose) o;
         return queryReason == dp.queryReason;
@@ -115,8 +117,10 @@ class CommandPurpose implements ExecutionPurpose.Command {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
 
         CommandPurpose cp = (CommandPurpose) o;
         return queryReason == cp.queryReason;

@@ -1,18 +1,17 @@
 package org.babyfish.jimmer.sql.ast.impl.base;
 
+import static java.util.Collections.emptyMap;
+
+import java.util.Map;
+
 import org.babyfish.jimmer.sql.ast.impl.table.TableUtils;
 import org.babyfish.jimmer.sql.ast.query.ConfigurableBaseQuery;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Map;
-
-import static java.util.Collections.emptyMap;
-
 public final class BaseQueryExports {
 
-    public static final BaseQueryExports EMPTY =
-            new BaseQueryExports(emptyMap(), emptyMap(), emptyMap());
+    public static final BaseQueryExports EMPTY = new BaseQueryExports(emptyMap(), emptyMap(), emptyMap());
 
     private final Map<ConfigurableBaseQuery<?>, BaseSelectionAliasRender> renderMapByQuery;
 
@@ -23,8 +22,7 @@ public final class BaseQueryExports {
     BaseQueryExports(
             Map<ConfigurableBaseQuery<?>, BaseSelectionAliasRender> renderMapByQuery,
             Map<BaseTableSymbol, BaseQueryExportResolver> resolverMapByBaseTable,
-            Map<BaseTableSymbol, BaseTableSymbol> canonicalBaseTableMap
-    ) {
+            Map<BaseTableSymbol, BaseTableSymbol> canonicalBaseTableMap) {
         this.renderMapByQuery = renderMapByQuery;
         this.resolverMapByBaseTable = resolverMapByBaseTable;
         this.canonicalBaseTableMap = canonicalBaseTableMap;

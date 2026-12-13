@@ -1,28 +1,30 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookProps;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
-import io.vertx.pgclient.PgException;
-import io.vertx.sqlclient.SqlConnection;
-import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
-import org.babyfish.jimmer.sql.filter.Filter;
-import org.babyfish.jimmer.sql.filter.FilterArgs;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
+import org.babyfish.jimmer.sql.filter.Filter;
+import org.babyfish.jimmer.sql.filter.FilterArgs;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookProps;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
+import io.vertx.pgclient.PgException;
+import io.vertx.sqlclient.SqlConnection;
 
 class PostgresDeleteTest extends PostgresSaveSupport {
 
     @Test
     void deletesFilteredRowsInTheCallersTransaction() throws Exception {
         await(observer.query("insert into store(name) values ('owner')").execute());
-        await(observer.query("insert into store_book(name, store_id) values ('protected', 101), ('one', 101), ('two', 101)").execute());
+        await(observer.query("insert into store_book(name, store_id) values ('protected', 101), ('one', 101), ('two', 101)")
+                .execute());
         var client = clientBuilder(false).addFilters(new Filter<StoreBookProps>() {
             @Override
             public void filter(FilterArgs<StoreBookProps> args) {
@@ -35,10 +37,10 @@ class PostgresDeleteTest extends PostgresSaveSupport {
             var tx = await(writer.begin());
             try {
                 var connection = new VertxReactiveConnection(writer);
-                int deleted = await(client.withConnection(connection, bound ->
-                        bound.createDelete(book).setMode(DeleteMode.PHYSICAL).where(book.id().ge(501L)).execute()));
-                int protectedRows = await(client.withConnection(connection, bound ->
-                        bound.createDelete(book).where(book.name().eq("protected")).execute()));
+                int deleted = await(client.withConnection(connection,
+                        bound -> bound.createDelete(book).setMode(DeleteMode.PHYSICAL).where(book.id().ge(501L)).execute()));
+                int protectedRows = await(client.withConnection(connection,
+                        bound -> bound.createDelete(book).where(book.name().eq("protected")).execute()));
                 assertEquals(2, deleted);
                 assertEquals(0, protectedRows);
                 assertEquals(1, countBooks(writer));
@@ -53,7 +55,8 @@ class PostgresDeleteTest extends PostgresSaveSupport {
         var allVisible = client.createDelete(book);
         assertEquals(2, await(allVisible.execute()));
         assertEquals(0, await(allVisible.execute()));
-        assertEquals("protected", await(observer.query("select name from store_book").execute()).iterator().next().getString(0));
+        assertEquals("protected",
+                await(observer.query("select name from store_book").execute()).iterator().next().getString(0));
     }
 
     @Test
@@ -71,7 +74,8 @@ class PostgresDeleteTest extends PostgresSaveSupport {
         }).build();
         var command = client.createDelete(StoreBookTable.$);
         assertEquals(1, await(command.execute()));
-        assertEquals("second book", await(observer.query("select name from store_book").execute()).iterator().next().getString(0));
+        assertEquals("second book",
+                await(observer.query("select name from store_book").execute()).iterator().next().getString(0));
         currentStore.set(102);
         assertEquals(1, await(command.execute()));
         assertEquals(0, countBooks(observer));
@@ -86,8 +90,8 @@ class PostgresDeleteTest extends PostgresSaveSupport {
                 client.createDelete(book).where(book.name().length().plus(book.store().name().length()).gt(2)).execute());
         assertFailure(IllegalStateException.class, client(true).createDelete(book).execute());
 
-        var leaked = await(client.withConnection(new VertxReactiveConnection(observer), bound ->
-                CompletableFuture.completedFuture(bound.createDelete(book))));
+        var leaked = await(client.withConnection(new VertxReactiveConnection(observer),
+                bound -> CompletableFuture.completedFuture(bound.createDelete(book))));
         assertFailure(IllegalStateException.class, leaked.execute());
 
         var prepared = client.createDelete(book);

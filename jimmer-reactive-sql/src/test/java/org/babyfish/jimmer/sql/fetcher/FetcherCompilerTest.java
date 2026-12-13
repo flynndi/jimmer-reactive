@@ -15,8 +15,7 @@ public class FetcherCompilerTest extends Tests {
                 .storeId()
                 .authors(
                         AuthorFetcher.$
-                                .allScalarFields()
-                );
+                                .allScalarFields());
         Fetcher<?> fetcher2 = FetcherCompiler.compile(fetcher.toString());
         assertContentEquals(
                 "org.babyfish.jimmer.sql.model.Book { " +
@@ -30,7 +29,6 @@ public class FetcherCompilerTest extends Tests {
                         "--->}, " +
                         "--->@implicit store " +
                         "}",
-                fetcher2
-        );
+                fetcher2);
     }
 }

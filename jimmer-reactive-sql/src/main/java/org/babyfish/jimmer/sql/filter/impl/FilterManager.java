@@ -1,28 +1,28 @@
 // Jimmer Reactive: Validate associations and resolve filter metadata through the client proxy provider.
 package org.babyfish.jimmer.sql.filter.impl;
 
-import org.babyfish.jimmer.sql.di.AopProxyProvider;
-import org.babyfish.jimmer.sql.OneToOne;
-import org.babyfish.jimmer.sql.ManyToOne;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.util.*;
+
 import org.babyfish.jimmer.impl.util.TypeCache;
 import org.babyfish.jimmer.lang.Generics;
 import org.babyfish.jimmer.lang.Ref;
 import org.babyfish.jimmer.meta.*;
-import org.babyfish.jimmer.sql.event.AssociationEvent;
+import org.babyfish.jimmer.sql.ManyToOne;
+import org.babyfish.jimmer.sql.OneToOne;
 import org.babyfish.jimmer.sql.ast.table.Props;
 import org.babyfish.jimmer.sql.ast.table.PropsFor;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.TableEx;
+import org.babyfish.jimmer.sql.di.AopProxyProvider;
+import org.babyfish.jimmer.sql.event.AssociationEvent;
 import org.babyfish.jimmer.sql.event.EntityEvent;
 import org.babyfish.jimmer.sql.filter.*;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.lang.reflect.ParameterizedType;
-import java.lang.reflect.Type;
-import java.util.*;
 
 public class FilterManager implements Filters {
 
@@ -38,18 +38,15 @@ public class FilterManager implements Filters {
 
     private final Map<String, List<Filter<Props>>> filterMap;
 
-    private final TypeCache<Filter<Props>> cache =
-            new TypeCache<>(this::create, true);
+    private final TypeCache<Filter<Props>> cache = new TypeCache<>(this::create, true);
 
-    private final TypeCache<Filter<Props>> shardingOnlyCache =
-            new TypeCache<>(this::createShardingOnly, true);
+    private final TypeCache<Filter<Props>> shardingOnlyCache = new TypeCache<>(this::createShardingOnly, true);
 
     public FilterManager(
             AopProxyProvider aopProxyProvider,
             LogicalDeletedFilterProvider provider,
             List<Filter<?>> filters,
-            Collection<Filter<?>> disabledFilters
-    ) {
+            Collection<Filter<?>> disabledFilters) {
         this.aopProxyProvider = aopProxyProvider;
         this.provider = provider;
         this.allFilters = standardFilters(filters);
@@ -62,8 +59,7 @@ public class FilterManager implements Filters {
             LogicalDeletedFilterProvider provider,
             Set<Filter<?>> filters,
             Set<Filter<?>> disabledFilters,
-            Map<String, List<Filter<Props>>> filterMap
-    ) {
+            Map<String, List<Filter<Props>>> filterMap) {
         this.aopProxyProvider = aopProxyProvider;
         this.provider = provider;
         this.allFilters = filters;
@@ -96,8 +92,7 @@ public class FilterManager implements Filters {
             throw new IllegalArgumentException(
                     "`" +
                             prop +
-                            "` is not association property"
-            );
+                            "` is not association property");
         }
         return getFilter(targetType, shardingOnly);
     }
@@ -139,8 +134,7 @@ public class FilterManager implements Filters {
         }
         if (filter instanceof CacheableFilter<?>) {
             return Ref.of(
-                    standardParameterMap(((CacheableFilter<Props>) filter).getParameters())
-            );
+                    standardParameterMap(((CacheableFilter<Props>) filter).getParameters()));
         }
         return null;
     }
@@ -160,8 +154,7 @@ public class FilterManager implements Filters {
                 newProvider,
                 allFilters,
                 disabledFilters,
-                filterMap
-        );
+                filterMap);
     }
 
     public FilterManager setBehavior(ImmutableType type, LogicalDeletedBehavior behavior) {
@@ -170,8 +163,7 @@ public class FilterManager implements Filters {
                 provider.toBehavior(type, behavior),
                 allFilters,
                 disabledFilters,
-                filterMap
-        );
+                filterMap);
     }
 
     public FilterManager setBehavior(Class<?> type, LogicalDeletedBehavior behavior) {
@@ -184,8 +176,7 @@ public class FilterManager implements Filters {
                 provider.toBehavior(prop, behavior),
                 allFilters,
                 disabledFilters,
-                filterMap
-        );
+                filterMap);
     }
 
     public FilterManager setBehavior(TypedProp.Association<?, ?> prop, LogicalDeletedBehavior behavior) {
@@ -208,8 +199,7 @@ public class FilterManager implements Filters {
                 provider,
                 allFilters,
                 disabledSet,
-                filterMap(allFilters, disabledSet)
-        );
+                filterMap(allFilters, disabledSet));
     }
 
     public FilterManager disable(Collection<Filter<?>> filters) {
@@ -225,8 +215,7 @@ public class FilterManager implements Filters {
                 provider,
                 allFilters,
                 disabledSet,
-                filterMap(allFilters, disabledSet)
-        );
+                filterMap(allFilters, disabledSet));
     }
 
     public FilterManager enableByTypes(Collection<Class<?>> filterTypes) {
@@ -237,9 +226,8 @@ public class FilterManager implements Filters {
         for (Filter<?> filter : disabledFilters) {
             boolean matched = false;
             for (Class<?> expectedType : filterTypes) {
-                Class<?> actualType = filter instanceof FilterWrapper ?
-                        ((FilterWrapper) filter).getFilterType() :
-                        targetClass(filter, aopProxyProvider);
+                Class<?> actualType = filter instanceof FilterWrapper ? ((FilterWrapper) filter).getFilterType()
+                        : targetClass(filter, aopProxyProvider);
                 if (expectedType.isAssignableFrom(actualType)) {
                     matched = true;
                     break;
@@ -260,9 +248,8 @@ public class FilterManager implements Filters {
         for (Filter<?> filter : allFilters) {
             boolean matched = false;
             for (Class<?> expectedType : filterTypes) {
-                Class<?> actualType = filter instanceof FilterWrapper ?
-                        ((FilterWrapper) filter).getFilterType() :
-                        targetClass(filter, aopProxyProvider);
+                Class<?> actualType = filter instanceof FilterWrapper ? ((FilterWrapper) filter).getFilterType()
+                        : targetClass(filter, aopProxyProvider);
                 if (expectedType.isAssignableFrom(actualType)) {
                     matched = true;
                     break;
@@ -295,11 +282,9 @@ public class FilterManager implements Filters {
                                             filters +
                                             ". If you only want let user cannot save null reference, " +
                                             "please specify the `inputNotNull` of " +
-                                            (
-                                                    prop.getAssociationAnnotation().annotationType() == OneToOne.class ?
-                                                            OneToOne.class :
-                                                            ManyToOne.class
-                                            ).getName() +
+                                            (prop.getAssociationAnnotation().annotationType() == OneToOne.class ? OneToOne.class
+                                                    : ManyToOne.class).getName()
+                                            +
                                             "; If you want to make a promise at the business level that " +
                                             "the association is not null to declare non-null reference, " +
                                             "you must ensure the above three points: " +
@@ -309,8 +294,7 @@ public class FilterManager implements Filters {
                                             "2. All filters on the associated object are association " +
                                             "integrity assurance filters" +
                                             "3. The current object applies all filters which have been" +
-                                            "applied for associated object"
-                            );
+                                            "applied for associated object");
                         }
                     }
                 }
@@ -409,7 +393,7 @@ public class FilterManager implements Filters {
                 return new ExportedFilter(filters);
             }
         }
-        return new ExportedCacheableFilter(type, (Collection<CacheableFilter<Props>>)(Collection<?>)filters);
+        return new ExportedCacheableFilter(type, (Collection<CacheableFilter<Props>>) (Collection<?>) filters);
     }
 
     private static Class<?> targetClass(Filter<?> filter, AopProxyProvider provider) {
@@ -424,7 +408,7 @@ public class FilterManager implements Filters {
     private static ImmutableType getImmutableType(Filter<?> filter, AopProxyProvider aopProxyProvider) {
 
         if (filter instanceof FilterWrapper) {
-            return ((FilterWrapper)filter).getImmutableType();
+            return ((FilterWrapper) filter).getImmutableType();
         }
 
         Class<?> filterClass = targetClass(filter, aopProxyProvider);
@@ -436,23 +420,21 @@ public class FilterManager implements Filters {
                             filterClass.getName() +
                             "` does not specify the type argument of `" +
                             Filter.class.getName() +
-                            "`"
-            );
+                            "`");
         }
         Type propsType = filterTypeArguments[0];
         Class<?> propsClass;
         if (propsType instanceof Class<?>) {
             propsClass = (Class<?>) propsType;
-        } else if (propsType instanceof ParameterizedType){
-            propsClass = (Class<?>)((ParameterizedType)propsType).getRawType();
+        } else if (propsType instanceof ParameterizedType) {
+            propsClass = (Class<?>) ((ParameterizedType) propsType).getRawType();
         } else {
             throw new IllegalStateException(
                     "`" +
                             filterClass.getName() +
                             "` is illegal, the type argument of `" +
                             Filter.class.getName() +
-                            "` can only be class of parameterized type"
-            );
+                            "` can only be class of parameterized type");
         }
         if (TableEx.class.isAssignableFrom(propsClass)) {
             throw new IllegalStateException(
@@ -460,8 +442,7 @@ public class FilterManager implements Filters {
                             filterClass.getName() +
                             "` is illegal, the type argument of `" +
                             Filter.class.getName() +
-                            "` can not be `TableEx`"
-            );
+                            "` can not be `TableEx`");
         }
         if (Table.class.isAssignableFrom(propsClass)) {
             Type[] propsTypeArguments = Generics
@@ -472,8 +453,7 @@ public class FilterManager implements Filters {
                                 filterClass.getName() +
                                 "` does not specify the type argument of `" +
                                 Table.class.getName() +
-                                "`"
-                );
+                                "`");
             }
             Type entityType = propsTypeArguments[0];
             if (!(entityType instanceof Class<?>)) {
@@ -482,8 +462,7 @@ public class FilterManager implements Filters {
                                 filterClass.getName() +
                                 "` is illegal, the type argument of `" +
                                 Table.class.getName() +
-                                "` can only be class or interface"
-                );
+                                "` can only be class or interface");
             }
             return ImmutableType.get((Class<?>) entityType);
         } else if (Props.class.isAssignableFrom(propsClass)) {
@@ -493,8 +472,7 @@ public class FilterManager implements Filters {
                                 filterClass.getName() +
                                 "` is illegal, its type argument cannot be `" +
                                 propsClass.getName() +
-                                "`"
-                );
+                                "`");
             }
             PropsFor propsFor = propsClass.getAnnotation(PropsFor.class);
             if (propsFor == null) {
@@ -507,8 +485,7 @@ public class FilterManager implements Filters {
                                 propsClass.getName() +
                                 "` which is not decorated by `@" +
                                 PropsFor.class.getName() +
-                                "`"
-                );
+                                "`");
             }
             return ImmutableType.get(propsFor.value());
         } else {
@@ -517,8 +494,7 @@ public class FilterManager implements Filters {
                             filterClass.getName() +
                             "` is illegal, its type argument must inherit `" +
                             Props.class.getName() +
-                            "`"
-            );
+                            "`");
         }
     }
 
@@ -536,7 +512,7 @@ public class FilterManager implements Filters {
     private static Filter<?> unwrap(Filter<?> filter) {
         Object o = filter;
         while (o instanceof FilterWrapper) {
-            o = ((FilterWrapper)o).unwrap();
+            o = ((FilterWrapper) o).unwrap();
             if (o instanceof Filter<?>) {
                 filter = (Filter<?>) o;
             }
@@ -547,8 +523,7 @@ public class FilterManager implements Filters {
     @SuppressWarnings("unchecked")
     private Map<String, List<Filter<Props>>> filterMap(
             Collection<Filter<?>> filters,
-            Collection<Filter<?>> disabledFilters
-    ) {
+            Collection<Filter<?>> disabledFilters) {
         Map<String, List<Filter<Props>>> map = new HashMap<>();
         for (Filter<?> filter : filters) {
             if (filter != null && !disabledFilters.contains(filter)) {
@@ -564,8 +539,7 @@ public class FilterManager implements Filters {
     private static Set<Filter<?>> standardDisabledFilters(
             Collection<Filter<?>> base,
             Collection<Filter<?>> more,
-            Collection<Filter<?>> all
-    ) {
+            Collection<Filter<?>> all) {
         Set<Filter<?>> set = base != null ? new HashSet<>(base) : new HashSet<>();
         for (Filter<?> filter : more) {
             Filter<?> unwrapped = unwrap(filter);
@@ -673,8 +647,7 @@ public class FilterManager implements Filters {
                                 filter +
                                 "\" to be executed is the same as the filters \"" +
                                 executingFilters +
-                                "\" currently being executed in the context."
-                );
+                                "\" currently being executed in the context.");
             }
             executingFilters.push(filter);
             try {
@@ -717,10 +690,10 @@ public class FilterManager implements Filters {
 
     /** Empty parameters can still describe different enabled filter sets. */
     public static List<String> cacheFilterTypes(@Nullable Filter<?> filter) {
-        if (!(filter instanceof ExportedCacheableFilter exported)) return List.of();
-        return exported.filters.stream().map(f ->
-                (f instanceof FilterWrapper wrapper ? wrapper.getFilterType() : f.getClass()).getName()
-        ).toList();
+        if (!(filter instanceof ExportedCacheableFilter exported))
+            return List.of();
+        return exported.filters.stream()
+                .map(f -> (f instanceof FilterWrapper wrapper ? wrapper.getFilterType() : f.getClass()).getName()).toList();
     }
 
     private static class ExportedCacheableFilter implements CacheableFilter<Props>, Exported {
@@ -757,8 +730,7 @@ public class FilterManager implements Filters {
                         throw new IllegalStateException(
                                 "The method `getParameters` of \"" +
                                         filter.getClass().getName() +
-                                        "\" cannot map with null or empty key"
-                        );
+                                        "\" cannot map with null or empty key");
                     }
                     Object value = e.getValue();
                     if (value == null) {
@@ -770,8 +742,7 @@ public class FilterManager implements Filters {
                                 "Duplicated parameter key `" +
                                         key +
                                         "` in filters: " +
-                                        filters
-                        );
+                                        filters);
                     }
                     map.put(key, value);
                 }
@@ -849,6 +820,6 @@ public class FilterManager implements Filters {
         if (filter == null) {
             return false;
         }
-        return !(filter instanceof Exported) || !((Exported)filter).isLogicalDeletedFilter();
+        return !(filter instanceof Exported) || !((Exported) filter).isLogicalDeletedFilter();
     }
 }

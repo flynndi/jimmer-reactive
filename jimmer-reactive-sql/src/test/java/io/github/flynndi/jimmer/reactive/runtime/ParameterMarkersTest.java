@@ -1,11 +1,11 @@
 package io.github.flynndi.jimmer.reactive.runtime;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Arrays;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 class ParameterMarkersTest {
 
@@ -16,9 +16,7 @@ class ParameterMarkersTest {
         assertEquals(
                 "select '?', document ? 'name', $1::jsonb /* ? */ from book where id = $2 -- ?",
                 ParameterMarkers.POSTGRES.render(
-                        second + " -- ?", List.of(first.length(), second.length()), 2
-                )
-        );
+                        second + " -- ?", List.of(first.length(), second.length()), 2));
     }
 
     @Test
@@ -26,9 +24,7 @@ class ParameterMarkersTest {
         assertEquals(
                 "select $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11",
                 ParameterMarkers.POSTGRES.render(
-                        "select ?,?,?,?,?,?,?,?,?,?,?", List.of(8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28), 11
-                )
-        );
+                        "select ?,?,?,?,?,?,?,?,?,?,?", List.of(8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28), 11));
     }
 
     @Test
@@ -51,8 +47,7 @@ class ParameterMarkersTest {
         assertThrows(IllegalArgumentException.class, () -> ParameterMarkers.POSTGRES.render("?", List.of(1), 0));
         for (var offsets : List.of(
                 List.of(1), Arrays.asList(1, null), List.of(0, 3), List.of(1, 4),
-                List.of(1, 1), List.of(3, 1), List.of(1, 2)
-        )) {
+                List.of(1, 1), List.of(3, 1), List.of(1, 2))) {
             assertThrows(IllegalArgumentException.class, () -> ParameterMarkers.POSTGRES.render("?,?", offsets, 2));
         }
     }

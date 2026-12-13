@@ -1,21 +1,22 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserDraft;
 import org.babyfish.jimmer.sql.model.SysUserFetcher;
 import org.babyfish.jimmer.sql.model.SysUserProps;
 import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import reactor.core.publisher.Mono;
-
-import java.util.List;
-
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresReactorSaveTest extends PostgresTestSupport {
 
@@ -71,7 +72,7 @@ class PostgresReactorSaveTest extends PostgresTestSupport {
     @Test
     void emptyBatchesDoNotBorrowEvenInStrictMode() {
         var client = client(new JimmerReactiveAutoConfigurationTest.Factory(), true);
-        var save = client.getEntities().saveEntities(List.<SysUser>of(), INSERT_ONLY, APPEND);
+        var save = client.getEntities().saveEntities(List.<SysUser> of(), INSERT_ONLY, APPEND);
         assertTrue(await(save).getItems().isEmpty());
         assertTrue(await(save).getItems().isEmpty());
         assertTrue(await(client.findByIds(SysUser.class, List.of())).isEmpty());

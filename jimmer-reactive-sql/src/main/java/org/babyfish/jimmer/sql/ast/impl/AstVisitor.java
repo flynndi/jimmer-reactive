@@ -25,9 +25,7 @@ public abstract class AstVisitor {
 
     public AstVisitor(AstContext ctx, @Nullable QueryAnalysis queryAnalysis) {
         this.ctx = ctx;
-        this.queryRenderContext = queryAnalysis != null ?
-                QueryRenderContext.forAnalysis(ctx, queryAnalysis) :
-                null;
+        this.queryRenderContext = queryAnalysis != null ? QueryRenderContext.forAnalysis(ctx, queryAnalysis) : null;
     }
 
     public AstContext getAstContext() {
@@ -47,9 +45,8 @@ public abstract class AstVisitor {
     }
 
     public final RealTable realTableForAnalysis(TableLikeImplementor<?> tableLikeImplementor) {
-        return queryRenderContext != null ?
-                tableLikeImplementor.realTableForAnalysis(queryRenderContext) :
-                tableLikeImplementor.realTable(ctx);
+        return queryRenderContext != null ? tableLikeImplementor.realTableForAnalysis(queryRenderContext)
+                : tableLikeImplementor.realTable(ctx);
     }
 
     public void visitTableFetcherField(RealTable table, Field field) {

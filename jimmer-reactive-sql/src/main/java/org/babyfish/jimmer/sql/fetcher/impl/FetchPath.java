@@ -1,8 +1,8 @@
 package org.babyfish.jimmer.sql.fetcher.impl;
 
-import org.babyfish.jimmer.meta.ImmutableProp;
-
 import java.util.Objects;
+
+import org.babyfish.jimmer.meta.ImmutableProp;
 
 public class FetchPath {
 
@@ -32,12 +32,15 @@ public class FetchPath {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
 
         FetchPath fetchPath = (FetchPath) o;
 
-        if (!Objects.equals(parent, fetchPath.parent)) return false;
+        if (!Objects.equals(parent, fetchPath.parent))
+            return false;
         return prop.equals(fetchPath.prop);
     }
 

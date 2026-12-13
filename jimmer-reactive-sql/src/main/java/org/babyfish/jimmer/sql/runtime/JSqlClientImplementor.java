@@ -7,6 +7,8 @@ import org.babyfish.jimmer.sql.meta.MetadataStrategy;
 /** Metadata accessed by the precompiled Jimmer Kotlin SQL expressions. */
 public sealed interface JSqlClientImplementor permits ReactiveJSqlClientImplementor {
     Dialect getDialect();
+
     MetadataStrategy getMetadataStrategy();
+
     <T, S> ScalarProvider<T, S> getScalarProvider(ImmutableProp prop);
 }

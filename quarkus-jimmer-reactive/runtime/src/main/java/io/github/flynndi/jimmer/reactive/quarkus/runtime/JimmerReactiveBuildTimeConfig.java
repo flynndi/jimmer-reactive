@@ -1,5 +1,9 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime;
 
+import java.util.Map;
+
+import org.eclipse.microprofile.config.spi.Converter;
+
 import io.quarkus.datasource.common.runtime.DataSourceUtil;
 import io.quarkus.runtime.annotations.ConfigDocEnum;
 import io.quarkus.runtime.annotations.ConfigDocMapKey;
@@ -11,9 +15,6 @@ import io.smallrye.config.WithDefault;
 import io.smallrye.config.WithDefaults;
 import io.smallrye.config.WithParentName;
 import io.smallrye.config.WithUnnamedKey;
-import org.eclipse.microprofile.config.spi.Converter;
-
-import java.util.Map;
 
 @ConfigMapping(prefix = "quarkus.jimmer-reactive")
 @ConfigRoot(phase = ConfigPhase.BUILD_AND_RUN_TIME_FIXED)

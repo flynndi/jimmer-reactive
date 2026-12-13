@@ -1,22 +1,19 @@
 package org.babyfish.jimmer.sql.fetcher.impl;
 
+import java.util.stream.IntStream;
+
 import org.babyfish.jimmer.sql.fetcher.RecursionStrategy;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Map;
-import java.util.stream.IntStream;
 
 class DefaultRecursionStrategy<E> implements RecursionStrategy<E> {
 
     private int depth;
 
-    private static final DefaultRecursionStrategy<?>[] DEFAULTS =
-            IntStream.range(0, 10)
-                    .mapToObj(DefaultRecursionStrategy::new)
-                    .toArray(DefaultRecursionStrategy[]::new);
+    private static final DefaultRecursionStrategy<?>[] DEFAULTS = IntStream.range(0, 10)
+            .mapToObj(DefaultRecursionStrategy::new)
+            .toArray(DefaultRecursionStrategy[]::new);
 
-    private static final DefaultRecursionStrategy<?> UNLIMITED =
-            new DefaultRecursionStrategy<>(Integer.MAX_VALUE);
+    private static final DefaultRecursionStrategy<?> UNLIMITED = new DefaultRecursionStrategy<>(Integer.MAX_VALUE);
 
     @SuppressWarnings("unchecked")
     public static <E> DefaultRecursionStrategy<E> of(int depth) {

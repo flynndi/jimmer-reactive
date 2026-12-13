@@ -1,11 +1,12 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
-import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
-import io.r2dbc.postgresql.api.PostgresqlException;
-import io.r2dbc.spi.R2dbcDataIntegrityViolationException;
 import org.babyfish.jimmer.jackson.ClassUtils;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.jspecify.annotations.Nullable;
+
+import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
+import io.r2dbc.postgresql.api.PostgresqlException;
+import io.r2dbc.spi.R2dbcDataIntegrityViolationException;
 
 final class PostgresErrors {
     private static final boolean DRIVER_PRESENT = ClassUtils.classExists("io.r2dbc.postgresql.api.PostgresqlException");

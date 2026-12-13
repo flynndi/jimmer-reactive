@@ -1,6 +1,8 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.base;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryRenderContext;
 import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
@@ -15,8 +17,6 @@ import org.babyfish.jimmer.sql.meta.SqlTemplate;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Objects;
-
 public final class BaseQueryReadSupport {
 
     private final QueryRenderContext renderContext;
@@ -28,8 +28,7 @@ public final class BaseQueryReadSupport {
     public void requireSelection(BaseTableOwner owner) {
         Objects.requireNonNull(
                 selection(owner),
-                "No base-query export selection is available for " + owner
-        );
+                "No base-query export selection is available for " + owner);
     }
 
     @Nullable
@@ -43,8 +42,7 @@ public final class BaseQueryReadSupport {
             BaseTableOwner owner,
             PropExpressionImplementor<?> expression,
             RealTable realTable,
-            MetadataStrategy strategy
-    ) {
+            MetadataStrategy strategy) {
         BaseQueryExportSelection selection = selection(owner);
         if (selection == null) {
             return null;
@@ -76,8 +74,7 @@ public final class BaseQueryReadSupport {
             ImmutableProp valueProp,
             @Nullable String columnName,
             boolean foreignKey,
-            ReactiveJSqlClientImplementor sqlClient
-    ) {
+            ReactiveJSqlClientImplementor sqlClient) {
         BaseQueryExportSelection selection = selection(owner);
         if (selection == null || columnName == null) {
             return null;
@@ -101,8 +98,7 @@ public final class BaseQueryReadSupport {
             BaseTableOwner owner,
             RealTable table,
             String columnName,
-            boolean foreignKeyInBaseQuery
-    ) {
+            boolean foreignKeyInBaseQuery) {
         BaseQueryExportSelection selection = selection(owner);
         if (selection == null) {
             return null;
@@ -128,8 +124,7 @@ public final class BaseQueryReadSupport {
             @Nullable ImmutableProp joinProp,
             boolean rawId,
             boolean idViewAllowed,
-            ReactiveJSqlClientImplementor sqlClient
-    ) {
+            ReactiveJSqlClientImplementor sqlClient) {
         BaseQueryExportSelection selection = selection(owner);
         return selection != null &&
                 (selection.isRootTable(table) ||
@@ -139,8 +134,7 @@ public final class BaseQueryReadSupport {
     private BaseQueryRead columns(
             BaseQueryExportSelection selection,
             RealTable table,
-            ColumnDefinition definition
-    ) {
+            ColumnDefinition definition) {
         int size = definition.size();
         int[] indexes = new int[size];
         for (int i = 0; i < size; i++) {
@@ -163,8 +157,7 @@ public final class BaseQueryReadSupport {
             RealTable realTable,
             ImmutableProp valueProp,
             boolean foreignKey,
-            ReactiveJSqlClientImplementor sqlClient
-    ) {
+            ReactiveJSqlClientImplementor sqlClient) {
         if (selection.isRootTable(realTable)) {
             return true;
         }
@@ -191,8 +184,7 @@ public final class BaseQueryReadSupport {
             @Nullable ImmutableProp joinProp,
             boolean rawId,
             boolean idViewAllowed,
-            ReactiveJSqlClientImplementor sqlClient
-    ) {
+            ReactiveJSqlClientImplementor sqlClient) {
         if (!(table.getTableLikeImplementor() instanceof TableImplementor<?>)) {
             return false;
         }
@@ -211,8 +203,7 @@ public final class BaseQueryReadSupport {
             RealTable realTable,
             String targetColumnName,
             boolean foreignKey,
-            ReactiveJSqlClientImplementor sqlClient
-    ) {
+            ReactiveJSqlClientImplementor sqlClient) {
         if (!foreignKey ||
                 !(realTable.getTableLikeImplementor() instanceof TableImplementor<?>)) {
             return targetColumnName;

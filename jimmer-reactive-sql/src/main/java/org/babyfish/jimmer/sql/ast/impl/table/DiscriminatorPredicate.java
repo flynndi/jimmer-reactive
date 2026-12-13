@@ -1,5 +1,9 @@
 package org.babyfish.jimmer.sql.ast.impl.table;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.InheritanceInfo;
@@ -9,10 +13,6 @@ import org.babyfish.jimmer.sql.meta.SingleColumn;
 import org.babyfish.jimmer.sql.meta.Storage;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 
 class DiscriminatorPredicate extends AbstractPredicate {
 
@@ -37,8 +37,7 @@ class DiscriminatorPredicate extends AbstractPredicate {
         visitor.visitTableReference(
                 visitor.realTableForAnalysis(table),
                 null,
-                false
-        );
+                false);
     }
 
     @Override
@@ -49,14 +48,12 @@ class DiscriminatorPredicate extends AbstractPredicate {
                 table.realTableForRender(builder),
                 ((SingleColumn) storage).getName(),
                 prop,
-                values
-        );
+                values);
     }
 
     static List<Object> values(
             InheritanceInfo inheritanceInfo,
-            ImmutableType targetType
-    ) {
+            ImmutableType targetType) {
         List<Object> values = new ArrayList<>();
         for (ImmutableType concreteType : inheritanceInfo.getConcreteTypes(targetType)) {
             Object value = inheritanceInfo.getDiscriminatorValue(concreteType);
@@ -72,16 +69,14 @@ class DiscriminatorPredicate extends AbstractPredicate {
             RealTable table,
             String columnName,
             ImmutableProp prop,
-            List<Object> values
-    ) {
+            List<Object> values) {
         SqlBuilder sqlBuilder = builder.assertSimple();
         table.renderColumn(
                 builder,
                 columnName,
                 false,
                 null,
-                null
-        );
+                null);
         if (values.size() == 1) {
             sqlBuilder
                     .sql(" = ")

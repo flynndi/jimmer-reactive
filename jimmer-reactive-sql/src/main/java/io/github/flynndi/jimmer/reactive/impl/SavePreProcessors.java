@@ -1,6 +1,11 @@
 // Jimmer Reactive: Adapt PreHandler's short-reference checks to a synchronous, pre-planning draft scope.
 package io.github.flynndi.jimmer.reactive.impl;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Set;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.meta.KeyMatcher;
 import org.babyfish.jimmer.meta.TargetLevel;
@@ -15,14 +20,10 @@ import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Set;
-
 final class SavePreProcessors {
 
-    private SavePreProcessors() {}
+    private SavePreProcessors() {
+    }
 
     static <E> List<E> process(ReactiveJSqlClientImplementor client, List<E> roots, ReactiveSaveOptions options) {
         if (!client.hasDraftPreProcessors() || roots.isEmpty()) {

@@ -1,25 +1,26 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
-import org.babyfish.jimmer.Page;
-import org.babyfish.jimmer.sql.model.TreeNode;
-import org.babyfish.jimmer.sql.model.TreeNodeTable;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
-import reactor.core.publisher.Mono;
-import reactor.test.StepVerifier;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.babyfish.jimmer.Page;
+import org.babyfish.jimmer.sql.model.TreeNode;
+import org.babyfish.jimmer.sql.model.TreeNodeTable;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 
 class SubscriptionCancellationTest {
 
@@ -76,8 +77,8 @@ class SubscriptionCancellationTest {
     void boundWorkSettlesAfterOuterCancellationWithoutReleasingTheCallersConnection() {
         var client = client();
         var tree = TreeNodeTable.$;
-        var page = Mono.fromCompletionStage(() -> client.withConnection(connection, bound ->
-                bound.createQuery(tree).select(tree.id()).fetchPage(0, 1)
+        var page = Mono.fromCompletionStage(
+                () -> client.withConnection(connection, bound -> bound.createQuery(tree).select(tree.id()).fetchPage(0, 1)
                         .whenComplete((value, error) -> events.add("settled"))));
         StepVerifier.create(page).thenCancel().verify();
         assertEquals(List.of("count"), events);

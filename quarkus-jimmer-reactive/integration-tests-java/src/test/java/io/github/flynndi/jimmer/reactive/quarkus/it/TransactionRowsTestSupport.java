@@ -1,16 +1,6 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
-import io.quarkus.test.junit.QuarkusTestProfile;
-import io.smallrye.mutiny.Uni;
-import io.vertx.core.Vertx;
-import io.vertx.sqlclient.Pool;
-import io.vertx.sqlclient.SqlConnection;
-import jakarta.inject.Inject;
-import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
 
 import java.util.List;
 import java.util.Map;
@@ -18,7 +8,19 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
 
-import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
+import jakarta.inject.Inject;
+
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.quarkus.test.junit.QuarkusTestProfile;
+import io.smallrye.mutiny.Uni;
+import io.vertx.core.Vertx;
+import io.vertx.sqlclient.Pool;
+import io.vertx.sqlclient.SqlConnection;
 
 abstract class TransactionRowsTestSupport {
 
@@ -36,15 +38,17 @@ abstract class TransactionRowsTestSupport {
             return Map.of(
                     "quarkus.jimmer-reactive.mutation-transaction-required", "true",
                     "quarkus.jimmer-reactive.default-schema", SCHEMA,
-                    "quarkus.datasource.reactive.max-size", "2"
-            );
+                    "quarkus.datasource.reactive.max-size", "2");
         }
     }
 
-    @Inject Vertx vertx;
-    @Inject Pool pool;
+    @Inject
+    Vertx vertx;
+    @Inject
+    Pool pool;
     @ConfigProperty(name = "quarkus.jimmer-reactive.default-schema")
-    @Inject String schema;
+    @Inject
+    String schema;
 
     SqlConnection observer;
     private boolean schemaCreated;

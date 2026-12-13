@@ -11,7 +11,8 @@ import org.jspecify.annotations.Nullable;
 @Entity
 public interface DissociationChild {
 
-    @Id long id();
+    @Id
+    long id();
 
     @Nullable
     @ManyToOne

@@ -1,8 +1,13 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.time.temporal.Temporal;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.*;
 import org.babyfish.jimmer.sql.ast.embedded.AbstractTypedEmbeddedPropExpression;
-import org.babyfish.jimmer.sql.ast.impl.Ast;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.impl.AstVisitor;
 import org.babyfish.jimmer.sql.ast.impl.base.*;
@@ -19,12 +24,6 @@ import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.babyfish.jimmer.sql.runtime.TupleCreator;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.time.temporal.Temporal;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Date;
-import java.util.List;
 
 public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
         extends AbstractConfigurableTypedQueryImpl
@@ -46,12 +45,10 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
             List<Selection<?>> selections,
             TupleCreator<?> tupleCreator,
             MutableBaseQueryImpl mutableQuery,
-            BaseTableFactory<?, ?> baseTableFactory
-    ) {
+            BaseTableFactory<?, ?> baseTableFactory) {
         super(
                 new TypedQueryData(selections, tupleCreator),
-                mutableQuery
-        );
+                mutableQuery);
         this.baseTableFactory = baseTableFactory;
     }
 
@@ -60,8 +57,7 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
             BaseTableSymbol baseTableSymbol,
             T baseTable,
             TypedQueryData data,
-            AbstractMutableQueryImpl baseQuery
-    ) {
+            AbstractMutableQueryImpl baseQuery) {
         super(data, baseQuery);
         this.baseTableFactory = baseTableFactory;
         this.baseTableSymbol = baseTableSymbol;
@@ -125,8 +121,7 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
                 baseTableSymbol,
                 baseTable,
                 data.limit(limit, offset),
-                getMutableQuery()
-        );
+                getMutableQuery());
     }
 
     @Override
@@ -140,8 +135,7 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
                 baseTableSymbol,
                 baseTable,
                 data.distinct(),
-                getMutableQuery()
-        );
+                getMutableQuery());
     }
 
     @Override
@@ -152,8 +146,7 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
                 baseTableSymbol,
                 baseTable,
                 data.hint(hint),
-                getMutableQuery()
-        );
+                getMutableQuery());
     }
 
     @Override
@@ -169,8 +162,7 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
     public T getBaseTable() {
         if (baseTable == null) {
             throw new IllegalArgumentException(
-                    "`asBaseTable`/`asCteBaseTable` has not been invoked"
-            );
+                    "`asBaseTable`/`asCteBaseTable` has not been invoked");
         }
         return baseTable;
     }
@@ -183,9 +175,7 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
             return AbstractBaseTableSymbol.validateCte(baseTable, cte);
         }
         BaseTableSymbol symbol = asBaseTableSymbol(selectionLayout, cte);
-        TableLike<?> wrapped = baseTableFactory != null ?
-                baseTableFactory.createNonNull(symbol) :
-                symbol;
+        TableLike<?> wrapped = baseTableFactory != null ? baseTableFactory.createNonNull(symbol) : symbol;
         this.baseTable = baseTable = (T) wrapped;
         return baseTable;
     }
@@ -202,16 +192,13 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
             AbstractBaseTableSymbol.validateCte(symbol, cte);
             return symbol;
         }
-        baseTableSymbol = symbol =
-                mergedBy != null ?
-                        mergedBy.asBaseTableSymbol(selectionLayout, cte) :
-                        BaseTableSymbols.of(
-                                this,
-                                getData().selections,
-                                selectionLayout,
-                                cte ? BaseTableKind.CTE : BaseTableKind.DERIVED,
-                                baseTableFactory
-                        );
+        baseTableSymbol = symbol = mergedBy != null ? mergedBy.asBaseTableSymbol(selectionLayout, cte)
+                : BaseTableSymbols.of(
+                        this,
+                        getData().selections,
+                        selectionLayout,
+                        cte ? BaseTableKind.CTE : BaseTableKind.DERIVED,
+                        baseTableFactory);
         return symbol;
     }
 
@@ -249,9 +236,9 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
                     .getQuery().resolveRootTable(table);
         }
         TableLike<?> rootTable = mutableQuery.getTable();
-        return rootTable != null && AbstractTypedTable.__refEquals(rootTable, table) ?
-                (TableImplementor<?>) mutableQuery.getTableLikeImplementor() :
-                null;
+        return rootTable != null && AbstractTypedTable.__refEquals(rootTable, table)
+                ? (TableImplementor<?>) mutableQuery.getTableLikeImplementor()
+                : null;
     }
 
     @Override
@@ -287,13 +274,11 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
     public void setMergedBy(MergedBaseQueryImpl<T> mergedBy) {
         if (this.baseTableSymbol != null) {
             throw new IllegalStateException(
-                    "The base query cannot be merged after its `asBaseTable()` is called"
-            );
+                    "The base query cannot be merged after its `asBaseTable()` is called");
         }
         if (this.mergedBy != null && this.mergedBy != mergedBy) {
             throw new IllegalArgumentException(
-                    "This current base-query has been merged by another merged base query"
-            );
+                    "This current base-query has been merged by another merged base query");
         }
         this.mergedBy = mergedBy;
     }
@@ -399,7 +384,8 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
         }
 
         @Override
-        public <V extends Temporal & Comparable<?>> Query3<S1, S2, TemporalExpression<V>> addSelect(TemporalExpression<V> expr) {
+        public <V extends Temporal & Comparable<?>> Query3<S1, S2, TemporalExpression<V>> addSelect(
+                TemporalExpression<V> expr) {
             return new Query3Impl<>(this, expr);
         }
     }
@@ -433,7 +419,8 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
         }
 
         @Override
-        public <V extends Number & Comparable<V>> Query4<S1, S2, S3, NumericExpression<V>> addSelect(NumericExpression<V> expr) {
+        public <V extends Number & Comparable<V>> Query4<S1, S2, S3, NumericExpression<V>> addSelect(
+                NumericExpression<V> expr) {
             return new Query4Impl<>(this, expr);
         }
 
@@ -448,17 +435,14 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
         }
 
         @Override
-        public <V extends Temporal & Comparable<?>> Query4<S1, S2, S3, TemporalExpression<V>> addSelect(TemporalExpression<V> expr) {
+        public <V extends Temporal & Comparable<?>> Query4<S1, S2, S3, TemporalExpression<V>> addSelect(
+                TemporalExpression<V> expr) {
             return new Query4Impl<>(this, expr);
         }
     }
 
-    private static class Query4Impl<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>
-            > extends ConfigurableBaseQueryImpl<BaseTable4<S1, S2, S3, S4>> implements Query4<S1, S2, S3, S4> {
+    private static class Query4Impl<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>>
+            extends ConfigurableBaseQueryImpl<BaseTable4<S1, S2, S3, S4>> implements Query4<S1, S2, S3, S4> {
 
         Query4Impl(Query3Impl<S1, S2, S3> prev, Selection<?> selection) {
             super(selections(prev, selection), null, prev.getMutableQuery());
@@ -485,12 +469,14 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
         }
 
         @Override
-        public <V extends Number & Comparable<V>> Query5<S1, S2, S3, S4, NumericExpression<V>> addSelect(NumericExpression<V> expr) {
+        public <V extends Number & Comparable<V>> Query5<S1, S2, S3, S4, NumericExpression<V>> addSelect(
+                NumericExpression<V> expr) {
             return new Query5Impl<>(this, expr);
         }
 
         @Override
-        public <V extends Comparable<?>> Query5<S1, S2, S3, S4, ComparableExpression<V>> addSelect(ComparableExpression<V> expr) {
+        public <V extends Comparable<?>> Query5<S1, S2, S3, S4, ComparableExpression<V>> addSelect(
+                ComparableExpression<V> expr) {
             return new Query5Impl<>(this, expr);
         }
 
@@ -500,18 +486,14 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
         }
 
         @Override
-        public <V extends Temporal & Comparable<?>> Query5<S1, S2, S3, S4, TemporalExpression<V>> addSelect(TemporalExpression<V> expr) {
+        public <V extends Temporal & Comparable<?>> Query5<S1, S2, S3, S4, TemporalExpression<V>> addSelect(
+                TemporalExpression<V> expr) {
             return new Query5Impl<>(this, expr);
         }
     }
 
-    private static class Query5Impl<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>,
-            S5 extends Selection<?>
-            > extends ConfigurableBaseQueryImpl<BaseTable5<S1, S2, S3, S4, S5>>
+    private static class Query5Impl<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>, S5 extends Selection<?>>
+            extends ConfigurableBaseQueryImpl<BaseTable5<S1, S2, S3, S4, S5>>
             implements Query5<S1, S2, S3, S4, S5> {
 
         Query5Impl(Query4Impl<S1, S2, S3, S4> prev, Selection<?> selection) {
@@ -539,12 +521,14 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
         }
 
         @Override
-        public <V extends Number & Comparable<V>> Query6<S1, S2, S3, S4, S5, NumericExpression<V>> addSelect(NumericExpression<V> expr) {
+        public <V extends Number & Comparable<V>> Query6<S1, S2, S3, S4, S5, NumericExpression<V>> addSelect(
+                NumericExpression<V> expr) {
             return new Query6Impl<>(this, expr);
         }
 
         @Override
-        public <V extends Comparable<?>> Query6<S1, S2, S3, S4, S5, ComparableExpression<V>> addSelect(ComparableExpression<V> expr) {
+        public <V extends Comparable<?>> Query6<S1, S2, S3, S4, S5, ComparableExpression<V>> addSelect(
+                ComparableExpression<V> expr) {
             return new Query6Impl<>(this, expr);
         }
 
@@ -554,19 +538,14 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
         }
 
         @Override
-        public <V extends Temporal & Comparable<?>> Query6<S1, S2, S3, S4, S5, TemporalExpression<V>> addSelect(TemporalExpression<V> expr) {
+        public <V extends Temporal & Comparable<?>> Query6<S1, S2, S3, S4, S5, TemporalExpression<V>> addSelect(
+                TemporalExpression<V> expr) {
             return new Query6Impl<>(this, expr);
         }
     }
 
-    private static class Query6Impl<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>,
-            S5 extends Selection<?>,
-            S6 extends Selection<?>
-            > extends ConfigurableBaseQueryImpl<BaseTable6<S1, S2, S3, S4, S5, S6>>
+    private static class Query6Impl<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>, S5 extends Selection<?>, S6 extends Selection<?>>
+            extends ConfigurableBaseQueryImpl<BaseTable6<S1, S2, S3, S4, S5, S6>>
             implements Query6<S1, S2, S3, S4, S5, S6> {
 
         Query6Impl(Query5Impl<S1, S2, S3, S4, S5> prev, Selection<?> selection) {
@@ -594,12 +573,14 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
         }
 
         @Override
-        public <V extends Number & Comparable<V>> Query7<S1, S2, S3, S4, S5, S6, NumericExpression<V>> addSelect(NumericExpression<V> expr) {
+        public <V extends Number & Comparable<V>> Query7<S1, S2, S3, S4, S5, S6, NumericExpression<V>> addSelect(
+                NumericExpression<V> expr) {
             return new Query7Impl<>(this, expr);
         }
 
         @Override
-        public <V extends Comparable<?>> Query7<S1, S2, S3, S4, S5, S6, ComparableExpression<V>> addSelect(ComparableExpression<V> expr) {
+        public <V extends Comparable<?>> Query7<S1, S2, S3, S4, S5, S6, ComparableExpression<V>> addSelect(
+                ComparableExpression<V> expr) {
             return new Query7Impl<>(this, expr);
         }
 
@@ -609,20 +590,14 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
         }
 
         @Override
-        public <V extends Temporal & Comparable<?>> Query7<S1, S2, S3, S4, S5, S6, TemporalExpression<V>> addSelect(TemporalExpression<V> expr) {
+        public <V extends Temporal & Comparable<?>> Query7<S1, S2, S3, S4, S5, S6, TemporalExpression<V>> addSelect(
+                TemporalExpression<V> expr) {
             return new Query7Impl<>(this, expr);
         }
     }
 
-    private static class Query7Impl<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>,
-            S5 extends Selection<?>,
-            S6 extends Selection<?>,
-            S7 extends Selection<?>
-            > extends ConfigurableBaseQueryImpl<BaseTable7<S1, S2, S3, S4, S5, S6, S7>>
+    private static class Query7Impl<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>, S5 extends Selection<?>, S6 extends Selection<?>, S7 extends Selection<?>>
+            extends ConfigurableBaseQueryImpl<BaseTable7<S1, S2, S3, S4, S5, S6, S7>>
             implements Query7<S1, S2, S3, S4, S5, S6, S7> {
 
         Query7Impl(Query6Impl<S1, S2, S3, S4, S5, S6> prev, Selection<?> selection) {
@@ -650,12 +625,14 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
         }
 
         @Override
-        public <V extends Number & Comparable<V>> Query8<S1, S2, S3, S4, S5, S6, S7, NumericExpression<V>> addSelect(NumericExpression<V> expr) {
+        public <V extends Number & Comparable<V>> Query8<S1, S2, S3, S4, S5, S6, S7, NumericExpression<V>> addSelect(
+                NumericExpression<V> expr) {
             return new Query8Impl<>(this, expr);
         }
 
         @Override
-        public <V extends Comparable<?>> Query8<S1, S2, S3, S4, S5, S6, S7, ComparableExpression<V>> addSelect(ComparableExpression<V> expr) {
+        public <V extends Comparable<?>> Query8<S1, S2, S3, S4, S5, S6, S7, ComparableExpression<V>> addSelect(
+                ComparableExpression<V> expr) {
             return new Query8Impl<>(this, expr);
         }
 
@@ -665,21 +642,14 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
         }
 
         @Override
-        public <V extends Temporal & Comparable<?>> Query8<S1, S2, S3, S4, S5, S6, S7, TemporalExpression<V>> addSelect(TemporalExpression<V> expr) {
+        public <V extends Temporal & Comparable<?>> Query8<S1, S2, S3, S4, S5, S6, S7, TemporalExpression<V>> addSelect(
+                TemporalExpression<V> expr) {
             return new Query8Impl<>(this, expr);
         }
     }
 
-    private static class Query8Impl<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>,
-            S5 extends Selection<?>,
-            S6 extends Selection<?>,
-            S7 extends Selection<?>,
-            S8 extends Selection<?>
-            > extends ConfigurableBaseQueryImpl<BaseTable8<S1, S2, S3, S4, S5, S6, S7, S8>>
+    private static class Query8Impl<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>, S5 extends Selection<?>, S6 extends Selection<?>, S7 extends Selection<?>, S8 extends Selection<?>>
+            extends ConfigurableBaseQueryImpl<BaseTable8<S1, S2, S3, S4, S5, S6, S7, S8>>
             implements Query8<S1, S2, S3, S4, S5, S6, S7, S8> {
 
         Query8Impl(Query7Impl<S1, S2, S3, S4, S5, S6, S7> prev, Selection<?> selection) {
@@ -707,12 +677,14 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
         }
 
         @Override
-        public <V extends Number & Comparable<V>> Query9<S1, S2, S3, S4, S5, S6, S7, S8, NumericExpression<V>> addSelect(NumericExpression<V> expr) {
+        public <V extends Number & Comparable<V>> Query9<S1, S2, S3, S4, S5, S6, S7, S8, NumericExpression<V>> addSelect(
+                NumericExpression<V> expr) {
             return new Query9Impl<>(this, expr);
         }
 
         @Override
-        public <V extends Comparable<?>> Query9<S1, S2, S3, S4, S5, S6, S7, S8, ComparableExpression<V>> addSelect(ComparableExpression<V> expr) {
+        public <V extends Comparable<?>> Query9<S1, S2, S3, S4, S5, S6, S7, S8, ComparableExpression<V>> addSelect(
+                ComparableExpression<V> expr) {
             return new Query9Impl<>(this, expr);
         }
 
@@ -722,22 +694,14 @@ public class ConfigurableBaseQueryImpl<T extends TableLike<?>>
         }
 
         @Override
-        public <V extends Temporal & Comparable<?>> Query9<S1, S2, S3, S4, S5, S6, S7, S8, TemporalExpression<V>> addSelect(TemporalExpression<V> expr) {
+        public <V extends Temporal & Comparable<?>> Query9<S1, S2, S3, S4, S5, S6, S7, S8, TemporalExpression<V>> addSelect(
+                TemporalExpression<V> expr) {
             return new Query9Impl<>(this, expr);
         }
     }
 
-    private static class Query9Impl<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>,
-            S5 extends Selection<?>,
-            S6 extends Selection<?>,
-            S7 extends Selection<?>,
-            S8 extends Selection<?>,
-            S9 extends Selection<?>
-            > extends ConfigurableBaseQueryImpl<BaseTable9<S1, S2, S3, S4, S5, S6, S7, S8, S9>>
+    private static class Query9Impl<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>, S5 extends Selection<?>, S6 extends Selection<?>, S7 extends Selection<?>, S8 extends Selection<?>, S9 extends Selection<?>>
+            extends ConfigurableBaseQueryImpl<BaseTable9<S1, S2, S3, S4, S5, S6, S7, S8, S9>>
             implements Query9<S1, S2, S3, S4, S5, S6, S7, S8, S9> {
 
         Query9Impl(Query8Impl<S1, S2, S3, S4, S5, S6, S7, S8> prev, Selection<?> selection) {

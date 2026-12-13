@@ -1,19 +1,17 @@
 package org.babyfish.jimmer.sql.json;
 
-import org.babyfish.jimmer.DraftObjects;
-import org.babyfish.jimmer.ImmutableObjects;
-import org.babyfish.jimmer.runtime.DraftSpi;
-import org.babyfish.jimmer.sql.model.Book;
-import org.babyfish.jimmer.sql.model.BookDraft;
-import org.babyfish.jimmer.sql.model.BookProps;
-import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Test;
-
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.util.UUID;
+
+import org.babyfish.jimmer.DraftObjects;
+import org.babyfish.jimmer.sql.model.Book;
+import org.babyfish.jimmer.sql.model.BookDraft;
+import org.babyfish.jimmer.sql.model.BookProps;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 public class JDKSerializationTest {
 
@@ -32,8 +30,7 @@ public class JDKSerializationTest {
                         "{\"id\":\"1639d9d5-7b92-43cf-a03f-25314832f794\"}" +
                         "]" +
                         "}",
-                cloneBySerialization(book).toString()
-        );
+                cloneBySerialization(book).toString());
     }
 
     @Test
@@ -55,8 +52,7 @@ public class JDKSerializationTest {
                         "\"1639d9d5-7b92-43cf-a03f-25314832f794\"" +
                         "]" +
                         "}",
-                cloneBySerialization(book).toString()
-        );
+                cloneBySerialization(book).toString());
     }
 
     @SuppressWarnings("unchecked")
@@ -70,7 +66,7 @@ public class JDKSerializationTest {
                 return (T) in.readObject();
             }
         } catch (Exception ex) {
-            throw Assertions.<RuntimeException>fail(ex);
+            throw Assertions.<RuntimeException> fail(ex);
         }
     }
 }

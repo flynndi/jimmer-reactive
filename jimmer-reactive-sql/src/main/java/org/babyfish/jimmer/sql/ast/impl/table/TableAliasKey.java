@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.ast.impl.table;
 
-import org.babyfish.jimmer.sql.ast.impl.AbstractMutableStatementImpl;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+
+import org.babyfish.jimmer.sql.ast.impl.AbstractMutableStatementImpl;
 
 public final class TableAliasKey {
 
@@ -28,8 +28,7 @@ public final class TableAliasKey {
         Collections.reverse(path);
         return new TableAliasKey(
                 table.getTableLikeImplementor().getStatement(),
-                path
-        );
+                path);
     }
 
     @Override

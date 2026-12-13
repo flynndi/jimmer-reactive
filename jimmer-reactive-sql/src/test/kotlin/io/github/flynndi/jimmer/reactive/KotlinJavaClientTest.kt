@@ -1,13 +1,13 @@
 package io.github.flynndi.jimmer.reactive
 
-import org.babyfish.jimmer.sql.model.BookTable
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Test
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletableFuture.completedFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.TimeUnit
+import org.babyfish.jimmer.sql.model.BookTable
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Test
 
 class KotlinJavaClientTest {
 
@@ -24,10 +24,8 @@ class KotlinJavaClientTest {
         val client = ReactiveJSqlClient.newBuilder().setConnectionManager(manager).build()
 
         val book = BookTable.`$`
-        val counts: CompletionStage<List<Long>> = client.createQuery(book)
-            .where(book.name().eq("Learning GraphQL"))
-            .select(book.id().count())
-            .execute()
+        val counts: CompletionStage<List<Long>> =
+            client.createQuery(book).where(book.name().eq("Learning GraphQL")).select(book.id().count()).execute()
 
         assertFalse(counts.toCompletableFuture().isDone)
         val countRow = ReactiveResultSet.Row(listOf(3L)::get)

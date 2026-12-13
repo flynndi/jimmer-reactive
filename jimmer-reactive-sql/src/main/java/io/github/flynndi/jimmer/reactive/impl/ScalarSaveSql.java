@@ -1,5 +1,8 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -27,13 +30,11 @@ import org.babyfish.jimmer.sql.runtime.MutationPath;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-
 /** Loaded columns and conflict identity of one single-table save. */
 final class ScalarSaveSql {
 
-    record Statement(String sql, List<Integer> positions, List<Object> args) {}
+    record Statement(String sql, List<Integer> positions, List<Object> args) {
+    }
 
     final ReactiveJSqlClientImplementor client;
     final ImmutableSpi entity;
@@ -52,7 +53,7 @@ final class ScalarSaveSql {
     final List<PropertyGetter> returning;
 
     ScalarSaveSql(ReactiveJSqlClientImplementor client, ImmutableSpi entity, ReactiveSaveOptions options,
-                  List<PropertyGetter> returning) {
+            List<PropertyGetter> returning) {
         this.client = client;
         this.entity = entity;
         this.mode = options.mode();
@@ -62,7 +63,8 @@ final class ScalarSaveSql {
         if (!(client.getDialect() instanceof PostgresDialect) ||
                 type.getLogicalDeletedInfo() != null || !type.getMappedIds().isEmpty() ||
                 !GeneratedIds.supports(idProp) || client.getScalarProvider(idProp) != null) {
-            throw new UnsupportedOperationException("Expected a single PostgreSQL table with a supported scalar ID for " + type);
+            throw new UnsupportedOperationException(
+                    "Expected a single PostgreSQL table with a supported scalar ID for " + type);
         }
         table = type.getTableName(strategy);
         var full = Shape.fullOf(client, type.getJavaClass());
@@ -75,7 +77,8 @@ final class ScalarSaveSql {
             throw new UnsupportedOperationException("A generated ID or an explicit ID is required for " + type);
         }
         for (var prop : type.getProps().values()) {
-            if (prop.isView() || prop.isFormula() || prop.isTransient()) continue;
+            if (prop.isView() || prop.isFormula() || prop.isTransient())
+                continue;
             if (!entity.__isLoaded(prop.getId())) {
                 if (mode != SaveMode.UPDATE_ONLY && prop != type.getVersionProp() && prop.getDefaultValueRef() != null) {
                     throw new UnsupportedOperationException("Automatic defaults are not supported for " + prop);
@@ -99,8 +102,9 @@ final class ScalarSaveSql {
                 client.getScalarProvider(versionProp) != null)) {
             throw new UnsupportedOperationException("Expected an integer version for " + type);
         }
-        expectedVersion = versionProp != null && entity.__isLoaded(versionProp.getId()) ?
-                (Integer) entity.__get(versionProp.getId()) : null;
+        expectedVersion = versionProp != null && entity.__isLoaded(versionProp.getId())
+                ? (Integer) entity.__get(versionProp.getId())
+                : null;
         var loaded = Shape.of(client, entity, ImmutableProp::isColumnDefinition);
         match = hasId ? id : mode == SaveMode.INSERT_ONLY ? null : naturalKey(loaded);
         if (match == null && mode != SaveMode.INSERT_ONLY && mode != SaveMode.NON_IDEMPOTENT_UPSERT) {
@@ -172,7 +176,8 @@ final class ScalarSaveSql {
         var type = entity.__type();
         var getters = new ArrayList<PropertyGetter>();
         for (var other : type.getInheritanceInfo().getRootType().getAllDerivedTypes()) {
-            if (other.isAssignableFrom(type)) continue;
+            if (other.isAssignableFrom(type))
+                continue;
             for (var prop : other.getDeclaredProps().values()) {
                 if (prop.isColumnDefinition() && !prop.isId() && !prop.isVersion() && !prop.isDiscriminator()) {
                     getters.addAll(PropertyGetter.propertyGetters(client, prop));
@@ -184,15 +189,18 @@ final class ScalarSaveSql {
 
     private @Nullable PropertyGetter naturalKey(Shape loaded) {
         var prop = naturalKeyProp(entity);
-        if (prop == null) return null;
+        if (prop == null)
+            return null;
         var getters = loaded.propertyGetters(prop);
-        if (getters.size() != 1) throw new UnsupportedOperationException("Expected one column for " + prop);
+        if (getters.size() != 1)
+            throw new UnsupportedOperationException("Expected one column for " + prop);
         return getters.getFirst();
     }
 
     static @Nullable ImmutableProp naturalKeyProp(ImmutableSpi entity) {
         var keys = entity.__type().getKeyMatcher().matchedKeyProps(entity);
-        if (keys.isEmpty()) return null;
+        if (keys.isEmpty())
+            return null;
         if (keys.size() != 1) {
             throw new UnsupportedOperationException("Expected a single non-null scalar key for " + entity.__type());
         }
@@ -242,16 +250,20 @@ final class ScalarSaveSql {
     Statement update(Object resolvedId) {
         var b = BatchSqlBuilder.withVariablePositions(client);
         var context = new ScalarUpdateContext(this, b, resolvedId);
-        if (returning.isEmpty()) client.getDialect().update(context);
-        else client.getDialect().updateReturning(context);
+        if (returning.isEmpty())
+            client.getDialect().update(context);
+        else
+            client.getDialect().updateReturning(context);
         return build(b, entity);
     }
 
     Statement insert(boolean upsert) {
         var b = BatchSqlBuilder.withVariablePositions(client);
         var context = new ScalarUpsertContext(this, b, upsert);
-        if (upsert) client.getDialect().upsert(context);
-        else client.getDialect().insertReturning(context);
+        if (upsert)
+            client.getDialect().upsert(context);
+        else
+            client.getDialect().insertReturning(context);
         return build(b, GeneratedIds.forInsert(client, entity));
     }
 

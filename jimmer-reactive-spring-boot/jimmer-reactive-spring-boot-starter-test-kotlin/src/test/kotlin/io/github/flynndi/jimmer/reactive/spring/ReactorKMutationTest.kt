@@ -27,18 +27,21 @@ internal class ReactorKMutationTest : PostgresKotlinTestSupport() {
         assertTrue(inserted.isAccepted)
         assertEquals(1, inserted.affectedRowCount(Book::class))
         val id = inserted.modifiedEntity.id
-        val patch = new(Book::class).by {
-            this.id = id
-            name = "renamed"
-        }
+        val patch =
+            new(Book::class).by {
+                this.id = id
+                name = "renamed"
+            }
         var configurations = 0
-        val update = sql.saveCommand(patch) {
-            configurations++
-            setMode(UPDATE_ONLY)
-            setTransactionRequired(true)
-            setSaveReturningEnabled()
-            setSaveResultReadsAllProperties()
-        }.execute(newFetcher(Book::class).by { subtitle() })
+        val update =
+            sql.saveCommand(patch) {
+                    configurations++
+                    setMode(UPDATE_ONLY)
+                    setTransactionRequired(true)
+                    setSaveReturningEnabled()
+                    setSaveResultReadsAllProperties()
+                }
+                .execute(newFetcher(Book::class).by { subtitle() })
         assertEquals(0, configurations)
         assertThrows(IllegalStateException::class.java) { await(update) }
         assertEquals("first", await(sql.findOneById(Book::class, id)).name)
@@ -53,10 +56,11 @@ internal class ReactorKMutationTest : PostgresKotlinTestSupport() {
     @Test
     fun onlyExplicitModeShortcutsDefaultToMerge() {
         seedStore()
-        val store = new(BookStore::class).by {
-            id = 10L
-            books = listOf(new(Book::class).by { id = 1L })
-        }
+        val store =
+            new(BookStore::class).by {
+                id = 10L
+                books = listOf(new(Book::class).by { id = 1L })
+            }
         val fetcher = newFetcher(BookStore::class).by { books { name() } }
         fun size() = await(sql.findOneById(fetcher, 10L)).books.size
         fun reset() = await(db.sql("update book set store_id = 10").then())
@@ -96,10 +100,11 @@ internal class ReactorKMutationTest : PostgresKotlinTestSupport() {
     @Test
     fun deleteConfigurationOverridesTheModelDissociationRule() {
         seedStore()
-        val delete: Mono<KDeleteResult> = sql.deleteById(BookStore::class, 10L) {
-            setDissociateAction(Book::store, DissociateAction.DELETE)
-            setTransactionRequired(true)
-        }
+        val delete: Mono<KDeleteResult> =
+            sql.deleteById(BookStore::class, 10L) {
+                setDissociateAction(Book::store, DissociateAction.DELETE)
+                setTransactionRequired(true)
+            }
         assertThrows(IllegalStateException::class.java) { await(delete) }
         val result = await(tx.transactional(delete))
         assertEquals(1, result.affectedRowCount(BookStore::class))
@@ -111,19 +116,26 @@ internal class ReactorKMutationTest : PostgresKotlinTestSupport() {
     fun conditionalWritesRebuildPredicatesForEachSubscription() {
         val id = await(sql.save(BookInput("before"))).modifiedEntity.id
         var revisions = 0
-        val update = sql.createUpdate(Book::class) {
-            set(table.name, "v" + ++revisions)
-            where(table.id eq id)
-        }.execute()
+        val update =
+            sql.createUpdate(Book::class) {
+                    set(table.name, "v" + ++revisions)
+                    where(table.id eq id)
+                }
+                .execute()
         assertEquals(0, revisions)
         repeat(2) {
             assertEquals(1, await(update))
             assertEquals("v" + (it + 1), await(sql.findOneById(Book::class, id)).name)
         }
-        assertEquals(1, await(sql.executeUpdate(Book::class) {
-            set(table.subtitle, table.name)
-            where(table.id eq id)
-        }))
+        assertEquals(
+            1,
+            await(
+                sql.executeUpdate(Book::class) {
+                    set(table.subtitle, table.name)
+                    where(table.id eq id)
+                }
+            ),
+        )
         assertEquals("v2", await(sql.findOneById(Book::class, id)).subtitle)
         assertEquals(1, await(sql.executeDelete(Book::class) { where(table.id eq id) }))
         assertEquals(0, await(sql.createDelete(Book::class) { where(table.id eq id) }.execute()))
@@ -137,11 +149,14 @@ internal class ReactorKMutationTest : PostgresKotlinTestSupport() {
             val connection = R2dbcReactiveConnection(raw)
             lateinit var leakedQuery: Mono<List<String>>
             lateinit var leakedWrite: Mono<Int>
-            val saved = await(sql.withConnection(connection) { bound ->
-                leakedQuery = bound.executeQuery(Book::class) { select(table.name) }
-                leakedWrite = bound.createDelete(Book::class) { where(table.name eq "pending") }.execute()
-                bound.save(BookInput("pending"))
-            })
+            val saved =
+                await(
+                    sql.withConnection(connection) { bound ->
+                        leakedQuery = bound.executeQuery(Book::class) { select(table.name) }
+                        leakedWrite = bound.createDelete(Book::class) { where(table.name eq "pending") }.execute()
+                        bound.save(BookInput("pending"))
+                    }
+                )
             assertThrows(IllegalStateException::class.java) { await(leakedQuery) }
             assertThrows(IllegalStateException::class.java) { await(leakedWrite) }
             val id = saved.modifiedEntity.id
@@ -155,9 +170,15 @@ internal class ReactorKMutationTest : PostgresKotlinTestSupport() {
     }
 
     private fun seedStore() {
-        await(db.sql("""
-            insert into book_store(id) values (10);
-            insert into book(name, store_id) values ('one', 10), ('two', 10)
-        """.trimIndent()).then())
+        await(
+            db.sql(
+                    """
+                    insert into book_store(id) values (10);
+                    insert into book(name, store_id) values ('one', 10), ('two', 10)
+                    """
+                        .trimIndent()
+                )
+                .then()
+        )
     }
 }

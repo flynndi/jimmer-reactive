@@ -1,14 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
-import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
-import io.quarkus.test.junit.QuarkusTest;
-import io.vertx.sqlclient.Pool;
-import jakarta.inject.Inject;
-import org.babyfish.jimmer.meta.ImmutableProp;
-import org.babyfish.jimmer.meta.ImmutableType;
-import org.junit.jupiter.api.Test;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,17 +9,28 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
-import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
-import static org.junit.jupiter.api.Assertions.*;
+import jakarta.inject.Inject;
+
+import org.babyfish.jimmer.meta.ImmutableProp;
+import org.babyfish.jimmer.meta.ImmutableType;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
+import io.quarkus.test.junit.QuarkusTest;
+import io.vertx.sqlclient.Pool;
 
 @QuarkusTest
 class KeyedCacheInvalidationTest {
 
-    @Inject Pool pool;
+    @Inject
+    Pool pool;
 
     @Test
     void mergesTypedOwnerIdsByEntityPropertyAndReason() throws Exception {
-        record Eviction(ImmutableType type, ImmutableProp prop, Set<?> keys, String reason) {}
+        record Eviction(ImmutableType type, ImmutableProp prop, Set<?> keys, String reason) {
+        }
         var events = new ArrayList<Eviction>();
         var clears = new java.util.concurrent.atomic.AtomicInteger();
         var sink = new ReactiveCacheInvalidator() {

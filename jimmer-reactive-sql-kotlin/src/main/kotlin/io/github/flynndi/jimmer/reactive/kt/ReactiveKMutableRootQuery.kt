@@ -12,9 +12,10 @@ import org.babyfish.jimmer.sql.kt.ast.table.KNonNullTable
 import org.babyfish.jimmer.sql.runtime.TupleMapper
 
 @DslScope
-class ReactiveKMutableRootQuery<E : Any> internal constructor(
+class ReactiveKMutableRootQuery<E : Any>
+internal constructor(
     query: MutableRootQuery<*>,
-    private val root: ReactiveMutableRootQuery<*>
+    private val root: ReactiveMutableRootQuery<*>,
 ) : KMutableQuery<KNonNullTable<E>> by KotlinQueryDsl.receiver<E>(query) {
 
     fun selectCount() = ReactiveKQuerySelection(root, root.selectCount())
@@ -24,66 +25,109 @@ class ReactiveKMutableRootQuery<E : Any> internal constructor(
     fun <R> select(mapper: TupleMapper<R>) = ReactiveKQuerySelection(root, root.select(mapper))
 
     fun <T1, T2> select(
-        selection1: Selection<T1>, selection2: Selection<T2>
+        selection1: Selection<T1>,
+        selection2: Selection<T2>,
     ) = ReactiveKQuerySelection(root, root.select(selection1, selection2))
 
     fun <T1, T2, T3> select(
-        selection1: Selection<T1>, selection2: Selection<T2>, selection3: Selection<T3>
+        selection1: Selection<T1>,
+        selection2: Selection<T2>,
+        selection3: Selection<T3>,
     ) = ReactiveKQuerySelection(root, root.select(selection1, selection2, selection3))
 
     fun <T1, T2, T3, T4> select(
-        selection1: Selection<T1>, selection2: Selection<T2>, selection3: Selection<T3>,
-        selection4: Selection<T4>
+        selection1: Selection<T1>,
+        selection2: Selection<T2>,
+        selection3: Selection<T3>,
+        selection4: Selection<T4>,
     ) = ReactiveKQuerySelection(root, root.select(selection1, selection2, selection3, selection4))
 
     fun <T1, T2, T3, T4, T5> select(
-        selection1: Selection<T1>, selection2: Selection<T2>, selection3: Selection<T3>,
-        selection4: Selection<T4>, selection5: Selection<T5>
-    ) = ReactiveKQuerySelection(
-        root,
-        root.select(selection1, selection2, selection3, selection4, selection5)
-    )
+        selection1: Selection<T1>,
+        selection2: Selection<T2>,
+        selection3: Selection<T3>,
+        selection4: Selection<T4>,
+        selection5: Selection<T5>,
+    ) =
+        ReactiveKQuerySelection(
+            root,
+            root.select(selection1, selection2, selection3, selection4, selection5),
+        )
 
     fun <T1, T2, T3, T4, T5, T6> select(
-        selection1: Selection<T1>, selection2: Selection<T2>, selection3: Selection<T3>,
-        selection4: Selection<T4>, selection5: Selection<T5>, selection6: Selection<T6>
-    ) = ReactiveKQuerySelection(
-        root,
-        root.select(selection1, selection2, selection3, selection4, selection5, selection6)
-    )
+        selection1: Selection<T1>,
+        selection2: Selection<T2>,
+        selection3: Selection<T3>,
+        selection4: Selection<T4>,
+        selection5: Selection<T5>,
+        selection6: Selection<T6>,
+    ) =
+        ReactiveKQuerySelection(
+            root,
+            root.select(selection1, selection2, selection3, selection4, selection5, selection6),
+        )
 
     fun <T1, T2, T3, T4, T5, T6, T7> select(
-        selection1: Selection<T1>, selection2: Selection<T2>, selection3: Selection<T3>,
-        selection4: Selection<T4>, selection5: Selection<T5>, selection6: Selection<T6>,
-        selection7: Selection<T7>
-    ) = ReactiveKQuerySelection(
-        root,
-        root.select(selection1, selection2, selection3, selection4, selection5, selection6, selection7)
-    )
+        selection1: Selection<T1>,
+        selection2: Selection<T2>,
+        selection3: Selection<T3>,
+        selection4: Selection<T4>,
+        selection5: Selection<T5>,
+        selection6: Selection<T6>,
+        selection7: Selection<T7>,
+    ) =
+        ReactiveKQuerySelection(
+            root,
+            root.select(selection1, selection2, selection3, selection4, selection5, selection6, selection7),
+        )
 
     fun <T1, T2, T3, T4, T5, T6, T7, T8> select(
-        selection1: Selection<T1>, selection2: Selection<T2>, selection3: Selection<T3>,
-        selection4: Selection<T4>, selection5: Selection<T5>, selection6: Selection<T6>,
-        selection7: Selection<T7>, selection8: Selection<T8>
-    ) = ReactiveKQuerySelection(
-        root,
-        root.select(selection1, selection2, selection3, selection4, selection5, selection6, selection7, selection8)
-    )
+        selection1: Selection<T1>,
+        selection2: Selection<T2>,
+        selection3: Selection<T3>,
+        selection4: Selection<T4>,
+        selection5: Selection<T5>,
+        selection6: Selection<T6>,
+        selection7: Selection<T7>,
+        selection8: Selection<T8>,
+    ) =
+        ReactiveKQuerySelection(
+            root,
+            root.select(selection1, selection2, selection3, selection4, selection5, selection6, selection7, selection8),
+        )
 
     fun <T1, T2, T3, T4, T5, T6, T7, T8, T9> select(
-        selection1: Selection<T1>, selection2: Selection<T2>, selection3: Selection<T3>,
-        selection4: Selection<T4>, selection5: Selection<T5>, selection6: Selection<T6>,
-        selection7: Selection<T7>, selection8: Selection<T8>, selection9: Selection<T9>
-    ) = ReactiveKQuerySelection(
-        root,
-        root.select(selection1, selection2, selection3, selection4, selection5, selection6, selection7, selection8, selection9)
-    )
+        selection1: Selection<T1>,
+        selection2: Selection<T2>,
+        selection3: Selection<T3>,
+        selection4: Selection<T4>,
+        selection5: Selection<T5>,
+        selection6: Selection<T6>,
+        selection7: Selection<T7>,
+        selection8: Selection<T8>,
+        selection9: Selection<T9>,
+    ) =
+        ReactiveKQuerySelection(
+            root,
+            root.select(
+                selection1,
+                selection2,
+                selection3,
+                selection4,
+                selection5,
+                selection6,
+                selection7,
+                selection8,
+                selection9,
+            ),
+        )
 }
 
 /** The projection can be configured in the DSL, but only the enclosing client can execute it. */
-class ReactiveKQuerySelection<R> internal constructor(
+class ReactiveKQuerySelection<R>
+internal constructor(
     internal val owner: ReactiveMutableRootQuery<*>,
-    internal val query: ReactiveConfigurableRootQuery<R>
+    internal val query: ReactiveConfigurableRootQuery<R>,
 ) {
     fun distinct() = ReactiveKQuerySelection(owner, query.distinct())
 
@@ -95,8 +139,7 @@ class ReactiveKQuerySelection<R> internal constructor(
 
     fun forUpdate(forUpdate: Boolean = true) = ReactiveKQuerySelection(owner, query.forUpdate(forUpdate))
 
-    fun forUpdate(lockMode: LockMode, lockWait: LockWait) =
-        ReactiveKQuerySelection(owner, query.forUpdate(lockMode, lockWait))
+    fun forUpdate(lockMode: LockMode, lockWait: LockWait) = ReactiveKQuerySelection(owner, query.forUpdate(lockMode, lockWait))
 
     fun setReverseSortOptimizationEnabled(enabled: Boolean) =
         ReactiveKQuerySelection(owner, query.setReverseSortOptimizationEnabled(enabled))

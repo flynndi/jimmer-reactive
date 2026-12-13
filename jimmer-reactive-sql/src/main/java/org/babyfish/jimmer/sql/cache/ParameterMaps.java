@@ -20,8 +20,7 @@ public class ParameterMaps {
     }
 
     public static <String, Object> SortedMap<String, Object> of(
-            String key1, Object value1, String key2, Object value2
-    ) {
+            String key1, Object value1, String key2, Object value2) {
         if (value1 == null && value2 == null) {
             return Collections.emptySortedMap();
         }
@@ -38,8 +37,7 @@ public class ParameterMaps {
     public static <String, Object> SortedMap<String, Object> of(
             String key1, Object value1,
             String key2, Object value2,
-            String key3, Object value3
-    ) {
+            String key3, Object value3) {
         if (value1 == null && value2 == null && value3 == null) {
             return Collections.emptySortedMap();
         }

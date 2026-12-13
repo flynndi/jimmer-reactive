@@ -1,6 +1,10 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.r2dbc.spi.ConnectionFactory;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.Map;
+
 import org.babyfish.jimmer.sql.exception.SaveException;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserDraft;
@@ -13,12 +17,9 @@ import org.springframework.core.env.MapPropertySource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.transaction.annotation.Transactional;
+
+import io.r2dbc.spi.ConnectionFactory;
 import reactor.core.publisher.Mono;
-
-import java.util.List;
-import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresTransactionTest extends PostgresTestSupport {
 
@@ -54,7 +55,7 @@ class PostgresTransactionTest extends PostgresTestSupport {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
+    @ValueSource(booleans = { true, false })
     void mixedWritesCommitOrRollBackTogether(boolean declarative) {
         try (var context = new AnnotationConfigApplicationContext()) {
             context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test",

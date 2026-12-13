@@ -31,58 +31,50 @@ public abstract class AbstractTypedBaseTable<B extends BaseTable> implements Bas
 
     public final <TT extends BaseTable> TT weakJoin(
             TT targetBaseTable,
-            WeakJoin<B, TT> weakJoinLambda
-    ) {
+            WeakJoin<B, TT> weakJoinLambda) {
         return weakJoin(targetBaseTable, JoinType.INNER, weakJoinLambda);
     }
 
     public final <TT extends BaseTable> TT weakJoin(
             TT targetBaseTable,
             JoinType joinType,
-            WeakJoin<B, TT> weakJoinLambda
-    ) {
+            WeakJoin<B, TT> weakJoinLambda) {
         WeakJoinLambda lambda = JWeakJoinLambdaFactory.get(weakJoinLambda);
         WeakJoinHandle handle = WeakJoinHandle.of(
                 lambda,
                 true,
                 true,
-                cast(weakJoinLambda)
-        );
+                cast(weakJoinLambda));
         return joinedTarget(targetBaseTable, joinType, handle);
     }
 
     public final <TT extends BaseTable, WJ extends WeakJoin<B, TT>> TT weakJoin(
             TT targetBaseTable,
-            Class<WJ> weakJoinType
-    ) {
+            Class<WJ> weakJoinType) {
         return weakJoin(targetBaseTable, weakJoinType, JoinType.INNER);
     }
 
     public final <TT extends BaseTable, WJ extends WeakJoin<B, TT>> TT weakJoin(
             TT targetBaseTable,
             Class<WJ> weakJoinType,
-            JoinType joinType
-    ) {
+            JoinType joinType) {
         return joinedTarget(
                 targetBaseTable,
                 joinType,
-                WeakJoinHandle.of(weakJoinType)
-        );
+                WeakJoinHandle.of(weakJoinType));
     }
 
     @SuppressWarnings("unchecked")
     private <TT extends BaseTable> TT joinedTarget(
             TT targetBaseTable,
             JoinType joinType,
-            WeakJoinHandle handle
-    ) {
+            WeakJoinHandle handle) {
         BaseTable joined = BaseTableSymbols.of(
                 (BaseTableSymbol) BaseTableProxies.unwrap(targetBaseTable),
                 baseTable,
                 handle,
                 joinType,
-                null
-        );
+                null);
         return (TT) BaseTableProxies.wrap(joined);
     }
 

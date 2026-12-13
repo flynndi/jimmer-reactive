@@ -1,15 +1,16 @@
 package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveBuildTimeConfig;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveBuildTimeConfig.Language;
 import io.smallrye.config.ConfigValidationException;
 import io.smallrye.config.SmallRyeConfigBuilder;
 import io.smallrye.config.common.MapBackedConfigSource;
-import org.junit.jupiter.api.Test;
-
-import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class LanguageConfigTest {
 
@@ -33,7 +34,8 @@ class LanguageConfigTest {
     private static Language language(Map<String, String> properties) {
         return new SmallRyeConfigBuilder()
                 .withMapping(JimmerReactiveBuildTimeConfig.class)
-                .withSources(new MapBackedConfigSource("test", properties) {})
+                .withSources(new MapBackedConfigSource("test", properties) {
+                })
                 .build().getConfigMapping(JimmerReactiveBuildTimeConfig.class).language();
     }
 }

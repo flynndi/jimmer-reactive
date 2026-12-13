@@ -1,14 +1,14 @@
 package org.babyfish.jimmer.sql.ast.impl.base;
 
-import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
-import org.babyfish.jimmer.sql.meta.FormulaTemplate;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+
+import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
+import org.babyfish.jimmer.sql.meta.FormulaTemplate;
+import org.jetbrains.annotations.Nullable;
 
 public class BaseQueryExportSelection {
 
@@ -66,9 +66,7 @@ public class BaseQueryExportSelection {
     @Nullable
     Integer columnIndexIfContained(RealTable table, String columnName, boolean foreignKeyInBaseQuery) {
         List<RealTable.Key> tableKeys = tableKeysOrNull(table);
-        return tableKeys != null ?
-                export.columnIndexOrNull(this, tableKeys, columnName, foreignKeyInBaseQuery) :
-                null;
+        return tableKeys != null ? export.columnIndexOrNull(this, tableKeys, columnName, foreignKeyInBaseQuery) : null;
     }
 
     public int formulaIndex(RealTable table, FormulaTemplate formula) {
@@ -80,9 +78,7 @@ public class BaseQueryExportSelection {
     @Nullable
     Integer formulaIndexIfContained(RealTable table, FormulaTemplate formula) {
         List<RealTable.Key> tableKeys = tableKeysOrNull(table);
-        return tableKeys != null ?
-                export.formula(this, tableKeys, formula).getIndex() :
-                null;
+        return tableKeys != null ? export.formula(this, tableKeys, formula).getIndex() : null;
     }
 
     public int expressionIndex() {

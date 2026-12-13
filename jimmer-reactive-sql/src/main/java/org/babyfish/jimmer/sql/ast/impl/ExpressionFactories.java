@@ -1,33 +1,33 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Date;
+
 import org.babyfish.jimmer.sql.ast.*;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Date;
-
 public class ExpressionFactories {
 
-    private ExpressionFactories() {}
+    private ExpressionFactories() {
+    }
 
     @SuppressWarnings("unchecked")
     public static <F> F of(Class<F> factoryType) {
         if (factoryType == Expression.StringFactory.class) {
-            return (F)Str.INSTANCE;
+            return (F) Str.INSTANCE;
         }
         if (factoryType == Expression.NumericFactory.class) {
-            return (F)Num.INSTANCE;
+            return (F) Num.INSTANCE;
         }
         if (factoryType == Expression.ComparableFactory.class) {
-            return (F)Cmp.INSTANCE;
+            return (F) Cmp.INSTANCE;
         }
         if (factoryType == Expression.AnyFactory.class) {
-            return (F)Any.INSTANCE;
+            return (F) Any.INSTANCE;
         }
         throw new IllegalStateException(
                 "Unknown factory type \"" +
                         factoryType.getName() +
-                        "\""
-        );
+                        "\"");
     }
 
     private static class Str implements Expression.StringFactory {
@@ -70,7 +70,8 @@ public class ExpressionFactories {
         }
 
         @Override
-        public <C, N extends Number & Comparable<N>> SimpleCaseBuilder.@NotNull Num<C, N> caseBuilder(Class<N> type, Expression<C> expression) {
+        public <C, N extends Number & Comparable<N>> SimpleCaseBuilder.@NotNull Num<C, N> caseBuilder(Class<N> type,
+                Expression<C> expression) {
             return new SimpleCaseBuilder.Num<>(type, expression);
         }
 
@@ -93,7 +94,8 @@ public class ExpressionFactories {
         }
 
         @Override
-        public <C, T extends Date & Comparable<Date>> SimpleCaseBuilder.@NotNull Cmp<C, T> caseBuilder(Class<T> type, Expression<C> expression) {
+        public <C, T extends Date & Comparable<Date>> SimpleCaseBuilder.@NotNull Cmp<C, T> caseBuilder(Class<T> type,
+                Expression<C> expression) {
             return null;
         }
 
@@ -118,7 +120,8 @@ public class ExpressionFactories {
         }
 
         @Override
-        public <C, T extends Comparable<?>> SimpleCaseBuilder.@NotNull Cmp<C, T> caseBuilder(Class<T> type, Expression<C> expression) {
+        public <C, T extends Comparable<?>> SimpleCaseBuilder.@NotNull Cmp<C, T> caseBuilder(Class<T> type,
+                Expression<C> expression) {
             return new SimpleCaseBuilder.Cmp<>(type, expression);
         }
 

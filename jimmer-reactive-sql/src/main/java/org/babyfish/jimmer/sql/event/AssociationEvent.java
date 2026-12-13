@@ -1,15 +1,15 @@
 // Jimmer Reactive: Keep filter event data independent of a JDBC connection.
 package org.babyfish.jimmer.sql.event;
 
+import java.util.Objects;
+
+import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.meta.EmbeddedLevel;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TargetLevel;
-import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.meta.TypedProp;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Objects;
 
 public class AssociationEvent implements DatabaseEvent {
 
@@ -26,8 +26,7 @@ public class AssociationEvent implements DatabaseEvent {
     public AssociationEvent(
             ImmutableProp prop,
             Object sourceId,
-            Object reason
-    ) {
+            Object reason) {
         validateConstructorArgs(prop, sourceId);
         this.prop = prop;
         this.sourceId = sourceId;
@@ -41,13 +40,11 @@ public class AssociationEvent implements DatabaseEvent {
             Object sourceId,
             Object detachedTargetId,
             Object attachedTargetId,
-            Object reason
-    ) {
+            Object reason) {
         validateConstructorArgs(prop, sourceId);
         if (detachedTargetId == null && attachedTargetId == null) {
             throw new IllegalArgumentException(
-                    "Both `detachedTargetId` and `attachedTargetId` is null, this is not allowed"
-            );
+                    "Both `detachedTargetId` and `attachedTargetId` is null, this is not allowed");
         }
         ImmutableProp targetIdProp = prop.getTargetType().getIdProp();
 
@@ -65,8 +62,7 @@ public class AssociationEvent implements DatabaseEvent {
                             sourceId +
                             "\" does not match the type of \"" +
                             prop.getTargetType().getIdProp() +
-                            "\""
-            );
+                            "\"");
         }
 
         boolean validAttachedTargetId;
@@ -83,8 +79,7 @@ public class AssociationEvent implements DatabaseEvent {
                             sourceId +
                             "\" does not match the type of \"" +
                             prop.getTargetType().getIdProp() +
-                            "\""
-            );
+                            "\"");
         }
 
         this.prop = prop;
@@ -116,8 +111,7 @@ public class AssociationEvent implements DatabaseEvent {
                             sourceId +
                             "\" does not match the type of \"" +
                             idProp +
-                            "\""
-            );
+                            "\"");
         }
     }
 
@@ -192,8 +186,10 @@ public class AssociationEvent implements DatabaseEvent {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         AssociationEvent that = (AssociationEvent) o;
         return prop.equals(that.prop) &&
                 sourceId.equals(that.sourceId) &&

@@ -1,21 +1,18 @@
 package org.babyfish.jimmer.sql.runtime;
 
-import org.babyfish.jimmer.sql.dialect.Dialect;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
 import java.util.Objects;
 
+import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.jetbrains.annotations.Nullable;
+
 public final class SqlFormatter {
 
-    public static final SqlFormatter SIMPLE =
-            new SqlFormatter();
+    public static final SqlFormatter SIMPLE = new SqlFormatter();
 
-    public static final SqlFormatter PRETTY =
-            new SqlFormatter("    ", 10, PrettySqlAppender.DEFAULT_MAX_VARIABLE_LENGTH);
+    public static final SqlFormatter PRETTY = new SqlFormatter("    ", 10, PrettySqlAppender.DEFAULT_MAX_VARIABLE_LENGTH);
 
-    public static final SqlFormatter INLINE_PRETTY =
-            new SqlFormatter("    ", 10, -1);
+    public static final SqlFormatter INLINE_PRETTY = new SqlFormatter("    ", 10, -1);
 
     private final PrettySqlAppender prettySqlAppender;
 
@@ -32,8 +29,7 @@ public final class SqlFormatter {
     protected SqlFormatter(
             String indent,
             int listParamCountInLine,
-            int maxVariableContentLength
-    ) {
+            int maxVariableContentLength) {
         this.indent = indent != null ? indent : "";
         this.listParamCountInLine = Math.max(listParamCountInLine, 1);
         if (maxVariableContentLength == -1) {
@@ -72,8 +68,7 @@ public final class SqlFormatter {
             String sql,
             List<Object> variables,
             List<Integer> variablePositions,
-            @Nullable Dialect dialect
-    ) {
+            @Nullable Dialect dialect) {
         if (prettySqlAppender == null) {
             builder.append(sql);
         } else {
@@ -83,12 +78,15 @@ public final class SqlFormatter {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
 
         SqlFormatter that = (SqlFormatter) o;
 
-        if (listParamCountInLine != that.listParamCountInLine) return false;
+        if (listParamCountInLine != that.listParamCountInLine)
+            return false;
         if (!Objects.equals(prettySqlAppender, that.prettySqlAppender)) {
             return false;
         }

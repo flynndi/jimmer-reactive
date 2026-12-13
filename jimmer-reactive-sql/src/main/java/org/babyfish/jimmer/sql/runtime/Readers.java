@@ -1,13 +1,17 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.runtime;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.*;
+
 import org.babyfish.jimmer.meta.*;
 import org.babyfish.jimmer.runtime.Internal;
-import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.embedded.AbstractTypedEmbeddedPropExpression;
 import org.babyfish.jimmer.sql.ast.impl.ExpressionImplementor;
+import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.ast.impl.table.TableSelection;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
@@ -17,25 +21,20 @@ import org.babyfish.jimmer.sql.fetcher.Field;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
 import org.babyfish.jimmer.sql.fetcher.impl.JoinFetchFieldVisitor;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.*;
-
 public final class Readers {
 
-    private Readers() {}
+    private Readers() {
+    }
 
     /** Materializes a buffered result. Custom tuple mappers run after association loading and DTO conversion. */
     public static List<?> readRows(
-            ReactiveJSqlClientImplementor client, QueryPlan<?> plan, ResultSet rows
-    ) throws SQLException {
+            ReactiveJSqlClientImplementor client, QueryPlan<?> plan, ResultSet rows) throws SQLException {
         return readRows(client, createReader(client, plan), rows);
     }
 
     /** Use the same materialization scope for DML RETURNING without a query AST. */
     public static <R> List<R> readRows(
-            ReactiveJSqlClientImplementor client, Reader<R> reader, ResultSet rows
-    ) throws SQLException {
+            ReactiveJSqlClientImplementor client, Reader<R> reader, ResultSet rows) throws SQLException {
         try (rows) {
             return Internal.usingSqlDraftContext(draft -> {
                 Reader.Context context = new Reader.Context(draft, client);
@@ -65,29 +64,25 @@ public final class Readers {
             case 2:
                 return Reader.tuple(
                         createSingleReader(sqlClient, selections.get(0)),
-                        createSingleReader(sqlClient, selections.get(1))
-                );
+                        createSingleReader(sqlClient, selections.get(1)));
             case 3:
                 return Reader.tuple(
                         createSingleReader(sqlClient, selections.get(0)),
                         createSingleReader(sqlClient, selections.get(1)),
-                        createSingleReader(sqlClient, selections.get(2))
-                );
+                        createSingleReader(sqlClient, selections.get(2)));
             case 4:
                 return Reader.tuple(
                         createSingleReader(sqlClient, selections.get(0)),
                         createSingleReader(sqlClient, selections.get(1)),
                         createSingleReader(sqlClient, selections.get(2)),
-                        createSingleReader(sqlClient, selections.get(3))
-                );
+                        createSingleReader(sqlClient, selections.get(3)));
             case 5:
                 return Reader.tuple(
                         createSingleReader(sqlClient, selections.get(0)),
                         createSingleReader(sqlClient, selections.get(1)),
                         createSingleReader(sqlClient, selections.get(2)),
                         createSingleReader(sqlClient, selections.get(3)),
-                        createSingleReader(sqlClient, selections.get(4))
-                );
+                        createSingleReader(sqlClient, selections.get(4)));
             case 6:
                 return Reader.tuple(
                         createSingleReader(sqlClient, selections.get(0)),
@@ -95,8 +90,7 @@ public final class Readers {
                         createSingleReader(sqlClient, selections.get(2)),
                         createSingleReader(sqlClient, selections.get(3)),
                         createSingleReader(sqlClient, selections.get(4)),
-                        createSingleReader(sqlClient, selections.get(5))
-                );
+                        createSingleReader(sqlClient, selections.get(5)));
             case 7:
                 return Reader.tuple(
                         createSingleReader(sqlClient, selections.get(0)),
@@ -105,8 +99,7 @@ public final class Readers {
                         createSingleReader(sqlClient, selections.get(3)),
                         createSingleReader(sqlClient, selections.get(4)),
                         createSingleReader(sqlClient, selections.get(5)),
-                        createSingleReader(sqlClient, selections.get(6))
-                );
+                        createSingleReader(sqlClient, selections.get(6)));
             case 8:
                 return Reader.tuple(
                         createSingleReader(sqlClient, selections.get(0)),
@@ -116,8 +109,7 @@ public final class Readers {
                         createSingleReader(sqlClient, selections.get(4)),
                         createSingleReader(sqlClient, selections.get(5)),
                         createSingleReader(sqlClient, selections.get(6)),
-                        createSingleReader(sqlClient, selections.get(7))
-                );
+                        createSingleReader(sqlClient, selections.get(7)));
             case 9:
                 return Reader.tuple(
                         createSingleReader(sqlClient, selections.get(0)),
@@ -128,8 +120,7 @@ public final class Readers {
                         createSingleReader(sqlClient, selections.get(5)),
                         createSingleReader(sqlClient, selections.get(6)),
                         createSingleReader(sqlClient, selections.get(7)),
-                        createSingleReader(sqlClient, selections.get(8))
-                );
+                        createSingleReader(sqlClient, selections.get(8)));
             default:
                 throw new IllegalArgumentException("The selection count must between 1 and 9");
         }
@@ -137,13 +128,11 @@ public final class Readers {
 
     private static Reader<?> createSingleReader(ReactiveJSqlClientImplementor sqlClient, Selection<?> selection) {
         if (selection instanceof TableSelection) {
-            ImmutableType immutableType =
-                    ((TableSelection)selection).getImmutableType();
+            ImmutableType immutableType = ((TableSelection) selection).getImmutableType();
             return sqlClient.getReader(immutableType);
         }
         if (selection instanceof Table<?>) {
-            ImmutableType immutableType =
-                    ((Table<?>)selection).getImmutableType();
+            ImmutableType immutableType = ((Table<?>) selection).getImmutableType();
             return sqlClient.getReader(immutableType);
         }
         if (selection instanceof FetcherSelection<?>) {
@@ -154,7 +143,7 @@ public final class Readers {
             }
             return createFetcherReader(sqlClient, fetcherSelection.getFetcher());
         }
-        ExpressionImplementor<?> unwrapped = AbstractTypedEmbeddedPropExpression.<ExpressionImplementor<?>>unwrap(selection);
+        ExpressionImplementor<?> unwrapped = AbstractTypedEmbeddedPropExpression.<ExpressionImplementor<?>> unwrap(selection);
         if (unwrapped instanceof PropExpression<?>) {
             ImmutableProp prop = ((PropExpressionImplementor<?>) unwrapped).getProp();
             if (prop.isScalar(TargetLevel.ENTITY) && !prop.isEmbedded(EmbeddedLevel.SCALAR)) {
@@ -174,7 +163,8 @@ public final class Readers {
         return creator.create();
     }
 
-    private static Reader<?> createDynamicEmbeddableReader(ReactiveJSqlClientImplementor sqlClient, ImmutableType type, Fetcher<?> fetcher) {
+    private static Reader<?> createDynamicEmbeddableReader(ReactiveJSqlClientImplementor sqlClient, ImmutableType type,
+            Fetcher<?> fetcher) {
         List<ImmutableProp> props = new ArrayList<>(type.getProps().size());
         List<Reader<?>> readers = new ArrayList<>(type.getProps().size());
         List<PropId> shownPropIds = null;
@@ -273,10 +263,9 @@ public final class Readers {
         protected void visit(Field field, int depth) {
             ImmutableProp prop = field.getProp();
             if (!prop.isId() && (prop.hasStorage() || prop.getSqlTemplate() != null)) {
-                Reader<?> subReader =
-                        prop.isEmbedded(EmbeddedLevel.SCALAR) ?
-                                createDynamicEmbeddableReader(sqlClient, prop.getTargetType(), field.getChildFetcher()) :
-                                sqlClient.getReader(prop);
+                Reader<?> subReader = prop.isEmbedded(EmbeddedLevel.SCALAR)
+                        ? createDynamicEmbeddableReader(sqlClient, prop.getTargetType(), field.getChildFetcher())
+                        : sqlClient.getReader(prop);
                 if (subReader != null) {
                     args.set(prop, subReader);
                 }
@@ -349,8 +338,7 @@ public final class Readers {
                         ObjectReader.discriminatorReader(sqlClient, type),
                         typeBranchReaders,
                         shownPropIds,
-                        hiddenPropIds
-                );
+                        hiddenPropIds);
             }
 
             ObjectReader.TypeBranchReader createTypeBranchReader() {
@@ -358,8 +346,7 @@ public final class Readers {
                         type,
                         nonIdReaderMap,
                         shownPropIds,
-                        hiddenPropIds
-                );
+                        hiddenPropIds);
             }
         }
     }

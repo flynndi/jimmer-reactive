@@ -1,6 +1,8 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
@@ -8,8 +10,6 @@ import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.TupleCreator;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.List;
 
 public interface TypedQueryImplementor extends Ast {
 

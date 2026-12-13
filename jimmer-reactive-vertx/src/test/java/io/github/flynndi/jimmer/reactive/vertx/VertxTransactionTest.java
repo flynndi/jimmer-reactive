@@ -1,13 +1,14 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.vertx.core.Future;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.vertx.core.Future;
 
 class VertxTransactionTest extends PostgresTestSupport {
 
@@ -39,11 +40,10 @@ class VertxTransactionTest extends PostgresTestSupport {
                 assertSame(existing, c);
                 assertTrue(c.isTransactionActive());
                 return ReactiveExecutor.DEFAULT.select(c,
-                        "insert into pg_temp.jr_probe values ($1) returning id", List.of(7)
-                ).thenCompose(inserted -> {
-                    assertEquals(7, inserted.rows().getFirst().get(0));
-                    return c.select("select id from pg_temp.jr_probe", List.of());
-                });
+                        "insert into pg_temp.jr_probe values ($1) returning id", List.of(7)).thenCompose(inserted -> {
+                            assertEquals(7, inserted.rows().getFirst().get(0));
+                            return c.select("select id from pg_temp.jr_probe", List.of());
+                        });
             });
             return Future.fromCompletionStage(work).map(rows -> {
                 assertEquals(7, rows.rows().getFirst().get(0));
@@ -61,9 +61,8 @@ class VertxTransactionTest extends PostgresTestSupport {
         assertTrue(outside.rows().isEmpty());
 
         await(pool.withTransaction(raw -> Future.fromCompletionStage(
-                manager.execute(new VertxReactiveConnection(raw), c ->
-                        c.select("insert into pg_temp.jr_probe values ($1) returning id", List.of(8)))
-        )));
+                manager.execute(new VertxReactiveConnection(raw),
+                        c -> c.select("insert into pg_temp.jr_probe values ($1) returning id", List.of(8))))));
         var committed = await(pool.query("select id from pg_temp.jr_probe").execute());
         assertEquals(8, committed.iterator().next().getInteger(0));
     }

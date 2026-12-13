@@ -1,9 +1,8 @@
 package org.babyfish.jimmer.sql.dto;
 
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-import com.fasterxml.jackson.annotation.JsonTypeName;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Arrays;
+import java.util.List;
+
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.model.inheritance.enumdiscriminator.ClientType;
 import org.babyfish.jimmer.sql.model.inheritance.enumdiscriminator.EnumClient;
@@ -18,8 +17,10 @@ import org.babyfish.jimmer.sql.model.inheritance.singletable.dto.*;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import java.util.Arrays;
-import java.util.List;
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 public class PolymorphicDtoInputTest {
 
@@ -65,8 +66,7 @@ public class PolymorphicDtoInputTest {
         Assertions.assertEquals("T-10", ((Organization) project.participants().get(0)).taxCode());
         Assertions.assertEquals(
                 Client.class,
-                ((ImmutableSpi) project.participants().get(1)).__type().getJavaClass()
-        );
+                ((ImmutableSpi) project.participants().get(1)).__type().getJavaClass());
     }
 
     @Test
@@ -111,8 +111,7 @@ public class PolymorphicDtoInputTest {
 
         ClientPatchInput input = mapper.readValue(
                 "{\"type\":\"ORG\",\"id\":21,\"name\":\"Org json\",\"taxCode\":\"T-21\"}",
-                ClientPatchInput.class
-        );
+                ClientPatchInput.class);
 
         Assertions.assertTrue(input instanceof ClientPatchInput.Organization);
 
@@ -127,8 +126,7 @@ public class PolymorphicDtoInputTest {
     public void testJacksonMissingTypeTagWithoutSelectedDiscriminatorUsesDefaultBranch() throws Exception {
         ClientPatchInput input = mapper.readValue(
                 "{\"id\":22,\"name\":\"Default json\"}",
-                ClientPatchInput.class
-        );
+                ClientPatchInput.class);
 
         Assertions.assertTrue(input instanceof ClientPatchInput.Default);
 
@@ -156,8 +154,7 @@ public class PolymorphicDtoInputTest {
     public void testJacksonUnknownTypeTagWithSelectedDiscriminatorUsesDefaultBranchAndKeepsValue() throws Exception {
         ClientDiscriminatorInput input = mapper.readValue(
                 "{\"type\":\"Person\",\"id\":23,\"name\":\"Person json\"}",
-                ClientDiscriminatorInput.class
-        );
+                ClientDiscriminatorInput.class);
 
         Assertions.assertTrue(input instanceof ClientDiscriminatorInput.Default);
         Assertions.assertEquals("Person", input.getType());
@@ -172,8 +169,7 @@ public class PolymorphicDtoInputTest {
     public void testJacksonSelectedDiscriminatorUsesDtoAlias() throws Exception {
         ClientAliasedDiscriminatorInput input = mapper.readValue(
                 "{\"kind\":\"ORG\",\"id\":24,\"name\":\"Aliased org\",\"taxCode\":\"T-24\"}",
-                ClientAliasedDiscriminatorInput.class
-        );
+                ClientAliasedDiscriminatorInput.class);
 
         Assertions.assertTrue(input instanceof ClientAliasedDiscriminatorInput.Organization);
         Assertions.assertEquals("ORG", input.getKind());
@@ -194,24 +190,21 @@ public class PolymorphicDtoInputTest {
 
         ClientCustomJsonTypeInfoInput input = mapper.readValue(
                 "{\"customType\":\"ORG\",\"id\":25,\"name\":\"Custom type info\",\"taxCode\":\"T-25\"}",
-                ClientCustomJsonTypeInfoInput.class
-        );
+                ClientCustomJsonTypeInfoInput.class);
 
         Assertions.assertTrue(input instanceof ClientCustomJsonTypeInfoInput.Organization);
     }
 
     @Test
     public void testUserJsonTypeNameIsNotOverridden() throws Exception {
-        JsonTypeName jsonTypeName =
-                ClientCustomJsonTypeNameInput.Organization.class.getAnnotation(JsonTypeName.class);
+        JsonTypeName jsonTypeName = ClientCustomJsonTypeNameInput.Organization.class.getAnnotation(JsonTypeName.class);
 
         Assertions.assertNotNull(jsonTypeName);
         Assertions.assertEquals("company", jsonTypeName.value());
 
         ClientCustomJsonTypeNameInput input = mapper.readValue(
                 "{\"type\":\"company\",\"id\":26,\"name\":\"Custom type name\",\"taxCode\":\"T-26\"}",
-                ClientCustomJsonTypeNameInput.class
-        );
+                ClientCustomJsonTypeNameInput.class);
 
         Assertions.assertTrue(input instanceof ClientCustomJsonTypeNameInput.Organization);
     }
@@ -219,8 +212,7 @@ public class PolymorphicDtoInputTest {
     @Test
     public void testUserJsonSubTypesOwnsBranchNames() {
         JsonSubTypes jsonSubTypes = ClientCustomJsonSubTypesInput.class.getAnnotation(JsonSubTypes.class);
-        JsonTypeName jsonTypeName =
-                ClientCustomJsonSubTypesInput.Organization.class.getAnnotation(JsonTypeName.class);
+        JsonTypeName jsonTypeName = ClientCustomJsonSubTypesInput.Organization.class.getAnnotation(JsonTypeName.class);
 
         Assertions.assertNotNull(jsonSubTypes);
         Assertions.assertEquals(1, jsonSubTypes.value().length);
@@ -254,16 +246,14 @@ public class PolymorphicDtoInputTest {
 
         IllegalArgumentException ex = Assertions.assertThrows(
                 IllegalArgumentException.class,
-                input::toEntity
-        );
+                input::toEntity);
 
         Assertions.assertEquals(
                 "Discriminator value \"Person\" does not match polymorphic input DTO branch " +
                         "\"org.babyfish.jimmer.sql.model.inheritance.singletable.dto." +
                         "ClientDiscriminatorInput.Organization\" whose entity type is " +
                         "\"org.babyfish.jimmer.sql.model.inheritance.singletable.Organization\"",
-                ex.getMessage()
-        );
+                ex.getMessage());
     }
 
     @Test
@@ -303,16 +293,14 @@ public class PolymorphicDtoInputTest {
 
         IllegalArgumentException ex = Assertions.assertThrows(
                 IllegalArgumentException.class,
-                input::toEntity
-        );
+                input::toEntity);
 
         Assertions.assertEquals(
                 "Discriminator value \"PERSON\" does not match polymorphic input DTO branch " +
                         "\"org.babyfish.jimmer.sql.model.inheritance.enumdiscriminator.dto." +
                         "EnumClientDiscriminatorInput.Organization\" whose entity type is " +
                         "\"org.babyfish.jimmer.sql.model.inheritance.enumdiscriminator.EnumOrganization\"",
-                ex.getMessage()
-        );
+                ex.getMessage());
     }
 
     @Test
@@ -338,13 +326,11 @@ public class PolymorphicDtoInputTest {
         input.setId(15L);
         input.setName("Joined root patch");
 
-        org.babyfish.jimmer.sql.model.inheritance.joinedtable.instantiable.Client entity =
-                input.toEntity();
+        org.babyfish.jimmer.sql.model.inheritance.joinedtable.instantiable.Client entity = input.toEntity();
 
         Assertions.assertEquals(
                 org.babyfish.jimmer.sql.model.inheritance.joinedtable.instantiable.Client.class,
-                ((ImmutableSpi) entity).__type().getJavaClass()
-        );
+                ((ImmutableSpi) entity).__type().getJavaClass());
         Assertions.assertEquals(15L, entity.id());
         Assertions.assertEquals("Joined root patch", entity.name());
     }

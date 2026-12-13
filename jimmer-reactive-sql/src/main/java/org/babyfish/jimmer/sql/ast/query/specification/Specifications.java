@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.ast.query.specification;
 
+import java.util.*;
+
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.*;
 
 final class Specifications {
 
@@ -19,15 +19,13 @@ final class Specifications {
         }
         return new NotSpecification<>(
                 castEntityType(specification.entityType()),
-                specification
-        );
+                specification);
     }
 
     @Nullable
     static <E> JSpecification<E, Table<E>> compose(
             Operator operator,
-            Iterable<? extends JSpecification<? extends E, ?>> specifications
-    ) {
+            Iterable<? extends JSpecification<? extends E, ?>> specifications) {
         List<JSpecification<?, ?>> implementors = new ArrayList<>();
         Class<?> entityType = null;
         for (JSpecification<? extends E, ?> specification : specifications) {
@@ -35,14 +33,12 @@ final class Specifications {
                 continue;
             }
             implementors.add(specification);
-            entityType = entityType == null ?
-                    specification.entityType() :
-                    commonEntityType(entityType, specification.entityType());
+            entityType = entityType == null ? specification.entityType()
+                    : commonEntityType(entityType, specification.entityType());
             if (entityType == null) {
                 throw new IllegalArgumentException(
                         "The specifications cannot be composed because their entity types do not share " +
-                                "a common inheritance hierarchy"
-                );
+                                "a common inheritance hierarchy");
             }
         }
         if (implementors.isEmpty()) {
@@ -51,8 +47,7 @@ final class Specifications {
         return new CompositeSpecification<>(
                 castEntityType(entityType),
                 operator,
-                implementors
-        );
+                implementors);
     }
 
     static void apply(PredicateApplier applier, JSpecification<?, ?> specification) {
@@ -132,8 +127,7 @@ final class Specifications {
         private CompositeSpecification(
                 Class<E> entityType,
                 Operator operator,
-                List<JSpecification<?, ?>> specifications
-        ) {
+                List<JSpecification<?, ?>> specifications) {
             this.entityType = entityType;
             this.operator = operator;
             this.specifications = specifications;

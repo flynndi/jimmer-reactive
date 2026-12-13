@@ -2,13 +2,15 @@ package org.babyfish.jimmer.sql.ast.tuple
 
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonProperty
-import org.babyfish.jimmer.sql.ast.impl.TupleImplementor
 import java.util.function.BiFunction
 import java.util.function.Function
+import org.babyfish.jimmer.sql.ast.impl.TupleImplementor
 
-data class Tuple2<T1, T2> @JsonCreator constructor(
+data class Tuple2<T1, T2>
+@JsonCreator
+constructor(
     @JsonProperty("_1") val _1: T1,
-    @JsonProperty("_2") val _2: T2
+    @JsonProperty("_2") val _2: T2,
 ) : TupleImplementor {
 
     override fun size(): Int = 2
@@ -28,9 +30,7 @@ data class Tuple2<T1, T2> @JsonCreator constructor(
 
     companion object {
 
-        /**
-         * Shortcut method only for java, java8 stream API is too complex
-         */
+        /** Shortcut method only for java, java8 stream API is too complex */
         @JvmStatic
         fun <K, V> toMap(tuples: Collection<Tuple2<K, V>>): Map<K, V> =
             tuples.associateBy({
@@ -39,13 +39,11 @@ data class Tuple2<T1, T2> @JsonCreator constructor(
                 it._2
             }
 
-        /**
-         * Shortcut method only for java, java8 stream API is too complex
-         */
+        /** Shortcut method only for java, java8 stream API is too complex */
         @JvmStatic
         fun <K, T, V> toMap(
             tuples: Collection<Tuple2<K, T>>,
-            valueMapper: Function<T, V>
+            valueMapper: Function<T, V>,
         ): Map<K, V> =
             tuples.associateBy({
                 it._1
@@ -53,26 +51,20 @@ data class Tuple2<T1, T2> @JsonCreator constructor(
                 valueMapper.apply(it._2)
             }
 
-        /**
-         * Shortcut method only for java, java8 stream API is too complex
-         */
+        /** Shortcut method only for java, java8 stream API is too complex */
         @JvmStatic
-        fun <K, V> toMultiMap(
-            tuples: Collection<Tuple2<K, V>>
-        ): Map<K, List<V>> =
+        fun <K, V> toMultiMap(tuples: Collection<Tuple2<K, V>>): Map<K, List<V>> =
             tuples.groupBy({
                 it._1
             }) {
                 it._2
             }
 
-        /**
-         * Shortcut method only for java, java8 stream API is too complex
-         */
+        /** Shortcut method only for java, java8 stream API is too complex */
         @JvmStatic
         fun <K, T, V> toMultiMap(
             tuples: Collection<Tuple2<K, T>>,
-            valueMapper: Function<T, V>
+            valueMapper: Function<T, V>,
         ): Map<K, List<V>> =
             tuples.groupBy({
                 it._1
@@ -82,12 +74,12 @@ data class Tuple2<T1, T2> @JsonCreator constructor(
 
         @JvmStatic
         @Suppress("UNCHECKED_CAST")
-        fun <T> projection1(tuples: Collection<Tuple2<T, *>>) : Collection<T> =
+        fun <T> projection1(tuples: Collection<Tuple2<T, *>>): Collection<T> =
             TupleImplementor.projection(tuples, 0) as Collection<T>
 
         @JvmStatic
         @Suppress("UNCHECKED_CAST")
-        fun <T> projection2(tuples: Collection<Tuple2<*, T>>) : Collection<T> =
+        fun <T> projection2(tuples: Collection<Tuple2<*, T>>): Collection<T> =
             TupleImplementor.projection(tuples, 1) as Collection<T>
     }
 }

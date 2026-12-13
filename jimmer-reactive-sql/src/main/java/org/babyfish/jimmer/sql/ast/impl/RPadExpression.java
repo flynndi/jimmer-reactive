@@ -1,11 +1,10 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.Expression;
-import org.babyfish.jimmer.sql.ast.StringExpression;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Objects;
 
 class RPadExpression extends AbstractExpression<String> implements StringExpressionImplementor {
 
@@ -16,8 +15,7 @@ class RPadExpression extends AbstractExpression<String> implements StringExpress
     RPadExpression(
             Expression<String> raw,
             Expression<Integer> length,
-            Expression<String> pad
-    ) {
+            Expression<String> pad) {
         this.raw = raw;
         this.length = length;
         this.pad = pad;
@@ -30,8 +28,8 @@ class RPadExpression extends AbstractExpression<String> implements StringExpress
 
     @Override
     public void accept(@NotNull AstVisitor visitor) {
-        ((Ast)raw).accept(visitor);
-        ((Ast)length).accept(visitor);
+        ((Ast) raw).accept(visitor);
+        ((Ast) length).accept(visitor);
     }
 
     @Override
@@ -41,8 +39,7 @@ class RPadExpression extends AbstractExpression<String> implements StringExpress
                 precedence(),
                 (Ast) raw,
                 (Ast) length,
-                (Ast) pad
-        );
+                (Ast) pad);
     }
 
     @Override
@@ -62,16 +59,18 @@ class RPadExpression extends AbstractExpression<String> implements StringExpress
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         RPadExpression that = (RPadExpression) o;
-        return raw.equals(that.raw) && 
-               length.equals(that.length) && 
-               pad.equals(that.pad);
+        return raw.equals(that.raw) &&
+                length.equals(that.length) &&
+                pad.equals(that.pad);
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(raw, length, pad);
     }
-} 
+}

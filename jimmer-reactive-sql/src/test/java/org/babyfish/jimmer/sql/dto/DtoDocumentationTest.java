@@ -1,21 +1,20 @@
 package org.babyfish.jimmer.sql.dto;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.concurrent.atomic.AtomicReference;
+
 import org.babyfish.jimmer.client.Description;
 import org.babyfish.jimmer.impl.org.objectweb.asm.*;
 import org.babyfish.jimmer.sql.model.base.DocumentedBaseDraft;
 import org.babyfish.jimmer.sql.model.doc.dto.DocumentedEntityView;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.concurrent.atomic.AtomicReference;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-
 public class DtoDocumentationTest {
 
-    private static final String DESCRIPTION_DESCRIPTOR =
-            "L" + Description.class.getName().replace('.', '/') + ";";
+    private static final String DESCRIPTION_DESCRIPTOR = "L" + Description.class.getName().replace('.', '/') + ";";
 
     private static String description(Class<?> type, String methodName) throws IOException {
         AtomicReference<String> resultRef = new AtomicReference<>();
@@ -28,8 +27,7 @@ public class DtoDocumentationTest {
                                 String name,
                                 String descriptor,
                                 String signature,
-                                String[] exceptions
-                        ) {
+                                String[] exceptions) {
                             if (!name.equals(methodName)) {
                                 return null;
                             }
@@ -51,8 +49,7 @@ public class DtoDocumentationTest {
                             };
                         }
                     },
-                    ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES
-            );
+                    ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         }
         return resultRef.get();
     }
@@ -61,11 +58,9 @@ public class DtoDocumentationTest {
     public void testMappedSuperclassDocumentationFromDependency() throws IOException {
         assertEquals(
                 "The user who created the object",
-                description(DocumentedBaseDraft.class, "setCreatedBy")
-        );
+                description(DocumentedBaseDraft.class, "setCreatedBy"));
         assertEquals(
                 "The user who created the object\n",
-                description(DocumentedEntityView.class, "getCreatedBy")
-        );
+                description(DocumentedEntityView.class, "getCreatedBy"));
     }
 }

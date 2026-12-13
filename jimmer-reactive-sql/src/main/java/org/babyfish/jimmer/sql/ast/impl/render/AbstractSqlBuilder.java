@@ -1,6 +1,11 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.render;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.lang.Ref;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.LogicalDeletedInfo;
@@ -23,11 +28,6 @@ import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
 
 public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implements SqlBuilderClient {
 
@@ -82,8 +82,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
         this.valueGetterRenderFrame = new ValueGetterRenderFrame(
                 valueGetterRenderFrame,
                 prefix,
-                suffix
-        );
+                suffix);
     }
 
     public void popValueGetterRender() {
@@ -100,8 +99,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
             throw new IllegalStateException(
                     "Internal bug: The expression \"" +
                             expression +
-                            "\" cannot be rendered as one physical column"
-            );
+                            "\" cannot be rendered as one physical column");
         }
         renderSingleColumnValueGetter(getters.get(0), frame.prefix, frame.suffix);
         return true;
@@ -131,8 +129,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
         this.saveInputValueRenderFrame = new SaveInputValueRenderFrame(
                 saveInputValueRenderFrame,
                 prefix,
-                suffix
-        );
+                suffix);
     }
 
     public void popSaveInputValueRender() {
@@ -149,8 +146,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
                 throw new IllegalStateException(
                         "Internal bug: The optimistic lock new-value property \"" +
                                 prop +
-                                "\" requires batch value rendering"
-                );
+                                "\" requires batch value rendering");
             }
             ((BatchSqlBuilder) this).value(prop);
             return true;
@@ -160,8 +156,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
             throw new IllegalStateException(
                     "Internal bug: The optimistic lock new-value property \"" +
                             prop +
-                            "\" cannot be rendered as one physical column"
-            );
+                            "\" cannot be rendered as one physical column");
         }
         renderSingleColumnValueGetter(getters.get(0), frame.prefix, frame.suffix);
         return true;
@@ -173,8 +168,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
             throw new IllegalStateException(
                     "Internal bug: The value getter \"" +
                             getter +
-                            "\" cannot be rendered as one physical column"
-            );
+                            "\" cannot be rendered as one physical column");
         }
         sql(prefix).sql(columnName).sql(suffix);
     }
@@ -196,13 +190,12 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
     public T logicalDeleteAssignment(
             LogicalDeletedInfo logicalDeletedInfo,
             @Nullable Ref<?> generatedValueRef,
-            @Nullable String alias
-    ) {
+            @Nullable String alias) {
         String assignedName = logicalDeletedInfo.getColumnName();
         if (assignedName == null) {
             assignedName = logicalDeletedInfo
                     .getProp()
-                    .<SingleColumn>getStorage(sqlClient().getMetadataStrategy())
+                    .<SingleColumn> getStorage(sqlClient().getMetadataStrategy())
                     .getName();
         }
         if (alias != null) {
@@ -213,17 +206,17 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
         if (generatedValueRef != null) {
             generatedValue = generatedValueRef.getValue();
         } else {
-            LogicalDeletedValueGenerator<?> generator =
-                    sqlClient().getGeneratorContext().getLogicalDeletedValueGenerator(logicalDeletedInfo);
+            LogicalDeletedValueGenerator<?> generator = sqlClient().getGeneratorContext()
+                    .getLogicalDeletedValueGenerator(logicalDeletedInfo);
             generatedValue = generator != null ? generator.generate() : null;
         }
         if (generatedValue == null) {
             sql("null");
         } else {
             // Entity markers can have a property-specific ScalarProvider. A join-table marker has no scalar prop.
-            generatedValue = logicalDeletedInfo.getColumnName() == null ?
-                    Variables.process(generatedValue, logicalDeletedInfo.getProp(), sqlClient()) :
-                    Variables.process(generatedValue, logicalDeletedInfo.getType(), sqlClient());
+            generatedValue = logicalDeletedInfo.getColumnName() == null
+                    ? Variables.process(generatedValue, logicalDeletedInfo.getProp(), sqlClient())
+                    : Variables.process(generatedValue, logicalDeletedInfo.getType(), sqlClient());
             rawVariable(generatedValue);
         }
         return (T) this;
@@ -235,7 +228,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
         if (assignedName == null) {
             assignedName = logicalDeletedInfo
                     .getProp()
-                    .<SingleColumn>getStorage(sqlClient().getMetadataStrategy())
+                    .<SingleColumn> getStorage(sqlClient().getMetadataStrategy())
                     .getName();
         }
         if (alias != null) {
@@ -268,7 +261,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
         if (assignedName == null) {
             assignedName = logicalDeletedInfo
                     .getProp()
-                    .<SingleColumn>getStorage(sqlClient().getMetadataStrategy())
+                    .<SingleColumn> getStorage(sqlClient().getMetadataStrategy())
                     .getName();
         }
         if (alias != null) {
@@ -325,11 +318,9 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
     private void enterImpl(ScopeType type, String separator) {
         ScopeManager scopeManager = scopeManager();
         Scope parentScope = scopeManager.current;
-        boolean ignored = type == ScopeType.NULL || (
-                type == ScopeType.TUPLE &&
-                        parentScope != null &&
-                        parentScope.type == ScopeType.TUPLE
-        );
+        boolean ignored = type == ScopeType.NULL || (type == ScopeType.TUPLE &&
+                parentScope != null &&
+                parentScope.type == ScopeType.TUPLE);
         if (!ignored) {
             if (type == ScopeType.SMART_OR) {
                 if (parentScope == null) {
@@ -469,21 +460,18 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
                         getClass().getName() +
                         "\", only \"" +
                         SqlBuilder.class.getName() +
-                        "\""
-        );
+                        "\"");
     }
 
     public T definition(
             String tableAlias,
-            ColumnDefinition definition
-    ) {
+            ColumnDefinition definition) {
         return definition(tableAlias, definition, null);
     }
 
     public T definition(
             RealTable table,
-            ColumnDefinition definition
-    ) {
+            ColumnDefinition definition) {
         return definition(alias(table), definition, null);
     }
 
@@ -491,8 +479,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
     public T definition(
             String tableAlias,
             ColumnDefinition definition,
-            Function<Integer, String> asBlock
-    ) {
+            Function<Integer, String> asBlock) {
         if (tableAlias == null || tableAlias.isEmpty()) {
             return definition(definition);
         }
@@ -521,8 +508,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
     public T definition(
             RealTable table,
             ColumnDefinition definition,
-            Function<Integer, String> asBlock
-    ) {
+            Function<Integer, String> asBlock) {
         return definition(table != null ? alias(table) : null, definition, asBlock);
     }
 
@@ -558,8 +544,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
                         getClass().getName() +
                         "\", only \"" +
                         SqlBuilder.class.getName() +
-                        "\""
-        );
+                        "\"");
     }
 
     @Override
@@ -628,8 +613,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
             return new Part(
                     before,
                     value.substring(before == '\0' ? 0 : 1, value.length() - (after == '\0' ? 0 : 1)),
-                    after
-            );
+                    after);
         }
 
         private static char spaceChar(char c) {
@@ -671,8 +655,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
                 Scope parent,
                 ScopeType type,
                 boolean ignored,
-                String separator
-        ) {
+                String separator) {
             this.parent = parent;
             this.type = type;
             this.ignored = ignored;
@@ -743,8 +726,7 @@ public abstract class AbstractSqlBuilder<T extends AbstractSqlBuilder<T>> implem
         SaveInputValueRenderFrame(
                 SaveInputValueRenderFrame parent,
                 @Nullable String prefix,
-                String suffix
-        ) {
+                String suffix) {
             this.parent = parent;
             this.prefix = prefix;
             this.suffix = suffix;

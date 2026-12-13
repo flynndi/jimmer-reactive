@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.ast.table;
 
+import java.io.Serializable;
+
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
-
-import java.io.Serializable;
 
 /**
  * Note: Although this lambda interface implements the

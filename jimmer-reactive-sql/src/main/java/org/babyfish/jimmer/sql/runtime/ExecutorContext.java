@@ -1,9 +1,9 @@
 // Jimmer Reactive: Capture the application stack before asynchronous connection acquisition.
 package org.babyfish.jimmer.sql.runtime;
 
-import org.jspecify.annotations.Nullable;
-
 import java.util.List;
+
+import org.jspecify.annotations.Nullable;
 
 /** The call site associated with one SQL operation and all its follow-up statements. */
 public final class ExecutorContext {

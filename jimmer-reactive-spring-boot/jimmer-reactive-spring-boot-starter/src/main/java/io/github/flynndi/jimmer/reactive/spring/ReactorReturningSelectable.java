@@ -1,12 +1,13 @@
 // Jimmer Reactive: Adapt Jimmer insert-select commands to asynchronous execution.
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveReturningSelectable;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.tuple.*;
 import org.babyfish.jimmer.sql.runtime.TupleMapper;
 
-import java.util.List;
+import io.github.flynndi.jimmer.reactive.ReactiveReturningSelectable;
 
 public abstract class ReactorReturningSelectable {
 
@@ -24,16 +25,14 @@ public abstract class ReactorReturningSelectable {
 
     public <T1, T2> ReactorExecutable<List<Tuple2<T1, T2>>> returning(
             Selection<T1> selection1,
-            Selection<T2> selection2
-    ) {
+            Selection<T2> selection2) {
         return owner.prepare(delegate.returning(selection1, selection2));
     }
 
     public <T1, T2, T3> ReactorExecutable<List<Tuple3<T1, T2, T3>>> returning(
             Selection<T1> selection1,
             Selection<T2> selection2,
-            Selection<T3> selection3
-    ) {
+            Selection<T3> selection3) {
         return owner.prepare(delegate.returning(selection1, selection2, selection3));
     }
 
@@ -41,8 +40,7 @@ public abstract class ReactorReturningSelectable {
             Selection<T1> selection1,
             Selection<T2> selection2,
             Selection<T3> selection3,
-            Selection<T4> selection4
-    ) {
+            Selection<T4> selection4) {
         return owner.prepare(delegate.returning(selection1, selection2, selection3, selection4));
     }
 
@@ -51,8 +49,7 @@ public abstract class ReactorReturningSelectable {
             Selection<T2> selection2,
             Selection<T3> selection3,
             Selection<T4> selection4,
-            Selection<T5> selection5
-    ) {
+            Selection<T5> selection5) {
         return owner.prepare(delegate.returning(selection1, selection2, selection3, selection4, selection5));
     }
 
@@ -62,8 +59,7 @@ public abstract class ReactorReturningSelectable {
             Selection<T3> selection3,
             Selection<T4> selection4,
             Selection<T5> selection5,
-            Selection<T6> selection6
-    ) {
+            Selection<T6> selection6) {
         return owner.prepare(delegate.returning(selection1, selection2, selection3, selection4, selection5, selection6));
     }
 
@@ -74,9 +70,9 @@ public abstract class ReactorReturningSelectable {
             Selection<T4> selection4,
             Selection<T5> selection5,
             Selection<T6> selection6,
-            Selection<T7> selection7
-    ) {
-        return owner.prepare(delegate.returning(selection1, selection2, selection3, selection4, selection5, selection6, selection7));
+            Selection<T7> selection7) {
+        return owner.prepare(
+                delegate.returning(selection1, selection2, selection3, selection4, selection5, selection6, selection7));
     }
 
     public <T1, T2, T3, T4, T5, T6, T7, T8> ReactorExecutable<List<Tuple8<T1, T2, T3, T4, T5, T6, T7, T8>>> returning(
@@ -87,9 +83,9 @@ public abstract class ReactorReturningSelectable {
             Selection<T5> selection5,
             Selection<T6> selection6,
             Selection<T7> selection7,
-            Selection<T8> selection8
-    ) {
-        return owner.prepare(delegate.returning(selection1, selection2, selection3, selection4, selection5, selection6, selection7, selection8));
+            Selection<T8> selection8) {
+        return owner.prepare(delegate.returning(selection1, selection2, selection3, selection4, selection5, selection6,
+                selection7, selection8));
     }
 
     public <T1, T2, T3, T4, T5, T6, T7, T8, T9> ReactorExecutable<List<Tuple9<T1, T2, T3, T4, T5, T6, T7, T8, T9>>> returning(
@@ -101,9 +97,9 @@ public abstract class ReactorReturningSelectable {
             Selection<T6> selection6,
             Selection<T7> selection7,
             Selection<T8> selection8,
-            Selection<T9> selection9
-    ) {
-        return owner.prepare(delegate.returning(selection1, selection2, selection3, selection4, selection5, selection6, selection7, selection8, selection9));
+            Selection<T9> selection9) {
+        return owner.prepare(delegate.returning(selection1, selection2, selection3, selection4, selection5, selection6,
+                selection7, selection8, selection9));
     }
 
     public <R> ReactorExecutable<List<R>> returning(TupleMapper<R> mapper) {

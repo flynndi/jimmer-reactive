@@ -1,17 +1,18 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.vertx.model.Book;
-import io.github.flynndi.jimmer.reactive.vertx.model.BookDraft;
-import io.github.flynndi.jimmer.reactive.vertx.model.BookFetcher;
-import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
-import org.babyfish.jimmer.sql.ast.table.spi.AbstractTypedTable;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.IOException;
 import java.util.Collections;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.ast.table.spi.AbstractTypedTable;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.vertx.model.Book;
+import io.github.flynndi.jimmer.reactive.vertx.model.BookDraft;
+import io.github.flynndi.jimmer.reactive.vertx.model.BookFetcher;
+import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
 
 class GeneratedModelTest {
 
@@ -19,8 +20,7 @@ class GeneratedModelTest {
     void generatedModelBuildsAnEntityAndFetcherAgainstOneSqlLibrary() throws IOException {
         var loader = Book.class.getClassLoader();
         var resources = loader.getResources(
-                AbstractTypedTable.class.getName().replace('.', '/') + ".class"
-        );
+                AbstractTypedTable.class.getName().replace('.', '/') + ".class");
         assertEquals(1, Collections.list(resources).size());
 
         Book book = BookDraft.$.produce(draft -> draft.setId(1L).setName("Jimmer"));

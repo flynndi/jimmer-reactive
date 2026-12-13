@@ -1,16 +1,16 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import org.babyfish.jimmer.runtime.DraftSpi;
-import org.babyfish.jimmer.runtime.ImmutableSpi;
-import org.babyfish.jimmer.runtime.Internal;
-import org.babyfish.jimmer.sql.fetcher.impl.FetchTarget;
-import org.babyfish.jimmer.sql.fetcher.impl.Ids;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+
+import org.babyfish.jimmer.runtime.DraftSpi;
+import org.babyfish.jimmer.runtime.ImmutableSpi;
+import org.babyfish.jimmer.runtime.Internal;
+import org.babyfish.jimmer.sql.fetcher.impl.FetchTarget;
+import org.babyfish.jimmer.sql.fetcher.impl.Ids;
 
 /** Positions by owner ID for property caches and collections, or by FK for direct reference loads. */
 final class AssociationIndex {

@@ -1,9 +1,9 @@
 package io.github.flynndi.jimmer.reactive.cache;
 
-import org.jspecify.annotations.Nullable;
-
 import java.util.*;
 import java.util.concurrent.CompletionStage;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * Asynchronous storage for one entity type or property. Keys are entity or owner IDs.

@@ -1,14 +1,14 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static java.util.concurrent.CompletableFuture.failedFuture;
 
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletionStage;
 
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static java.util.concurrent.CompletableFuture.failedFuture;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
 
 /** One in-memory backend shared by the clients in a test. */
 final class TestCache implements ReactiveCache<Object, Object> {
@@ -25,14 +25,16 @@ final class TestCache implements ReactiveCache<Object, Object> {
         var rows = data.getOrDefault(scope, Map.of());
         var hits = new HashMap<>();
         for (var key : keys) {
-            if (rows.containsKey(key)) hits.put(key, rows.get(key));
+            if (rows.containsKey(key))
+                hits.put(key, rows.get(key));
         }
         return completedFuture(new Snapshot<>(hits, version));
     }
 
     @Override
     public synchronized CompletionStage<Boolean> putAllIfUnchanged(Scope scope, Map<Object, Object> values, Object expected) {
-        if (!expected.equals(version)) return completedFuture(false);
+        if (!expected.equals(version))
+            return completedFuture(false);
         data.computeIfAbsent(scope, ignored -> new HashMap<>()).putAll(values);
         writes++;
         return completedFuture(true);
@@ -57,8 +59,10 @@ final class TestCache implements ReactiveCache<Object, Object> {
         clears++;
         data.forEach((scope, rows) -> {
             if (dataSource.equals(scope.dataSource())) {
-                if (keys == null) rows.clear();
-                else rows.keySet().removeAll(keys);
+                if (keys == null)
+                    rows.clear();
+                else
+                    rows.keySet().removeAll(keys);
             }
         });
         return completedFuture(null);

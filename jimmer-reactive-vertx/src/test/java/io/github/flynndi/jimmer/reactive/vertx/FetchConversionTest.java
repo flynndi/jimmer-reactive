@@ -1,8 +1,12 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.*;
+import static io.github.flynndi.jimmer.reactive.vertx.PendingTreeConnection.row;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.babyfish.jimmer.sql.ast.impl.table.FetcherSelectionImpl;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
@@ -10,12 +14,9 @@ import org.babyfish.jimmer.sql.model.TreeNodeTable;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static io.github.flynndi.jimmer.reactive.vertx.PendingTreeConnection.row;
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.model.*;
 
 class FetchConversionTest {
 

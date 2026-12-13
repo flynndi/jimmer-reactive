@@ -13,19 +13,17 @@ public class FlatTest extends Tests {
 
         Company company = CompanyDraft.$.produce(draft -> {
             set(
-                    draft, 
+                    draft,
                     new int[] {
-                        CompanyDraft.Producer.SLOT_COMPANY_NAME
+                            CompanyDraft.Producer.SLOT_COMPANY_NAME
                     },
-                    "myCompany"
-            );
+                    "myCompany");
         });
         assertContentEquals(
                 "{" +
                         "--->\"companyName\":\"myCompany\"" +
                         "}",
-                company
-        );
+                company);
 
         company = CompanyDraft.$.produce(company, draft -> {
             set(
@@ -34,8 +32,7 @@ public class FlatTest extends Tests {
                             CompanyDraft.Producer.SLOT_STREET,
                             StreetDraft.Producer.SLOT_STREET_NAME
                     },
-                    "myStreet"
-            );
+                    "myStreet");
         });
         assertContentEquals(
                 "{" +
@@ -44,8 +41,7 @@ public class FlatTest extends Tests {
                         "--->--->\"streetName\":\"myStreet\"" +
                         "--->}" +
                         "}",
-                company
-        );
+                company);
 
         company = CompanyDraft.$.produce(company, draft -> {
             set(
@@ -55,8 +51,7 @@ public class FlatTest extends Tests {
                             StreetDraft.Producer.SLOT_CITY,
                             CityDraft.Producer.SLOT_CITY_NAME
                     },
-                    "myCity"
-            );
+                    "myCity");
         });
         assertContentEquals(
                 "{" +
@@ -68,8 +63,7 @@ public class FlatTest extends Tests {
                         "--->--->}" +
                         "--->}" +
                         "}",
-                company
-        );
+                company);
 
         company = CompanyDraft.$.produce(company, draft -> {
             set(
@@ -80,8 +74,7 @@ public class FlatTest extends Tests {
                             CityDraft.Producer.SLOT_PROVINCE,
                             ProvinceDraft.Producer.SLOT_PROVINCE_NAME
                     },
-                    "myProvince"
-            );
+                    "myProvince");
         });
         assertContentEquals(
                 "{" +
@@ -96,8 +89,7 @@ public class FlatTest extends Tests {
                         "--->--->}" +
                         "--->}" +
                         "}",
-                company
-        );
+                company);
 
         company = CompanyDraft.$.produce(company, draft -> {
             set(
@@ -109,8 +101,7 @@ public class FlatTest extends Tests {
                             ProvinceDraft.Producer.SLOT_COUNTRY,
                             CountryDraft.Producer.SLOT_COUNTRY_NAME
                     },
-                    "myCountry"
-            );
+                    "myCountry");
         });
         assertContentEquals(
                 "{" +
@@ -127,8 +118,7 @@ public class FlatTest extends Tests {
                         "--->--->}" +
                         "--->}" +
                         "}",
-                company
-        );
+                company);
     }
 
     @Test
@@ -144,8 +134,7 @@ public class FlatTest extends Tests {
                             ProvinceDraft.Producer.SLOT_COUNTRY,
                             CountryDraft.Producer.SLOT_COUNTRY_NAME
                     },
-                    "myCountry"
-            );
+                    "myCountry");
         });
         assertContentEquals(
                 "{" +
@@ -159,8 +148,7 @@ public class FlatTest extends Tests {
                         "--->--->}" +
                         "--->}" +
                         "}",
-                company
-        );
+                company);
 
         company = CompanyDraft.$.produce(company, draft -> {
             set(
@@ -171,8 +159,7 @@ public class FlatTest extends Tests {
                             CityDraft.Producer.SLOT_PROVINCE,
                             ProvinceDraft.Producer.SLOT_PROVINCE_NAME
                     },
-                    "myProvince"
-            );
+                    "myProvince");
         });
         assertContentEquals(
                 "{" +
@@ -187,8 +174,7 @@ public class FlatTest extends Tests {
                         "--->--->}" +
                         "--->}" +
                         "}",
-                company
-        );
+                company);
 
         company = CompanyDraft.$.produce(company, draft -> {
             set(
@@ -198,8 +184,7 @@ public class FlatTest extends Tests {
                             StreetDraft.Producer.SLOT_CITY,
                             CityDraft.Producer.SLOT_CITY_NAME,
                     },
-                    "myCity"
-            );
+                    "myCity");
         });
         assertContentEquals(
                 "{" +
@@ -215,8 +200,7 @@ public class FlatTest extends Tests {
                         "--->--->}" +
                         "--->}" +
                         "}",
-                company
-        );
+                company);
 
         company = CompanyDraft.$.produce(company, draft -> {
             set(
@@ -225,8 +209,7 @@ public class FlatTest extends Tests {
                             CompanyDraft.Producer.SLOT_STREET,
                             StreetDraft.Producer.SLOT_STREET_NAME,
                     },
-                    "myStreet"
-            );
+                    "myStreet");
         });
         assertContentEquals(
                 "{" +
@@ -243,8 +226,7 @@ public class FlatTest extends Tests {
                         "--->--->}" +
                         "--->}" +
                         "}",
-                company
-        );
+                company);
 
         company = CompanyDraft.$.produce(company, draft -> {
             set(
@@ -252,8 +234,7 @@ public class FlatTest extends Tests {
                     new int[] {
                             CompanyDraft.Producer.SLOT_COMPANY_NAME,
                     },
-                    "myCompany"
-            );
+                    "myCompany");
         });
         assertContentEquals(
                 "{" +
@@ -271,8 +252,7 @@ public class FlatTest extends Tests {
                         "--->--->}" +
                         "--->}" +
                         "}",
-                company
-        );
+                company);
     }
 
     private static void set(Draft draft, int[] propIds, Object value) {

@@ -1,19 +1,19 @@
 package org.babyfish.jimmer.sql.ast.impl.base;
 
-import org.babyfish.jimmer.sql.ast.impl.AbstractMutableStatementImpl;
-import org.babyfish.jimmer.sql.ast.impl.table.TableLikeImplementor;
-import org.babyfish.jimmer.sql.ast.impl.table.TableUtils;
-import org.babyfish.jimmer.sql.ast.impl.query.ConfigurableBaseQueryImpl;
-import org.babyfish.jimmer.sql.ast.impl.query.MergedBaseQueryImpl;
-import org.babyfish.jimmer.sql.ast.impl.query.QueryAnalysisContext;
-import org.babyfish.jimmer.sql.ast.query.ConfigurableBaseQuery;
-import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+
+import org.babyfish.jimmer.sql.ast.impl.AbstractMutableStatementImpl;
+import org.babyfish.jimmer.sql.ast.impl.query.ConfigurableBaseQueryImpl;
+import org.babyfish.jimmer.sql.ast.impl.query.MergedBaseQueryImpl;
+import org.babyfish.jimmer.sql.ast.impl.query.QueryAnalysisContext;
+import org.babyfish.jimmer.sql.ast.impl.table.TableLikeImplementor;
+import org.babyfish.jimmer.sql.ast.impl.table.TableUtils;
+import org.babyfish.jimmer.sql.ast.query.ConfigurableBaseQuery;
+import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
+import org.jetbrains.annotations.Nullable;
 
 public final class BaseQueryExportsCollector {
 
@@ -60,8 +60,7 @@ public final class BaseQueryExportsCollector {
     }
 
     public BaseQueryExports toExports(
-            Map<BaseTableSymbol, BaseTableSymbol> canonicalBaseTableMap
-    ) {
+            Map<BaseTableSymbol, BaseTableSymbol> canonicalBaseTableMap) {
         State state = this.state;
         if (state == null) {
             return BaseQueryExports.EMPTY;
@@ -92,16 +91,13 @@ public final class BaseQueryExportsCollector {
                         e.getKey(),
                         resolverMap.get(e.getValue()).baseSelectionRender(
                                 baseTable,
-                                canonicalBaseTableMap
-                        )
-                );
+                                canonicalBaseTableMap));
             }
         }
         return new BaseQueryExports(
                 renderMapByQuery,
                 resolverMapByBaseTable,
-                canonicalBaseTableMap
-        );
+                canonicalBaseTableMap);
     }
 
     private void register(TableLikeImplementor<?> tableLikeImplementor, BaseQueryScope scope) {
@@ -185,8 +181,7 @@ public final class BaseQueryExportsCollector {
 
     private static List<BaseTableSymbol> mergedBaseTables(
             BaseTableSymbol baseTable,
-            MergedBaseQueryImpl<?> mergedBy
-    ) {
+            MergedBaseQueryImpl<?> mergedBy) {
         List<BaseTableSymbol> baseTables = new ArrayList<>();
         baseTables.add(baseTable);
         boolean cte = baseTable.isCte();

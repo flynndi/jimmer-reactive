@@ -1,12 +1,12 @@
 // Jimmer Reactive: Bind both range bounds to the compared property.
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Objects;
 
 class BetweenPredicate extends AbstractPredicate {
 
@@ -22,8 +22,7 @@ class BetweenPredicate extends AbstractPredicate {
             boolean negative,
             Expression<?> expression,
             Expression<?> min,
-            Expression<?> max
-    ) {
+            Expression<?> max) {
         this.negative = negative;
         this.expression = expression;
         this.min = min;
@@ -80,9 +79,12 @@ class BetweenPredicate extends AbstractPredicate {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof BetweenPredicate)) return false;
+        if (this == o)
+            return true;
+        if (!(o instanceof BetweenPredicate))
+            return false;
         BetweenPredicate that = (BetweenPredicate) o;
-        return negative == that.negative && expression.equals(that.expression) && Objects.equals(min, that.min) && Objects.equals(max, that.max);
+        return negative == that.negative && expression.equals(that.expression) && Objects.equals(min, that.min)
+                && Objects.equals(max, that.max);
     }
 }

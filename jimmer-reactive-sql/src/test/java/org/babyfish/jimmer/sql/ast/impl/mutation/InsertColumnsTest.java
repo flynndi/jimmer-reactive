@@ -1,9 +1,12 @@
 package org.babyfish.jimmer.sql.ast.impl.mutation;
 
-import org.babyfish.jimmer.sql.dialect.DefaultDialect;
-import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import org.babyfish.jimmer.sql.common.SqlTestClients;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+
 import org.babyfish.jimmer.runtime.ImmutableSpi;
+import org.babyfish.jimmer.sql.common.SqlTestClients;
+import org.babyfish.jimmer.sql.dialect.DefaultDialect;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeDraft;
@@ -13,15 +16,13 @@ import org.babyfish.jimmer.sql.model.wild.Task;
 import org.babyfish.jimmer.sql.model.wild.TaskDraft;
 import org.babyfish.jimmer.sql.model.wild.Worker;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class InsertColumnsTest {
 
-    private final ReactiveJSqlClientImplementor client = SqlTestClients.forPlanning(new PostgresDialect(), new EntityManager(Task.class, Worker.class, TreeNode.class));
+    private final ReactiveJSqlClientImplementor client = SqlTestClients.forPlanning(new PostgresDialect(),
+            new EntityManager(Task.class, Worker.class, TreeNode.class));
 
     @Test
     void omitsGeneratedKeyAndUnloadedFieldsButKeepsExplicitNull() {

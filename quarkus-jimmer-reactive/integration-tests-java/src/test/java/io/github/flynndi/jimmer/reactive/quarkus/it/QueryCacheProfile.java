@@ -1,19 +1,21 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
+import jakarta.enterprise.inject.Produces;
+import jakarta.inject.Singleton;
+
+import org.babyfish.jimmer.meta.ImmutableProp;
+import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.test.junit.QuarkusTestProfile;
-import jakarta.enterprise.inject.Produces;
-import jakarta.inject.Singleton;
-import org.babyfish.jimmer.meta.ImmutableProp;
-import org.babyfish.jimmer.meta.ImmutableType;
-import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
-
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 
 public class QueryCacheProfile implements QuarkusTestProfile {
     @Override
@@ -37,8 +39,11 @@ public class QueryCacheProfile implements QuarkusTestProfile {
         int inventoryEvictions;
     }
 
-    @Produces @Singleton
-    State state() { return new State(); }
+    @Produces
+    @Singleton
+    State state() {
+        return new State();
+    }
 
     record BookFactory(TestCache cache) implements ReactiveCacheFactory {
         @Override
@@ -58,7 +63,8 @@ public class QueryCacheProfile implements QuarkusTestProfile {
         return new BookFactory(state.books);
     }
 
-    @Produces @ReactiveDataSource("inventory")
+    @Produces
+    @ReactiveDataSource("inventory")
     ReactiveCacheFactory inventory(State state) {
         state.inventoryFactories++;
         return new BookFactory(state.books);
@@ -69,15 +75,18 @@ public class QueryCacheProfile implements QuarkusTestProfile {
         return (prop, reason) -> state.globalAbandoned++;
     }
 
-    @Produces @ReactiveDataSource("inventory")
+    @Produces
+    @ReactiveDataSource("inventory")
     CacheAbandonedCallback inventoryCallback(State state) {
         return (prop, reason) -> state.inventoryAbandoned++;
     }
 
-    @Produces @ReactiveDataSource("inventory")
+    @Produces
+    @ReactiveDataSource("inventory")
     ReactiveCacheInvalidator inventorySink(State state, @ReactiveDataSource("inventory") ReactiveJSqlClient client) {
         // Resolving this dependent producer while constructing the flusher would create a CDI cycle.
-        if (!"inventory".equals(client.getCaches().getDataSource())) throw new IllegalStateException("Wrong data source");
+        if (!"inventory".equals(client.getCaches().getDataSource()))
+            throw new IllegalStateException("Wrong data source");
         return () -> {
             state.inventoryEvictions++;
             return CompletableFuture.completedFuture(null);

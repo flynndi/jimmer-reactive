@@ -161,14 +161,14 @@ public class ArrayUtils {
 
     static {
         Map<Class<?>, Function<Object, Object[]>> map = new HashMap<>();
-        map.put(boolean.class, arr -> toObject((boolean[])arr));
-        map.put(char.class, arr -> toObject((char[])arr));
-        map.put(byte.class, arr -> toObject((byte[])arr));
-        map.put(short.class, arr -> toObject((short[])arr));
-        map.put(int.class, arr -> toObject((int[])arr));
-        map.put(long.class, arr -> toObject((long[])arr));
-        map.put(float.class, arr -> toObject((float[])arr));
-        map.put(double.class, arr -> toObject((double[])arr));
+        map.put(boolean.class, arr -> toObject((boolean[]) arr));
+        map.put(char.class, arr -> toObject((char[]) arr));
+        map.put(byte.class, arr -> toObject((byte[]) arr));
+        map.put(short.class, arr -> toObject((short[]) arr));
+        map.put(int.class, arr -> toObject((int[]) arr));
+        map.put(long.class, arr -> toObject((long[]) arr));
+        map.put(float.class, arr -> toObject((float[]) arr));
+        map.put(double.class, arr -> toObject((double[]) arr));
         TO_OBJECT_MAP = map;
     }
 }

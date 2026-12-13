@@ -1,6 +1,9 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.fetcher.impl;
 
+import java.util.Collections;
+import java.util.Map;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TargetLevel;
@@ -11,9 +14,6 @@ import org.babyfish.jimmer.sql.filter.CacheableFilter;
 import org.babyfish.jimmer.sql.filter.Filters;
 import org.babyfish.jimmer.sql.meta.FormulaTemplate;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-
-import java.util.Collections;
-import java.util.Map;
 
 public abstract class JoinFetchFieldVisitor {
 
@@ -68,9 +68,11 @@ public abstract class JoinFetchFieldVisitor {
         return true;
     }
 
-    protected void leaveTypeBranch(ImmutableType branchType, Object enterValue) {}
+    protected void leaveTypeBranch(ImmutableType branchType, Object enterValue) {
+    }
 
-    protected void visit(Field field, int depth) {}
+    protected void visit(Field field, int depth) {
+    }
 
     private static Map<ImmutableType, Fetcher<?>> typeBranchFetcherMap(Fetcher<?> fetcher) {
         if (fetcher instanceof FetcherImplementor<?>) {
@@ -101,10 +103,12 @@ public abstract class JoinFetchFieldVisitor {
                 return false;
             }
         }
-        if (fetchType == ReferenceFetchType.JOIN_ALWAYS) return true;
+        if (fetchType == ReferenceFetchType.JOIN_ALWAYS)
+            return true;
         var caches = sqlClient.getCaches();
         var propCache = caches.getPropertyCache(prop);
-        if (propCache == null || caches.getObjectCache(prop.getTargetType()) == null) return true;
+        if (propCache == null || caches.getObjectCache(prop.getTargetType()) == null)
+            return true;
         var filter = filters.getTargetFilter(prop);
         return filter != null && (!(filter instanceof CacheableFilter<?>) || !propCache.isParameterized());
     }
@@ -117,8 +121,7 @@ public abstract class JoinFetchFieldVisitor {
     public static boolean hasTableFields(
             Fetcher<?> fetcher,
             ReactiveJSqlClientImplementor sqlClient,
-            boolean ignoreIdAndDiscriminator
-    ) {
+            boolean ignoreIdAndDiscriminator) {
         for (Field field : fetcher.getFieldMap().values()) {
             ImmutableProp prop = field.getProp();
             if (ignoreIdAndDiscriminator && (prop.isId() || prop.isDiscriminator())) {

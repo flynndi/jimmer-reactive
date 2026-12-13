@@ -1,17 +1,17 @@
 package org.babyfish.jimmer.sql.dialect;
 
-import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
-import org.babyfish.jimmer.sql.ast.impl.*;
-import org.babyfish.jimmer.sql.ast.impl.query.ForUpdate;
-import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
-import org.jetbrains.annotations.Nullable;
-
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+
+import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
+import org.babyfish.jimmer.sql.ast.impl.*;
+import org.babyfish.jimmer.sql.ast.impl.query.ForUpdate;
+import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
+import org.jetbrains.annotations.Nullable;
 
 public class SQLiteDialect extends DefaultDialect {
 
@@ -94,8 +94,7 @@ public class SQLiteDialect extends DefaultDialect {
             int currentPrecedence,
             Ast subStrAst,
             Ast expressionAst,
-            @Nullable Ast startAst
-    ) {
+            @Nullable Ast startAst) {
         if (startAst == null) {
             builder.sql("instr(")
                     .ast(expressionAst, currentPrecedence)
@@ -128,8 +127,7 @@ public class SQLiteDialect extends DefaultDialect {
             AbstractSqlBuilder<?> builder,
             int currentPrecedence,
             Ast expressionAst,
-            Ast lengthAst
-    ) {
+            Ast lengthAst) {
         // case
         //     when lengthAst <= 0 then ''
         //     when lengthAst >= length(expressionAst) then expressionAst
@@ -154,8 +152,7 @@ public class SQLiteDialect extends DefaultDialect {
             AbstractSqlBuilder<?> builder,
             int currentPrecedence,
             Ast expressionAst,
-            Ast lengthAst
-    ) {
+            Ast lengthAst) {
         // case
         //     when lengthAst <= 0 then ''
         //     when lengthAst >= length(expressionAst) then expressionAst
@@ -176,7 +173,8 @@ public class SQLiteDialect extends DefaultDialect {
     }
 
     @Override
-    public void renderSubString(AbstractSqlBuilder<?> builder, int currentPrecedence, Ast expressionAst, Ast startAst, @Nullable Ast lengthAst) {
+    public void renderSubString(AbstractSqlBuilder<?> builder, int currentPrecedence, Ast expressionAst, Ast startAst,
+            @Nullable Ast lengthAst) {
         builder.sql("substr(")
                 .ast(expressionAst, currentPrecedence)
                 .sql(", ")
@@ -195,8 +193,7 @@ public class SQLiteDialect extends DefaultDialect {
             int currentPrecedence,
             Ast expressionAst,
             Ast valueAst,
-            SqlTimeUnit timeUnit
-    ) {
+            SqlTimeUnit timeUnit) {
         long value;
         if (valueAst instanceof LiteralExpressionImplementor<?>) {
             value = ((LiteralExpressionImplementor<Long>) valueAst).getValue();
@@ -234,8 +231,7 @@ public class SQLiteDialect extends DefaultDialect {
                                 timeUnit +
                                 "\" is not supported by \"" +
                                 this.getClass().getName() +
-                                "\""
-                );
+                                "\"");
             default:
                 delta += " " + timeUnit.name().toLowerCase();
                 break;
@@ -271,7 +267,8 @@ public class SQLiteDialect extends DefaultDialect {
     }
 
     @Override
-    public void renderTimeDiff(AbstractSqlBuilder<?> builder, int currentPrecedence, Ast expressionAst, Ast otherAst, SqlTimeUnit timeUnit) {
+    public void renderTimeDiff(AbstractSqlBuilder<?> builder, int currentPrecedence, Ast expressionAst, Ast otherAst,
+            SqlTimeUnit timeUnit) {
         builder
                 .sql("(julianday(")
                 .ast(expressionAst, 0)

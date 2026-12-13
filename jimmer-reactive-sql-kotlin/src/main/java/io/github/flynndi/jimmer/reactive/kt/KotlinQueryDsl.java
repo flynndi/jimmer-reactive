@@ -9,7 +9,8 @@ import org.babyfish.jimmer.sql.kt.ast.table.KNonNullTable;
 
 final class KotlinQueryDsl {
 
-    private KotlinQueryDsl() {}
+    private KotlinQueryDsl() {
+    }
 
     // Jimmer's Kotlin entity receiver is internal in Kotlin. Expose only its construction interface.
     @SuppressWarnings("unchecked")

@@ -1,6 +1,8 @@
 // Jimmer Reactive: Keep parent matching on statements without a dependency on JDBC mutation implementations.
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.*;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.JoinType;
@@ -36,8 +38,6 @@ import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.*;
-
 public abstract class AbstractMutableStatementImpl implements FilterableImplementor, MutableStatementImplementor {
 
     private static final Predicate[] EMPTY_PREDICATES = new Predicate[0];
@@ -65,8 +65,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
 
     public AbstractMutableStatementImpl(
             ReactiveJSqlClientImplementor sqlClient,
-            ImmutableType type
-    ) {
+            ImmutableType type) {
         if (!type.isEntity()) {
             throw new IllegalArgumentException("\"" + type + "\" is not entity");
         }
@@ -79,8 +78,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
                             sqlClient.getMicroServiceName() +
                             "\", entity: \"" +
                             type.getMicroServiceName() +
-                            "\"}"
-            );
+                            "\"}");
         }
         this.sqlClient = sqlClient;
         this.type = type;
@@ -88,12 +86,10 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
 
     protected AbstractMutableStatementImpl(
             ReactiveJSqlClientImplementor sqlClient,
-            TableLike<?> table
-    ) {
+            TableLike<?> table) {
         this.sqlClient = Objects.requireNonNull(
                 sqlClient,
-                "sqlClient cannot be null"
-        );
+                "sqlClient cannot be null");
         BaseTableOwner baseTableOwner = BaseTableOwner.of(table);
         if (baseTableOwner != null) {
             this.table = table;
@@ -116,21 +112,18 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
                                 sqlClient.getMicroServiceName() +
                                 "\", entity: \"" +
                                 tableProxy.getImmutableType().getMicroServiceName() +
-                                "\"}"
-                );
+                                "\"}");
             }
             this.table = tableProxy;
             this.type = tableProxy.getImmutableType();
         } else if (table instanceof BaseTable) {
             this.table = table;
             BaseTable rawBaseTable = BaseTableProxies.unwrap((BaseTable) table);
-            this.tableLikeImplementor =
-                    BaseTableImpl.of((BaseTableSymbol) rawBaseTable, null, null);
+            this.tableLikeImplementor = BaseTableImpl.of((BaseTableSymbol) rawBaseTable, null, null);
             this.type = null;
         } else {
             throw new IllegalArgumentException(
-                    "table must be root table proxy or base table"
-            );
+                    "table must be root table proxy or base table");
         }
     }
 
@@ -158,11 +151,9 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
         if (tableLikeImplementor == null) {
             if (table instanceof BaseTable) {
                 BaseTable rawBaseTable = BaseTableProxies.unwrap((BaseTable) table);
-                this.tableLikeImplementor =
-                        BaseTableImpl.of((BaseTableSymbol) rawBaseTable, null, null);
+                this.tableLikeImplementor = BaseTableImpl.of((BaseTableSymbol) rawBaseTable, null, null);
             } else {
-                this.tableLikeImplementor = tableLikeImplementor =
-                        TableImplementor.create(this, type);
+                this.tableLikeImplementor = tableLikeImplementor = TableImplementor.create(this, type);
             }
         }
         return tableLikeImplementor;
@@ -194,8 +185,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
             public Iterator<Predicate> iterator() {
                 return ConcattedIterator.of(
                         predicates.iterator(),
-                        new FlaternIterator<>(filterPredicates.iterator())
-                );
+                        new FlaternIterator<>(filterPredicates.iterator()));
             }
         };
     }
@@ -236,8 +226,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
 
     @Override
     public <SE, ST extends TableEx<SE>, TE, TT extends TableEx<TE>> MutableSubQuery createAssociationSubQuery(
-            AssociationTable<SE, ST, TE, TT> table
-    ) {
+            AssociationTable<SE, ST, TE, TT> table) {
         return sqlClient.createAssociationSubQuery(table);
     }
 
@@ -260,8 +249,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
         TableLikeImplementor<?> tableLikeImplementor = getTableLikeImplementor();
 
         if (tableLikeImplementor instanceof BaseTableImplementor) {
-            TypedBaseQueryImplementor<?> typedBaseQueryImplementor =
-                    ((BaseTableImplementor) tableLikeImplementor).getQuery();
+            TypedBaseQueryImplementor<?> typedBaseQueryImplementor = ((BaseTableImplementor) tableLikeImplementor).getQuery();
             typedBaseQueryImplementor.resolveVirtualPredicate(ctx);
         }
 
@@ -327,8 +315,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
     public final void applyGlobalFilters(
             AstContext astContext,
             FilterLevel level,
-            @Nullable List<Selection<?>> selections
-    ) {
+            @Nullable List<Selection<?>> selections) {
         applyGlobalFilters(astContext, level, selections, null);
     }
 
@@ -336,8 +323,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
             AstContext astContext,
             FilterLevel level,
             @Nullable List<Selection<?>> selections,
-            @Nullable QueryAnalysis queryAnalysis
-    ) {
+            @Nullable QueryAnalysis queryAnalysis) {
         if (hasGlobalFilters(level)) {
             applyGlobalFiltersImpl(new ApplyFilterVisitor(astContext, level, queryAnalysis), selections, null);
         }
@@ -375,8 +361,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
     private void applyGlobalFiltersImpl(
             ApplyFilterVisitor visitor,
             List<Selection<?>> selections,
-            TableImplementor<?> start
-    ) {
+            TableImplementor<?> start) {
         TableLikeImplementor<?> tableLikeImplementor = this.getTableLikeImplementor();
         if (!(tableLikeImplementor instanceof TableImplementor<?>) &&
                 !(tableLikeImplementor instanceof BaseTableImplementor)) {
@@ -394,8 +379,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
                         .getQuery()
                         .applyGlobalFilters(astContext, visitor.level, visitor.getQueryAnalysis());
             }
-            __APPLY_STEP__:
-            while (true) {
+            __APPLY_STEP__: while (true) {
                 int modCount = modCount();
                 if (selections != null) {
                     for (Selection<?> selection : selections) {
@@ -466,8 +450,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
             FilterArgsImpl<Props> args = new FilterArgsImpl<>(
                     table,
                     TableProxies.wrap(table),
-                    false
-            );
+                    false);
             globalFilter.filter(args);
             whereByFilter(table, args.toPredicates());
             modify();
@@ -482,8 +465,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
     public void validateMutable() {
         if (frozen) {
             throw new IllegalStateException(
-                    "Cannot mutate the statement because it has been frozen"
-            );
+                    "Cannot mutate the statement because it has been frozen");
         }
     }
 
@@ -515,9 +497,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
         VirtualPredicateMergedResult.removeEmptyResult(predicates);
         return Collections.singletonList(
                 Predicate.and(
-                        predicates.toArray(EMPTY_PREDICATES)
-                )
-        );
+                        predicates.toArray(EMPTY_PREDICATES)));
     }
 
     public final int modCount() {
@@ -603,9 +583,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
         }
 
         private AbstractMutableStatementImpl filterOwner(TableImplementor<?> table) {
-            return table.getBaseTableOwner() != null ?
-                    getAstContext().getStatement() :
-                    table.getStatement();
+            return table.getBaseTableOwner() != null ? getAstContext().getStatement() : table.getStatement();
         }
 
         @Nullable
@@ -620,8 +598,7 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
             if (implementor instanceof TableImplementor<?>) {
                 new ApplyJoinFetcherFilterVisitor(
                         getAstContext().getSqlClient(),
-                        (TableImplementor<?>) implementor
-                ).visit(fetcher);
+                        (TableImplementor<?>) implementor).visit(fetcher);
             }
         }
 
@@ -661,11 +638,9 @@ public abstract class AbstractMutableStatementImpl implements FilterableImplemen
             @Override
             protected Object enter(Field field) {
                 TableImplementor<?> oldTableImplementor = tableImplementor;
-                TableImplementor<?> newTableImplementor =
-                        oldTableImplementor.joinFetchImplementor(
-                                field.getProp(),
-                                oldTableImplementor.getBaseTableOwner()
-                        );
+                TableImplementor<?> newTableImplementor = oldTableImplementor.joinFetchImplementor(
+                        field.getProp(),
+                        oldTableImplementor.getBaseTableOwner());
                 filterOwner(newTableImplementor)
                         .applyGlobalFilterImpl(ApplyFilterVisitor.this, newTableImplementor);
                 tableImplementor = newTableImplementor;

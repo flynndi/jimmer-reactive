@@ -1,11 +1,11 @@
 // Jimmer Reactive: Adapt Jimmer's Associations shortcuts to asynchronous commands on the client connection.
 package io.github.flynndi.jimmer.reactive;
 
-import org.babyfish.jimmer.lang.NewChain;
-import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
-
 import java.util.Collection;
 import java.util.concurrent.CompletionStage;
+
+import org.babyfish.jimmer.lang.NewChain;
+import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
 
 /**
  * Direct middle-table operations. Two ID collections form a Cartesian product,

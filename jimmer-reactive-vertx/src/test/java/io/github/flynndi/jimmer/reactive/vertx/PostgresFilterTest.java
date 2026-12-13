@@ -1,9 +1,13 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.*;
-import io.vertx.pgclient.PgException;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicReference;
+
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.filter.Filter;
@@ -17,20 +21,19 @@ import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.atomic.AtomicReference;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.model.*;
+import io.vertx.pgclient.PgException;
 
 class PostgresFilterTest extends PostgresTestSupport {
 
     @Test
     void derivedClientsKeepIndependentFiltersAndLogicalDeletion() throws Exception {
-        await(pool.query("create temporary table department(id bigint primary key, name text, deleted_millis bigint)").execute());
-        await(pool.query("insert into pg_temp.department values (1, 'hr', 0), (2, 'sales', 0), (3, 'it', 0), (4, 'sales', 1)").execute());
+        await(pool.query("create temporary table department(id bigint primary key, name text, deleted_millis bigint)")
+                .execute());
+        await(pool.query("insert into pg_temp.department values (1, 'hr', 0), (2, 'sales', 0), (3, 'it', 0), (4, 'sales', 1)")
+                .execute());
         var sql = new ArrayList<String>();
         var bindings = new ArrayList<List<Object>>();
         var sales = new SalesOnly();
@@ -65,11 +68,9 @@ class PostgresFilterTest extends PostgresTestSupport {
                 select + "= $1 and tb_1_.ID > $2 and tb_1_.NAME = $3" + order,
                 select + "= $1" + order,
                 select + "<> $1" + order,
-                select + "= $1 and tb_1_.ID > $2" + order
-        ), sql);
+                select + "= $1 and tb_1_.ID > $2" + order), sql);
         assertEquals(List.of(
-                List.of(0L, 1L), List.of(0L, 1L, "sales"), List.of(0L), List.of(0L), List.of(0L, 1L)
-        ), bindings);
+                List.of(0L, 1L), List.of(0L, 1L, "sales"), List.of(0L), List.of(0L), List.of(0L, 1L)), bindings);
     }
 
     private static List<Long> departmentIds(ReactiveJSqlClient client) throws Exception {
@@ -90,7 +91,8 @@ class PostgresFilterTest extends PostgresTestSupport {
         var raw = await(pool.getConnection());
         var table = DepartmentTable.$;
         try {
-            await(raw.query("create temporary table department(id bigint primary key, name text, deleted_millis bigint)").execute());
+            await(raw.query("create temporary table department(id bigint primary key, name text, deleted_millis bigint)")
+                    .execute());
             await(raw.query("insert into pg_temp.department values (1, 'hr', 0), (2, 'sales', 0), (3, 'sales', 1)").execute());
             var ids = await(sales.withConnection(new VertxReactiveConnection(raw), bound -> {
                 var derived = bound.filters(cfg -> cfg.setBehavior(LogicalDeletedBehavior.IGNORED));
@@ -160,8 +162,10 @@ class PostgresFilterTest extends PostgresTestSupport {
 
     @Test
     void countPreservesTheFilterOnAJoinUsedOnlyByTheProjection() throws Exception {
-        await(pool.query("create temporary table department(id bigint primary key, name text, deleted_millis bigint)").execute());
-        await(pool.query("create temporary table employee(id bigint primary key, department_id bigint, deleted_millis bigint)").execute());
+        await(pool.query("create temporary table department(id bigint primary key, name text, deleted_millis bigint)")
+                .execute());
+        await(pool.query("create temporary table employee(id bigint primary key, department_id bigint, deleted_millis bigint)")
+                .execute());
         await(pool.query("insert into pg_temp.department values (1, 'visible', 0), (2, 'hidden', 0)").execute());
         await(pool.query("insert into pg_temp.employee values (1, 2, 0), (2, 1, 0), (3, 1, 0)").execute());
 

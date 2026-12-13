@@ -1,13 +1,13 @@
 package org.babyfish.jimmer.sql.fetcher.impl;
 
+import java.util.Map;
+import java.util.StringJoiner;
+
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.fetcher.Field;
 import org.babyfish.jimmer.sql.fetcher.FieldFilter;
 import org.babyfish.jimmer.sql.fetcher.RecursionStrategy;
-
-import java.util.Map;
-import java.util.StringJoiner;
 
 class FetcherWriter {
 

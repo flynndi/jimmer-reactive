@@ -1,7 +1,7 @@
 package org.babyfish.jimmer.sql.model;
 
-import org.babyfish.jimmer.sql.Entity;
 import org.babyfish.jimmer.sql.DatabaseValidationIgnore;
+import org.babyfish.jimmer.sql.Entity;
 import org.babyfish.jimmer.sql.Id;
 import org.babyfish.jimmer.sql.Key;
 import org.jspecify.annotations.Nullable;

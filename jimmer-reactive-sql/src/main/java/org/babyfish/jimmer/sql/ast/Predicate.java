@@ -1,28 +1,28 @@
 package org.babyfish.jimmer.sql.ast;
 
+import java.util.function.Consumer;
+
 import org.babyfish.jimmer.sql.ast.impl.*;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.Consumer;
 
 public interface Predicate extends Expression<Boolean> {
 
     @Nullable
-    static Predicate and(Predicate ... predicates) {
+    static Predicate and(Predicate... predicates) {
         return CompositePredicate.and(predicates);
     }
 
     @Nullable
-    static Predicate or(Predicate ... predicates) {
+    static Predicate or(Predicate... predicates) {
         return CompositePredicate.or(predicates);
     }
-    
+
     @Nullable
     static Predicate not(@Nullable Predicate predicate) {
         if (predicate == null) {
             return null;
         }
-        return ((PredicateImplementor)predicate).not();
+        return ((PredicateImplementor) predicate).not();
     }
 
     static NativeBuilder.Prd sqlBuilder(String sql) {
@@ -33,7 +33,7 @@ public interface Predicate extends Expression<Boolean> {
         return sqlBuilder(sql).build();
     }
 
-    static Predicate sql(String sql, Expression<?> ... expressions) {
+    static Predicate sql(String sql, Expression<?>... expressions) {
         NativeBuilder.Prd builder = sqlBuilder(sql);
         for (Expression<?> expression : expressions) {
             builder.expression(expression);

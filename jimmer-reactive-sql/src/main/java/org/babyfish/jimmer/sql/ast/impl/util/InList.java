@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.ast.impl.util;
 
-import org.jetbrains.annotations.NotNull;
-
 import java.util.Collection;
 import java.util.Iterator;
+
+import org.jetbrains.annotations.NotNull;
 
 public class InList<E> implements Iterable<Iterable<E>> {
 

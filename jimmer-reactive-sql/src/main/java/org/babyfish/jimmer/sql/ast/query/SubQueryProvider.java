@@ -8,6 +8,6 @@ public interface SubQueryProvider {
 
     MutableSubQuery createSubQuery(TableProxy<?> table);
 
-    <SE, ST extends TableEx<SE>, TE, TT extends TableEx<TE>>
-    MutableSubQuery createAssociationSubQuery(AssociationTable<SE, ST, TE, TT> table);
+    <SE, ST extends TableEx<SE>, TE, TT extends TableEx<TE>> MutableSubQuery createAssociationSubQuery(
+            AssociationTable<SE, ST, TE, TT> table);
 }

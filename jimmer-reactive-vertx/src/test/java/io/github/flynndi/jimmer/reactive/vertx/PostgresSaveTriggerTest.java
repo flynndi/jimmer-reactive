@@ -1,21 +1,21 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.REPLACE;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.sql.DraftInterceptor;
 import org.babyfish.jimmer.sql.event.AssociationEvent;
 import org.babyfish.jimmer.sql.event.EntityEvent;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.ExecutionException;
-
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.REPLACE;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.*;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
 
 class PostgresSaveTriggerTest extends PostgresSaveSupport {
 
@@ -42,8 +42,10 @@ class PostgresSaveTriggerTest extends PostgresSaveSupport {
     void sharesOneLockedOriginalQueryWithTheInterceptorAndSkipsUnchangedAndMissingRows() throws Exception {
         await(observer.query("insert into store(name) values ('one'), ('two')").execute());
         var client = clientBuilder(false).addDraftInterceptor(new DraftInterceptor<Store, StoreDraft>() {
-            @Override public void beforeSave(StoreDraft draft, Store original) {
-                if (original.id() == 101L) draft.setName(original.name() + "-updated");
+            @Override
+            public void beforeSave(StoreDraft draft, Store original) {
+                if (original.id() == 101L)
+                    draft.setName(original.name() + "-updated");
             }
         }).build();
         var events = new ArrayList<EntityEvent<Store>>();
@@ -113,11 +115,13 @@ class PostgresSaveTriggerTest extends PostgresSaveSupport {
     void failureStopsTheRemainingSiblingsAndRollsBackTheParent() throws Exception {
         var client = client(false);
         var failure = new IllegalStateException("reject child");
-        client.getTriggers().addEntityListener(StoreBook.class, event -> { throw failure; });
+        client.getTriggers().addEntityListener(StoreBook.class, event -> {
+            throw failure;
+        });
         var graph = StoreDraft.$.produce(d -> d.setName("new")
                 .addIntoBooks(b -> b.setName("first")).addIntoBooks(b -> b.setName("last")));
-        var error = assertThrows(ExecutionException.class, () ->
-                transaction(client, sql -> sql.save(graph, INSERT_ONLY, APPEND)));
+        var error = assertThrows(ExecutionException.class,
+                () -> transaction(client, sql -> sql.save(graph, INSERT_ONLY, APPEND)));
         assertSame(failure, error.getCause());
         assertEquals(2, statements.size(), statements::toString);
         assertEquals(0, await(observer.query("select id from store").execute()).size());
@@ -130,13 +134,14 @@ class PostgresSaveTriggerTest extends PostgresSaveSupport {
         var names = new ArrayList<String>();
         client.getTriggers().addEntityListener(Store.class, e -> {
             names.add(e.getNewEntity().name());
-            if (names.size() == 2) throw new IllegalStateException("reject second");
+            if (names.size() == 2)
+                throw new IllegalStateException("reject second");
         });
         var inputs = List.of(StoreDraft.$.produce(d -> d.setName("first")),
                 StoreDraft.$.produce(d -> d.setName("second").setWebsite("site")),
                 StoreDraft.$.produce(d -> d.setName("last")));
-        var error = assertThrows(ExecutionException.class, () ->
-                transaction(client, sql -> sql.saveEntities(inputs, INSERT_ONLY, REPLACE)));
+        var error = assertThrows(ExecutionException.class,
+                () -> transaction(client, sql -> sql.saveEntities(inputs, INSERT_ONLY, REPLACE)));
         assertEquals("reject second", error.getCause().getMessage());
         assertEquals(List.of("first", "second"), names);
         // PostgreSQL sequence allocations survive a rollback, even for a failed batch.

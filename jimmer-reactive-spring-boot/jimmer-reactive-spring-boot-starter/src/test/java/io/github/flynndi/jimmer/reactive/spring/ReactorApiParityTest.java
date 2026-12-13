@@ -1,13 +1,14 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.testing.ReactiveApiParity;
-import reactor.core.publisher.Mono;
-import org.junit.jupiter.api.Test;
+import static java.util.Map.entry;
 
 import java.util.Map;
 
-import static java.util.Map.entry;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.testing.ReactiveApiParity;
+import reactor.core.publisher.Mono;
 
 class ReactorApiParityTest {
 
@@ -28,8 +29,7 @@ class ReactorApiParityTest {
             entry(ReactiveMutableRootQuery.class, ReactorMutableRootQuery.class),
             entry(ReactiveRootSelectable.class, ReactorRootSelectable.class),
             entry(ReactiveConfigurableRootQuery.class, ReactorConfigurableRootQuery.class),
-            entry(ReactiveTypedRootQuery.class, ReactorTypedRootQuery.class)
-    );
+            entry(ReactiveTypedRootQuery.class, ReactorTypedRootQuery.class));
 
     @Test
     void exposesEveryCoreBusinessMethodWithItsReactorSignature() {

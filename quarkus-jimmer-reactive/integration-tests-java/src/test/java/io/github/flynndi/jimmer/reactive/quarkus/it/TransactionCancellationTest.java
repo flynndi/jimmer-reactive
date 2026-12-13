@@ -1,15 +1,9 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
-import io.quarkus.reactive.datasource.ReactiveDataSource;
-import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.junit.TestProfile;
-import io.smallrye.mutiny.Uni;
-import io.vertx.core.Context;
-import io.vertx.sqlclient.Pool;
-import io.vertx.sqlclient.Tuple;
-import jakarta.inject.Inject;
-import org.junit.jupiter.api.Test;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.onContext;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.safeContext;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.Duration;
 import java.util.HashMap;
@@ -19,10 +13,18 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
-import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.onContext;
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.safeContext;
-import static org.junit.jupiter.api.Assertions.*;
+import jakarta.inject.Inject;
+
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.quarkus.reactive.datasource.ReactiveDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.TestProfile;
+import io.smallrye.mutiny.Uni;
+import io.vertx.core.Context;
+import io.vertx.sqlclient.Pool;
+import io.vertx.sqlclient.Tuple;
 
 @QuarkusTest
 @TestProfile(TransactionCancellationTest.SingleConnection.class)
@@ -42,9 +44,13 @@ class TransactionCancellationTest extends TransactionRowsTestSupport {
         }
     }
 
-    @Inject @ReactiveDataSource("observer") Pool observationPool;
-    @Inject TransactionTestSupport.Boundary boundary;
-    @Inject MutinyJSqlClient sql;
+    @Inject
+    @ReactiveDataSource("observer")
+    Pool observationPool;
+    @Inject
+    TransactionTestSupport.Boundary boundary;
+    @Inject
+    MutinyJSqlClient sql;
 
     @Override
     Pool observerPool() {
@@ -57,7 +63,7 @@ class TransactionCancellationTest extends TransactionRowsTestSupport {
         int pid = applicationPid();
         var waiting = new CompletableFuture<Void>();
         var pending = start(context, () -> insert(sql, 1L).chain(() -> insert(sql, 2L))
-                .chain(() -> Uni.createFrom().<Void>nothing().onSubscription().invoke(() -> waiting.complete(null))));
+                .chain(() -> Uni.createFrom().<Void> nothing().onSubscription().invoke(() -> waiting.complete(null))));
         try {
             await(CompletableFuture.anyOf(waiting, pending));
             assertFalse(pending.isDone());
@@ -86,7 +92,8 @@ class TransactionCancellationTest extends TransactionRowsTestSupport {
             try {
                 assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
                     while (!blockedByObserver(pid)) {
-                        if (pending.isDone()) await(pending);
+                        if (pending.isDone())
+                            await(pending);
                         Thread.sleep(10);
                     }
                 });

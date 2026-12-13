@@ -15,8 +15,10 @@ public class DeleteResult extends AbstractMutationResult {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         DeleteResult that = (DeleteResult) o;
         return affectedRowCountMap.equals(that.affectedRowCountMap);
     }

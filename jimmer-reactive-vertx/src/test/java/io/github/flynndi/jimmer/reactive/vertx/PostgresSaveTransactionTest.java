@@ -1,19 +1,20 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreDraft;
-import io.vertx.core.Future;
-import io.vertx.pgclient.PgException;
-import org.junit.jupiter.api.Test;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreDraft;
+import io.vertx.core.Future;
+import io.vertx.pgclient.PgException;
 
 class PostgresSaveTransactionTest extends PostgresSaveSupport {
 
@@ -48,9 +49,8 @@ class PostgresSaveTransactionTest extends PostgresSaveSupport {
         seedDuplicate();
         var client = client(true);
         var work = pool.withTransaction(raw -> Future.fromCompletionStage(
-                client.withConnection(new VertxReactiveConnection(raw), bound ->
-                        bound.save(book("duplicate"), INSERT_ONLY, APPEND))
-        ));
+                client.withConnection(new VertxReactiveConnection(raw),
+                        bound -> bound.save(book("duplicate"), INSERT_ONLY, APPEND))));
         assertBookConflict(assertThrows(ExecutionException.class, () -> await(work)));
         assertVisible(0, 0);
     }

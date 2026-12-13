@@ -1,12 +1,12 @@
 package io.github.flynndi.jimmer.reactive;
 
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.Page;
 import org.babyfish.jimmer.Slice;
 import org.babyfish.jimmer.sql.ast.query.LockMode;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
-
-import java.util.concurrent.CompletionStage;
-import java.util.function.Function;
 
 public interface ReactiveConfigurableRootQuery<R> extends ReactiveTypedRootQuery<R> {
 
@@ -44,6 +44,5 @@ public interface ReactiveConfigurableRootQuery<R> extends ReactiveTypedRootQuery
 
     /** Replace only the projection. Capture the original table in the callback. */
     <X> ReactiveConfigurableRootQuery<X> reselect(
-            Function<ReactiveRootSelectable, ReactiveConfigurableRootQuery<X>> block
-    );
+            Function<ReactiveRootSelectable, ReactiveConfigurableRootQuery<X>> block);
 }

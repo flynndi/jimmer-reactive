@@ -14,22 +14,31 @@ class KotlinFieldFilterTest {
     fun rejectsACorrelatedFieldPredicateBeforeSendingAssociationSql() {
         val db = QueryTestConnection()
         db.completeWith(1L)
-        val failure = assertThrows<UnsupportedOperationException> {
-            runBlocking {
-                db.client.executeQuery(TreeNode::class) {
-                    select(table.fetchBy {
-                        childNodes({
-                            filter {
-                                where(exists(subQueries.forEntity(TreeNode::class) {
-                                    where(table.parentId eq parentTable.id, table.name eq "Tea")
-                                    select(table.id)
-                                }))
+        val failure =
+            assertThrows<UnsupportedOperationException> {
+                runBlocking {
+                    db.client.executeQuery(TreeNode::class) {
+                        select(
+                            table.fetchBy {
+                                childNodes({
+                                    filter {
+                                        where(
+                                            exists(
+                                                subQueries.forEntity(TreeNode::class) {
+                                                    where(table.parentId eq parentTable.id, table.name eq "Tea")
+                                                    select(table.id)
+                                                }
+                                            )
+                                        )
+                                    }
+                                }) {
+                                    name()
+                                }
                             }
-                        }) { name() }
-                    })
+                        )
+                    }
                 }
             }
-        }
         assertEquals("Reactive field filters only support orderBy", failure.message)
         assertEquals("select tb_1_.NODE_ID from TREE_NODE tb_1_", db.sql)
     }
@@ -38,18 +47,21 @@ class KotlinFieldFilterTest {
     fun validatesAnUnloadedRecursiveFieldBeforeSendingRootSql() {
         val db = QueryTestConnection()
         db.completeWith(1L)
-        val failure = assertThrows<UnsupportedOperationException> {
-            runBlocking {
-                db.client.executeQuery(TreeNode::class) {
-                    select(table.fetchBy {
-                        `childNodes*` {
-                            depth(0)
-                            filter { where(table.name eq "Tea") }
-                        }
-                    })
+        val failure =
+            assertThrows<UnsupportedOperationException> {
+                runBlocking {
+                    db.client.executeQuery(TreeNode::class) {
+                        select(
+                            table.fetchBy {
+                                `childNodes*` {
+                                    depth(0)
+                                    filter { where(table.name eq "Tea") }
+                                }
+                            }
+                        )
+                    }
                 }
             }
-        }
         assertEquals("Reactive field filters only support orderBy", failure.message)
         assertNull(db.sql)
     }

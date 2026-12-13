@@ -1,8 +1,12 @@
 // Jimmer Reactive: Project partial cache entries before asynchronous association loading and View conversion.
 package org.babyfish.jimmer.sql.fetcher.impl;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
-import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.PropId;
 import org.babyfish.jimmer.runtime.DraftSpi;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
@@ -11,14 +15,10 @@ import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.fetcher.Field;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
-
 public final class Shapes {
 
-    private Shapes() {}
+    private Shapes() {
+    }
 
     /** A missing SQL column requires a new read. Association lists and resolvers are filled separately. */
     public static Function<Object, @Nullable Object> projector(Fetcher<?> fetcher) {
@@ -42,17 +42,22 @@ public final class Shapes {
                     unloadPropIds.add(prop.getId());
                 }
             } else {
-                if (props.containsKey(prop.getName())) required.add(prop.getId());
-                if (field.isImplicit()) hidePropIds.add(prop.getId());
-                else showPropIds.add(prop.getId());
+                if (props.containsKey(prop.getName()))
+                    required.add(prop.getId());
+                if (field.isImplicit())
+                    hidePropIds.add(prop.getId());
+                else
+                    showPropIds.add(prop.getId());
             }
         }
         var shape = new Shape(unloadPropIds, hidePropIds, showPropIds);
         return value -> {
             var spi = (ImmutableSpi) value;
-            if (spi.__type() != type) return null;
+            if (spi.__type() != type)
+                return null;
             for (var id : required) {
-                if (!spi.__isLoaded(id)) return null;
+                if (!spi.__isLoaded(id))
+                    return null;
             }
             return Internal.requiresNewDraftContext(ctx -> {
                 shape.apply(ctx.toDraftObject(spi));
@@ -63,8 +68,7 @@ public final class Shapes {
 
     private static boolean isAvailableInObjectCache(
             ImmutableProp prop,
-            Map<String, ImmutableProp> objectCachePropMap
-    ) {
+            Map<String, ImmutableProp> objectCachePropMap) {
         if (objectCachePropMap.containsKey(prop.getName())) {
             return true;
         }

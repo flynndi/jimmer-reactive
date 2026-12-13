@@ -1,13 +1,13 @@
 package org.babyfish.jimmer.sql.query;
 
+import java.time.LocalDateTime;
+import java.util.Date;
+
 import org.babyfish.jimmer.sql.ast.DateExpression;
 import org.babyfish.jimmer.sql.ast.TemporalExpression;
 import org.babyfish.jimmer.sql.model.time.TimeRowTable;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-
-import java.time.LocalDateTime;
-import java.util.Date;
 
 public class CoalesceTest {
 

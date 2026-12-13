@@ -1,10 +1,10 @@
 // Jimmer Reactive: Select driver-compatible IN bindings and convert each operand once.
 package org.babyfish.jimmer.sql.ast.impl.render;
 
+import java.util.*;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.impl.*;
-import org.babyfish.jimmer.sql.ast.impl.base.BaseTableSymbols;
-import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
 import org.babyfish.jimmer.sql.ast.impl.util.InList;
 import org.babyfish.jimmer.sql.ast.impl.value.GetterMetadata;
 import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
@@ -14,21 +14,19 @@ import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
-import java.util.*;
-
 public class ComparisonPredicates {
 
     private static final Map<String, String> REVERSED_OP_MAP;
 
-    private ComparisonPredicates() {}
+    private ComparisonPredicates() {
+    }
 
     @SuppressWarnings("unchecked")
     public static void renderCmp(
             String operator,
             Expression<?> left,
             Expression<?> right,
-            AbstractSqlBuilder<?> builder
-    ) {
+            AbstractSqlBuilder<?> builder) {
         if (left instanceof LiteralExpressionImplementor<?> && right instanceof PropExpressionImplementor<?>) {
             renderCmp(REVERSED_OP_MAP.get(operator), right, left, builder);
             return;
@@ -38,13 +36,13 @@ public class ComparisonPredicates {
             PropExpressionImplementor<?> propExpressionImplementor = (PropExpressionImplementor<?>) left;
             if (propExpressionImplementor.getProp().isColumnDefinition()) {
                 Object value = ((LiteralExpressionImplementor<?>) right).getValue();
-                List<ValueGetter> valueGetters =
-                        ValueGetter.valueGetters(builder.sqlClient(), (Expression<Object>) left, value);
+                List<ValueGetter> valueGetters = ValueGetter.valueGetters(builder.sqlClient(), (Expression<Object>) left,
+                        value);
                 renderCmp(operator, valueGetters, value, builder);
                 return;
             }
         }
-        
+
         ((Ast) left).renderTo(builder);
         builder.sql(" ");
         builder.sql(operator);
@@ -56,8 +54,7 @@ public class ComparisonPredicates {
             String operator,
             List<ValueGetter> getters,
             Object value,
-            AbstractSqlBuilder<?> builder
-    ) {
+            AbstractSqlBuilder<?> builder) {
         if (!REVERSED_OP_MAP.containsKey(operator)) {
             throw new IllegalArgumentException("Illegal operator: " + operator);
         }
@@ -65,8 +62,7 @@ public class ComparisonPredicates {
             throw new IllegalArgumentException(
                     "The comparison predicate \"" +
                             operator +
-                            "\" does not support multiple columns type"
-            );
+                            "\" does not support multiple columns type");
         }
 
         Object[] tuple = getters.size() > 1 ? bind(getters, value) : null;
@@ -89,12 +85,8 @@ public class ComparisonPredicates {
         boolean eq = "=".equals(operator);
         boolean ne = "<>".equals(operator);
         builder.enter(
-                getters.size() == 1 ?
-                        AbstractSqlBuilder.ScopeType.NULL :
-                        ne ?
-                                AbstractSqlBuilder.ScopeType.SMART_OR :
-                                AbstractSqlBuilder.ScopeType.AND
-        );
+                getters.size() == 1 ? AbstractSqlBuilder.ScopeType.NULL
+                        : ne ? AbstractSqlBuilder.ScopeType.SMART_OR : AbstractSqlBuilder.ScopeType.AND);
         for (int i = 0; i < getters.size(); i++) {
             ValueGetter getter = getters.get(i);
             Object v = tuple != null ? tuple[i] : getter.get(value);
@@ -113,8 +105,7 @@ public class ComparisonPredicates {
             boolean negative,
             Expression<?> expression,
             Collection<Expression<?>> expressions,
-            AbstractSqlBuilder<?> builder
-    ) {
+            AbstractSqlBuilder<?> builder) {
         if (expressions.isEmpty()) {
             builder.sql(negative ? "1 = 1" : "1 = 0");
             return;
@@ -122,7 +113,7 @@ public class ComparisonPredicates {
         ExpressionImplementor<?> imp = (ExpressionImplementor<?>) expression;
         Class<?> type = imp.getType();
         for (Expression<?> expr : expressions) {
-            Class<?> actualType = ((ExpressionImplementor<?>)expr).getType();
+            Class<?> actualType = ((ExpressionImplementor<?>) expr).getType();
             if (type != actualType) {
                 throw new IllegalArgumentException(
                         "The type of left operand is \"" +
@@ -130,37 +121,33 @@ public class ComparisonPredicates {
                                 "\"" +
                                 ", but there is a right operand whose type is \"" +
                                 actualType.getName() +
-                                "\""
-                );
+                                "\"");
             }
         }
         if (expression instanceof TupleExpressionImplementor<?>) {
             TupleExpressionImplementor<?> tei = (TupleExpressionImplementor<?>) expression;
             ReactiveJSqlClientImplementor sqlClient = builder.sqlClient();
             Dialect dialect = sqlClient.getDialect();
-            if (tei.size() > 1 && !(
-                    expressions.size() == 1 ? dialect.isTupleComparisonSupported() : dialect.isTupleSupported()
-            )) {
+            if (tei.size() > 1
+                    && !(expressions.size() == 1 ? dialect.isTupleComparisonSupported() : dialect.isTupleSupported())) {
                 builder.enter(
-                        negative ?
-                                AbstractSqlBuilder.ScopeType.AND :
-                                expressions.size() == 1 ?
-                                        AbstractSqlBuilder.ScopeType.NULL :
-                                        AbstractSqlBuilder.ScopeType.SMART_OR
-                );
-                Iterable<Expression<?>> iterable = expressions.size() > 1 && sqlClient.isExpandedInListPaddingEnabled() ?
-                        new InList<>(expressions, true, Integer.MAX_VALUE)
-                                .iterator().next():
-                        expressions;
+                        negative ? AbstractSqlBuilder.ScopeType.AND
+                                : expressions.size() == 1 ? AbstractSqlBuilder.ScopeType.NULL
+                                        : AbstractSqlBuilder.ScopeType.SMART_OR);
+                Iterable<Expression<?>> iterable = expressions.size() > 1 && sqlClient.isExpandedInListPaddingEnabled()
+                        ? new InList<>(expressions, true, Integer.MAX_VALUE)
+                                .iterator().next()
+                        : expressions;
                 int size = tei.size();
                 for (Expression<?> operand : iterable) {
                     TupleExpressionImplementor<?> teiOperand = (TupleExpressionImplementor<?>) operand;
-                    builder.separator().enter(negative ? AbstractSqlBuilder.ScopeType.SMART_OR : AbstractSqlBuilder.ScopeType.AND);
+                    builder.separator()
+                            .enter(negative ? AbstractSqlBuilder.ScopeType.SMART_OR : AbstractSqlBuilder.ScopeType.AND);
                     for (int i = 0; i < size; i++) {
                         builder.separator();
-                        ((Ast)tei.get(i)).renderTo(builder);
+                        ((Ast) tei.get(i)).renderTo(builder);
                         builder.sql(negative ? " <> " : " = ");
-                        ((Ast)teiOperand.get(i)).renderTo(builder);
+                        ((Ast) teiOperand.get(i)).renderTo(builder);
                     }
                     builder.leave();
                 }
@@ -168,7 +155,7 @@ public class ComparisonPredicates {
                 return;
             }
         }
-        ((Ast)expression).renderTo(builder);
+        ((Ast) expression).renderTo(builder);
         if (expressions.size() == 1) {
             builder.sql(negative ? " <> " : " = ");
             Expression<?> operand;
@@ -195,8 +182,7 @@ public class ComparisonPredicates {
             boolean negative,
             Expression<?> expression,
             Collection<?> values,
-            AbstractSqlBuilder<?> builder
-    ) {
+            AbstractSqlBuilder<?> builder) {
         if (values.isEmpty()) {
             builder.sql(negative ? "1 = 1" : "1 = 0");
             return;
@@ -205,8 +191,7 @@ public class ComparisonPredicates {
         for (Object value : values) {
             multiMap.computeIfAbsent(
                     ValueGetter.valueGetters(builder.sqlClient(), (Expression<Object>) expression, value),
-                    it -> new ArrayList<>()
-            ).add(value);
+                    it -> new ArrayList<>()).add(value);
         }
         if (multiMap.size() == 1) {
             Map.Entry<List<ValueGetter>, List<Object>> e = multiMap.entrySet().iterator().next();
@@ -215,8 +200,7 @@ public class ComparisonPredicates {
                     negative,
                     e.getKey(),
                     e.getValue(),
-                    builder
-            );
+                    builder);
             return;
         }
         builder.enter(negative ? AbstractSqlBuilder.ScopeType.AND : AbstractSqlBuilder.ScopeType.SMART_OR);
@@ -227,8 +211,7 @@ public class ComparisonPredicates {
                     negative,
                     e.getKey(),
                     e.getValue(),
-                    builder
-            );
+                    builder);
         }
         builder.leave();
     }
@@ -238,8 +221,7 @@ public class ComparisonPredicates {
             boolean negative,
             List<ValueGetter> getters,
             Collection<?> values,
-            AbstractSqlBuilder<?> builder
-    ) {
+            AbstractSqlBuilder<?> builder) {
         // Null partitioning and list padding revisit operands. Render those paths from SQL values
         // so a property ScalarProvider is invoked once per input and column.
         if (nullable || builder.sqlClient().isInListPaddingEnabled() || builder.sqlClient().isExpandedInListPaddingEnabled()) {
@@ -280,28 +262,21 @@ public class ComparisonPredicates {
             boolean negative,
             List<ValueGetter> getters,
             Collection<?> values,
-            AbstractSqlBuilder<?> builder
-    ) {
+            AbstractSqlBuilder<?> builder) {
         if (values.isEmpty() || getters.isEmpty()) {
             builder.sql(negative ? "1 = 1" : "1 = 0");
             return;
         }
         ReactiveJSqlClientImplementor sqlClient = builder.sqlClient();
         Dialect dialect = sqlClient.getDialect();
-        if (getters.size() > 1 && !(
-                values.size() == 1 ? dialect.isTupleComparisonSupported() : dialect.isTupleSupported()
-        )) {
+        if (getters.size() > 1 && !(values.size() == 1 ? dialect.isTupleComparisonSupported() : dialect.isTupleSupported())) {
             builder.enter(
-                    negative ?
-                            AbstractSqlBuilder.ScopeType.AND :
-                            values.size() == 1 ?
-                                    AbstractSqlBuilder.ScopeType.NULL :
-                                    AbstractSqlBuilder.ScopeType.SMART_OR
-            );
-            Iterable<?> iterable = values.size() > 1 && sqlClient.isExpandedInListPaddingEnabled() ?
-                    new InList<>(values, true, Integer.MAX_VALUE)
-                            .iterator().next():
-                    values;
+                    negative ? AbstractSqlBuilder.ScopeType.AND
+                            : values.size() == 1 ? AbstractSqlBuilder.ScopeType.NULL : AbstractSqlBuilder.ScopeType.SMART_OR);
+            Iterable<?> iterable = values.size() > 1 && sqlClient.isExpandedInListPaddingEnabled()
+                    ? new InList<>(values, true, Integer.MAX_VALUE)
+                            .iterator().next()
+                    : values;
             for (Object value : iterable) {
                 builder.separator().enter(negative ? AbstractSqlBuilder.ScopeType.SMART_OR : AbstractSqlBuilder.ScopeType.AND);
                 for (ValueGetter getter : getters) {
@@ -316,9 +291,7 @@ public class ComparisonPredicates {
             return;
         }
         if (values.size() == 1) {
-            Object value = values instanceof List<?> ?
-                    ((List<?>) values).get(0) :
-                    values.iterator().next();
+            Object value = values instanceof List<?> ? ((List<?>) values).get(0) : values.iterator().next();
             if (getters.size() == 1) {
                 ValueGetter getter = getters.get(0);
                 builder.sql(getter)
@@ -366,10 +339,9 @@ public class ComparisonPredicates {
         if (getters.size() == 1) {
             ValueGetter getter = getters.get(0);
             builder.enter(
-                    values.size() > dialect.getMaxInListSize() ?
-                            negative ? AbstractSqlBuilder.ScopeType.AND : AbstractSqlBuilder.ScopeType.SMART_OR :
-                            AbstractSqlBuilder.ScopeType.NULL
-            );
+                    values.size() > dialect.getMaxInListSize()
+                            ? negative ? AbstractSqlBuilder.ScopeType.AND : AbstractSqlBuilder.ScopeType.SMART_OR
+                            : AbstractSqlBuilder.ScopeType.NULL);
             for (Iterable<?> subList : inList) {
                 builder.separator().sql(getter)
                         .sql(negative ? " not in " : " in ")
@@ -383,10 +355,9 @@ public class ComparisonPredicates {
             return;
         }
         builder.enter(
-                values.size() > dialect.getMaxInListSize() ?
-                        negative ? AbstractSqlBuilder.ScopeType.AND : AbstractSqlBuilder.ScopeType.SMART_OR :
-                        AbstractSqlBuilder.ScopeType.NULL
-        );
+                values.size() > dialect.getMaxInListSize()
+                        ? negative ? AbstractSqlBuilder.ScopeType.AND : AbstractSqlBuilder.ScopeType.SMART_OR
+                        : AbstractSqlBuilder.ScopeType.NULL);
         for (Iterable<?> subList : inList) {
             builder.separator().enter(AbstractSqlBuilder.ScopeType.TUPLE);
             for (ValueGetter getter : getters) {
@@ -411,8 +382,7 @@ public class ComparisonPredicates {
             boolean negative,
             List<ValueGetter> getters,
             Collection<?> values,
-            AbstractSqlBuilder<?> builder
-    ) {
+            AbstractSqlBuilder<?> builder) {
         if (getters.isEmpty()) {
             builder.sql(negative ? "1 = 1" : "1 = 0");
             return;
@@ -439,8 +409,7 @@ public class ComparisonPredicates {
                     negative,
                     getters,
                     values,
-                    builder
-            );
+                    builder);
             return;
         }
 
@@ -463,28 +432,20 @@ public class ComparisonPredicates {
         }
 
         builder.enter(
-                nonNullValues.isEmpty() ?
-                        AbstractSqlBuilder.ScopeType.NULL :
-                                negative ? AbstractSqlBuilder.ScopeType.AND :
-                                AbstractSqlBuilder.ScopeType.SMART_OR
-        );
+                nonNullValues.isEmpty() ? AbstractSqlBuilder.ScopeType.NULL
+                        : negative ? AbstractSqlBuilder.ScopeType.AND : AbstractSqlBuilder.ScopeType.SMART_OR);
         if (!nonNullValues.isEmpty()) {
             builder.separator();
             renderNullableIn(
                     negative,
                     getters,
                     nonNullValues,
-                    builder
-            );
+                    builder);
         }
         builder.separator();
         builder.enter(
-                otherGetters.isEmpty() ?
-                        AbstractSqlBuilder.ScopeType.NULL :
-                        negative ?
-                                AbstractSqlBuilder.ScopeType.SMART_OR :
-                                AbstractSqlBuilder.ScopeType.AND
-        );
+                otherGetters.isEmpty() ? AbstractSqlBuilder.ScopeType.NULL
+                        : negative ? AbstractSqlBuilder.ScopeType.SMART_OR : AbstractSqlBuilder.ScopeType.AND);
         builder.separator()
                 .sql(nullableGetter)
                 .sql(negative ? " is not null" : " is null");
@@ -494,8 +455,7 @@ public class ComparisonPredicates {
                     negative,
                     otherGetters,
                     nullValues,
-                    builder
-            );
+                    builder);
         }
         builder.leave().leave();
     }
@@ -508,8 +468,7 @@ public class ComparisonPredicates {
         if (value == null || value instanceof DbLiteral.DbNull) {
             throw new IllegalArgumentException(
                     "The \"in\" predicate does not accept nulls, " +
-                            "please use \"nullableIn\" predicate to handle nulls"
-            );
+                            "please use \"nullableIn\" predicate to handle nulls");
         }
         return value;
     }

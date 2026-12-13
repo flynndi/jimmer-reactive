@@ -1,7 +1,9 @@
 package io.github.flynndi.jimmer.reactive.spring.autoconfigure;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveSqlClientConfig;
+import java.time.Duration;
+import java.time.ZoneId;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.EnumType;
 import org.babyfish.jimmer.sql.event.TriggerType;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
@@ -10,9 +12,8 @@ import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
-import java.time.Duration;
-import java.time.ZoneId;
-import java.util.List;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveSqlClientConfig;
 
 /**
  * SQL options for the single ConnectionFactory selected by Spring Boot.
@@ -83,10 +84,12 @@ public record JimmerReactiveProperties(
         boolean inlineSqlVariables,
         List<String> executorContextPrefixes,
         TriggerType triggerType,
-        @DefaultValue TransactionCache transactionCache
-) implements ReactiveSqlClientConfig {
+        @DefaultValue TransactionCache transactionCache) implements ReactiveSqlClientConfig {
 
-    public enum Language { JAVA, KOTLIN }
+    public enum Language {
+        JAVA,
+        KOTLIN
+    }
 
     /**
      * @param enabled record transactional invalidations and manage delivery unless the application supplies an operator
@@ -94,8 +97,8 @@ public record JimmerReactiveProperties(
      * @param flushInterval delay between completed batches
      */
     public record TransactionCache(
-            boolean enabled, @DefaultValue("32") int batchSize, @DefaultValue("1s") Duration flushInterval
-    ) {}
+            boolean enabled, @DefaultValue("32") int batchSize, @DefaultValue("1s") Duration flushInterval) {
+    }
 
     public JimmerReactiveProperties {
         executorContextPrefixes = executorContextPrefixes == null ? List.of() : List.copyOf(executorContextPrefixes);
@@ -113,7 +116,8 @@ public record JimmerReactiveProperties(
     }
 
     private static void require(boolean condition, String message) {
-        if (!condition) throw new IllegalArgumentException("jimmer.reactive." + message);
+        if (!condition)
+            throw new IllegalArgumentException("jimmer.reactive." + message);
     }
 
     void configure(ReactiveJSqlClient.Builder builder) {

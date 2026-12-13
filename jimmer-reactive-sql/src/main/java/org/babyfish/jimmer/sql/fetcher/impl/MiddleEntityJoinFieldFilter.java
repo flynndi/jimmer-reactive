@@ -1,5 +1,8 @@
 package org.babyfish.jimmer.sql.fetcher.impl;
 
+import java.util.Collection;
+import java.util.List;
+
 import org.babyfish.jimmer.lang.OldChain;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
@@ -15,9 +18,6 @@ import org.babyfish.jimmer.sql.fetcher.FieldFilter;
 import org.babyfish.jimmer.sql.fetcher.FieldFilterArgs;
 import org.babyfish.jimmer.sql.fetcher.spi.FieldFilterArgsImplementor;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Collection;
-import java.util.List;
 
 class MiddleEntityJoinFieldFilter implements FieldFilter<Table<?>> {
 
@@ -85,7 +85,8 @@ class MiddleEntityJoinFieldFilter implements FieldFilter<Table<?>> {
         }
 
         @Override
-        public <SE, ST extends TableEx<SE>, TE, TT extends TableEx<TE>> MutableSubQuery createAssociationSubQuery(AssociationTable<SE, ST, TE, TT> table) {
+        public <SE, ST extends TableEx<SE>, TE, TT extends TableEx<TE>> MutableSubQuery createAssociationSubQuery(
+                AssociationTable<SE, ST, TE, TT> table) {
             return raw.createAssociationSubQuery(table);
         }
 
@@ -101,7 +102,7 @@ class MiddleEntityJoinFieldFilter implements FieldFilter<Table<?>> {
 
         @Override
         public AbstractMutableQueryImpl query() {
-            return ((FieldFilterArgsImplementor<?>)raw).query();
+            return ((FieldFilterArgsImplementor<?>) raw).query();
         }
     }
 }

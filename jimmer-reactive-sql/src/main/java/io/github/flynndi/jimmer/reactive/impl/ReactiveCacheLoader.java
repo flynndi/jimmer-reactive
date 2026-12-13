@@ -1,9 +1,14 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCache.Scope;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+
+import java.util.*;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.lang.Ref;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -14,25 +19,21 @@ import org.babyfish.jimmer.sql.filter.impl.FilterManager;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
-import java.util.*;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletionStage;
-import java.util.function.BooleanSupplier;
-import java.util.function.Function;
-import java.util.function.Supplier;
-
-import static java.util.concurrent.CompletableFuture.completedFuture;
+import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCache.Scope;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
 
 /** One cache region and filter scope for a single read. */
 record ReactiveCacheLoader(
         ReactiveCache<Object, Object> cache, Scope scope,
-        BooleanSupplier cancelled, Supplier<@Nullable Scope> currentScope
-) {
+        BooleanSupplier cancelled, Supplier<@Nullable Scope> currentScope) {
 
     static @Nullable Scope objectScope(ReactiveJSqlClientImplementor client, ImmutableType type) {
         var filters = client.getFilters();
         var ref = filters.getParameterMapRef(type);
-        if (ref == null) return null;
+        if (ref == null)
+            return null;
         return new Scope(client.getCaches().getDataSource(),
                 ref.getValue() != null ? ref.getValue() : Collections.emptySortedMap(),
                 FilterManager.cacheFilterTypes(filters.getFilter(type)));
@@ -45,34 +46,33 @@ record ReactiveCacheLoader(
     }
 
     static @Nullable ReactiveCacheLoader object(
-            ReactiveJSqlClientImplementor client, StatementExecution statements, ImmutableType type
-    ) {
+            ReactiveJSqlClientImplementor client, StatementExecution statements, ImmutableType type) {
         var caches = client.getCaches();
         var cache = caches.getObjectCache(type);
-        if (cache == null) return null;
+        if (cache == null)
+            return null;
         return create(caches, cache, type.getIdProp(), statements.cancelled(), () -> objectScope(client, type));
     }
 
     static @Nullable ReactiveCacheLoader property(
-            ReactiveJSqlClientImplementor client, StatementExecution statements, Field field
-    ) {
+            ReactiveJSqlClientImplementor client, StatementExecution statements, Field field) {
         return forField(client, statements.cancelled(), field, null);
     }
 
     static @Nullable ReactiveCacheLoader resolver(
-            ReactiveJSqlClientImplementor client, BooleanSupplier cancelled, Field field, ReactiveTransientResolver<?, ?> resolver
-    ) {
+            ReactiveJSqlClientImplementor client, BooleanSupplier cancelled, Field field,
+            ReactiveTransientResolver<?, ?> resolver) {
         return forField(client, cancelled, field, resolver);
     }
 
     private static @Nullable ReactiveCacheLoader forField(
             ReactiveJSqlClientImplementor client, BooleanSupplier cancelled, Field field,
-            @Nullable ReactiveTransientResolver<?, ?> resolver
-    ) {
+            @Nullable ReactiveTransientResolver<?, ?> resolver) {
         var prop = field.getProp();
         var caches = client.getCaches();
         var cache = caches.getPropertyCache(prop);
-        if (cache == null) return null;
+        if (cache == null)
+            return null;
         if (field.getFilter() != null || field.getLimit() != Integer.MAX_VALUE || field.getOffset() != 0) {
             return abandon(caches, prop, Reason.FIELD_FILTER_USED);
         }
@@ -80,14 +80,14 @@ record ReactiveCacheLoader(
     }
 
     private static @Nullable Scope fieldScope(
-            ReactiveJSqlClientImplementor client, ImmutableProp prop, @Nullable ReactiveTransientResolver<?, ?> resolver
-    ) {
+            ReactiveJSqlClientImplementor client, ImmutableProp prop, @Nullable ReactiveTransientResolver<?, ?> resolver) {
         var filters = client.getFilters();
         var owner = prop.getDeclaringType();
         var scope = new Parameters();
         if (!scope.add("owner.", filters.getParameterMapRef(owner), filters.getFilter(owner)) ||
                 (prop.getTargetType() != null && prop.getTargetType().isEntity() &&
-                        !scope.add("target.", filters.getTargetParameterMapRef(prop), filters.getTargetFilter(prop))) ||
+                        !scope.add("target.", filters.getTargetParameterMapRef(prop), filters.getTargetFilter(prop)))
+                ||
                 (resolver != null && !scope.add("resolver.", resolver.getParameterMapRef(), null))) {
             return null;
         }
@@ -99,19 +99,22 @@ record ReactiveCacheLoader(
         final List<String> types = new ArrayList<>();
 
         boolean add(String prefix, @Nullable Ref<SortedMap<String, Object>> ref, @Nullable Filter<?> filter) {
-            if (ref == null) return false;
-            if (ref.getValue() != null) ref.getValue().forEach((k, v) -> values.put(prefix + k, v));
-            for (String type : FilterManager.cacheFilterTypes(filter)) types.add(prefix + type);
+            if (ref == null)
+                return false;
+            if (ref.getValue() != null)
+                ref.getValue().forEach((k, v) -> values.put(prefix + k, v));
+            for (String type : FilterManager.cacheFilterTypes(filter))
+                types.add(prefix + type);
             return true;
         }
     }
 
     private static @Nullable ReactiveCacheLoader create(
             ReactiveCaches caches, ReactiveCache<Object, Object> cache, ImmutableProp prop, BooleanSupplier cancelled,
-            Supplier<@Nullable Scope> currentScope
-    ) {
+            Supplier<@Nullable Scope> currentScope) {
         var scope = currentScope.get();
-        if (scope == null) return abandon(caches, prop, Reason.CACHEABLE_FILTER_REQUIRED);
+        if (scope == null)
+            return abandon(caches, prop, Reason.CACHEABLE_FILTER_REQUIRED);
         if (!scope.parameters().isEmpty() && !cache.isParameterized()) {
             return abandon(caches, prop, Reason.PARAMETERIZED_CACHE_REQUIRED);
         }
@@ -120,20 +123,19 @@ record ReactiveCacheLoader(
 
     private static @Nullable ReactiveCacheLoader abandon(ReactiveCaches caches, ImmutableProp prop, Reason reason) {
         var callback = caches.getAbandonedCallback();
-        if (callback != null) callback.abandoned(prop, reason);
+        if (callback != null)
+            callback.abandoned(prop, reason);
         return null;
     }
 
     CompletionStage<Map<Object, Object>> load(
-            Collection<?> ids, Function<List<Object>, CompletionStage<Map<Object, Object>>> loader
-    ) {
+            Collection<?> ids, Function<List<Object>, CompletionStage<Map<Object, Object>>> loader) {
         return load(ids, loader, Function.identity());
     }
 
     CompletionStage<Map<Object, Object>> load(
             Collection<?> ids, Function<List<Object>, CompletionStage<Map<Object, Object>>> loader,
-            Function<Object, @Nullable Object> project
-    ) {
+            Function<Object, @Nullable Object> project) {
         checkCancelled();
         var keys = new LinkedHashSet<Object>(ids);
         return cache.getAll(scope, keys).thenCompose(snapshot -> {
@@ -151,7 +153,8 @@ record ReactiveCacheLoader(
                 }
                 result.put(key, projected);
             }
-            if (missing.isEmpty()) return completedFuture(result);
+            if (missing.isEmpty())
+                return completedFuture(result);
             checkCancelled();
             return loader.apply(missing).thenCompose(loaded -> {
                 checkCancelled();
@@ -178,6 +181,7 @@ record ReactiveCacheLoader(
     }
 
     private void checkCancelled() {
-        if (cancelled.getAsBoolean()) throw new CancellationException();
+        if (cancelled.getAsBoolean())
+            throw new CancellationException();
     }
 }

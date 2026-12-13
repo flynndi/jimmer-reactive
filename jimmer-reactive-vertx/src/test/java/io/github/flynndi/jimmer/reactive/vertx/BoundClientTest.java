@@ -1,19 +1,20 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.vertx.model.Book;
-import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
-import io.vertx.pgclient.spi.PgDriver;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.Book;
+import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
+import io.vertx.pgclient.spi.PgDriver;
 
 class BoundClientTest extends PostgresTestSupport {
 

@@ -1,7 +1,8 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
-import io.github.flynndi.jimmer.reactive.runtime.PostgresJsonDialect;
 import org.jspecify.annotations.Nullable;
+
+import io.github.flynndi.jimmer.reactive.runtime.PostgresJsonDialect;
 
 /** Keep JSON text detached from driver buffers until statement binding. */
 public class R2dbcPostgresDialect extends PostgresJsonDialect {

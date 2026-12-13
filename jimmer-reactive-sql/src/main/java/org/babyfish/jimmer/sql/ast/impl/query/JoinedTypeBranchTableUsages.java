@@ -1,16 +1,15 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
-import org.babyfish.jimmer.meta.ImmutableType;
-import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
-
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 
+import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
+
 final class JoinedTypeBranchTableUsages {
 
-    static final JoinedTypeBranchTableUsages EMPTY =
-            new JoinedTypeBranchTableUsages(Collections.emptyMap());
+    static final JoinedTypeBranchTableUsages EMPTY = new JoinedTypeBranchTableUsages(Collections.emptyMap());
 
     private final Map<TableImplementor<?>, Set<ImmutableType>> requiredStageTypes;
 

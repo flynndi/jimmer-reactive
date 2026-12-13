@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.model.type;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.Id;
 import org.babyfish.jimmer.sql.MappedSuperclass;
-
-import java.util.List;
 
 @MappedSuperclass
 public interface Annotated {

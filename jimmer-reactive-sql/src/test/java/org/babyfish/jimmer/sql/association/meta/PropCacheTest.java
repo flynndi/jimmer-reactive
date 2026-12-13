@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.association.meta;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.babyfish.jimmer.impl.util.PropCache;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -9,8 +11,6 @@ import org.babyfish.jimmer.sql.model.inheritance.NamedEntity;
 import org.babyfish.jimmer.sql.model.middle.Shop;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-
-import java.util.concurrent.atomic.AtomicInteger;
 
 public class PropCacheTest {
 
@@ -22,11 +22,9 @@ public class PropCacheTest {
             return new Object();
         });
         AssociationType bookAuthorsType = AssociationType.of(
-                ImmutableType.get(Book.class).getProp("authors")
-        );
+                ImmutableType.get(Book.class).getProp("authors"));
         AssociationType authorBooksType = AssociationType.of(
-                ImmutableType.get(Author.class).getProp("books")
-        );
+                ImmutableType.get(Author.class).getProp("books"));
         ImmutableType shopType = ImmutableType.get(Shop.class);
         AssociationType shopCustomersType = AssociationType.of(shopType.getProp("customers"));
         AssociationType shopVendorsType = AssociationType.of(shopType.getProp("vendors"));

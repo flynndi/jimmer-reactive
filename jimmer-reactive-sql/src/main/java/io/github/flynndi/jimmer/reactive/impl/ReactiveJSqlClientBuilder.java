@@ -1,14 +1,18 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
-import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
-import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
-import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.time.ZoneId;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.meta.EmbeddedLevel;
@@ -43,18 +47,15 @@ import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.time.ZoneId;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.function.Function;
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
+import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
 
 public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Builder {
 
@@ -62,7 +63,8 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     private DatabaseSchemaStrategy databaseSchemaStrategy = DatabaseSchemaStrategy.IMPLICIT;
     private DatabaseNamingStrategy databaseNamingStrategy = DefaultDatabaseNamingStrategy.UPPER_CASE;
     private MetaStringResolver metaStringResolver = MetaStringResolver.NO_OP;
-    private ReactiveTransientResolverProvider transientResolverProvider = new ReactiveTransientResolverProvider() {};
+    private ReactiveTransientResolverProvider transientResolverProvider = new ReactiveTransientResolverProvider() {
+    };
     private ZoneId zoneId;
     private TriggerType triggerType;
     private JsonCodec<?> binLogJsonCodec;
@@ -140,8 +142,9 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
 
     @Override
     public ReactiveJSqlClientBuilder setExecutorContextPrefixes(Collection<String> prefixes) {
-        executorContextPrefixes = prefixes == null ? List.of() : prefixes.stream()
-                .filter(prefix -> prefix != null && !prefix.isEmpty()).distinct().sorted().toList();
+        executorContextPrefixes = prefixes == null ? List.of()
+                : prefixes.stream()
+                        .filter(prefix -> prefix != null && !prefix.isEmpty()).distinct().sorted().toList();
         return this;
     }
 
@@ -232,7 +235,8 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     }
 
     @Override
-    public ReactiveJSqlClientBuilder setLogicalDeletedValueGeneratorProvider(ReactiveLogicalDeletedValueGeneratorProvider provider) {
+    public ReactiveJSqlClientBuilder setLogicalDeletedValueGeneratorProvider(
+            ReactiveLogicalDeletedValueGeneratorProvider provider) {
         logicalDeletedValueGeneratorProvider = Objects.requireNonNull(provider, "provider");
         return this;
     }
@@ -285,7 +289,8 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
 
     @Override
     public ReactiveJSqlClientBuilder setBinLogPropReader(Class<?> propType, BinLogPropReader reader) {
-        if (propType == void.class) throw new IllegalArgumentException("Cannot register a binlog reader for void");
+        if (propType == void.class)
+            throw new IllegalArgumentException("Cannot register a binlog reader for void");
         binLogTypeReaders.put(Objects.requireNonNull(propType, "propType"), Objects.requireNonNull(reader, "reader"));
         return this;
     }
@@ -583,7 +588,8 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     @Override
     public ReactiveJSqlClientBuilder addCustomizers(Collection<? extends ReactiveCustomizer> customizers) {
         for (var customizer : customizers) {
-            if (customizer != null) this.customizers.add(customizer);
+            if (customizer != null)
+                this.customizers.add(customizer);
         }
         return this;
     }
@@ -596,14 +602,16 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     @Override
     public ReactiveJSqlClientBuilder addInitializers(Collection<? extends ReactiveInitializer> initializers) {
         for (var initializer : initializers) {
-            if (initializer != null) this.initializers.add(initializer);
+            if (initializer != null)
+                this.initializers.add(initializer);
         }
         return this;
     }
 
     @Override
     public ReactiveJSqlClientBuilder addDraftPreProcessor(DraftPreProcessor<?> draftPreProcessor) {
-        if (draftPreProcessor != null) draftPreProcessors.add(draftPreProcessor);
+        if (draftPreProcessor != null)
+            draftPreProcessors.add(draftPreProcessor);
         return this;
     }
 
@@ -620,7 +628,8 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
 
     @Override
     public ReactiveJSqlClientBuilder addDraftInterceptor(DraftInterceptor<?, ?> draftInterceptor) {
-        if (draftInterceptor != null) draftInterceptors.add(draftInterceptor);
+        if (draftInterceptor != null)
+            draftInterceptors.add(draftInterceptor);
         return this;
     }
 
@@ -637,12 +646,14 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
 
     @Override
     public ReactiveJSqlClientBuilder addExceptionTranslator(ReactiveExceptionTranslator<?> exceptionTranslator) {
-        if (exceptionTranslator != null) exceptionTranslators.add(exceptionTranslator);
+        if (exceptionTranslator != null)
+            exceptionTranslators.add(exceptionTranslator);
         return this;
     }
 
     @Override
-    public ReactiveJSqlClientBuilder addExceptionTranslators(Collection<? extends ReactiveExceptionTranslator<?>> exceptionTranslators) {
+    public ReactiveJSqlClientBuilder addExceptionTranslators(
+            Collection<? extends ReactiveExceptionTranslator<?>> exceptionTranslators) {
         exceptionTranslators.forEach(this::addExceptionTranslator);
         return this;
     }
@@ -670,20 +681,16 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
                 typeProviders, propProviders, propScalarProviderFactory,
                 codec != null ? codec : new DeferredJsonCodec(),
                 serializedTypeJsonCodecMap, serializedPropJsonCodecMap,
-                defaultJsonProviderCreator, defaultEnumStrategy, dialect
-        );
+                defaultJsonProviderCreator, defaultEnumStrategy, dialect);
         var metadataStrategy = new MetadataStrategy(
                 databaseSchemaStrategy, databaseNamingStrategy, foreignKeyStrategy,
-                dialect, scalarProviders, metaStringResolver
-        );
+                dialect, scalarProviders, metaStringResolver);
         var filterManager = new FilterManager(
                 aopProxyProvider, new LogicalDeletedFilterProvider(logicalDeletedBehavior, Map.of(), Map.of(), ""),
-                List.copyOf(filters), disabledFilters
-        );
+                List.copyOf(filters), disabledFilters);
         var client = new ReactiveJSqlClientImpl(
                 dialect, entityManager, filterManager, new Options(this), manager, executor,
-                scalarProviders, metadataStrategy
-        );
+                scalarProviders, metadataStrategy);
         for (var initializer : initializers) {
             try {
                 initializer.initialize(client);
@@ -746,10 +753,11 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             transactionCacheOperator = builder.transactionCacheOperator;
             cacheFactory = builder.cacheFactory;
             cacheCallbacks = List.copyOf(builder.cacheCallbacks);
-            cacheDataSource = builder.cacheDataSource != null ? builder.cacheDataSource :
-                    transactionCacheOperator != null ? transactionCacheOperator.getDataSource() : "<default>";
+            cacheDataSource = builder.cacheDataSource != null ? builder.cacheDataSource
+                    : transactionCacheOperator != null ? transactionCacheOperator.getDataSource() : "<default>";
             if (transactionCacheOperator != null && !cacheDataSource.equals(transactionCacheOperator.getDataSource())) {
-                throw new IllegalArgumentException("The cache factory and transaction cache operator must use the same data source");
+                throw new IllegalArgumentException(
+                        "The cache factory and transaction cache operator must use the same data source");
             }
             defaultReferenceFetchType = builder.defaultReferenceFetchType;
             offsetOptimizingThreshold = builder.offsetOptimizingThreshold;
@@ -777,10 +785,10 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             maxCommandJoinCount = builder.maxCommandJoinCount;
             idOnlyTargetCheckingLevel = builder.idOnlyTargetCheckingLevel;
             aopProxyProvider = builder.aopProxyProvider;
-            draftPreProcessors = builder.draftPreProcessors.isEmpty() ? null :
-                    new DraftPreProcessorManager(builder.draftPreProcessors, aopProxyProvider);
-            draftInterceptors = builder.draftInterceptors.isEmpty() ? null :
-                    new DraftInterceptorManager(builder.draftInterceptors, aopProxyProvider);
+            draftPreProcessors = builder.draftPreProcessors.isEmpty() ? null
+                    : new DraftPreProcessorManager(builder.draftPreProcessors, aopProxyProvider);
+            draftInterceptors = builder.draftInterceptors.isEmpty() ? null
+                    : new DraftInterceptorManager(builder.draftInterceptors, aopProxyProvider);
             exceptionTranslator = ReactiveExceptionTranslator.of(builder.exceptionTranslators, aopProxyProvider);
             transientResolverProvider = builder.transientResolverProvider;
             targetTransferable = builder.targetTransferable;

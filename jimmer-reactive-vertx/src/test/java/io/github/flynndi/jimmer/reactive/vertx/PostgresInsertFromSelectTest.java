@@ -1,16 +1,6 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
-import io.vertx.pgclient.PgException;
-import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
-import org.babyfish.jimmer.sql.ast.tuple.Tuple3;
-import org.babyfish.jimmer.sql.model.steam.Game;
-import org.babyfish.jimmer.sql.model.steam.GameTable;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.Map;
@@ -18,7 +8,18 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
+import org.babyfish.jimmer.sql.ast.tuple.Tuple3;
+import org.babyfish.jimmer.sql.model.steam.Game;
+import org.babyfish.jimmer.sql.model.steam.GameTable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
+import io.vertx.pgclient.PgException;
 
 class PostgresInsertFromSelectTest extends PostgresSaveSupport {
 

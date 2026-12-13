@@ -1,5 +1,17 @@
 package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+import jakarta.enterprise.inject.Produces;
+import jakarta.inject.Singleton;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+
 import io.quarkus.arc.ActiveResult;
 import io.quarkus.arc.deployment.SyntheticBeanBuildItem;
 import io.quarkus.datasource.common.runtime.DataSourceUtil;
@@ -13,16 +25,6 @@ import io.quarkus.runtime.configuration.ConfigurationException;
 import io.quarkus.runtime.util.ExceptionUtil;
 import io.quarkus.test.QuarkusExtensionTest;
 import io.vertx.sqlclient.Pool;
-import jakarta.enterprise.inject.Produces;
-import jakarta.inject.Singleton;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class InvalidDataSourceConfigTest {
 
@@ -76,12 +78,20 @@ class InvalidDataSourceConfigTest {
     @Singleton
     static class Pools {
         @Produces
-        Pool defaults() { throw new AssertionError("Default pool created"); }
+        Pool defaults() {
+            throw new AssertionError("Default pool created");
+        }
 
-        @Produces @ReactiveDataSource("inventory")
-        Pool inventory() { throw new AssertionError("Inventory pool created"); }
+        @Produces
+        @ReactiveDataSource("inventory")
+        Pool inventory() {
+            throw new AssertionError("Inventory pool created");
+        }
 
-        @Produces @ReactiveDataSource("paused")
-        Pool paused() { throw new AssertionError("Paused pool created"); }
+        @Produces
+        @ReactiveDataSource("paused")
+        Pool paused() {
+            throw new AssertionError("Paused pool created");
+        }
     }
 }

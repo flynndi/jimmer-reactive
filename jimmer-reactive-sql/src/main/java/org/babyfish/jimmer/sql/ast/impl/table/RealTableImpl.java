@@ -1,6 +1,9 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.table;
 
+import java.util.*;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.InheritanceInfo;
@@ -30,9 +33,6 @@ import org.babyfish.jimmer.sql.runtime.TableUsedState;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.*;
-import java.util.function.Function;
-
 class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implements RealTable {
 
     private final Key key;
@@ -52,15 +52,13 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
         this(
                 new Key(null, false, null, null),
                 owner,
-                null
-        );
+                null);
     }
 
     private RealTableImpl(
             Key key,
             TableLikeImplementor<?> owner,
-            RealTableImpl parent
-    ) {
+            RealTableImpl parent) {
         this.key = key;
         this.owner = owner;
         this.parent = parent;
@@ -69,19 +67,17 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             this.joinType = baseTableImpl.getJoinType();
             if (owner.getWeakJoinHandle() != null) {
                 TableLikeImplementor<?> sourceImplementor = baseTableImpl.getParent();
-                TableLike<?> sourceLike = sourceImplementor instanceof BaseTableImplementor ?
-                        ((BaseTableImplementor) sourceImplementor).toSymbol() :
-                        TableUtils.disableJoin(
+                TableLike<?> sourceLike = sourceImplementor instanceof BaseTableImplementor
+                        ? ((BaseTableImplementor) sourceImplementor).toSymbol()
+                        : TableUtils.disableJoin(
                                 TableProxies.wrap((Table<?>) sourceImplementor),
                                 "For the weak join operation from a " +
                                         "regular table to a base table, the strong join " +
-                                        "is not allowed on the regular table side (source side)."
-                        );
+                                        "is not allowed on the regular table side (source side).");
                 joinPredicate = owner.getWeakJoinHandle().createPredicate(
                         sourceLike,
                         baseTableImpl.toSymbol(),
-                        owner.getStatement()
-                );
+                        owner.getStatement());
             } else {
                 joinPredicate = null;
             }
@@ -92,8 +88,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                 joinPredicate = owner.getWeakJoinHandle().createPredicate(
                         owner.getParent(),
                         owner,
-                        owner.getStatement()
-                );
+                        owner.getStatement());
             } else {
                 joinPredicate = null;
             }
@@ -136,15 +131,13 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
     public RealTableImpl child(
             JoinTypeMergeScope scope,
             TableImpl<?> owner,
-            @Nullable JoinType requiredJoinType
-    ) {
+            @Nullable JoinType requiredJoinType) {
         Key key = new Key(
                 scope,
                 owner.isInverse,
                 owner.joinProp,
                 owner.weakJoinHandle,
-                owner.isTreated() ? owner.immutableType : null
-        );
+                owner.isTreated() ? owner.immutableType : null);
         JoinType joinType = requiredJoinType != null ? requiredJoinType : owner.getJoinType();
         RealTableImpl child = (RealTableImpl) getValue(key);
         if (child != null) {
@@ -320,7 +313,8 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             } else {
                 builder
                         .from()
-                        .sql(tableImplementor.getImmutableType().getTableName(builder.getAstContext().getSqlClient().getMetadataStrategy()))
+                        .sql(tableImplementor.getImmutableType()
+                                .getTableName(builder.getAstContext().getSqlClient().getMetadataStrategy()))
                         .sql(" ")
                         .sqlAlias(this);
                 filterPredicate = null;
@@ -340,8 +334,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                             builder.alias(this),
                             builder.getAstContext().getSqlClient().getMetadataStrategy(),
                             queryRenderContext.getJoinedTypeBranchTableTypes(tableImplementor),
-                            joinedTypeQueryStageJoinType()
-                    );
+                            joinedTypeQueryStageJoinType());
                 }
             }
         }
@@ -350,8 +343,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
     private void renderJoinedTypeBranchRoot(
             SqlBuilder builder,
             TableImplementor<?> tableImplementor,
-            TableImplementor.RenderMode mode
-    ) {
+            TableImplementor.RenderMode mode) {
         if (mode != TableImplementor.RenderMode.NORMAL && mode != TableImplementor.RenderMode.FROM_ONLY) {
             throw new AssertionError("Internal bug: Illegal render mode for joined type branch root table");
         }
@@ -384,8 +376,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                 type.getTableName(strategy),
                 joinedTypeBranchAlias(builder),
                 type.getIdProp().getStorage(strategy),
-                TableImplementor.RenderMode.NORMAL
-        );
+                TableImplementor.RenderMode.NORMAL);
         renderJoinedTypeStageJoins(builder, tableImplementor, rootType, rootAlias, strategy);
     }
 
@@ -396,15 +387,13 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             String mainAlias,
             MetadataStrategy strategy,
             Set<ImmutableType> requiredStageTypes,
-            JoinType stageJoinType
-    ) {
+            JoinType stageJoinType) {
         if (requiredStageTypes.isEmpty()) {
             return;
         }
         List<ImmutableType> stageTypes = new ArrayList<>();
-        for (ImmutableType stageType = tableImplementor.getImmutableType();
-             stageType != null;
-             stageType = stageType.getPrimarySuperType()) {
+        for (ImmutableType stageType = tableImplementor.getImmutableType(); stageType != null; stageType = stageType
+                .getPrimarySuperType()) {
             if (stageType != mainType &&
                     stageType.isEntity() &&
                     requiredStageTypes.contains(stageType)) {
@@ -422,8 +411,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     stageType.getTableName(strategy),
                     TableImplementor.joinedTypeStageAlias(builder, tableImplementor, stageType),
                     stageType.getIdProp().getStorage(strategy),
-                    TableImplementor.RenderMode.NORMAL
-            );
+                    TableImplementor.RenderMode.NORMAL);
         }
     }
 
@@ -439,10 +427,9 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             TableImplementor<?> tableImplementor,
             ImmutableType rootType,
             String rootAlias,
-            MetadataStrategy strategy
-    ) {
-        Map<ImmutableType, String> stageAliasMap =
-                builder.getAstContext().getJoinedTypeBranchUpdateStageAliasMap(tableImplementor);
+            MetadataStrategy strategy) {
+        Map<ImmutableType, String> stageAliasMap = builder.getAstContext()
+                .getJoinedTypeBranchUpdateStageAliasMap(tableImplementor);
         if (stageAliasMap == null || stageAliasMap.isEmpty()) {
             return;
         }
@@ -461,16 +448,14 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     stageType.getTableName(strategy),
                     e.getValue(),
                     stageType.getIdProp().getStorage(strategy),
-                    TableImplementor.RenderMode.NORMAL
-            );
+                    TableImplementor.RenderMode.NORMAL);
         }
     }
 
     private void renderTreatedJoin(
             SqlBuilder builder,
             TableImplementor<?> tableImplementor,
-            TableImplementor.RenderMode mode
-    ) {
+            TableImplementor.RenderMode mode) {
         if (mode != TableImplementor.RenderMode.NORMAL &&
                 mode != TableImplementor.RenderMode.FROM_ONLY &&
                 mode != TableImplementor.RenderMode.WHERE_ONLY) {
@@ -492,8 +477,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     type.getTableName(strategy),
                     alias,
                     type.getIdProp().getStorage(strategy),
-                    mode
-            );
+                    mode);
             if (mode == TableImplementor.RenderMode.NORMAL || mode == TableImplementor.RenderMode.WHERE_ONLY) {
                 builder.sql(" and ");
                 renderTreatedDiscriminator(builder, inheritanceInfo, type);
@@ -509,8 +493,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                 rootType.getTableName(strategy),
                 alias,
                 rootType.getIdProp().getStorage(strategy),
-                mode
-        );
+                mode);
         if (mode == TableImplementor.RenderMode.NORMAL || mode == TableImplementor.RenderMode.WHERE_ONLY) {
             builder.sql(" and ");
             ((Ast) tableImplementor.discriminatorPredicate(type)).renderTo(builder);
@@ -520,18 +503,15 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
     private void renderTreatedDiscriminator(
             SqlBuilder builder,
             InheritanceInfo inheritanceInfo,
-            ImmutableType treatedType
-    ) {
+            ImmutableType treatedType) {
         ImmutableProp discriminatorProp = inheritanceInfo.getDiscriminatorProp();
         DiscriminatorPredicate.render(
                 builder,
                 inheritanceRootTable(inheritanceInfo),
                 ((SingleColumn) discriminatorProp.getStorage(
-                        builder.getAstContext().getSqlClient().getMetadataStrategy()
-                )).getName(),
+                        builder.getAstContext().getSqlClient().getMetadataStrategy())).getName(),
                 discriminatorProp,
-                DiscriminatorPredicate.values(inheritanceInfo, treatedType)
-        );
+                DiscriminatorPredicate.values(inheritanceInfo, treatedType));
     }
 
     private RealTable inheritanceRootTable(InheritanceInfo inheritanceInfo) {
@@ -549,8 +529,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                         rootType +
                         "\" for treated table \"" +
                         owner +
-                        "\""
-        );
+                        "\"");
     }
 
     private String joinedTypeBranchAlias(SqlBuilder builder) {
@@ -605,8 +584,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
     private static List<RealTable> baseTableChildTablesToRender(
             AstContext ctx,
             BaseTableImpl baseTable,
-            boolean cte
-    ) {
+            boolean cte) {
         if (cte) {
             return Collections.emptyList();
         }
@@ -675,13 +653,11 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                         immutableType.getTableName(strategy),
                         builder.alias(this),
                         immutableType.getIdProp().getStorage(strategy),
-                        mode
-                );
+                        mode);
                 renderMiddleTableFilters(
                         ((AssociationProp) joinProp).getDeclaringType().getMiddleTable(strategy),
                         builder.alias(parent),
-                        builder
-                );
+                        builder);
             }
             return;
         }
@@ -701,17 +677,14 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     middleTable.getTableName(),
                     builder.middleTableAlias(this),
                     middleTable.getColumnDefinition(),
-                    mode
-            );
+                    mode);
             renderMiddleTableFilters(
                     middleTable,
                     builder.middleTableAlias(this),
-                    builder
-            );
-            if (builder.getAstContext().getTableUsedState(this) == TableUsedState.USED && (
-                    mode == TableImplementor.RenderMode.NORMAL ||
-                            mode == TableImplementor.RenderMode.DEEPER_JOIN_ONLY)
-            ) {
+                    builder);
+            if (builder.getAstContext().getTableUsedState(this) == TableUsedState.USED
+                    && (mode == TableImplementor.RenderMode.NORMAL ||
+                            mode == TableImplementor.RenderMode.DEEPER_JOIN_ONLY)) {
                 renderJoinImpl(
                         builder,
                         joinType,
@@ -721,8 +694,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                         immutableType.getTableName(strategy),
                         builder.alias(this),
                         immutableType.getIdProp().getStorage(strategy),
-                        TableImplementor.RenderMode.NORMAL
-                );
+                        TableImplementor.RenderMode.NORMAL);
             }
         } else if (builder.getAstContext().getTableUsedState(this) == TableUsedState.USED) {
             renderJoinImpl(
@@ -734,8 +706,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     immutableType.getTableName(strategy),
                     builder.alias(this),
                     immutableType.getIdProp().getStorage(strategy),
-                    mode
-            );
+                    mode);
         }
     }
 
@@ -766,17 +737,14 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     middleTable.getTableName(),
                     builder.middleTableAlias(this),
                     middleTable.getTargetColumnDefinition(),
-                    mode
-            );
+                    mode);
             renderMiddleTableFilters(
                     middleTable,
                     builder.middleTableAlias(this),
-                    builder
-            );
-            if (builder.getAstContext().getTableUsedState(this) == TableUsedState.USED && (
-                    mode == TableImplementor.RenderMode.NORMAL ||
-                            mode == TableImplementor.RenderMode.DEEPER_JOIN_ONLY)
-            ) {
+                    builder);
+            if (builder.getAstContext().getTableUsedState(this) == TableUsedState.USED
+                    && (mode == TableImplementor.RenderMode.NORMAL ||
+                            mode == TableImplementor.RenderMode.DEEPER_JOIN_ONLY)) {
                 renderJoinImpl(
                         builder,
                         joinType,
@@ -786,8 +754,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                         immutableType.getTableName(strategy),
                         builder.alias(this),
                         immutableType.getIdProp().getStorage(strategy),
-                        TableImplementor.RenderMode.NORMAL
-                );
+                        TableImplementor.RenderMode.NORMAL);
             }
         } else if (isMappedIdBridgeJoin(builder)) {
             RealTableImpl bridge = parent;
@@ -801,8 +768,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     immutableType.getTableName(strategy),
                     builder.alias(this),
                     joinProp.getStorage(strategy),
-                    mode
-            );
+                    mode);
         } else { // One-to-many join cannot be optimized by "used"
             renderJoinImpl(
                     builder,
@@ -813,8 +779,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     immutableType.getTableName(strategy),
                     builder.alias(this),
                     joinProp.getStorage(strategy),
-                    mode
-            );
+                    mode);
         }
     }
 
@@ -831,8 +796,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
     private void renderJoinBySql(
             SqlBuilder builder,
             JoinTemplate joinTemplate,
-            TableImplementor.RenderMode mode
-    ) {
+            TableImplementor.RenderMode mode) {
         TableImpl<?> owner = (TableImpl<?>) this.owner;
         if (builder.getAstContext().getTableUsedState(this) != TableUsedState.NONE) {
             ImmutableType immutableType = owner.getImmutableType();
@@ -887,8 +851,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             String newTableName,
             String newAlias,
             ColumnDefinition newDefinition,
-            TableImplementor.RenderMode mode
-    ) {
+            TableImplementor.RenderMode mode) {
         if (mode != TableImplementor.RenderMode.NORMAL && joinType != JoinType.INNER) {
             throw new AssertionError("Internal bug: outer join cannot be accepted by abnormal render mode");
         }
@@ -923,9 +886,9 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             builder.enter(SqlBuilder.ScopeType.AND);
             for (int i = 0; i < size; i++) {
                 builder.separator();
-                BaseQueryRead read = readSupport != null ?
-                        readSupport.column(baseTableOwner, previousTable, previousDefinition.name(i), false) :
-                        null;
+                BaseQueryRead read = readSupport != null
+                        ? readSupport.column(baseTableOwner, previousTable, previousDefinition.name(i), false)
+                        : null;
                 if (read != null) {
                     renderBaseQueryRead(builder, read, 0);
                 } else {
@@ -947,8 +910,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
     private void renderMiddleTableFilters(
             MiddleTable middleTable,
             String middleAlias,
-            SqlBuilder builder
-    ) {
+            SqlBuilder builder) {
         TableImpl<?> owner = (TableImpl<?>) this.owner;
         ImmutableProp joinProp = owner.joinProp;
         LogicalDeletedInfo deletedInfo = middleTable.getLogicalDeletedInfo();
@@ -972,25 +934,20 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             ColumnDefinition optionalDefinition,
             boolean withPrefix,
             Function<Integer, String> asBlock,
-            boolean idViewAllowed
-    ) {
+            boolean idViewAllowed) {
         TableImpl<?> owner = (TableImpl<?>) this.owner;
         ImmutableProp joinProp = owner.joinProp;
         QueryRenderContext queryRenderContext = builder.getQueryRenderContext();
         BaseTableOwner baseTableOwner = owner.getBaseTableOwner();
-        BaseQueryReadSupport readSupport =
-                queryRenderContext != null &&
-                        queryRenderContext.getBaseQueryReadSupport().canReadSelection(
-                                baseTableOwner,
-                                this,
-                                prop,
-                                owner.joinProp,
-                                rawId,
-                                idViewAllowed,
-                                builder.sqlClient()
-                        ) ?
-                        queryRenderContext.getBaseQueryReadSupport() :
-                        null;
+        BaseQueryReadSupport readSupport = queryRenderContext != null &&
+                queryRenderContext.getBaseQueryReadSupport().canReadSelection(
+                        baseTableOwner,
+                        this,
+                        prop,
+                        owner.joinProp,
+                        rawId,
+                        idViewAllowed,
+                        builder.sqlClient()) ? queryRenderContext.getBaseQueryReadSupport() : null;
         boolean rawIdSelection = prop.isId() &&
                 joinProp != null &&
                 !(joinProp.getSqlTemplate() instanceof JoinTemplate) &&
@@ -1006,8 +963,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     optionalDefinition,
                     withPrefix,
                     asBlock,
-                    strategy
-            );
+                    strategy);
             return;
         }
         if (rawIdSelection) {
@@ -1025,20 +981,17 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                         builder.definition(
                                 middleAlias,
                                 middleTable.getColumnDefinition(),
-                                asBlock
-                        );
+                                asBlock);
                     } else {
                         builder.definition(
                                 middleAlias,
                                 middleTable.getTargetColumnDefinition(),
-                                asBlock
-                        );
+                                asBlock);
                     }
                 } else {
                     ColumnDefinition fullDefinition = prop.getStorage(strategy);
-                    ColumnDefinition parentDefinition = isInverse ?
-                            middleTable.getColumnDefinition() :
-                            middleTable.getTargetColumnDefinition();
+                    ColumnDefinition parentDefinition = isInverse ? middleTable.getColumnDefinition()
+                            : middleTable.getTargetColumnDefinition();
                     int size = optionalDefinition.size();
                     for (int i = 0; i < size; i++) {
                         if (i != 0) {
@@ -1058,17 +1011,16 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                 return;
             }
             if (!isInverse) {
-                String branchSourceAlias = parent != null && parent.owner instanceof TableImplementor<?> ?
-                        TableImplementor.joinedTypeBranchForeignKeyAlias(
-                                builder, (TableImplementor<?>) parent.owner, joinProp) :
-                        null;
+                String branchSourceAlias = parent != null && parent.owner instanceof TableImplementor<?>
+                        ? TableImplementor.joinedTypeBranchForeignKeyAlias(
+                                builder, (TableImplementor<?>) parent.owner, joinProp)
+                        : null;
                 if (optionalDefinition == null) {
                     if (branchSourceAlias != null) {
                         builder.definition(
                                 withPrefix ? branchSourceAlias : null,
                                 joinProp.getStorage(strategy),
-                                asBlock
-                        );
+                                asBlock);
                     } else {
                         renderDefinition(
                                 builder,
@@ -1078,8 +1030,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                                 withPrefix,
                                 asBlock,
                                 readSupport,
-                                baseTableOwner
-                        );
+                                baseTableOwner);
                     }
                 } else {
                     ColumnDefinition fullDefinition = prop.getStorage(strategy);
@@ -1104,8 +1055,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                                     true,
                                     withPrefix,
                                     readSupport,
-                                    baseTableOwner
-                            );
+                                    baseTableOwner);
                         }
                         if (asBlock != null) {
                             builder.sql(" ").sql(asBlock.apply(i));
@@ -1122,9 +1072,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                 builder.sql(" ").sql(asBlock.apply(0));
             }
         } else {
-            ColumnDefinition definition = optionalDefinition != null ?
-                    optionalDefinition :
-                    prop.getStorage(strategy);
+            ColumnDefinition definition = optionalDefinition != null ? optionalDefinition : prop.getStorage(strategy);
             renderDefinition(
                     builder,
                     this,
@@ -1133,8 +1081,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     withPrefix,
                     asBlock,
                     readSupport,
-                    baseTableOwner
-            );
+                    baseTableOwner);
         }
     }
 
@@ -1144,14 +1091,11 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             ColumnDefinition optionalDefinition,
             boolean withPrefix,
             Function<Integer, String> asBlock,
-            MetadataStrategy strategy
-    ) {
+            MetadataStrategy strategy) {
         TableImpl<?> owner = (TableImpl<?>) this.owner;
         boolean rootProp = owner.isRootTableProp(prop);
         ImmutableType mainType = owner.joinedTypeMainTableType();
-        ImmutableType stageType = mainType != null ?
-                owner.joinedTypeTableType(prop) :
-                null;
+        ImmutableType stageType = mainType != null ? owner.joinedTypeTableType(prop) : null;
         boolean mainProp = stageType == mainType;
         SqlTemplate template = prop.getSqlTemplate();
         boolean updateTarget = builder.getAstContext().isJoinedTypeBranchUpdateTarget(owner);
@@ -1159,8 +1103,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
         if (updateTarget && !owner.isTreated()) {
             if (rootProp && updateRootAlias == null) {
                 throw new AssertionError(
-                        "Internal bug: Root alias is not prepared for joined type branch update"
-                );
+                        "Internal bug: Root alias is not prepared for joined type branch update");
             }
             renderJoinedTypeBranchUpdateSelection(
                     prop,
@@ -1170,8 +1113,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     asBlock,
                     strategy,
                     rootProp,
-                    updateRootAlias
-            );
+                    updateRootAlias);
             return;
         }
         if (owner.isTreated()) {
@@ -1191,23 +1133,19 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     withPrefix,
                     asBlock,
                     null,
-                    null
-            );
+                    null);
             return;
         }
         if (template instanceof FormulaTemplate) {
-            String alias = mainProp ?
-                    builder.assertSimple().alias(this) :
-                    TableImplementor.joinedTypeStageAlias(builder.assertSimple(), owner, stageType);
+            String alias = mainProp ? builder.assertSimple().alias(this)
+                    : TableImplementor.joinedTypeStageAlias(builder.assertSimple(), owner, stageType);
             builder.sql(((FormulaTemplate) template).toSql(alias));
             if (asBlock != null) {
                 builder.sql(" ").sql(asBlock.apply(0));
             }
             return;
         }
-        ColumnDefinition definition = optionalDefinition != null ?
-                optionalDefinition :
-                prop.getStorage(strategy);
+        ColumnDefinition definition = optionalDefinition != null ? optionalDefinition : prop.getStorage(strategy);
         if (mainProp) {
             renderDefinition(
                     builder,
@@ -1217,16 +1155,14 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     withPrefix,
                     asBlock,
                     null,
-                    null
-            );
+                    null);
         } else {
             renderJoinedTypeBranchDefinition(
                     builder,
                     TableImplementor.joinedTypeStageAlias(builder.assertSimple(), owner, stageType),
                     definition,
                     withPrefix,
-                    asBlock
-            );
+                    asBlock);
         }
     }
 
@@ -1238,8 +1174,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             Function<Integer, String> asBlock,
             MetadataStrategy strategy,
             boolean rootProp,
-            String rootAlias
-    ) {
+            String rootAlias) {
         SqlTemplate template = prop.getSqlTemplate();
         String alias = rootProp ? rootAlias : builder.assertSimple().alias(this);
         if (template instanceof FormulaTemplate) {
@@ -1249,9 +1184,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             }
             return;
         }
-        ColumnDefinition definition = optionalDefinition != null ?
-                optionalDefinition :
-                prop.getStorage(strategy);
+        ColumnDefinition definition = optionalDefinition != null ? optionalDefinition : prop.getStorage(strategy);
         renderDefinition(builder, alias, definition, withPrefix, asBlock);
     }
 
@@ -1260,8 +1193,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             String alias,
             ColumnDefinition definition,
             boolean withPrefix,
-            Function<Integer, String> asBlock
-    ) {
+            Function<Integer, String> asBlock) {
         int size = definition.size();
         for (int i = 0; i < size; i++) {
             if (i != 0) {
@@ -1282,8 +1214,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             String alias,
             ColumnDefinition definition,
             boolean withPrefix,
-            Function<Integer, String> asBlock
-    ) {
+            Function<Integer, String> asBlock) {
         int size = definition.size();
         for (int i = 0; i < size; i++) {
             if (i != 0) {
@@ -1305,8 +1236,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             String columnName,
             boolean foreignKeyInBaseQuery,
             BaseQueryReadSupport readSupport,
-            BaseTableOwner baseTableOwner
-    ) {
+            BaseTableOwner baseTableOwner) {
         renderColumn(builder, this, columnName, foreignKeyInBaseQuery, true, readSupport, baseTableOwner);
     }
 
@@ -1316,8 +1246,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             ColumnDefinition definition,
             boolean foreignKeyInBaseQuery,
             BaseQueryReadSupport readSupport,
-            BaseTableOwner baseTableOwner
-    ) {
+            BaseTableOwner baseTableOwner) {
         renderDefinition(builder, this, definition, foreignKeyInBaseQuery, true, null, readSupport, baseTableOwner);
     }
 
@@ -1329,8 +1258,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             boolean withPrefix,
             Function<Integer, String> asBlock,
             BaseQueryReadSupport readSupport,
-            BaseTableOwner baseTableOwner
-    ) {
+            BaseTableOwner baseTableOwner) {
         int size = definition.size();
         for (int i = 0; i < size; i++) {
             if (i != 0) {
@@ -1343,8 +1271,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     foreignKeyInBaseQuery,
                     withPrefix,
                     readSupport,
-                    baseTableOwner
-            );
+                    baseTableOwner);
             if (asBlock != null) {
                 builder.sql(" ").sql(asBlock.apply(i));
             }
@@ -1358,8 +1285,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
             boolean foreignKeyInBaseQuery,
             boolean withPrefix,
             BaseQueryReadSupport readSupport,
-            BaseTableOwner baseTableOwner
-    ) {
+            BaseTableOwner baseTableOwner) {
         ColumnMapping mapping = mappedIdParentColumn(builder, table, columnName);
         if (mapping != null) {
             renderColumn(
@@ -1369,13 +1295,12 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     foreignKeyInBaseQuery,
                     withPrefix,
                     readSupport,
-                    baseTableOwner
-            );
+                    baseTableOwner);
             return;
         }
-        BaseQueryRead read = withPrefix && readSupport != null ?
-                readSupport.column(baseTableOwner, table, columnName, foreignKeyInBaseQuery) :
-                null;
+        BaseQueryRead read = withPrefix && readSupport != null
+                ? readSupport.column(baseTableOwner, table, columnName, foreignKeyInBaseQuery)
+                : null;
         if (read != null) {
             renderBaseQueryRead(builder, read, 0);
         } else {
@@ -1397,8 +1322,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
     private ColumnMapping mappedIdParentColumn(
             AbstractSqlBuilder<?> builder,
             RealTableImpl table,
-            String columnName
-    ) {
+            String columnName) {
         if (table == null ||
                 table.parent == null ||
                 builder.getAstContext().getTableUsedState(table) == TableUsedState.USED ||

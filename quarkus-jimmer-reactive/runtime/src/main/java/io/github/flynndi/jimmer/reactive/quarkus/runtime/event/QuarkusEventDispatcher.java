@@ -1,20 +1,23 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime.event;
 
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.SqlClientBeans;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
-import io.quarkus.runtime.types.ParameterizedTypeImpl;
+import java.util.List;
+
 import jakarta.enterprise.event.Event;
+
 import org.babyfish.jimmer.sql.event.AssociationEvent;
 import org.babyfish.jimmer.sql.event.EntityEvent;
 import org.babyfish.jimmer.sql.event.TriggerType;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
-import java.util.List;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.SqlClientBeans;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
+import io.quarkus.runtime.types.ParameterizedTypeImpl;
 
 /** Bridges Jimmer triggers to synchronous CDI observers for one managed data source. */
 public final class QuarkusEventDispatcher {
 
-    private QuarkusEventDispatcher() {}
+    private QuarkusEventDispatcher() {
+    }
 
     @SuppressWarnings("deprecation")
     public static ReactiveInitializer initializer(SqlClientBeans beans) {
@@ -24,13 +27,16 @@ public final class QuarkusEventDispatcher {
                     : List.of(client.getTriggers());
             var entities = ((ReactiveJSqlClientImplementor) client).getEntityManager();
             for (var type : entities.getAllTypes(null)) {
-                if (!type.isEntity()) continue;
+                if (!type.isEntity())
+                    continue;
                 // A concrete payload preserves both EntityEvent<Book> and wildcard observer delivery.
-                Event<EntityEvent<?>> publisher = beans.event(new ParameterizedTypeImpl(EntityEvent.class, type.getJavaClass()));
+                Event<EntityEvent<?>> publisher = beans
+                        .event(new ParameterizedTypeImpl(EntityEvent.class, type.getJavaClass()));
                 if (publisher != null) {
                     sources.forEach(source -> source.addEntityListener(type, event -> {
                         // Jimmer notifies base types too. Publish once with the concrete CDI payload.
-                        if (event.getImmutableType() == type) publisher.fire(event);
+                        if (event.getImmutableType() == type)
+                            publisher.fire(event);
                     }));
                 }
             }

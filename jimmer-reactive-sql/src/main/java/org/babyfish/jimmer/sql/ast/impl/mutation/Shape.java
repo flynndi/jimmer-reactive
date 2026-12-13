@@ -1,6 +1,9 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.mutation;
 
+import java.util.*;
+import java.util.function.Predicate;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.KeyMatcher;
@@ -12,9 +15,6 @@ import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jetbrains.annotations.NotNull;
 import org.jspecify.annotations.Nullable;
 
-import java.util.*;
-import java.util.function.Predicate;
-
 public final class Shape {
 
     private final ImmutableType type;
@@ -22,7 +22,7 @@ public final class Shape {
     private final List<PropertyGetter> getters;
 
     private final int hash;
-    
+
     private Map<ImmutableProp, List<PropertyGetter>> getterMap;
 
     private Set<PropertyGetter> getterSet;
@@ -45,20 +45,17 @@ public final class Shape {
             ReactiveJSqlClientImplementor sqlClient,
             ImmutableType type,
             ImmutableSpi spi,
-            Predicate<ImmutableProp> propFilter
-    ) {
+            Predicate<ImmutableProp> propFilter) {
         return new Shape(
                 type,
-                PropertyGetter.entityGetters(sqlClient, type, spi, withoutMappedIdProps(type, propFilter))
-        );
+                PropertyGetter.entityGetters(sqlClient, type, spi, withoutMappedIdProps(type, propFilter)));
     }
 
     public static Shape fullOf(ReactiveJSqlClientImplementor sqlClient, Class<?> type) {
         ImmutableType immutableType = ImmutableType.get(type);
         return new Shape(
                 immutableType,
-                PropertyGetter.entityGetters(sqlClient, immutableType, null, withoutMappedIdProps(immutableType, null))
-        );
+                PropertyGetter.entityGetters(sqlClient, immutableType, null, withoutMappedIdProps(immutableType, null)));
     }
 
     Shape withId(ReactiveJSqlClientImplementor sqlClient) {
@@ -146,7 +143,8 @@ public final class Shape {
     /** Resolve the discriminator on the full shape, including when a new draft omits it. */
     public @Nullable PropertyGetter getSingleTableDiscriminator(ImmutableSpi entity) {
         var info = type.getInheritanceInfo();
-        if (info == null) return null;
+        if (info == null)
+            return null;
         if (info.getStrategy() != InheritanceType.SINGLE_TABLE || !type.isInstantiable()) {
             throw new UnsupportedOperationException("Expected a concrete single-table type for " + type);
         }
@@ -244,8 +242,7 @@ public final class Shape {
 
     private static Predicate<ImmutableProp> withoutMappedIdProps(
             ImmutableType type,
-            Predicate<ImmutableProp> propFilter
-    ) {
+            Predicate<ImmutableProp> propFilter) {
         List<MappedId> mappedIds = type.getMappedIds();
         if (mappedIds.isEmpty()) {
             return propFilter;

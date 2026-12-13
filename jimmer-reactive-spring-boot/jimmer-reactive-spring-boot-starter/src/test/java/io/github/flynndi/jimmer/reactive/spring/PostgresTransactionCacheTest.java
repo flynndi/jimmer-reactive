@@ -1,11 +1,14 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
-import io.github.flynndi.jimmer.reactive.spring.cache.ReactorCacheFlusher;
-import io.github.flynndi.jimmer.reactive.testing.TestCache;
+import static io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator.TABLE_NAME;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.event.EntityEvent;
 import org.babyfish.jimmer.sql.model.SysUser;
@@ -17,16 +20,14 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.r2dbc.connection.R2dbcTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.event.TransactionalEventListener;
+
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.spring.cache.ReactorCacheFlusher;
+import io.github.flynndi.jimmer.reactive.testing.TestCache;
 import reactor.core.publisher.Mono;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
-
-import static io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator.TABLE_NAME;
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresTransactionCacheTest extends PostgresTestSupport {
 
@@ -47,7 +48,10 @@ class PostgresTransactionCacheTest extends PostgresTestSupport {
             ctx.registerBean(EntityManager.class, () -> new EntityManager(SysUser.class));
             ctx.registerBean(R2dbcTransactionManager.class, () -> new R2dbcTransactionManager(factory));
             ctx.registerBean(ReactiveCacheFactory.class, () -> new ReactiveCacheFactory() {
-                @Override public ReactiveCache<?, ?> createObjectCache(ImmutableType type) { return cache; }
+                @Override
+                public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
+                    return cache;
+                }
             });
             setup.accept(ctx);
         }, "transaction-cache.enabled", "true", "transaction-cache.batch-size", "1",
@@ -112,8 +116,8 @@ class PostgresTransactionCacheTest extends PostgresTestSupport {
             var xid = db.sql("select pg_current_xact_id()::text").mapValue(String.class).one();
             try {
                 // Cancel only the waiter, while the independent delivery still holds its transaction open.
-                var pair = await(tx.transactional(xid.zipWhen(before ->
-                        flush.takeUntilOther(Mono.fromFuture(delivering)).then(xid))));
+                var pair = await(
+                        tx.transactional(xid.zipWhen(before -> flush.takeUntilOther(Mono.fromFuture(delivering)).then(xid))));
                 assertEquals(pair.getT1(), pair.getT2());
             } finally {
                 release.complete(null);
@@ -125,9 +129,9 @@ class PostgresTransactionCacheTest extends PostgresTestSupport {
     void failedDeliveryLeavesFullMarkersForRetryInConfiguredBatches() {
         var attempts = new AtomicInteger();
         var unavailable = new IllegalStateException("sink unavailable");
-        try (var ctx = context(c -> c.registerBean(ReactiveCacheInvalidator.class, () -> () ->
-                attempts.incrementAndGet() == 1 ? CompletableFuture.failedFuture(unavailable) :
-                        CompletableFuture.completedFuture(null)))) {
+        try (var ctx = context(c -> c.registerBean(ReactiveCacheInvalidator.class,
+                () -> () -> attempts.incrementAndGet() == 1 ? CompletableFuture.failedFuture(unavailable)
+                        : CompletableFuture.completedFuture(null)))) {
             var sql = ctx.getBean(ReactorJSqlClient.class);
             var flush = ctx.getBean(ReactorCacheFlusher.class).flush();
             await(tx.transactional(sql.save(user(1)).then(sql.save(user(2)))));

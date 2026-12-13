@@ -1,21 +1,21 @@
 package org.babyfish.jimmer.sql.cache.spi;
 
-import org.babyfish.jimmer.sql.cache.PropCacheInvalidator;
-import org.babyfish.jimmer.sql.filter.impl.FilterWrapper;
-import org.babyfish.jimmer.sql.di.AopProxyProvider;
-
 import java.lang.reflect.Method;
 import java.util.Collection;
 
+import org.babyfish.jimmer.sql.cache.PropCacheInvalidator;
+import org.babyfish.jimmer.sql.di.AopProxyProvider;
+import org.babyfish.jimmer.sql.filter.impl.FilterWrapper;
+
 public class PropCacheInvalidators {
 
-    public PropCacheInvalidators() {}
+    public PropCacheInvalidators() {
+    }
 
     public static boolean isGetAffectedSourceIdsOverridden(
             Object o,
             Class<?> eventType,
-            AopProxyProvider aopProxyProvider
-    ) {
+            AopProxyProvider aopProxyProvider) {
         if (o instanceof Collection<?>) {
             return isGetAffectedSourceIdsOverridden((Collection<?>) o, eventType, aopProxyProvider);
         }
@@ -25,8 +25,7 @@ public class PropCacheInvalidators {
     public static boolean isGetAffectedSourceIdsOverridden(
             Collection<?> objects,
             Class<?> entityType,
-            AopProxyProvider aopProxyProvider
-    ) {
+            AopProxyProvider aopProxyProvider) {
         for (Object o : objects) {
             if (isGetAffectedSourceIdsOverridden0(o, entityType, aopProxyProvider)) {
                 return true;
@@ -38,8 +37,7 @@ public class PropCacheInvalidators {
     private static boolean isGetAffectedSourceIdsOverridden0(
             Object o,
             Class<?> eventType,
-            AopProxyProvider aopProxyProvider
-    ) {
+            AopProxyProvider aopProxyProvider) {
         o = FilterWrapper.unwrap(o);
         if (!(o instanceof PropCacheInvalidator)) {
             return false;

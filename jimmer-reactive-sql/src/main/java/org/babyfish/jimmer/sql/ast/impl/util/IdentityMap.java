@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.ast.impl.util;
 
-import org.jetbrains.annotations.NotNull;
-
 import java.util.*;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
+
+import org.jetbrains.annotations.NotNull;
 
 public final class IdentityMap<K, V> extends ImNode<K, V> implements Iterable<V> {
 

@@ -28,8 +28,7 @@ public class MiddleRow<S, T> {
             return null;
         }
         if (newRow.sourceId != null && newRow.targetId != null && newRow.deleted != null &&
-                (oldRow.filteredValue == null || newRow.filteredValue != null)
-        ) {
+                (oldRow.filteredValue == null || newRow.filteredValue != null)) {
             return newRow;
         }
         S sourceId = newRow.sourceId;
@@ -48,8 +47,7 @@ public class MiddleRow<S, T> {
                 sourceId,
                 targetId,
                 newRow.deleted != null ? newRow.deleted : oldRow.deleted,
-                newRow.filteredValue != null ? newRow.filteredValue : oldRow.filteredValue
-        );
+                newRow.filteredValue != null ? newRow.filteredValue : oldRow.filteredValue);
     }
 
     @Override

@@ -1,5 +1,8 @@
 package org.babyfish.jimmer.sql.ast.impl.mutation;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
@@ -11,9 +14,6 @@ import org.babyfish.jimmer.sql.meta.impl.IdentityIdGenerator;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-
 /** One PostgreSQL identity insert. A pending parent key must be bound before execution. */
 public final class InsertPlan {
 
@@ -23,7 +23,8 @@ public final class InsertPlan {
     private final List<Integer> variablePositions;
     private final int pendingIndex;
 
-    private InsertPlan(ImmutableProp idProp, String sql, List<Object> variables, List<Integer> variablePositions, int pendingIndex) {
+    private InsertPlan(ImmutableProp idProp, String sql, List<Object> variables, List<Integer> variablePositions,
+            int pendingIndex) {
         this.idProp = idProp;
         this.sql = sql;
         this.variables = List.copyOf(variables);
@@ -35,12 +36,13 @@ public final class InsertPlan {
         return prepare(client, entity, null);
     }
 
-    public static InsertPlan prepare(ReactiveJSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending) {
+    public static InsertPlan prepare(ReactiveJSqlClientImplementor client, ImmutableSpi entity,
+            @Nullable ImmutableProp pending) {
         return prepare(client, entity, pending, List.of());
     }
 
     public static InsertPlan prepare(ReactiveJSqlClientImplementor client, ImmutableSpi entity,
-                                     @Nullable ImmutableProp pending, List<PropertyGetter> returning) {
+            @Nullable ImmutableProp pending, List<PropertyGetter> returning) {
         var input = GeneratedIds.forInsert(client, entity);
         // An interceptor may already have received the generated ID.
         var generated = client.getGeneratorContext().getIdGenerator(entity.__type()) instanceof UserIdGenerator<?>;
@@ -54,14 +56,15 @@ public final class InsertPlan {
         return InsertColumns.of(client, full, entity, null, true).shape();
     }
 
-    public record Template(String sql, List<Integer> variablePositions, BatchSqlBuilder.VariableMapper mapper) {}
+    public record Template(String sql, List<Integer> variablePositions, BatchSqlBuilder.VariableMapper mapper) {
+    }
 
     public static Template batchTemplate(ReactiveJSqlClientImplementor client, Shape shape, List<PropertyGetter> returning) {
         return template(client, shape, null, returning);
     }
 
     private static Template template(ReactiveJSqlClientImplementor client, Shape shape, @Nullable ImmutableProp pending,
-                                     List<PropertyGetter> returning) {
+            List<PropertyGetter> returning) {
         var strategy = client.getMetadataStrategy();
         var type = shape.getType();
         var builder = BatchSqlBuilder.withVariablePositions(client);
@@ -98,8 +101,9 @@ public final class InsertPlan {
 
             @Override
             public Dialect.InsertReturningContext appendReturning(String prefix) {
-                builder.sql(prefix).sql(type.getIdProp().<SingleColumn>getStorage(strategy).getName());
-                for (var getter : returning) builder.sql(", ").sql(prefix).sql(getter);
+                builder.sql(prefix).sql(type.getIdProp().<SingleColumn> getStorage(strategy).getName());
+                for (var getter : returning)
+                    builder.sql(", ").sql(prefix).sql(getter);
                 return this;
             }
         });

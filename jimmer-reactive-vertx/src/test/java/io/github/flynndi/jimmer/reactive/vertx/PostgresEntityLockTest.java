@@ -1,20 +1,21 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreFetcher;
-import io.vertx.sqlclient.Tuple;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreFetcher;
+import io.vertx.sqlclient.Tuple;
 
 class PostgresEntityLockTest extends PostgresSaveSupport {
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
+    @ValueSource(booleans = { false, true })
     void onlyRequestedIdsStayLockedUntilTheTransactionEnds(boolean multiple) throws Exception {
         await(observer.query("insert into store(name) values ('first'), ('second'), ('ordinary')").execute());
         var writer = await(pool.getConnection());
@@ -23,9 +24,8 @@ class PostgresEntityLockTest extends PostgresSaveSupport {
             var ordinary = await(client(false).withConnection(new VertxReactiveConnection(observer), bound -> {
                 var entities = bound.getEntities();
                 var locked = entities.forUpdate();
-                var targets = multiple ?
-                        locked.findByIds(StoreFetcher.$.name(), List.of(101L, 102L)) :
-                        locked.findById(Store.class, 101L).thenApply(List::of);
+                var targets = multiple ? locked.findByIds(StoreFetcher.$.name(), List.of(101L, 102L))
+                        : locked.findById(Store.class, 101L).thenApply(List::of);
                 return targets.thenCompose(rows -> {
                     assertEquals(multiple ? List.of(101L, 102L) : List.of(101L),
                             rows.stream().map(Store::id).sorted().toList());
@@ -51,8 +51,10 @@ class PostgresEntityLockTest extends PostgresSaveSupport {
             assertEquals("changed", await(observer.query("select name from store where id = 101")
                     .execute()).iterator().next().getString(0));
         } finally {
-            if (observer.transaction() != null) await(observer.transaction().rollback());
-            if (writer.transaction() != null) await(writer.transaction().rollback());
+            if (observer.transaction() != null)
+                await(observer.transaction().rollback());
+            if (writer.transaction() != null)
+                await(writer.transaction().rollback());
             await(writer.close());
         }
     }

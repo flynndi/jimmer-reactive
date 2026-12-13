@@ -18,16 +18,17 @@ import org.junit.jupiter.api.Test
 @TestProfile(KotlinClientRegistrationTest.NamedOnly::class)
 class KotlinClientRegistrationTest {
     class NamedOnly : QuarkusTestProfile {
-        override fun getConfigOverrides() = mapOf(
-            "quarkus.datasource.reactive" to "false",
-            "quarkus.datasource.devservices.enabled" to "false",
-            "quarkus.datasource.\"paused\".db-kind" to "postgresql",
-            "quarkus.datasource.\"paused\".reactive.url" to "\${quarkus.datasource.\"inventory\".reactive.url}",
-            "quarkus.jimmer-reactive.\"paused\".active" to "false",
-            "quarkus.datasource.\"offline\".db-kind" to "postgresql",
-            "quarkus.datasource.\"offline\".devservices.enabled" to "false",
-            "quarkus.datasource.\"offline\".active" to "false"
-        )
+        override fun getConfigOverrides() =
+            mapOf(
+                "quarkus.datasource.reactive" to "false",
+                "quarkus.datasource.devservices.enabled" to "false",
+                "quarkus.datasource.\"paused\".db-kind" to "postgresql",
+                "quarkus.datasource.\"paused\".reactive.url" to "\${quarkus.datasource.\"inventory\".reactive.url}",
+                "quarkus.jimmer-reactive.\"paused\".active" to "false",
+                "quarkus.datasource.\"offline\".db-kind" to "postgresql",
+                "quarkus.datasource.\"offline\".devservices.enabled" to "false",
+                "quarkus.datasource.\"offline\".active" to "false",
+            )
     }
 
     @Inject lateinit var defaultClient: Instance<MutinyKSqlClient>

@@ -1,10 +1,21 @@
 // Jimmer Reactive: Adapt Jimmer base queries and insert-select factories to the reactive client.
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionStage;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.impl.util.PropCache;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -27,9 +38,9 @@ import org.babyfish.jimmer.sql.ast.impl.query.MutableSubQueryImpl;
 import org.babyfish.jimmer.sql.ast.impl.table.JWeakJoinLambdaFactory;
 import org.babyfish.jimmer.sql.ast.impl.table.WeakJoinHandle;
 import org.babyfish.jimmer.sql.ast.impl.table.WeakJoinLambda;
+import org.babyfish.jimmer.sql.ast.mutation.QueryReason;
 import org.babyfish.jimmer.sql.ast.query.MutableBaseQuery;
 import org.babyfish.jimmer.sql.ast.query.MutableRecursiveBaseQuery;
-import org.babyfish.jimmer.sql.ast.mutation.QueryReason;
 import org.babyfish.jimmer.sql.ast.query.MutableRootQuery;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.table.AssociationTable;
@@ -53,20 +64,10 @@ import org.babyfish.jimmer.sql.filter.impl.FilterManager;
 import org.babyfish.jimmer.sql.meta.*;
 import org.babyfish.jimmer.sql.runtime.*;
 
-import java.time.ZoneId;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletionStage;
-import java.util.function.BiConsumer;
-import java.util.function.BiFunction;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
-import java.util.function.Function;
-
-import static java.util.concurrent.CompletableFuture.completedFuture;
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 
 final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
@@ -84,8 +85,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
             Dialect dialect, EntityManager entityManager, FilterManager filterManager,
             ReactiveJSqlClientBuilder.Options options,
             ReactiveConnectionManager manager, ReactiveExecutor executor,
-            ScalarProviderManager scalarProviders, MetadataStrategy metadataStrategy
-    ) {
+            ScalarProviderManager scalarProviders, MetadataStrategy metadataStrategy) {
         resolving = null;
         resolvers = new PropCache<>(prop -> {
             var annotation = prop.getAnnotation(Transient.class);
@@ -95,8 +95,8 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
                     return Objects.requireNonNull(provider.get(annotation.ref(), this), "No resolver for " + prop);
                 }
                 @SuppressWarnings("unchecked")
-                var type = (Class<? extends ReactiveTransientResolver<?, ?>>)
-                        annotation.value().asSubclass(ReactiveTransientResolver.class);
+                var type = (Class<? extends ReactiveTransientResolver<?, ?>>) annotation.value()
+                        .asSubclass(ReactiveTransientResolver.class);
                 return Objects.requireNonNull(provider.get(type, this), "No resolver for " + prop);
             } catch (Exception ex) {
                 throw new IllegalArgumentException("Cannot obtain a reactive transient resolver for " + prop, ex);
@@ -106,9 +106,9 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         metadata = new Metadata(this, dialect, entityManager, options, scalarProviders, metadataStrategy);
         filterManager.validateAssociations(metadata.entityManager, "");
         readers = new ReaderManager(this);
-        binLog = metadata.triggers.isTransaction() ? null : new BinLogImpl(
-                this, options.binLogJsonCodec, options.binLogPropReaders, options.binLogTypeReaders, metadata.triggers
-        );
+        binLog = metadata.triggers.isTransaction() ? null
+                : new BinLogImpl(
+                        this, options.binLogJsonCodec, options.binLogPropReaders, options.binLogTypeReaders, metadata.triggers);
         transactionTriggers = metadata.transactionTriggers;
         execution = new QueryExecution(this, manager, executor, null);
         entities = new ReactiveEntitiesImpl(execution);
@@ -116,16 +116,16 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     private ReactiveJSqlClientImpl(
             ReactiveJSqlClientImpl source, FilterManager filterManager, ReactiveConnectionManager manager,
-            QueryExecution.Binding scope, TransientValues.Path resolving
-    ) {
+            QueryExecution.Binding scope, TransientValues.Path resolving) {
         this.filterManager = filterManager;
         this.resolving = resolving;
         resolvers = source.resolvers;
         metadata = source.metadata;
         readers = source.readers;
         binLog = source.binLog;
-        transactionTriggers = manager == source.execution.manager() || metadata.transactionTriggers == null ?
-                source.transactionTriggers : new ReactiveTriggersImpl(metadata.transactionTriggers, manager, null);
+        transactionTriggers = manager == source.execution.manager() || metadata.transactionTriggers == null
+                ? source.transactionTriggers
+                : new ReactiveTriggersImpl(metadata.transactionTriggers, manager, null);
         execution = new QueryExecution(this, manager, source.execution.executor(), scope);
         entities = new ReactiveEntitiesImpl(execution);
     }
@@ -137,30 +137,25 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     @Override
     public <R> R createQuery(
-            ImmutableType type, BiFunction<MutableRootQuery<?>, ReactiveMutableRootQuery<?>, R> block
-    ) {
+            ImmutableType type, BiFunction<MutableRootQuery<?>, ReactiveMutableRootQuery<?>, R> block) {
         var query = new MutableRootQueryImpl<>(this, type, ExecutionPurpose.QUERY, FilterLevel.DEFAULT);
         return block.apply(query, new ReactiveMutableRootQueryImpl<>(execution, query));
     }
 
     @Override
-    public <SE, ST extends Table<SE>, TE, TT extends Table<TE>>
-    ReactiveMutableRootQuery<AssociationTable<SE, ST, TE, TT>> createQuery(
-            AssociationTable<SE, ST, TE, TT> table
-    ) {
+    public <SE, ST extends Table<SE>, TE, TT extends Table<TE>> ReactiveMutableRootQuery<AssociationTable<SE, ST, TE, TT>> createQuery(
+            AssociationTable<SE, ST, TE, TT> table) {
         if (!(table instanceof TableProxy<?>)) {
             throw new IllegalArgumentException("The argument \"table\" must be proxy");
         }
         return new ReactiveMutableRootQueryImpl<>(execution, new MutableRootQueryImpl<>(
-                this, (TableProxy<?>) table, ExecutionPurpose.QUERY, FilterLevel.DEFAULT
-        ));
+                this, (TableProxy<?>) table, ExecutionPurpose.QUERY, FilterLevel.DEFAULT));
     }
 
     @Override
     public <T extends BaseTable> ReactiveMutableRootQuery<T> createQuery(T baseTable) {
         return new ReactiveMutableRootQueryImpl<>(execution, new MutableRootQueryImpl<>(
-                this, baseTable, ExecutionPurpose.QUERY, FilterLevel.DEFAULT
-        ));
+                this, baseTable, ExecutionPurpose.QUERY, FilterLevel.DEFAULT));
     }
 
     @Override
@@ -191,18 +186,15 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     public <T extends TableProxy<?>, R extends TableLike<?>> MutableRecursiveBaseQuery<R> createBaseQuery(
             T table,
             RecursiveRef<R> recursiveRef,
-            WeakJoin<T, R> weakJoinLambda
-    ) {
+            WeakJoin<T, R> weakJoinLambda) {
         WeakJoinLambda lambda = JWeakJoinLambdaFactory.get(weakJoinLambda);
         WeakJoinHandle handle = WeakJoinHandle.of(
                 lambda,
                 true,
                 true,
-                (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda
-        );
+                (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda);
         R recursiveTable = BaseTableProxies.wrap(
-                BaseTableSymbols.of(recursiveRef, table, handle, JoinType.INNER)
-        );
+                BaseTableSymbols.of(recursiveRef, table, handle, JoinType.INNER));
         return new MutableRecursiveBaseQueryImpl<>(this, table, recursiveTable);
     }
 
@@ -211,12 +203,10 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     public <T extends TableProxy<?>, R extends TableLike<?>> MutableRecursiveBaseQuery<R> createBaseQuery(
             T table,
             RecursiveRef<R> recursiveRef,
-            Class<? extends WeakJoin<T, R>> weakJoinType
-    ) {
+            Class<? extends WeakJoin<T, R>> weakJoinType) {
         WeakJoinHandle handle = WeakJoinHandle.of(weakJoinType);
         R recursiveTable = BaseTableProxies.wrap(
-                BaseTableSymbols.of(recursiveRef, table, handle, JoinType.INNER)
-        );
+                BaseTableSymbols.of(recursiveRef, table, handle, JoinType.INNER));
         return new MutableRecursiveBaseQueryImpl<>(this, table, recursiveTable);
     }
 
@@ -228,8 +218,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     @Override
     public <S extends TableLike<?>> ReactiveMutableInsert<S> createInsert(
             AssociationTable<?, ?, ?, ?> target,
-            S source
-    ) {
+            S source) {
         if (!(target instanceof TableProxy<?>)) {
             throw new IllegalArgumentException("The association target must be a table proxy");
         }
@@ -254,8 +243,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     @Override
     public CompletionStage<Integer> executeUpdate(
-            ImmutableType type, BiConsumer<MutableRootQuery<?>, ReactiveMutableUpdate<?>> block
-    ) {
+            ImmutableType type, BiConsumer<MutableRootQuery<?>, ReactiveMutableUpdate<?>> block) {
         var query = MutationQuerySupport.query(this, type, ExecutionPurpose.UPDATE);
         var update = new ReactiveMutableUpdateImpl<>(execution, query);
         block.accept(query, update);
@@ -264,8 +252,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     @Override
     public CompletionStage<Integer> executeDelete(
-            ImmutableType type, BiConsumer<MutableRootQuery<?>, ReactiveMutableDelete<?>> block
-    ) {
+            ImmutableType type, BiConsumer<MutableRootQuery<?>, ReactiveMutableDelete<?>> block) {
         var query = MutationQuerySupport.query(this, type, ExecutionPurpose.delete(QueryReason.NONE));
         var delete = new ReactiveMutableDeleteImpl<>(execution, query);
         block.accept(query, delete);
@@ -310,7 +297,8 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     @Override
     public ReactiveTriggers getTriggers(boolean transaction) {
-        if (!transaction && !metadata.triggers.isTransaction()) return metadata.triggers;
+        if (!transaction && !metadata.triggers.isTransaction())
+            return metadata.triggers;
         if (transactionTriggers == null) {
             throw new IllegalStateException("Transaction triggers are disabled for this SQL client");
         }
@@ -319,7 +307,8 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     @Override
     public BinLog getBinLog() {
-        if (binLog == null) throw new IllegalStateException("Binlog events are disabled for this SQL client");
+        if (binLog == null)
+            throw new IllegalStateException("Binlog events are disabled for this SQL client");
         return binLog;
     }
 
@@ -355,8 +344,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     @Override
     public <R> CompletionStage<R> withConnection(
-            ReactiveConnection connection, Function<ReactiveJSqlClient, CompletionStage<R>> work
-    ) {
+            ReactiveConnection connection, Function<ReactiveJSqlClient, CompletionStage<R>> work) {
         Objects.requireNonNull(connection, "connection");
         Objects.requireNonNull(work, "work");
         return execution.onConnection(connection, statements -> {
@@ -369,8 +357,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     private <R> CompletionStage<R> withBinding(
             ReactiveConnection connection, BooleanSupplier cancelled, TransientValues.Path path,
-            Function<ReactiveJSqlClient, CompletionStage<R>> work
-    ) {
+            Function<ReactiveJSqlClient, CompletionStage<R>> work) {
         var scope = new QueryExecution.Binding(connection, cancelled);
         try {
             var bound = new ReactiveJSqlClientImpl(this, filterManager, execution.manager(), scope, path);
@@ -383,18 +370,19 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
 
     @Override
     public CompletionStage<Map<Object, Object>> resolveTransient(
-            Field field, List<Object> ids, ReactiveConnection connection, BooleanSupplier cancelled, boolean cacheable
-    ) {
+            Field field, List<Object> ids, ReactiveConnection connection, BooleanSupplier cancelled, boolean cacheable) {
         var prop = field.getProp();
         var resolver = resolvers.get(prop);
         var cache = cacheable ? ReactiveCacheLoader.resolver(this, cancelled, field, resolver) : null;
         Function<List<Object>, CompletionStage<Map<Object, Object>>> load = missing -> {
             var path = new TransientValues.Path(resolving, resolver, Set.copyOf(missing));
-            return withBinding(connection, cancelled, path, bound -> TransientValues.resolve(resolver, missing, bound, cancelled));
+            return withBinding(connection, cancelled, path,
+                    bound -> TransientValues.resolve(resolver, missing, bound, cancelled));
         };
         var resolved = cache == null ? load.apply(ids) : cache.load(ids, load);
         return resolved.thenCompose(values -> {
-            if (cancelled.getAsBoolean()) throw new CancellationException();
+            if (cancelled.getAsBoolean())
+                throw new CancellationException();
             if (!prop.isAssociation(TargetLevel.ENTITY)) {
                 return completedFuture(values);
             }
@@ -408,8 +396,8 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
     }
 
     @Override
-    public <SE, ST extends TableEx<SE>, TE, TT extends TableEx<TE>>
-    MutableSubQuery createAssociationSubQuery(AssociationTable<SE, ST, TE, TT> table) {
+    public <SE, ST extends TableEx<SE>, TE, TT extends TableEx<TE>> MutableSubQuery createAssociationSubQuery(
+            AssociationTable<SE, ST, TE, TT> table) {
         if (!(table instanceof TableProxy<?>)) {
             throw new IllegalArgumentException("The argument \"table\" must be proxy");
         }
@@ -622,13 +610,14 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         @SuppressWarnings("deprecation")
         Metadata(
                 ReactiveJSqlClientImpl rootClient, Dialect dialect, EntityManager entityManager,
-                ReactiveJSqlClientBuilder.Options options, ScalarProviderManager scalarProviders, MetadataStrategy metadataStrategy
-        ) {
+                ReactiveJSqlClientBuilder.Options options, ScalarProviderManager scalarProviders,
+                MetadataStrategy metadataStrategy) {
             this.dialect = dialect;
             this.entityManager = entityManager != null ? entityManager : EntityManager.fromResources(null, null);
             this.options = options;
             transactionTriggers = options.triggerType == TriggerType.BINLOG_ONLY ? null : new ReactiveTriggersImpl(true);
-            triggers = options.triggerType == TriggerType.TRANSACTION_ONLY ? transactionTriggers : new ReactiveTriggersImpl(false);
+            triggers = options.triggerType == TriggerType.TRANSACTION_ONLY ? transactionTriggers
+                    : new ReactiveTriggersImpl(false);
             this.scalarProviders = scalarProviders;
             this.metadataStrategy = metadataStrategy;
             this.entityManager.validate(metadataStrategy);
@@ -636,8 +625,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
                     rootClient.filterManager, options.cacheFactory, options.cacheCallbacks);
             generators = new GeneratorManager(
                     metadataStrategy, rootClient, options.idGeneratorMap,
-                    options.userIdGeneratorProvider, options.logicalDeletedValueGeneratorProvider, options.aopProxyProvider
-            );
+                    options.userIdGeneratorProvider, options.logicalDeletedValueGeneratorProvider, options.aopProxyProvider);
         }
     }
 }

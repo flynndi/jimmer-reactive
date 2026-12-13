@@ -29,7 +29,7 @@ public interface Ast {
 
     static Ast of(Expression<?> expr) {
         if (expr instanceof PropExpressionImplementor<?>) {
-            return (Ast) ((PropExpressionImplementor<?>)expr).unwrap();
+            return (Ast) ((PropExpressionImplementor<?>) expr).unwrap();
         }
         return (Ast) expr;
     }

@@ -1,5 +1,8 @@
 package org.babyfish.jimmer.sql.ast.impl.table;
 
+import java.util.LinkedList;
+import java.util.List;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ast.table.Table;
@@ -7,12 +10,10 @@ import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.LinkedList;
-import java.util.List;
-
 public class IsNullUtils {
 
-    private IsNullUtils() {}
+    private IsNullUtils() {
+    }
 
     public static void isValidIsNullExpression(@NotNull PropExpressionImplementor<?> propExpression) {
         for (PropExpressionImplementor<?> pe = propExpression; pe != null; pe = pe.getBase()) {
@@ -20,7 +21,7 @@ public class IsNullUtils {
                 return;
             }
         }
-        for (Table<?> table = propExpression.getTable(); table != null; ) {
+        for (Table<?> table = propExpression.getTable(); table != null;) {
             if (table instanceof TableProxy<?>) {
                 TableProxy<?> proxy = (TableProxy<?>) table;
                 ImmutableProp prop = proxy.__prop();
@@ -56,7 +57,7 @@ public class IsNullUtils {
                 pathNames.add(0, pe.getProp().getName());
             }
         }
-        for (Table<?> table = propExpression.getTable(); table != null; ) {
+        for (Table<?> table = propExpression.getTable(); table != null;) {
             if (table instanceof TableProxy<?>) {
                 TableProxy<?> proxy = (TableProxy<?>) table;
                 ImmutableProp prop = proxy.__prop();
@@ -68,8 +69,7 @@ public class IsNullUtils {
                 } else if (proxy.__weakJoinHandle() != null) {
                     pathNames.add(
                             0,
-                            "weakJoin<" + proxy.__weakJoinHandle().getWeakJoinType().getSimpleName() + ">"
-                    );
+                            "weakJoin<" + proxy.__weakJoinHandle().getWeakJoinType().getSimpleName() + ">");
                 } else {
                     pathNames.add(0, table.getImmutableType().getJavaClass().getSimpleName());
                 }
@@ -82,11 +82,11 @@ public class IsNullUtils {
                 }
                 if (prop != null) {
                     pathNames.add(0, prop.getName() + "(" + impl.getJoinType().name() + ")");
-                } if (impl.getWeakJoinHandle() != null) {
+                }
+                if (impl.getWeakJoinHandle() != null) {
                     pathNames.add(
                             0,
-                            "weakJoin<" + impl.getWeakJoinHandle().getWeakJoinType().getSimpleName() + ">"
-                    );
+                            "weakJoin<" + impl.getWeakJoinHandle().getWeakJoinType().getSimpleName() + ">");
                 } else {
                     pathNames.add(0, table.getImmutableType().getJavaClass().getSimpleName());
                 }
@@ -98,7 +98,6 @@ public class IsNullUtils {
                 "Unable to instantiate the \"is null\" predicate, the path \"" +
                         path +
                         "\" is neither non-null expression " +
-                        "nor path with left or full table join"
-        );
+                        "nor path with left or full table join");
     }
 }

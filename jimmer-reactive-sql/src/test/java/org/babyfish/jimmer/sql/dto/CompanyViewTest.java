@@ -36,8 +36,7 @@ public class CompanyViewTest extends Tests {
                         "--->--->}" +
                         "--->}" +
                         "}",
-                view.toEntity()
-        );
+                view.toEntity());
     }
 
     @Test
@@ -74,7 +73,6 @@ public class CompanyViewTest extends Tests {
                         "--->tag=1, " +
                         "--->tag2=3.14" +
                         ")",
-                view
-        );
+                view);
     }
 }

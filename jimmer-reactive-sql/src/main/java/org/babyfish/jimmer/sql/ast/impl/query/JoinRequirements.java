@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.IdentityHashMap;
+import java.util.Map;
+
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.IdentityHashMap;
-import java.util.Map;
 
 final class JoinRequirements {
 

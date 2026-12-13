@@ -1,9 +1,14 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
-import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
-import io.r2dbc.spi.Parameter;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
@@ -16,25 +21,22 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CompletionStage;
-
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
+import io.r2dbc.spi.Parameter;
 
 class ParameterBindingTest {
 
     private final BindingConnection connection = new BindingConnection();
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
+    @ValueSource(booleans = { false, true })
     void executorCanPreserveNullTypesBeforeDefaultUnwrapping(boolean preserveTypes) {
         var client = ReactiveJSqlClient.newBuilder().setDialect(new PostgresDialect())
                 .setEntityManager(new EntityManager(SysUser.class))
-                .setConnectionManager(ReactiveConnectionManager.of(() -> completedFuture(connection), c -> completedFuture(null)))
+                .setConnectionManager(
+                        ReactiveConnectionManager.of(() -> completedFuture(connection), c -> completedFuture(null)))
                 .setExecutor(preserveTypes ? R2dbcReactiveExecutor.INSTANCE : ReactiveExecutor.DEFAULT).build();
         var user = SysUserTable.$;
         var type = Expression.string().sql("pg_typeof(%v)::text", ctx -> ctx.value(new DbLiteral.DbNull(Long.class)));
@@ -83,13 +85,15 @@ class ParameterBindingTest {
         final List<List<Object>> updates = new ArrayList<>();
 
         @Override
-        public boolean isTransactionActive() { return true; }
+        public boolean isTransactionActive() {
+            return true;
+        }
 
         @Override
         public CompletionStage<ReactiveResultSet> select(String sql, List<Object> args) {
             query = args;
-            return completedFuture(new ReactiveResultSet(sql.contains("pg_current_xact_id()") ?
-                    List.of(i -> i == 0 ? 7L : "42") : List.of()));
+            return completedFuture(
+                    new ReactiveResultSet(sql.contains("pg_current_xact_id()") ? List.of(i -> i == 0 ? 7L : "42") : List.of()));
         }
 
         @Override

@@ -1,5 +1,9 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.Selection;
@@ -13,10 +17,6 @@ import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.babyfish.jimmer.sql.runtime.TupleCreator;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-
 /**
  * Internal bridge to non-JDBC execution. Copies the lists, retaining the original
  * selection metadata and bound values for result mapping and driver conversion.
@@ -28,8 +28,7 @@ public record QueryPlan<R>(
         List<Selection<?>> selections,
         @Nullable TupleCreator<?> tupleCreator,
         ExecutionPurpose purpose,
-        @Nullable ForUpdate forUpdate
-) {
+        @Nullable ForUpdate forUpdate) {
     public QueryPlan {
         // Unlike List.copyOf, this also preserves SQL nulls represented by Java null.
         variables = Collections.unmodifiableList(new ArrayList<>(variables));
@@ -41,7 +40,8 @@ public record QueryPlan<R>(
     public static boolean isReadOnly(TypedRootQuery<?> query) {
         if (query instanceof MergedTypedRootQueryImpl<?> merged) {
             for (var branch : merged.queries) {
-                if (!isReadOnly(branch)) return false;
+                if (!isReadOnly(branch))
+                    return false;
             }
             return true;
         }
@@ -94,8 +94,7 @@ public record QueryPlan<R>(
             var result = builder.build();
             return new QueryPlan<>(
                     result.get_1(), result.get_2(), result.get_3(),
-                    impl.getSelections(), impl.getTupleCreator(), impl.getMutableQuery().getPurpose(), impl.getForUpdate()
-            );
+                    impl.getSelections(), impl.getTupleCreator(), impl.getMutableQuery().getPurpose(), impl.getForUpdate());
         }
     }
 
@@ -133,7 +132,7 @@ public record QueryPlan<R>(
         if (!impl.getData().distinct && canReselect(impl)) {
             // Filters on joins referenced only by the data projection must be applied before reselect freezes the root.
             impl.prepareAnalyzer(new AstContext(impl.getSqlClient()));
-            ConfigurableRootQuery<?, Long> count = unpaged.<Long>reselect((root, table) -> root.select(Expression.rowCount()));
+            ConfigurableRootQuery<?, Long> count = unpaged.<Long> reselect((root, table) -> root.select(Expression.rowCount()));
             return prepare(count);
         }
         // DISTINCT, grouped and computed projections can change the number of result rows.

@@ -1,6 +1,9 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.math.BigDecimal;
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
@@ -8,9 +11,6 @@ import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
 import org.babyfish.jimmer.sql.meta.EmbeddedColumns;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jetbrains.annotations.NotNull;
-
-import java.math.BigDecimal;
-import java.util.Objects;
 
 abstract class AggregationExpression<T> extends AbstractExpression<T> {
 
@@ -68,16 +68,14 @@ abstract class AggregationExpression<T> extends AbstractExpression<T> {
                             "The `count` function does not support embedded property " +
                                     "because multiple columns `count` is not supported by current dialect \"" +
                                     sqlClient.getDialect().getClass().getName() +
-                                    "\""
-                    );
+                                    "\"");
                 }
             } else if (expression instanceof TupleExpressionImplementor<?>) {
                 throw new IllegalArgumentException(
                         "The `count` function does not support tuple expression " +
                                 "because multiple columns `count` is not supported by current dialect \"" +
                                 sqlClient.getDialect().getClass().getName() +
-                                "\""
-                );
+                                "\"");
             }
         }
     }
@@ -93,8 +91,10 @@ abstract class AggregationExpression<T> extends AbstractExpression<T> {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         AggregationExpression<?> that = (AggregationExpression<?>) o;
         return expression.equals(that.expression);
     }
@@ -148,7 +148,8 @@ abstract class AggregationExpression<T> extends AbstractExpression<T> {
         }
     }
 
-    static class Sum<N extends Number & Comparable<N>> extends AggregationExpression<N> implements NumericExpressionImplementor<N> {
+    static class Sum<N extends Number & Comparable<N>> extends AggregationExpression<N>
+            implements NumericExpressionImplementor<N> {
 
         public Sum(Expression<?> expression) {
             super(expression);
@@ -162,7 +163,7 @@ abstract class AggregationExpression<T> extends AbstractExpression<T> {
         @SuppressWarnings("unchecked")
         @Override
         public Class<N> getType() {
-            return (Class<N>)((AbstractExpression<?>)expression).getType();
+            return (Class<N>) ((AbstractExpression<?>) expression).getType();
         }
     }
 
@@ -198,7 +199,7 @@ abstract class AggregationExpression<T> extends AbstractExpression<T> {
         @SuppressWarnings("unchecked")
         @Override
         public Class<T> getType() {
-            return (Class<T>)((AbstractExpression<?>)expression).getType();
+            return (Class<T>) ((AbstractExpression<?>) expression).getType();
         }
     }
 
@@ -216,7 +217,7 @@ abstract class AggregationExpression<T> extends AbstractExpression<T> {
         @SuppressWarnings("unchecked")
         @Override
         public Class<T> getType() {
-            return (Class<T>)((AbstractExpression<?>)expression).getType();
+            return (Class<T>) ((AbstractExpression<?>) expression).getType();
         }
     }
 

@@ -11,7 +11,7 @@ import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 fun saveOptions(
     mode: SaveMode,
     associatedMode: AssociatedSaveMode,
-    block: (ReactiveKSaveCommandPartialDsl.() -> Unit)?
+    block: (ReactiveKSaveCommandPartialDsl.() -> Unit)?,
 ): ReactiveKSaveCommandDsl.() -> Unit = {
     setMode(mode)
     setAssociatedModeAll(associatedMode)
@@ -20,7 +20,7 @@ fun saveOptions(
 
 fun <E : Any> ReactiveEntities.saveKCommand(
     entity: E,
-    block: (ReactiveKSaveCommandDsl.() -> Unit)?
+    block: (ReactiveKSaveCommandDsl.() -> Unit)?,
 ): ReactiveSimpleEntitySaveCommand<E> {
     var command = saveCommand(entity)
     with(ReactiveKSaveCommandDsl()) {
@@ -38,7 +38,7 @@ fun <E : Any> ReactiveEntities.saveKCommand(
 
 fun <E : Any> ReactiveEntities.saveEntitiesKCommand(
     entities: Iterable<E>,
-    block: (ReactiveKSaveCommandDsl.() -> Unit)?
+    block: (ReactiveKSaveCommandDsl.() -> Unit)?,
 ): ReactiveBatchEntitySaveCommand<E> {
     var command = saveEntitiesCommand(entities)
     with(ReactiveKSaveCommandDsl()) {

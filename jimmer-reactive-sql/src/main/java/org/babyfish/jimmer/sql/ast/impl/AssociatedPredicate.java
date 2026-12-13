@@ -1,21 +1,21 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.sql.ast.Predicate;
+import org.babyfish.jimmer.sql.ast.impl.associated.VirtualPredicate;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableSubQueryImpl;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.table.RootTableResolver;
 import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
 import org.babyfish.jimmer.sql.ast.impl.table.TableProxies;
-import org.babyfish.jimmer.sql.ast.impl.associated.VirtualPredicate;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Function;
 
 public class AssociatedPredicate extends AbstractPredicate implements VirtualPredicate {
 
@@ -35,29 +35,25 @@ public class AssociatedPredicate extends AbstractPredicate implements VirtualPre
                                 prop +
                                 "\" does not belong to the current type \"" +
                                 parentTable.getImmutableType() +
-                                "\""
-                );
+                                "\"");
             }
             prop = parentTable.getImmutableType().getProp(prop.getName());
         }
         if (!prop.isAssociation(TargetLevel.PERSISTENT)) {
             if (prop.isTransient()) {
                 throw new IllegalArgumentException(
-                        "\"" + prop + "\" cannot be transient"
-                );
+                        "\"" + prop + "\" cannot be transient");
             }
             if (prop.isRemote() && prop.getMappedBy() != null) {
                 throw new IllegalArgumentException(
-                        "\"" + prop + "\" cannot be remote and reversed(with `mappedBy`)"
-                );
+                        "\"" + prop + "\" cannot be remote and reversed(with `mappedBy`)");
             }
             throw new IllegalArgumentException(
                     "\"" +
                             prop +
                             "\" is not association property of \"" +
                             parentTable.getImmutableType() +
-                            "\""
-            );
+                            "\"");
         }
         this.parenTable = parentTable;
         this.prop = prop;
@@ -84,7 +80,7 @@ public class AssociatedPredicate extends AbstractPredicate implements VirtualPre
         if (parenTable instanceof TableImplementor<?>) {
             return (TableImplementor<?>) parenTable;
         }
-        return ((TableProxy<?>)parenTable).__resolve(resolver);
+        return ((TableProxy<?>) parenTable).__resolve(resolver);
     }
 
     @Override

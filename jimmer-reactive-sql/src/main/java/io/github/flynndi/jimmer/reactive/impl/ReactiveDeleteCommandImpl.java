@@ -1,14 +1,6 @@
 // Jimmer Reactive: Adapt DeleteCommandImpl and AbstractCommandImpl.DissociationActionCfg to a scoped connection.
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveDeleteCommand;
-import org.babyfish.jimmer.meta.ImmutableProp;
-import org.babyfish.jimmer.meta.ImmutableType;
-import org.babyfish.jimmer.meta.TargetLevel;
-import org.babyfish.jimmer.sql.DissociateAction;
-import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
-import org.babyfish.jimmer.sql.ast.mutation.DeleteResult;
-
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,10 +8,18 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
+import org.babyfish.jimmer.meta.ImmutableProp;
+import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.meta.TargetLevel;
+import org.babyfish.jimmer.sql.DissociateAction;
+import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
+import org.babyfish.jimmer.sql.ast.mutation.DeleteResult;
+
+import io.github.flynndi.jimmer.reactive.ReactiveDeleteCommand;
+
 record ReactiveDeleteCommandImpl(
         QueryExecution execution, ImmutableType type, List<Object> ids, DeleteMode mode,
-        Map<ImmutableProp, DissociateAction> actions, boolean transactionRequired
-) implements ReactiveDeleteCommand {
+        Map<ImmutableProp, DissociateAction> actions, boolean transactionRequired) implements ReactiveDeleteCommand {
 
     ReactiveDeleteCommandImpl(QueryExecution execution, ImmutableType type, List<Object> ids) {
         this(execution, type, ids, DeleteMode.AUTO, Map.of(), execution.client().isMutationTransactionRequired());

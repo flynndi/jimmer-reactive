@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.model.arrays;
 
+import java.util.UUID;
+
 import org.babyfish.jimmer.sql.*;
 import org.babyfish.jimmer.sql.meta.UUIDIdGenerator;
-
-import java.util.UUID;
 
 /**
  * Testing different array types
@@ -23,7 +23,7 @@ public interface ArrayModel {
 
     Integer[] integers();
 
-    Long [] longs();
+    Long[] longs();
 
     UUID[] uuids();
 

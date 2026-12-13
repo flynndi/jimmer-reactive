@@ -1,9 +1,10 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.vertx.pgclient.spi.PgDriver;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
@@ -11,15 +12,14 @@ import org.babyfish.jimmer.sql.model.*;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.vertx.pgclient.spi.PgDriver;
 
 class PostgresTreeFetchTest extends PostgresTestSupport {
 
-    private static final String CREATE =
-            "create temporary table tree_node(node_id bigint primary key, name text not null, parent_id bigint)";
+    private static final String CREATE = "create temporary table tree_node(node_id bigint primary key, name text not null, parent_id bigint)";
     // Reverse sibling order and include one node beyond the requested depth.
     private static final String INSERT = """
             insert into pg_temp.tree_node values
@@ -28,8 +28,7 @@ class PostgresTreeFetchTest extends PostgresTestSupport {
             """;
     private static final TreeNodeTable NODE = TreeNodeTable.$;
     private static final TreeNodeFetcher TREE = TreeNodeFetcher.$.name().recursiveChildNodes(
-            cfg -> cfg.batch(2).depth(2).filter(args -> args.orderBy(args.getTable().id()))
-    );
+            cfg -> cfg.batch(2).depth(2).filter(args -> args.orderBy(args.getTable().id())));
 
     @Test
     void fetchesTwoLevelsOnOneConnection() throws Exception {

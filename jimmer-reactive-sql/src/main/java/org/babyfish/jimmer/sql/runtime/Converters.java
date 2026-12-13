@@ -1,8 +1,5 @@
 package org.babyfish.jimmer.sql.runtime;
 
-import org.babyfish.jimmer.meta.ImmutableType;
-import org.babyfish.jimmer.runtime.ImmutableSpi;
-
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.Time;
@@ -10,11 +7,15 @@ import java.sql.Timestamp;
 import java.time.*;
 import java.util.Date;
 
+import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.runtime.ImmutableSpi;
+
 public class Converters {
 
     private static final ZoneOffset OFFSET = OffsetDateTime.now().getOffset();
 
-    private Converters() {}
+    private Converters() {
+    }
 
     public static Object tryConvert(Object value, Class<?> expectedType) {
         if (value == null || value.getClass() == expectedType) {
@@ -45,7 +46,7 @@ public class Converters {
             }
             if (expectedType == BigInteger.class) {
                 if (value instanceof BigDecimal) {
-                    return ((BigDecimal)value).toBigInteger();
+                    return ((BigDecimal) value).toBigInteger();
                 }
                 return BigInteger.valueOf(((Number) value).longValue());
             }
@@ -63,9 +64,9 @@ public class Converters {
             return value;
         }
         if (value instanceof String && (expectedType == char.class || expectedType == Character.class)) {
-            return ((String)value).charAt(0);
+            return ((String) value).charAt(0);
         }
-        if (value instanceof ImmutableSpi && ((ImmutableSpi)value).__type() == ImmutableType.get(expectedType)) {
+        if (value instanceof ImmutableSpi && ((ImmutableSpi) value).__type() == ImmutableType.get(expectedType)) {
             return value;
         }
         if (value instanceof Instant) {

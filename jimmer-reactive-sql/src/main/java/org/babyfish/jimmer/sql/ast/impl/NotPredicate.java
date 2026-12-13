@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.impl.associated.VirtualPredicate;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Objects;
 
 public class NotPredicate extends AbstractPredicate {
 
@@ -33,8 +33,10 @@ public class NotPredicate extends AbstractPredicate {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof NotPredicate)) return false;
+        if (this == o)
+            return true;
+        if (!(o instanceof NotPredicate))
+            return false;
         NotPredicate that = (NotPredicate) o;
         return predicate.equals(that.predicate);
     }

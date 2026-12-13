@@ -1,5 +1,8 @@
 package org.babyfish.jimmer.sql.fetcher.impl;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.PropId;
 import org.babyfish.jimmer.sql.ManyToOne;
@@ -9,13 +12,9 @@ import org.babyfish.jimmer.sql.fetcher.Field;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-
 /** One SELECT-loaded association and its zero-based position in the root projection. */
 public record AssociationFetch(
-        FetchTarget target, int depth, @Nullable AssociationFetch continuation
-) {
+        FetchTarget target, int depth, @Nullable AssociationFetch continuation) {
 
     public static @Nullable AssociationFetch describe(ReactiveJSqlClientImplementor client, List<Selection<?>> selections) {
         AssociationFetch fetch = null;
@@ -40,7 +39,8 @@ public record AssociationFetch(
         return fetch;
     }
 
-    private static @Nullable AssociationFetch describe(ReactiveJSqlClientImplementor client, Inspector inspector, int selectionIndex) {
+    private static @Nullable AssociationFetch describe(ReactiveJSqlClientImplementor client, Inspector inspector,
+            int selectionIndex) {
         Field selected = inspector.selected;
         var prop = selected.getProp();
         boolean parent = prop.getPrimaryAnnotationType() == ManyToOne.class && prop.isColumnDefinition();
@@ -83,9 +83,17 @@ public record AssociationFetch(
         return new AssociationFetch(new FetchTarget(selected, selectionIndex, inspector.ownerPath, size), depth, continuation);
     }
 
-    public Field field() { return target.field(); }
-    public int batchSize() { return target.batchSize(); }
-    public int selectionIndex() { return target.selectionIndex(); }
+    public Field field() {
+        return target.field();
+    }
+
+    public int batchSize() {
+        return target.batchSize();
+    }
+
+    public int selectionIndex() {
+        return target.selectionIndex();
+    }
 
     // Use the same JOIN traversal and depth cutoff as the SQL renderer and row reader.
     private static final class Inspector extends JoinFetchFieldVisitor {

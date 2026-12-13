@@ -1,8 +1,10 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveBatchEntitySaveCommand;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TargetLevel;
@@ -16,14 +18,12 @@ import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.jspecify.annotations.Nullable;
 
-import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.function.Function;
+import io.github.flynndi.jimmer.reactive.ReactiveBatchEntitySaveCommand;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 
 record ReactiveBatchEntitySaveCommandImpl<E>(
-        QueryExecution execution, List<E> entities, ReactiveSaveOptions options
-) implements ReactiveBatchEntitySaveCommand<E> {
+        QueryExecution execution, List<E> entities, ReactiveSaveOptions options) implements ReactiveBatchEntitySaveCommand<E> {
 
     static <E> ReactiveBatchEntitySaveCommand<E> of(QueryExecution execution, Iterable<E> entities) {
         var copy = new ArrayList<E>();
@@ -38,7 +38,8 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
             type = spi.__type();
             copy.add(entity);
         }
-        return new ReactiveBatchEntitySaveCommandImpl<>(execution, List.copyOf(copy), ReactiveSaveOptions.defaults(execution.client()));
+        return new ReactiveBatchEntitySaveCommandImpl<>(execution, List.copyOf(copy),
+                ReactiveSaveOptions.defaults(execution.client()));
     }
 
     @Override
@@ -68,17 +69,20 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
 
     @Override
     public ReactiveBatchEntitySaveCommand<E> setSaveResultReadsAllProperties(boolean readsAllProperties) {
-        return new ReactiveBatchEntitySaveCommandImpl<>(execution, entities, options.withSaveResultReadsAllProperties(readsAllProperties));
+        return new ReactiveBatchEntitySaveCommandImpl<>(execution, entities,
+                options.withSaveResultReadsAllProperties(readsAllProperties));
     }
 
     @Override
     public ReactiveBatchEntitySaveCommand<E> setConstraintViolationTranslatable(boolean translatable) {
-        return new ReactiveBatchEntitySaveCommandImpl<>(execution, entities, options.withConstraintViolationTranslatable(translatable));
+        return new ReactiveBatchEntitySaveCommandImpl<>(execution, entities,
+                options.withConstraintViolationTranslatable(translatable));
     }
 
     @Override
     public ReactiveBatchEntitySaveCommand<E> addExceptionTranslator(ReactiveExceptionTranslator<?> translator) {
-        if (translator == null) return this;
+        if (translator == null)
+            return this;
         return new ReactiveBatchEntitySaveCommandImpl<>(execution, entities, options.withExceptionTranslator(translator));
     }
 
@@ -122,17 +126,20 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
                     return writeRows(writes.size(), i -> writes.get(i).write().apply(statements));
                 });
             }
-            boolean loadOriginals = options.mode() != SaveMode.INSERT_ONLY && (trigger || client.getDraftInterceptor(type) != null);
+            boolean loadOriginals = options.mode() != SaveMode.INSERT_ONLY
+                    && (trigger || client.getDraftInterceptor(type) != null);
             var projection = SaveResultFetch.of(execution, options, type, fetcher);
             var work = loadOriginals ? null : prepare(inputs, projection, trigger);
             return execution.onMutationConnection(existing, options.exceptionTranslator(), statements -> {
                 statements.checkTransaction(options.transactionRequired() || trigger);
-                return SaveErrors.execute(statements, execution.client(), null, options.mode(), options.constraintViolationTranslatable(),
+                return SaveErrors.execute(statements, execution.client(), null, options.mode(),
+                        options.constraintViolationTranslatable(),
                         () -> {
-                            var saved = work != null ? work.apply(statements) :
-                                    SaveInterceptors.prepare(client, statements, inputs, options, trigger)
+                            var saved = work != null ? work.apply(statements)
+                                    : SaveInterceptors.prepare(client, statements, inputs, options, trigger)
                                             .thenCompose(changes -> intercepted(changes, statements, projection, trigger));
-                            return projection == null ? saved : saved.thenCompose(result -> projection.finish(statements, result));
+                            return projection == null ? saved
+                                    : saved.thenCompose(result -> projection.finish(statements, result));
                         });
             });
         } catch (RuntimeException failure) {
@@ -142,11 +149,9 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
 
     private CompletionStage<BatchSaveResult<E>> intercepted(
             List<SaveInterceptors.Change<E>> changes, StatementExecution statements, @Nullable SaveResultFetch<E> projection,
-            boolean trigger
-    ) {
-        var plans = changes.stream().map(change ->
-                ScalarSaves.prepare(execution.client(), change.entity(), options.withMode(change.writeMode(options.mode())), projection)
-        ).toList();
+            boolean trigger) {
+        var plans = changes.stream().map(change -> ScalarSaves.prepare(execution.client(), change.entity(),
+                options.withMode(change.writeMode(options.mode())), projection)).toList();
         return writeRows(statements, plans, changes, trigger);
     }
 
@@ -164,8 +169,8 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
                     var id = row.__get(row.__type().getIdProp().getId());
                     var before = snapshots.getOrDefault(id, change.original());
                     ReactiveMutationTrigger.fire(statements, execution.client(), before, row);
-                    snapshots.put(id, before != null && before.__type() == row.__type() ?
-                            ImmutableObjects.merge(before, row) : row);
+                    snapshots.put(id,
+                            before != null && before.__type() == row.__type() ? ImmutableObjects.merge(before, row) : row);
                 }
                 return result;
             });
@@ -173,8 +178,7 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
     }
 
     private CompletionStage<BatchSaveResult<E>> writeRows(
-            int size, java.util.function.IntFunction<CompletionStage<SimpleSaveResult<E>>> write
-    ) {
+            int size, java.util.function.IntFunction<CompletionStage<SimpleSaveResult<E>>> write) {
         var items = new ArrayList<BatchSaveResult.Item<E>>(size);
         var counts = new LinkedHashMap<AffectedTable, Integer>();
         CompletionStage<Void> stage = CompletableFuture.completedFuture(null);
@@ -191,8 +195,7 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
     }
 
     private Function<StatementExecution, CompletionStage<BatchSaveResult<E>>> prepare(
-            List<E> inputs, @Nullable SaveResultFetch<E> projection, boolean trigger
-    ) {
+            List<E> inputs, @Nullable SaveResultFetch<E> projection, boolean trigger) {
         if (options.mode() != SaveMode.INSERT_ONLY) {
             var plans = inputs.stream().map(e -> ScalarSaves.prepare(execution.client(), e, options, projection)).toList();
             return statements -> writeRows(statements, plans, null, false);
@@ -211,7 +214,8 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
             var spi = GeneratedIds.forInsert(client, (ImmutableSpi) entity);
             var id = spi.__type().getIdProp();
             if (!spi.__isLoaded(id.getId()) && !execution.client().getDialect().isInsertBatchReturningByOrderSupported()) {
-                throw new UnsupportedOperationException("The dialect does not guarantee ordered generated IDs for batched inserts");
+                throw new UnsupportedOperationException(
+                        "The dialect does not guarantee ordered generated IDs for batched inserts");
             }
             if (spi.__isLoaded(id.getId()) && !assignedIds.add(spi.__get(id.getId()))) {
                 throw new IllegalArgumentException("Duplicate ID in INSERT_ONLY batch: " + spi.__get(id.getId()));
@@ -221,8 +225,10 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
                     key -> new Batch<>(InsertPlan.batchTemplate(client, key,
                             projection != null ? projection.returning() : List.of()), new ArrayList<>()));
             var row = new Row<>(i, entity, spi, batch.template().mapper().variables(spi));
-            if (oneByOne) ordered.add(new Batch<>(batch.template(), List.of(row)));
-            else batch.rows().add(row);
+            if (oneByOne)
+                ordered.add(new Batch<>(batch.template(), List.of(row)));
+            else
+                batch.rows().add(row);
         }
         return statements -> {
             List<BatchSaveResult.Item<E>> items = new ArrayList<>(Collections.nCopies(entities.size(), null));
@@ -231,23 +237,26 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
                 var group = batch.rows();
                 stage = stage.thenCompose(ignored -> statements.insertBatch(batch.template(),
                         group.stream().map(Row::variables).toList()).thenAccept(rows -> {
-                    // Keep input positions across shape groups.
-                    if (rows.size() != group.size()) {
-                        throw new ExecutionException("Expected one batch result for each input");
-                    }
-                    for (int i = 0; i < rows.size(); i++) {
-                        var row = group.get(i);
-                        var item = row.finish(entities.get(row.index()), rows.get(i), projection);
-                        if (trigger) ReactiveMutationTrigger.fire(statements, client, null, (ImmutableSpi) item.getModifiedEntity());
-                        items.set(row.index(), item);
-                    }
-                }));
+                            // Keep input positions across shape groups.
+                            if (rows.size() != group.size()) {
+                                throw new ExecutionException("Expected one batch result for each input");
+                            }
+                            for (int i = 0; i < rows.size(); i++) {
+                                var row = group.get(i);
+                                var item = row.finish(entities.get(row.index()), rows.get(i), projection);
+                                if (trigger)
+                                    ReactiveMutationTrigger.fire(statements, client, null,
+                                            (ImmutableSpi) item.getModifiedEntity());
+                                items.set(row.index(), item);
+                            }
+                        }));
             }
             return stage.thenApply(ignored -> new BatchSaveResult<>(Map.of(AffectedTable.of(type), items.size()), items));
         };
     }
 
-    private record Batch<E>(InsertPlan.Template template, List<Row<E>> rows) {}
+    private record Batch<E>(InsertPlan.Template template, List<Row<E>> rows) {
+    }
 
     private record Row<E>(int index, E entity, ImmutableSpi input, List<Object> variables) {
         BatchSaveResult.Item<E> finish(E original, ReactiveResultSet result, @Nullable SaveResultFetch<E> projection) {
@@ -265,8 +274,10 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
             if (input.__isLoaded(idProp.getId()) && !id.equals(input.__get(idProp.getId()))) {
                 throw new ExecutionException("Batched INSERT returned a different ID for its input");
             }
-            return new BatchSaveResult.Item<>(original, projection != null && !projection.returning().isEmpty() ?
-                    projection.read(entity, result, projection.returning()) : InsertResult.finish(entity, id, null).getModifiedEntity());
+            return new BatchSaveResult.Item<>(original,
+                    projection != null && !projection.returning().isEmpty()
+                            ? projection.read(entity, result, projection.returning())
+                            : InsertResult.finish(entity, id, null).getModifiedEntity());
         }
     }
 }

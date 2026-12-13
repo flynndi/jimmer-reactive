@@ -1,7 +1,8 @@
 package io.github.flynndi.jimmer.reactive.di;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import org.babyfish.jimmer.sql.di.StrategyProvider;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 
 /** Resolve a strategy within one SQL client. Provider lookups must not block the calling thread. */
 public interface ReactiveStrategyProvider<T> {

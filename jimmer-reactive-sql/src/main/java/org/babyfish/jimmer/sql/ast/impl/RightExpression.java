@@ -1,11 +1,10 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.Expression;
-import org.babyfish.jimmer.sql.ast.StringExpression;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Objects;
 
 class RightExpression extends AbstractExpression<String> implements StringExpressionImplementor {
 
@@ -24,8 +23,8 @@ class RightExpression extends AbstractExpression<String> implements StringExpres
 
     @Override
     public void accept(@NotNull AstVisitor visitor) {
-        ((Ast)raw).accept(visitor);
-        ((Ast)length).accept(visitor);
+        ((Ast) raw).accept(visitor);
+        ((Ast) length).accept(visitor);
     }
 
     @Override
@@ -33,9 +32,8 @@ class RightExpression extends AbstractExpression<String> implements StringExpres
         builder.sqlClient().getDialect().renderRight(
                 builder,
                 precedence(),
-                (Ast)raw,
-                (Ast)length
-        );
+                (Ast) raw,
+                (Ast) length);
     }
 
     @Override
@@ -53,8 +51,10 @@ class RightExpression extends AbstractExpression<String> implements StringExpres
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         RightExpression that = (RightExpression) o;
         return raw.equals(that.raw) && length.equals(that.length);
     }
@@ -63,4 +63,4 @@ class RightExpression extends AbstractExpression<String> implements StringExpres
     public int hashCode() {
         return Objects.hash(raw, length);
     }
-} 
+}

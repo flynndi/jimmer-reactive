@@ -12,8 +12,7 @@ public class Issue917Test {
             draft.setParentId(2L);
             Assertions.assertEquals(
                     "{\"parent\":{\"id\":2}}",
-                    draft.toString()
-            );
+                    draft.toString());
         });
     }
 }

@@ -1,12 +1,12 @@
 package org.babyfish.jimmer.sql.model.filter;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.Entity;
 import org.babyfish.jimmer.sql.Id;
 import org.babyfish.jimmer.sql.ManyToOne;
 import org.babyfish.jimmer.sql.OneToMany;
 import org.jspecify.annotations.Nullable;
-
-import java.util.List;
 
 @Entity
 public interface Organization {

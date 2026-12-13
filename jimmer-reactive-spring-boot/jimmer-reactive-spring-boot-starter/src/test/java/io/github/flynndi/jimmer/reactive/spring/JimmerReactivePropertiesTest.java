@@ -1,22 +1,24 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.spring.autoconfigure.JimmerReactiveProperties;
+import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.application;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.time.Duration;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.runtime.DatabaseValidationMode;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.BeansException;
 import org.springframework.core.NestedExceptionUtils;
 
-import java.time.Duration;
-import java.util.List;
-
-import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.application;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.spring.autoconfigure.JimmerReactiveProperties;
 
 class JimmerReactivePropertiesTest {
 
     @Test
     void bindsLanguageAndCacheSettingsWithoutBorrowingAConnection() {
-        try (var ctx = application(c -> {})) {
+        try (var ctx = application(c -> {
+        })) {
             var p = ctx.getBean(JimmerReactiveProperties.class);
             assertTrue(p.enabled());
             assertEquals(JimmerReactiveProperties.Language.JAVA, p.language());
@@ -26,7 +28,8 @@ class JimmerReactivePropertiesTest {
             assertEquals(32, p.transactionCache().batchSize());
             assertEquals(Duration.ofSeconds(1), p.transactionCache().flushInterval());
         }
-        try (var ctx = application(c -> {}, "language", "JaVa", "database-validation-mode", "warning",
+        try (var ctx = application(c -> {
+        }, "language", "JaVa", "database-validation-mode", "warning",
                 "transaction-cache.batch-size", "9", "transaction-cache.flush-interval", "200ms")) {
             var p = ctx.getBean(JimmerReactiveProperties.class);
             assertEquals(JimmerReactiveProperties.Language.JAVA, p.language());
@@ -38,9 +41,11 @@ class JimmerReactivePropertiesTest {
 
     @Test
     void rejectsMissingKotlinModuleAndUnknownLanguage() {
-        var kotlin = assertThrows(BeansException.class, () -> application(c -> {}, "language", "KoTlIn"));
+        var kotlin = assertThrows(BeansException.class, () -> application(c -> {
+        }, "language", "KoTlIn"));
         assertTrue(NestedExceptionUtils.getMostSpecificCause(kotlin).getMessage().contains("jimmer-reactive-sql-kotlin"));
-        var unknown = assertThrows(BeansException.class, () -> application(c -> {}, "language", "scala"));
+        var unknown = assertThrows(BeansException.class, () -> application(c -> {
+        }, "language", "scala"));
         assertTrue(NestedExceptionUtils.getMostSpecificCause(unknown).getMessage().contains("scala"));
     }
 
@@ -58,7 +63,8 @@ class JimmerReactivePropertiesTest {
 
     private void invalid(String name, String value) {
         var ex = assertThrows(BeansException.class,
-                () -> application(c -> {}, "transaction-cache.enabled", "true", name, value));
+                () -> application(c -> {
+                }, "transaction-cache.enabled", "true", name, value));
         var message = NestedExceptionUtils.getMostSpecificCause(ex).getMessage();
         assertTrue(message.contains("jimmer.reactive." + name), message);
     }

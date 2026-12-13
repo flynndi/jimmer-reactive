@@ -4,7 +4,6 @@ import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.table.BaseTable;
 import org.babyfish.jimmer.sql.ast.table.WeakJoin;
-import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.jetbrains.annotations.NotNull;
 
 public interface BaseTable1<S1 extends Selection<?>> extends BaseTable {
@@ -14,27 +13,23 @@ public interface BaseTable1<S1 extends Selection<?>> extends BaseTable {
 
     default <TT extends BaseTable> TT weakJoin(
             TT targetBaseTable,
-            WeakJoin<BaseTable1<S1>, TT> weakJoinLambda
-    ) {
+            WeakJoin<BaseTable1<S1>, TT> weakJoinLambda) {
         return weakJoin(targetBaseTable, JoinType.INNER, weakJoinLambda);
     }
 
     <TT extends BaseTable> TT weakJoin(
             TT targetBaseTable,
             JoinType joinType,
-            WeakJoin<BaseTable1<S1>, TT> weakJoinLambda
-    );
+            WeakJoin<BaseTable1<S1>, TT> weakJoinLambda);
 
     default <TT extends BaseTable, WJ extends WeakJoin<BaseTable1<S1>, TT>> TT weakJoin(
             TT targetBaseTable,
-            Class<WJ> weakJoinType
-    ) {
+            Class<WJ> weakJoinType) {
         return weakJoin(targetBaseTable, weakJoinType, JoinType.INNER);
     }
 
     <TT extends BaseTable, WJ extends WeakJoin<BaseTable1<S1>, TT>> TT weakJoin(
             TT targetBaseTable,
             Class<WJ> weakJoinType,
-            JoinType joinType
-    );
+            JoinType joinType);
 }

@@ -1,12 +1,12 @@
 package org.babyfish.jimmer.sql.ast;
 
+import java.time.temporal.Temporal;
+
 import org.babyfish.jimmer.lang.NewChain;
 import org.babyfish.jimmer.sql.ast.impl.CoalesceBuilder;
 import org.jetbrains.annotations.NotNull;
 
-import java.time.temporal.Temporal;
-
-public interface TemporalExpression<T extends Temporal &Comparable<?>> extends ComparableExpression<T> {
+public interface TemporalExpression<T extends Temporal & Comparable<?>> extends ComparableExpression<T> {
 
     @NewChain
     TemporalExpression<T> plus(Expression<Long> value, SqlTimeUnit timeUnit);

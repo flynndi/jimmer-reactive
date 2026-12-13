@@ -5,14 +5,14 @@ import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.jetbrains.annotations.NotNull;
 
-public interface ComparableExpressionImplementor<T extends Comparable<?>> extends ComparableExpression<T>, ExpressionImplementor<T> {
+public interface ComparableExpressionImplementor<T extends Comparable<?>>
+        extends ComparableExpression<T>, ExpressionImplementor<T> {
 
     @Override
     default @NotNull Predicate lt(@NotNull Expression<T> other) {
         return new ComparisonPredicate.Lt(
                 this,
-                ParameterUtils.validate("lt", "other", other)
-        );
+                ParameterUtils.validate("lt", "other", other));
     }
 
     @Override
@@ -20,17 +20,14 @@ public interface ComparableExpressionImplementor<T extends Comparable<?>> extend
         return new ComparisonPredicate.Lt(
                 this,
                 Expression.comparable().value(
-                        ParameterUtils.validate("lt", "other", other)
-                )
-        );
+                        ParameterUtils.validate("lt", "other", other)));
     }
 
     @Override
     default @NotNull Predicate le(@NotNull Expression<T> other) {
         return new ComparisonPredicate.Le(
                 this,
-                ParameterUtils.validate("le", "other", other)
-        );
+                ParameterUtils.validate("le", "other", other));
     }
 
     @Override
@@ -38,17 +35,14 @@ public interface ComparableExpressionImplementor<T extends Comparable<?>> extend
         return new ComparisonPredicate.Le(
                 this,
                 Expression.comparable().value(
-                        ParameterUtils.validate("le", "other", other)
-                )
-        );
+                        ParameterUtils.validate("le", "other", other)));
     }
 
     @Override
     default @NotNull Predicate gt(@NotNull Expression<T> other) {
         return new ComparisonPredicate.Gt(
                 this,
-                ParameterUtils.validate("gt", "other", other)
-        );
+                ParameterUtils.validate("gt", "other", other));
     }
 
     @Override
@@ -56,17 +50,14 @@ public interface ComparableExpressionImplementor<T extends Comparable<?>> extend
         return new ComparisonPredicate.Gt(
                 this,
                 Expression.comparable().value(
-                        ParameterUtils.validate("gt", "other", other)
-                )
-        );
+                        ParameterUtils.validate("gt", "other", other)));
     }
 
     @Override
     default @NotNull Predicate ge(@NotNull Expression<T> other) {
         return new ComparisonPredicate.Ge(
                 this,
-                ParameterUtils.validate("ge", "other", other)
-        );
+                ParameterUtils.validate("ge", "other", other));
     }
 
     @Override
@@ -74,9 +65,7 @@ public interface ComparableExpressionImplementor<T extends Comparable<?>> extend
         return new ComparisonPredicate.Ge(
                 this,
                 Expression.comparable().value(
-                        ParameterUtils.validate("ge", "other", other)
-                )
-        );
+                        ParameterUtils.validate("ge", "other", other)));
     }
 
     @Override
@@ -85,8 +74,7 @@ public interface ComparableExpressionImplementor<T extends Comparable<?>> extend
                 false,
                 this,
                 ParameterUtils.validate("between", "min", min),
-                ParameterUtils.validate("between", "max", max)
-        );
+                ParameterUtils.validate("between", "max", max));
     }
 
     @Override
@@ -95,12 +83,9 @@ public interface ComparableExpressionImplementor<T extends Comparable<?>> extend
                 false,
                 this,
                 Literals.any(
-                        ParameterUtils.validate("between", "min", min)
-                ),
+                        ParameterUtils.validate("between", "min", min)),
                 Literals.any(
-                        ParameterUtils.validate("between", "max", max)
-                )
-        );
+                        ParameterUtils.validate("between", "max", max)));
     }
 
     @Override
@@ -109,8 +94,7 @@ public interface ComparableExpressionImplementor<T extends Comparable<?>> extend
                 true,
                 this,
                 ParameterUtils.validate("notBetween", "min", min),
-                ParameterUtils.validate("notBetween", "max", max)
-        );
+                ParameterUtils.validate("notBetween", "max", max));
     }
 
     @Override
@@ -119,12 +103,9 @@ public interface ComparableExpressionImplementor<T extends Comparable<?>> extend
                 true,
                 this,
                 Literals.any(
-                        ParameterUtils.validate("notBetween", "min", min)
-                ),
+                        ParameterUtils.validate("notBetween", "min", min)),
                 Literals.any(
-                        ParameterUtils.validate("notBetween", "max", max)
-                )
-        );
+                        ParameterUtils.validate("notBetween", "max", max)));
     }
 
     @Override

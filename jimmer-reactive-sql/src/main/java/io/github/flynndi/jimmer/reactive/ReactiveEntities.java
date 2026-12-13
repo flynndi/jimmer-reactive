@@ -1,5 +1,9 @@
 package io.github.flynndi.jimmer.reactive;
 
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.View;
 import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
@@ -11,10 +15,6 @@ import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.ast.query.Example;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.jspecify.annotations.Nullable;
-
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CompletionStage;
 
 /**
  * Entity operations in the owning client's connection scope.
@@ -54,18 +54,17 @@ public interface ReactiveEntities {
     <E> CompletionStage<List<E>> findByExample(Example<E> example, TypedProp.Scalar<?, ?>... sortedProps);
 
     <E> CompletionStage<List<E>> findByExample(
-            Example<E> example, Fetcher<E> fetcher, TypedProp.Scalar<?, ?>... sortedProps
-    );
+            Example<E> example, Fetcher<E> fetcher, TypedProp.Scalar<?, ?>... sortedProps);
 
     <E, V extends View<E>> CompletionStage<List<V>> findExample(
-            Class<V> viewType, Example<E> example, TypedProp.Scalar<?, ?>... sortedProps
-    );
+            Class<V> viewType, Example<E> example, TypedProp.Scalar<?, ?>... sortedProps);
 
     <E> ReactiveSimpleEntitySaveCommand<E> saveCommand(E entity);
 
     <E> ReactiveBatchEntitySaveCommand<E> saveEntitiesCommand(Iterable<E> entities);
 
-    default <E> CompletionStage<BatchSaveResult<E>> saveEntities(Iterable<E> entities, SaveMode mode, AssociatedSaveMode associatedMode) {
+    default <E> CompletionStage<BatchSaveResult<E>> saveEntities(Iterable<E> entities, SaveMode mode,
+            AssociatedSaveMode associatedMode) {
         return saveEntitiesCommand(entities).setMode(mode).setAssociatedModeAll(associatedMode).execute();
     }
 

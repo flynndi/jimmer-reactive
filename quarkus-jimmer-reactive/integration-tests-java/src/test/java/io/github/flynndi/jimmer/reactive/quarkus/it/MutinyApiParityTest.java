@@ -1,14 +1,15 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.testing.ReactiveApiParity;
-import io.github.flynndi.jimmer.reactive.quarkus.*;
-import io.smallrye.mutiny.Uni;
-import org.junit.jupiter.api.Test;
+import static java.util.Map.entry;
 
 import java.util.Map;
 
-import static java.util.Map.entry;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.quarkus.*;
+import io.github.flynndi.jimmer.reactive.testing.ReactiveApiParity;
+import io.smallrye.mutiny.Uni;
 
 class MutinyApiParityTest {
 
@@ -29,8 +30,7 @@ class MutinyApiParityTest {
             entry(ReactiveMutableRootQuery.class, MutinyMutableRootQuery.class),
             entry(ReactiveRootSelectable.class, MutinyRootSelectable.class),
             entry(ReactiveConfigurableRootQuery.class, MutinyConfigurableRootQuery.class),
-            entry(ReactiveTypedRootQuery.class, MutinyTypedRootQuery.class)
-    );
+            entry(ReactiveTypedRootQuery.class, MutinyTypedRootQuery.class));
 
     @Test
     void exposesEveryCoreBusinessMethodWithItsMutinySignature() {

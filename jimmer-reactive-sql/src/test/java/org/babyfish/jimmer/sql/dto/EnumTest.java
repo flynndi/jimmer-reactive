@@ -22,14 +22,12 @@ public class EnumTest extends Tests {
         Writer entity = view.toEntity();
         assertContentEquals(
                 "{\"id\":1,\"name\":\"Bob\",\"gender\":\"MALE\"}",
-                entity
-        );
+                entity);
 
         WriterView view2 = new WriterView(entity);
         assertContentEquals(
                 "WriterView(id=1, name=Bob, sex=100)",
-                view2
-        );
+                view2);
     }
 
     @Test
@@ -42,14 +40,12 @@ public class EnumTest extends Tests {
         Writer entity = view.toEntity();
         assertContentEquals(
                 "{\"id\":1,\"name\":\"Bob\"}",
-                entity
-        );
+                entity);
 
         AnotherWriterView view2 = new AnotherWriterView(entity);
         assertContentEquals(
                 "AnotherWriterView(id=1, name=Bob, sex=null)",
-                view2
-        );
+                view2);
     }
 
     @Test
@@ -62,14 +58,12 @@ public class EnumTest extends Tests {
         Approver entity = view.toEntity();
         assertContentEquals(
                 "{\"id\":1,\"name\":\"Bob\",\"gender\":null}",
-                entity
-        );
+                entity);
 
         ApproverView view2 = new ApproverView(entity);
         assertContentEquals(
                 "ApproverView(id=1, name=Bob, sex=null)",
-                view2
-        );
+                view2);
     }
 
     @Test
@@ -100,8 +94,7 @@ public class EnumTest extends Tests {
                         "--->--->\"gender\":\"FEMALE\"" +
                         "--->}" +
                         "}",
-                entity
-        );
+                entity);
 
         ArticleInput input2 = new ArticleInput(entity);
         assertContentEquals(
@@ -115,8 +108,7 @@ public class EnumTest extends Tests {
                         "--->approverName=Linda, " +
                         "--->approverGender=Female" +
                         ")",
-                input2
-        );
+                input2);
     }
 
     @Test
@@ -146,8 +138,7 @@ public class EnumTest extends Tests {
                         "--->--->\"gender\":null" +
                         "--->}" +
                         "}",
-                entity
-        );
+                entity);
 
         ArticleInput input2 = new ArticleInput(entity);
         assertContentEquals(
@@ -161,7 +152,6 @@ public class EnumTest extends Tests {
                         "--->approverName=Linda, " +
                         "--->approverGender=null" +
                         ")",
-                input2
-        );
+                input2);
     }
 }

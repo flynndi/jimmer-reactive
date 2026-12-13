@@ -1,12 +1,13 @@
 package io.github.flynndi.jimmer.reactive;
 
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.BatchSaveResult;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 
-import java.util.concurrent.CompletionStage;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 
 /** Saves a batch of entities of one type on the same connection. */
 public interface ReactiveBatchEntitySaveCommand<E> {

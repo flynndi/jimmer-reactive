@@ -35,8 +35,7 @@ final class BaseQueryExportAnalysis {
 
     private static void analyze(
             TableLikeImplementor<?> tableLikeImplementor,
-            QueryAnalyzer analysis
-    ) {
+            QueryAnalyzer analysis) {
         if (tableLikeImplementor instanceof BaseTableImplementor) {
             analyze((BaseTableImplementor) tableLikeImplementor, analysis);
         }
@@ -52,8 +51,7 @@ final class BaseQueryExportAnalysis {
 
     private static void analyze(
             BaseTableImplementor baseTableImplementor,
-            QueryAnalyzer analysis
-    ) {
+            QueryAnalyzer analysis) {
         QueryAnalysisContext ctx = analysis.getAnalysisContext();
         java.util.List<Selection<?>> selections = baseTableImplementor.getSelections();
         int size = selections.size();
@@ -69,8 +67,7 @@ final class BaseQueryExportAnalysis {
 
     private static void analyze(
             BaseTableOwner baseTableOwner,
-            QueryAnalyzer analysis
-    ) {
+            QueryAnalyzer analysis) {
         QueryAnalysisContext ctx = analysis.getAnalysisContext();
         // Jimmer Reactive: Resolve recursive exports on the CTE itself. Rejoining its alias
         // outside the recursive branch would attach a self-join to the anchor on reuse.
@@ -100,21 +97,18 @@ final class BaseQueryExportAnalysis {
             Table<?> table,
             int index,
             QueryAnalyzer analysis,
-            QueryAnalysisContext ctx
-    ) {
+            QueryAnalysisContext ctx) {
         TableImplementor<?> tableImplementor = ctx.resolve(table);
         BaseTableOwner baseTableOwner = tableImplementor.getBaseTableOwner();
         if (baseTableOwner == null) {
             return;
         }
-        BaseQueryExportCollectorSelection exportSelection =
-                analysis.requireBaseQueryExportSelection(baseTableOwner);
+        BaseQueryExportCollectorSelection exportSelection = analysis.requireBaseQueryExportSelection(baseTableOwner);
         if (exportSelection == null) {
             return;
         }
         RealTable realTable = ctx.realTable(tableImplementor);
-        java.util.List<BaseQueryExportUsages.TableReferenceUsage> usages =
-                analysis.tableReferenceUsages(baseTableOwner);
+        java.util.List<BaseQueryExportUsages.TableReferenceUsage> usages = analysis.tableReferenceUsages(baseTableOwner);
         boolean[] consumedUsages = new boolean[usages.size()];
         boolean fullRow = analysis.isFullRowExportRequired(baseTableOwner) ||
                 baseTableOwner.getBaseTable().getQuery().isFullTableSelectionRequired();
@@ -136,8 +130,7 @@ final class BaseQueryExportAnalysis {
                         usage.rawId,
                         usage.columnNames,
                         exportSelection,
-                        ctx
-                );
+                        ctx);
                 consumedUsages[i] = true;
             }
         }
@@ -150,8 +143,7 @@ final class BaseQueryExportAnalysis {
             if (!(childTable.getTableLikeImplementor() instanceof TableImplementor<?>)) {
                 continue;
             }
-            TableImplementor<?> childTableImplementor =
-                    (TableImplementor<?>) childTable.getTableLikeImplementor();
+            TableImplementor<?> childTableImplementor = (TableImplementor<?>) childTable.getTableLikeImplementor();
             ImmutableProp prop = childTableImplementor.getJoinProp();
             if (prop == null) {
                 continue;
@@ -176,18 +168,15 @@ final class BaseQueryExportAnalysis {
     private static void analyzeExpressionSelection(
             BaseTableImplementor baseTableImplementor,
             int index,
-            QueryAnalyzer analysis
-    ) {
+            QueryAnalyzer analysis) {
         analyzeExpressionSelection(new BaseTableOwner(baseTableImplementor, index), analysis);
     }
 
     private static void analyzeExpressionSelection(
             BaseTableOwner baseTableOwner,
-            QueryAnalyzer analysis
-    ) {
+            QueryAnalyzer analysis) {
         if (analysis.isExpressionExportRequired(baseTableOwner)) {
-            BaseQueryExportCollectorSelection exportSelection =
-                    analysis.requireBaseQueryExportSelection(baseTableOwner);
+            BaseQueryExportCollectorSelection exportSelection = analysis.requireBaseQueryExportSelection(baseTableOwner);
             if (exportSelection != null) {
                 exportSelection.requireExpressionIndex();
             }
@@ -197,8 +186,7 @@ final class BaseQueryExportAnalysis {
     private static void analyzeTableReference(
             BaseQueryExportUsages.TableReferenceUsage usage,
             BaseQueryExportCollectorSelection exportSelection,
-            QueryAnalysisContext ctx
-    ) {
+            QueryAnalysisContext ctx) {
         RealTable table = usage.table;
         TableLikeImplementor<?> implementor = table.getTableLikeImplementor();
         if (!(implementor instanceof TableImplementor<?>)) {
@@ -214,8 +202,7 @@ final class BaseQueryExportAnalysis {
                     usage.prop,
                     usage.rawId,
                     exportSelection,
-                    ctx
-            )) {
+                    ctx)) {
                 return;
             }
         }
@@ -226,8 +213,7 @@ final class BaseQueryExportAnalysis {
                 usage.rawId,
                 usage.columnNames,
                 exportSelection,
-                ctx
-        );
+                ctx);
     }
 
     private static boolean isForeignKeyIdOnSelectedRow(
@@ -236,8 +222,7 @@ final class BaseQueryExportAnalysis {
             ImmutableProp prop,
             boolean rawId,
             BaseQueryExportCollectorSelection exportSelection,
-            QueryAnalysisContext ctx
-    ) {
+            QueryAnalysisContext ctx) {
         ImmutableProp joinProp = tableImplementor.getJoinProp();
         return prop.isId() &&
                 joinProp != null &&
@@ -255,8 +240,7 @@ final class BaseQueryExportAnalysis {
             ImmutableProp prop,
             boolean rawId,
             BaseQueryExportCollectorSelection exportSelection,
-            QueryAnalysisContext ctx
-    ) {
+            QueryAnalysisContext ctx) {
         analyzeProp(table, tableImplementor, prop, rawId, true, null, exportSelection, ctx);
     }
 
@@ -267,8 +251,7 @@ final class BaseQueryExportAnalysis {
             boolean rawId,
             boolean idViewAllowed,
             BaseQueryExportCollectorSelection exportSelection,
-            QueryAnalysisContext ctx
-    ) {
+            QueryAnalysisContext ctx) {
         analyzeProp(table, tableImplementor, prop, rawId, idViewAllowed, null, exportSelection, ctx);
     }
 
@@ -279,8 +262,7 @@ final class BaseQueryExportAnalysis {
             boolean rawId,
             @Nullable java.util.List<String> columnNames,
             BaseQueryExportCollectorSelection exportSelection,
-            QueryAnalysisContext ctx
-    ) {
+            QueryAnalysisContext ctx) {
         analyzeProp(table, tableImplementor, prop, rawId, true, columnNames, exportSelection, ctx);
     }
 
@@ -292,8 +274,7 @@ final class BaseQueryExportAnalysis {
             boolean idViewAllowed,
             @Nullable java.util.List<String> columnNames,
             BaseQueryExportCollectorSelection exportSelection,
-            QueryAnalysisContext ctx
-    ) {
+            QueryAnalysisContext ctx) {
         SqlTemplate template = prop.getSqlTemplate();
         if (template instanceof FormulaTemplate) {
             exportSelection.requireFormulaIndex(table, (FormulaTemplate) template);
@@ -328,8 +309,7 @@ final class BaseQueryExportAnalysis {
             RealTable table,
             ColumnDefinition definition,
             boolean foreignKeyInBaseQuery,
-            BaseQueryExportCollectorSelection exportSelection
-    ) {
+            BaseQueryExportCollectorSelection exportSelection) {
         int size = definition.size();
         for (int i = 0; i < size; i++) {
             exportSelection.requireColumnIndex(table, definition.name(i), foreignKeyInBaseQuery);
@@ -340,8 +320,7 @@ final class BaseQueryExportAnalysis {
             RealTable table,
             java.util.List<String> columnNames,
             boolean foreignKeyInBaseQuery,
-            BaseQueryExportCollectorSelection exportSelection
-    ) {
+            BaseQueryExportCollectorSelection exportSelection) {
         for (String columnName : columnNames) {
             exportSelection.requireColumnIndex(table, columnName, foreignKeyInBaseQuery);
         }

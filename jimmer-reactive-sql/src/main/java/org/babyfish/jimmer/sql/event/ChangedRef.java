@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.event;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.PropId;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Objects;
 
 public class ChangedRef<T> {
 
@@ -40,15 +40,16 @@ public class ChangedRef<T> {
         }
         PropId idPropId = type.getIdProp().getId();
         return new ChangedRef<>(
-                oldValue != null ? (X)((ImmutableSpi) oldValue).__get(idPropId) : null,
-                newValue != null ? (X)((ImmutableSpi) newValue).__get(idPropId) : null
-        );
+                oldValue != null ? (X) ((ImmutableSpi) oldValue).__get(idPropId) : null,
+                newValue != null ? (X) ((ImmutableSpi) newValue).__get(idPropId) : null);
     }
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         ChangedRef<?> that = (ChangedRef<?>) o;
         return Objects.equals(oldValue, that.oldValue) && Objects.equals(newValue, that.newValue);
     }

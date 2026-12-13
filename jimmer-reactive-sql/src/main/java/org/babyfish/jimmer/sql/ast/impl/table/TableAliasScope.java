@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.ast.impl.table;
 
+import java.util.*;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.ast.impl.base.BaseTableImplementor;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.*;
 
 public final class TableAliasScope implements TableAliasAllocator {
 
@@ -66,8 +66,7 @@ public final class TableAliasScope implements TableAliasAllocator {
             RealTable table,
             TableLikeImplementor<?> owner,
             boolean middleTableDefinition,
-            boolean middleFirst
-    ) {
+            boolean middleFirst) {
         String value = null;
         String middleValue = null;
         if (!middleTableDefinition || !middleFirst) {
@@ -101,16 +100,13 @@ public final class TableAliasScope implements TableAliasAllocator {
                 return;
             }
         }
-        ImmutableProp joinProp = owner instanceof TableImplementor<?> ?
-                ((TableImplementor<?>) owner).getJoinProp() :
-                null;
+        ImmutableProp joinProp = owner instanceof TableImplementor<?> ? ((TableImplementor<?>) owner).getJoinProp() : null;
         boolean middleTableDefinition = joinProp != null && joinProp.isMiddleTableDefinition();
         bindLazy(
                 table,
                 owner,
                 middleTableDefinition,
-                middleTableDefinition
-        );
+                middleTableDefinition);
     }
 
     public String getAlias(RealTable table) {
@@ -145,8 +141,7 @@ public final class TableAliasScope implements TableAliasAllocator {
     private void updateStructuralBindings(
             RealTable table,
             AliasBinding binding,
-            @Nullable Map<TableAliasKey, AliasBinding> aliasBindingsByKey
-    ) {
+            @Nullable Map<TableAliasKey, AliasBinding> aliasBindingsByKey) {
         if (aliasBindingsByKey != null) {
             bindByKey(aliasBindingsByKey, table, binding);
         } else {
@@ -157,8 +152,7 @@ public final class TableAliasScope implements TableAliasAllocator {
     private void bindByKey(
             Map<TableAliasKey, AliasBinding> aliasBindingsByKey,
             RealTable table,
-            AliasBinding binding
-    ) {
+            AliasBinding binding) {
         TableAliasKey key = table.getAliasKey();
         Set<TableAliasKey> ambiguousAliasKeys = this.ambiguousAliasKeys;
         if (ambiguousAliasKeys != null && ambiguousAliasKeys.contains(key)) {
@@ -174,8 +168,7 @@ public final class TableAliasScope implements TableAliasAllocator {
     private AliasBinding binding(RealTable table) {
         return Objects.requireNonNull(
                 bindingOrNull(table),
-                "Table alias has not been bound for " + table
-        );
+                "Table alias has not been bound for " + table);
     }
 
     private AliasBinding bindingOrNull(RealTable table) {
@@ -225,8 +218,7 @@ public final class TableAliasScope implements TableAliasAllocator {
                 String value,
                 String middleValue,
                 TableLikeImplementor<?> owner,
-                boolean middleTableDefinition
-        ) {
+                boolean middleTableDefinition) {
             this.value = value;
             this.middleValue = middleValue;
             this.owner = owner;

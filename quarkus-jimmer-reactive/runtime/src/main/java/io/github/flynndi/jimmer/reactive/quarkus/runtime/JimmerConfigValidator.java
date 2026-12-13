@@ -1,5 +1,22 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.StringJoiner;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+
+import jakarta.annotation.Priority;
+import jakarta.enterprise.event.Observes;
+import jakarta.enterprise.inject.Any;
+import jakarta.inject.Singleton;
+import jakarta.interceptor.Interceptor;
+
+import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
+import org.babyfish.jimmer.sql.runtime.DatabaseValidationMode;
+import org.jboss.logging.Logger;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.ReactiveDatabaseValidators;
 import io.quarkus.arc.InjectableInstance;
@@ -8,21 +25,6 @@ import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.reactive.datasource.runtime.ReactiveDataSourceUtil;
 import io.quarkus.runtime.StartupEvent;
 import io.quarkus.runtime.configuration.ConfigurationException;
-import jakarta.annotation.Priority;
-import jakarta.enterprise.event.Observes;
-import jakarta.enterprise.inject.Any;
-import jakarta.inject.Singleton;
-import jakarta.interceptor.Interceptor;
-import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
-import org.babyfish.jimmer.sql.runtime.DatabaseValidationMode;
-import org.jboss.logging.Logger;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Set;
-import java.util.StringJoiner;
-import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 @Singleton
 public class JimmerConfigValidator {
@@ -39,7 +41,7 @@ public class JimmerConfigValidator {
 
     // Validate every managed client before transaction-cache startup can touch a database.
     void validate(@Observes @Priority(Interceptor.Priority.LIBRARY_BEFORE - 1) StartupEvent event,
-                  @Any InjectableInstance<ReactiveJSqlClient> clients, JimmerReactiveConfig config) {
+            @Any InjectableInstance<ReactiveJSqlClient> clients, JimmerReactiveConfig config) {
         validateRuntime(config, clients);
     }
 
@@ -72,7 +74,7 @@ public class JimmerConfigValidator {
     }
 
     private static void validateDatabases(DatabaseValidationMode mode,
-                                          Map<String, Supplier<ReactiveJSqlClient>> active) {
+            Map<String, Supplier<ReactiveJSqlClient>> active) {
         var failures = new StringJoiner("\n");
         for (var entry : active.entrySet()) {
             var client = entry.getValue().get();

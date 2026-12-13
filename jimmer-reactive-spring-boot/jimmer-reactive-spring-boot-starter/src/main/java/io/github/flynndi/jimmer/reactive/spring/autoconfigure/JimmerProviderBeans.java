@@ -1,14 +1,15 @@
 package io.github.flynndi.jimmer.reactive.spring.autoconfigure;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
-import io.github.flynndi.jimmer.reactive.di.ReactiveStrategyProviders;
 import org.babyfish.jimmer.sql.meta.LogicalDeletedValueGenerator;
 import org.babyfish.jimmer.sql.meta.UserIdGenerator;
 import org.jspecify.annotations.Nullable;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.BeanNotOfRequiredTypeException;
 import org.springframework.beans.factory.NoUniqueBeanDefinitionException;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
+import io.github.flynndi.jimmer.reactive.di.ReactiveStrategyProviders;
 
 final class JimmerProviderBeans implements ReactiveStrategyProviders.Lookup {
 
@@ -34,11 +35,13 @@ final class JimmerProviderBeans implements ReactiveStrategyProviders.Lookup {
     public <T> @Nullable T strategy(Class<T> api, Class<? extends T> type) {
         try {
             var bean = beans.optional(type);
-            if (bean != null) return bean;
+            if (bean != null)
+                return bean;
         } catch (BeanNotOfRequiredTypeException ex) {
             // A lazy bean can be proxied between type prediction and instantiation.
             var bean = beans.named(api, ex.getBeanName());
-            if (type.isAssignableFrom(AopUtils.getTargetClass(bean))) return bean;
+            if (type.isAssignableFrom(AopUtils.getTargetClass(bean)))
+                return bean;
             throw ex;
         }
         // A JDK proxy implements the strategy interface but cannot extend the annotated

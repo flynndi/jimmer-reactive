@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.model.ld.validate;
 
+import java.time.Instant;
+
 import org.babyfish.jimmer.sql.*;
 import org.jspecify.annotations.Nullable;
-
-import java.time.Instant;
 
 @DatabaseValidationIgnore
 @Entity

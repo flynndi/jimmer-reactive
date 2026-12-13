@@ -1,14 +1,12 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
-import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.render.ComparisonPredicates;
-import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Objects;
 
 abstract class ComparisonPredicate extends AbstractPredicate {
 
@@ -18,8 +16,7 @@ abstract class ComparisonPredicate extends AbstractPredicate {
 
     public ComparisonPredicate(
             Expression<?> left,
-            Expression<?> right
-    ) {
+            Expression<?> right) {
         this.left = left;
         this.right = right;
         Literals.bind(left, right);
@@ -40,8 +37,7 @@ abstract class ComparisonPredicate extends AbstractPredicate {
                 operator(),
                 left,
                 right,
-                builder
-        );
+                builder);
     }
 
     @Override
@@ -68,8 +64,10 @@ abstract class ComparisonPredicate extends AbstractPredicate {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || this.getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || this.getClass() != o.getClass())
+            return false;
         ComparisonPredicate that = (ComparisonPredicate) o;
         return left.equals(that.left) && right.equals(that.right);
     }

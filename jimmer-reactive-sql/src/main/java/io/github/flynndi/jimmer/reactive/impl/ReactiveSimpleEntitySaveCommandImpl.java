@@ -1,7 +1,10 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.Input;
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -16,10 +19,8 @@ import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
 import org.jspecify.annotations.Nullable;
 
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.function.Function;
+import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 
 final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEntitySaveCommand<E> {
 
@@ -75,17 +76,20 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
 
     @Override
     public ReactiveSimpleEntitySaveCommand<E> setSaveResultReadsAllProperties(boolean readsAllProperties) {
-        return new ReactiveSimpleEntitySaveCommandImpl<>(execution, entity, options.withSaveResultReadsAllProperties(readsAllProperties));
+        return new ReactiveSimpleEntitySaveCommandImpl<>(execution, entity,
+                options.withSaveResultReadsAllProperties(readsAllProperties));
     }
 
     @Override
     public ReactiveSimpleEntitySaveCommand<E> setConstraintViolationTranslatable(boolean enabled) {
-        return new ReactiveSimpleEntitySaveCommandImpl<>(execution, entity, options.withConstraintViolationTranslatable(enabled));
+        return new ReactiveSimpleEntitySaveCommandImpl<>(execution, entity,
+                options.withConstraintViolationTranslatable(enabled));
     }
 
     @Override
     public ReactiveSimpleEntitySaveCommand<E> addExceptionTranslator(ReactiveExceptionTranslator<?> translator) {
-        if (translator == null) return this;
+        if (translator == null)
+            return this;
         return new ReactiveSimpleEntitySaveCommandImpl<>(execution, entity, options.withExceptionTranslator(translator));
     }
 
@@ -110,8 +114,8 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
     }
 
     record Prepared<E>(
-            boolean transactionRequired, Function<StatementExecution, CompletionStage<SimpleSaveResult<E>>> write
-    ) {}
+            boolean transactionRequired, Function<StatementExecution, CompletionStage<SimpleSaveResult<E>>> write) {
+    }
 
     // Prepare each graph before borrowing. A batch or nested write reuses the caller's statement scope.
     Prepared<E> prepare(E input, @Nullable Fetcher<E> fetcher) {
@@ -130,8 +134,7 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
                 parent != null && client.hasTransactionListeners(parent.getTargetType()) ||
                 children != null && children.table().trigger();
         boolean loadOriginal = options.mode() != SaveMode.INSERT_ONLY && (trigger || client.getDraftInterceptor(type) != null);
-        E prepared = options.mode() == SaveMode.INSERT_ONLY ?
-                SaveInterceptors.inserts(client, List.of(root)).getFirst() : root;
+        E prepared = options.mode() == SaveMode.INSERT_ONLY ? SaveInterceptors.inserts(client, List.of(root)).getFirst() : root;
         var write = loadOriginal ? null : prepareRoot(prepared, parent, projection);
         return new Prepared<>(transaction, statements -> {
             if (write != null) {
@@ -155,15 +158,13 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
             StatementExecution statements, E root, SaveMode mode, @Nullable ImmutableProp parent,
             @Nullable ChildSaves<E> children, @Nullable SaveResultFetch<E> projection,
             boolean trigger, @Nullable ImmutableSpi original,
-            Function<StatementExecution, CompletionStage<SimpleSaveResult<E>>> write
-    ) {
+            Function<StatementExecution, CompletionStage<SimpleSaveResult<E>>> write) {
         var client = execution.client();
         // Only a single-table statement unambiguously identifies the offending entity.
         var diagnosticEntity = children == null && parent == null ? (ImmutableSpi) root : null;
         return SaveErrors.execute(statements, client, diagnosticEntity, mode, options.constraintViolationTranslatable(), () -> {
-            var saved = client.getIdOnlyTargetCheckingLevel() == IdOnlyTargetCheckingLevel.NONE ?
-                    write.apply(statements) :
-                    ReactiveIdOnlyTargetChecker.check(client, statements,
+            var saved = client.getIdOnlyTargetCheckingLevel() == IdOnlyTargetCheckingLevel.NONE ? write.apply(statements)
+                    : ReactiveIdOnlyTargetChecker.check(client, statements,
                             children == null ? (ImmutableSpi) root : children.withChildren(root))
                             .thenCompose(ignored -> write.apply(statements));
             if (trigger) {
@@ -182,15 +183,14 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
             if (projection != null) {
                 saved = saved.thenCompose(result -> projection.finish(statements, result));
             }
-            return saved.thenApply(result -> result.getOriginalEntity() == entity ? result :
-                    new SimpleSaveResult<>(result.getAffectedRowCountMap(), entity,
+            return saved.thenApply(result -> result.getOriginalEntity() == entity ? result
+                    : new SimpleSaveResult<>(result.getAffectedRowCountMap(), entity,
                             result.isAccepted() ? result.getModifiedEntity() : entity, result.isAccepted()));
         });
     }
 
     private Function<StatementExecution, CompletionStage<SimpleSaveResult<E>>> prepareRoot(
-            E rootEntity, @Nullable ImmutableProp parent, @Nullable SaveResultFetch<E> projection
-    ) {
+            E rootEntity, @Nullable ImmutableProp parent, @Nullable SaveResultFetch<E> projection) {
         var root = (ImmutableSpi) rootEntity;
         List<PropertyGetter> returning = projection != null ? projection.returning() : List.of();
         if (parent != null) {
@@ -204,16 +204,17 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
                     var inserted = InsertResult.finish(processed, parentId, null).getModifiedEntity();
                     ReactiveMutationTrigger.fire(statements, client, null, inserted);
                 }
-                return statements.insert(plan.withForeignKey(parentId), (id, rows) ->
-                        InsertResult.finish(rootEntity, id, new InsertResult.ParentId(parent, parentId, processed),
+                return statements.insert(plan.withForeignKey(parentId),
+                        (id, rows) -> InsertResult.finish(rootEntity, id,
+                                new InsertResult.ParentId(parent, parentId, processed),
                                 returning.isEmpty() ? null : projection.read(rootEntity, rows, returning)));
             });
         }
         if (options.mode() == SaveMode.INSERT_ONLY && root.__type().getVersionProp() == null &&
                 !root.__isLoaded(root.__type().getIdProp().getId())) {
             var insert = InsertPlan.prepare(execution.client(), root, null, returning);
-            return statements -> statements.insert(insert, (id, rows) ->
-                    InsertResult.finish(rootEntity, id, null, returning.isEmpty() ? null : projection.read(rootEntity, rows, returning)));
+            return statements -> statements.insert(insert, (id, rows) -> InsertResult.finish(rootEntity, id, null,
+                    returning.isEmpty() ? null : projection.read(rootEntity, rows, returning)));
         }
         return ScalarSaves.prepare(execution.client(), rootEntity, options, projection)::execute;
     }

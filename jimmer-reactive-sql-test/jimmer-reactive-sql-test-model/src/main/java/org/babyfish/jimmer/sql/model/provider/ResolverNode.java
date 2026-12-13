@@ -1,28 +1,36 @@
 package org.babyfish.jimmer.sql.model.provider;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
-import org.babyfish.jimmer.sql.Entity;
-import org.babyfish.jimmer.sql.Id;
-import org.babyfish.jimmer.sql.ManyToOne;
-import org.babyfish.jimmer.sql.Transient;
-import org.jspecify.annotations.Nullable;
-
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionStage;
 
+import org.babyfish.jimmer.sql.Entity;
+import org.babyfish.jimmer.sql.Id;
+import org.babyfish.jimmer.sql.ManyToOne;
+import org.babyfish.jimmer.sql.Transient;
+import org.jspecify.annotations.Nullable;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
+
 @Entity
 public interface ResolverNode {
-    @Id long id();
+    @Id
+    long id();
+
     String name();
 
-    @ManyToOne @Nullable ResolverNode parent();
+    @ManyToOne
+    @Nullable
+    ResolverNode parent();
 
-    @Transient(Label.class) String label();
-    @Transient(ref = "related") List<ResolverNode> related();
+    @Transient(Label.class)
+    String label();
+
+    @Transient(ref = "related")
+    List<ResolverNode> related();
 
     class Label implements ReactiveTransientResolver<Long, String> {
         @Override

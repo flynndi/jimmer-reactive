@@ -38,8 +38,7 @@ class SaveInputValueExpression<V>
             throw new IllegalStateException(
                     "The \"" +
                             SaveInputValueExpression.class.getName() +
-                            "\" does not accept simple sql builder"
-            );
+                            "\" does not accept simple sql builder");
         }
         ((BatchSqlBuilder) builder).value(prop);
     }
@@ -62,14 +61,16 @@ class SaveInputValueExpression<V>
         }
     }
 
-    static class Num<N extends Number & Comparable<N>> extends SaveInputValueExpression<N> implements NumericExpressionImplementor<N> {
+    static class Num<N extends Number & Comparable<N>> extends SaveInputValueExpression<N>
+            implements NumericExpressionImplementor<N> {
 
         Num(ImmutableProp prop) {
             super(prop);
         }
     }
 
-    static class Cmp<V extends Comparable<?>> extends SaveInputValueExpression<V> implements ComparableExpressionImplementor<V> {
+    static class Cmp<V extends Comparable<?>> extends SaveInputValueExpression<V>
+            implements ComparableExpressionImplementor<V> {
 
         Cmp(ImmutableProp prop) {
             super(prop);

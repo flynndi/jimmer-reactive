@@ -1,13 +1,13 @@
 package io.github.flynndi.jimmer.reactive;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 class ReactiveConnectionManagerTest {
 
@@ -45,7 +45,9 @@ class ReactiveConnectionManagerTest {
     @Test
     void thrownWorkDoesNotReleaseExplicitConnection() {
         var failure = new IllegalStateException("query failed");
-        var result = manager.execute(existing, connection -> { throw failure; });
+        var result = manager.execute(existing, connection -> {
+            throw failure;
+        });
 
         assertSame(failure, result.toCompletableFuture().exceptionNow());
         assertEquals(0, manager.acquired);
@@ -65,7 +67,9 @@ class ReactiveConnectionManagerTest {
     @Test
     void customManagerCanReleaseAfterSynchronousWorkFailure() {
         var failure = new IllegalStateException("query failed");
-        var result = manager.execute(null, c -> { throw failure; });
+        var result = manager.execute(null, c -> {
+            throw failure;
+        });
 
         var observed = new AtomicReference<Throwable>();
         result.whenComplete((value, error) -> observed.set(error));

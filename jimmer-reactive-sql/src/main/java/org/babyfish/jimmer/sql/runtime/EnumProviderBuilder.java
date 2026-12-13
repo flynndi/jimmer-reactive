@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.runtime;
 
-import org.jetbrains.annotations.NotNull;
-
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
+
+import org.jetbrains.annotations.NotNull;
 
 public class EnumProviderBuilder<E extends Enum<E>, S> {
 
@@ -19,16 +19,14 @@ public class EnumProviderBuilder<E extends Enum<E>, S> {
     public static <E extends Enum<E>, S> EnumProviderBuilder<E, S> of(
             Class<E> enumType,
             Class<S> sqlType,
-            Function<E, S> defaultSqlValueMapper
-    ) {
+            Function<E, S> defaultSqlValueMapper) {
         return new EnumProviderBuilder<>(enumType, sqlType, defaultSqlValueMapper);
     }
 
     private EnumProviderBuilder(
             Class<E> enumType,
             Class<S> sqlType,
-            Function<E, S> defaultSqlValueMapper
-    ) {
+            Function<E, S> defaultSqlValueMapper) {
         this.enumType = enumType;
         this.sqlType = sqlType;
         this.defaultSqlValueMapper = defaultSqlValueMapper;
@@ -58,16 +56,14 @@ public class EnumProviderBuilder<E extends Enum<E>, S> {
                                 conflictEnum +
                                 "' are mapped as '" +
                                 entry.getValue() +
-                                "'"
-                );
+                                "'");
             }
         }
         return new EnumProvider<>(
                 enumType,
                 sqlType,
                 enumMap,
-                sqlMap
-        );
+                sqlMap);
     }
 
     private static class EnumProvider<E extends Enum<E>, S> extends AbstractScalarProvider<E, S> {
@@ -80,8 +76,7 @@ public class EnumProviderBuilder<E extends Enum<E>, S> {
                 Class<E> enumType,
                 Class<S> sqlType,
                 Map<S, E> enumMap,
-                Map<E, S> sqlMap
-        ) {
+                Map<E, S> sqlMap) {
             super(enumType, sqlType);
             this.enumMap = enumMap;
             this.sqlMap = sqlMap;
@@ -96,8 +91,7 @@ public class EnumProviderBuilder<E extends Enum<E>, S> {
                                 getScalarType() +
                                 "' by the value '" +
                                 sqlValue +
-                                "'"
-                );
+                                "'");
             }
             return scalarValue;
         }
@@ -107,8 +101,7 @@ public class EnumProviderBuilder<E extends Enum<E>, S> {
             S sqlValue = sqlMap.get(enumValue);
             if (sqlValue == null) {
                 throw new AssertionError(
-                        "Internal bug: Enum can be converted to sql value absolutely"
-                );
+                        "Internal bug: Enum can be converted to sql value absolutely");
             }
             return sqlValue;
         }

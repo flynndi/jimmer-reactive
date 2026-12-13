@@ -10,9 +10,10 @@ import org.babyfish.jimmer.sql.ast.query.LockWait
 import reactor.core.publisher.Mono
 
 /** Build the whole query, including both sides of a union, for each subscription. */
-open class ReactorKTypedRootQuery<R> internal constructor(
+open class ReactorKTypedRootQuery<R>
+internal constructor(
     private val client: ReactorJSqlClient,
-    private val build: (ReactiveJSqlClient) -> ReactiveTypedRootQuery<R>
+    private val build: (ReactiveJSqlClient) -> ReactiveTypedRootQuery<R>,
 ) {
 
     fun execute(): Mono<List<R>> = client.execute { build(it).execute() }
@@ -36,25 +37,21 @@ open class ReactorKTypedRootQuery<R> internal constructor(
     }
 }
 
-class ReactorKConfigurableRootQuery<R> internal constructor(
+class ReactorKConfigurableRootQuery<R>
+internal constructor(
     private val client: ReactorJSqlClient,
-    private val build: (ReactiveJSqlClient) -> ReactiveConfigurableRootQuery<R>
+    private val build: (ReactiveJSqlClient) -> ReactiveConfigurableRootQuery<R>,
 ) : ReactorKTypedRootQuery<R>(client, build) {
 
-    fun distinct() =
-        ReactorKConfigurableRootQuery(client) { build(it).distinct() }
+    fun distinct() = ReactorKConfigurableRootQuery(client) { build(it).distinct() }
 
-    fun limit(limit: Int) =
-        ReactorKConfigurableRootQuery(client) { build(it).limit(limit) }
+    fun limit(limit: Int) = ReactorKConfigurableRootQuery(client) { build(it).limit(limit) }
 
-    fun limit(limit: Int, offset: Long) =
-        ReactorKConfigurableRootQuery(client) { build(it).limit(limit, offset) }
+    fun limit(limit: Int, offset: Long) = ReactorKConfigurableRootQuery(client) { build(it).limit(limit, offset) }
 
-    fun offset(offset: Long) =
-        ReactorKConfigurableRootQuery(client) { build(it).offset(offset) }
+    fun offset(offset: Long) = ReactorKConfigurableRootQuery(client) { build(it).offset(offset) }
 
-    fun forUpdate(forUpdate: Boolean = true) =
-        ReactorKConfigurableRootQuery(client) { build(it).forUpdate(forUpdate) }
+    fun forUpdate(forUpdate: Boolean = true) = ReactorKConfigurableRootQuery(client) { build(it).forUpdate(forUpdate) }
 
     fun forUpdate(lockMode: LockMode, lockWait: LockWait) =
         ReactorKConfigurableRootQuery(client) { build(it).forUpdate(lockMode, lockWait) }
@@ -66,9 +63,7 @@ class ReactorKConfigurableRootQuery<R> internal constructor(
 
     fun fetchUnlimitedCount(): Mono<Long> = client.execute { build(it).fetchUnlimitedCount() }
 
-    fun fetchPage(pageIndex: Int, pageSize: Int): Mono<Page<R>> =
-        client.execute { build(it).fetchPage(pageIndex, pageSize) }
+    fun fetchPage(pageIndex: Int, pageSize: Int): Mono<Page<R>> = client.execute { build(it).fetchPage(pageIndex, pageSize) }
 
-    fun fetchSlice(limit: Int, offset: Int): Mono<Slice<R>> =
-        client.execute { build(it).fetchSlice(limit, offset) }
+    fun fetchSlice(limit: Int, offset: Int): Mono<Slice<R>> = client.execute { build(it).fetchSlice(limit, offset) }
 }

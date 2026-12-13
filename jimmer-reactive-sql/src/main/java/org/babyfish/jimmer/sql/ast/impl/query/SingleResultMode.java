@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.query.TypedRootQuery;
 import org.babyfish.jimmer.sql.exception.EmptyResultException;
 import org.babyfish.jimmer.sql.exception.TooManyResultsException;
-
-import java.util.List;
 
 /** SQL row limit and result cardinality of the four single-row terminals. */
 public enum SingleResultMode {

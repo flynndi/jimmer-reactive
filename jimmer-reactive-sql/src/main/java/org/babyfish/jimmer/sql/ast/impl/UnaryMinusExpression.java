@@ -16,7 +16,7 @@ public class UnaryMinusExpression<N extends Number & Comparable<N>>
 
     public static <N extends Number & Comparable<N>> NumericExpression<N> of(NumericExpression<N> expr) {
         if (expr instanceof UnaryMinusExpression<?>) {
-            return ((UnaryMinusExpression<N>)expr).expression;
+            return ((UnaryMinusExpression<N>) expr).expression;
         }
         return new UnaryMinusExpression<>(expr);
     }
@@ -34,7 +34,7 @@ public class UnaryMinusExpression<N extends Number & Comparable<N>>
 
     @Override
     public void accept(@NotNull AstVisitor visitor) {
-        ((Ast)expression).accept(visitor);
+        ((Ast) expression).accept(visitor);
     }
 
     @Override
@@ -46,7 +46,7 @@ public class UnaryMinusExpression<N extends Number & Comparable<N>>
     @SuppressWarnings("unchecked")
     @Override
     public Class<N> getType() {
-        return ((ExpressionImplementor<N>)expression).getType();
+        return ((ExpressionImplementor<N>) expression).getType();
     }
 
     @Override

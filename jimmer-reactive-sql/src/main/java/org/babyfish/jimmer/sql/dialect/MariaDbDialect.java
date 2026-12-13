@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.dialect;
 
+import java.util.function.IntSupplier;
+
 import org.babyfish.jimmer.sql.ast.impl.query.ForUpdate;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
-
-import java.util.function.IntSupplier;
 
 /**
  * MariaDB supports MySQL-style upserts and InnoDB cache tables.

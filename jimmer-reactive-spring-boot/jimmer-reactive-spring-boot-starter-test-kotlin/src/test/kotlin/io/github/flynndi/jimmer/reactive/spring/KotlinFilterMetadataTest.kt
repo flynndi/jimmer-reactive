@@ -18,7 +18,9 @@ class KotlinFilterMetadataTest {
 
     private class TenantFilter : KCacheableFilter<Book>, KShardingFilter<Book>, KAssociationIntegrityAssuranceFilter<Book> {
         override fun getParameters() = sortedMapOf<String, Any>("tenant" to 11)
+
         override fun isAffectedBy(e: EntityEvent<*>) = false
+
         override fun filter(args: KFilterArgs<Book>) = Unit
     }
 

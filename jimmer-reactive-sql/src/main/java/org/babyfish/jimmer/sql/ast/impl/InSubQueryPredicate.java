@@ -1,12 +1,12 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.query.TypedSubQuery;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Objects;
 
 class InSubQueryPredicate extends AbstractPredicate {
 
@@ -19,8 +19,7 @@ class InSubQueryPredicate extends AbstractPredicate {
     public InSubQueryPredicate(
             Expression<?> expression,
             TypedSubQuery<?> subQuery,
-            boolean negative
-    ) {
+            boolean negative) {
         this.expression = expression;
         this.subQuery = subQuery;
         this.negative = negative;
@@ -36,8 +35,7 @@ class InSubQueryPredicate extends AbstractPredicate {
         return new InSubQueryPredicate(
                 expression,
                 subQuery,
-                !negative
-        );
+                !negative);
     }
 
     @Override
@@ -67,8 +65,10 @@ class InSubQueryPredicate extends AbstractPredicate {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof InSubQueryPredicate)) return false;
+        if (this == o)
+            return true;
+        if (!(o instanceof InSubQueryPredicate))
+            return false;
         InSubQueryPredicate that = (InSubQueryPredicate) o;
         return negative == that.negative && expression.equals(that.expression) && subQuery.equals(that.subQuery);
     }

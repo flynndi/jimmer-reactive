@@ -1,5 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime.cache;
 
+import jakarta.enterprise.util.TypeLiteral;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
 import io.github.flynndi.jimmer.reactive.cache.TransactionCacheTargets;
@@ -13,16 +15,17 @@ import io.quarkus.reactive.datasource.runtime.ReactiveDataSourceUtil;
 import io.quarkus.runtime.configuration.ConfigurationException;
 import io.smallrye.config.Config;
 import io.vertx.core.Vertx;
-import jakarta.enterprise.util.TypeLiteral;
 
 public final class ReactiveCacheFlusherCreator implements BeanCreator<ReactiveCacheFlusherImpl> {
-    private static final TypeLiteral<InjectableInstance<ReactiveCacheInvalidator>> SINK = new TypeLiteral<>() {};
-    private static final TypeLiteral<InjectableInstance<ReactiveJSqlClient>> CLIENT = new TypeLiteral<>() {};
+    private static final TypeLiteral<InjectableInstance<ReactiveCacheInvalidator>> SINK = new TypeLiteral<>() {
+    };
+    private static final TypeLiteral<InjectableInstance<ReactiveJSqlClient>> CLIENT = new TypeLiteral<>() {
+    };
 
     public static ActiveResult checkActive(String name) {
         var config = Config.get().getConfigMapping(JimmerReactiveConfig.class).dataSources().get(name);
-        return config.transactionCache().enabled() ? ReactiveSqlClientCreator.checkActive(name) :
-                ActiveResult.inactive("Transaction cache is disabled for Jimmer data source '" + name + "'");
+        return config.transactionCache().enabled() ? ReactiveSqlClientCreator.checkActive(name)
+                : ActiveResult.inactive("Transaction cache is disabled for Jimmer data source '" + name + "'");
     }
 
     @Override

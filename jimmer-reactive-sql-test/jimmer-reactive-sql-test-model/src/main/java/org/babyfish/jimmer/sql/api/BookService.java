@@ -1,6 +1,8 @@
 package org.babyfish.jimmer.sql.api;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.util.List;
+
 import org.babyfish.jimmer.client.FetchBy;
 import org.babyfish.jimmer.client.meta.Api;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
@@ -13,8 +15,7 @@ import org.babyfish.jimmer.sql.model.dto.BookSpecification2;
 import org.babyfish.jimmer.sql.model.dto.CompositeBookInput;
 import org.jetbrains.annotations.Nullable;
 
-import java.math.BigDecimal;
-import java.util.List;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * An interface to test generation of `META-INF/jimmer/client`
@@ -29,6 +30,7 @@ public interface BookService {
 
     /**
      * Find books with simple format
+     *
      * @param name Optional value to filter `name`
      * @param edition Optional value to filter `edition`
      * @param minPrice Optional value to filter `price`
@@ -44,11 +46,11 @@ public interface BookService {
             @Nullable BigDecimal minPrice,
             @Nullable BigDecimal maxPrice,
             @Nullable String storeName,
-            @Nullable String authorName
-    ) throws SystemException;
+            @Nullable String authorName) throws SystemException;
 
     /**
      * Find books with simple format
+     *
      * @param name Optional value to filter `name`
      * @param edition Optional value to filter `edition`
      * @param minPrice Optional value to filter `price`
@@ -64,19 +66,17 @@ public interface BookService {
             @Nullable BigDecimal minPrice,
             @Nullable BigDecimal maxPrice,
             @Nullable String storeName,
-            @Nullable String authorName
-    ) throws SystemException.A, SystemException.C;
+            @Nullable String authorName) throws SystemException.A, SystemException.C;
 
     @Api("pc")
     List<? extends @FetchBy("COMPLEX_FETCHER") Book> findBySuperQBE(
-            @Nullable BookSpecification2 specification
-    );
+            @Nullable BookSpecification2 specification);
 
     @Api("pc")
-    @FetchBy("COMPLEX_FETCHER") Book findByNameAndEdition(
+    @FetchBy("COMPLEX_FETCHER")
+    Book findByNameAndEdition(
             String name,
-            int edition
-    );
+            int edition);
 
     @Api("mobile")
     void saveBook(BookInput input);
@@ -84,19 +84,15 @@ public interface BookService {
     @Api("pc")
     void saveBook(CompositeBookInput input);
 
-    Fetcher<Book> SIMPLE_FETCHER =
-            BookFetcher.$
-                    .allScalarFields()
-                    .store()
-                    .authors();
+    Fetcher<Book> SIMPLE_FETCHER = BookFetcher.$
+            .allScalarFields()
+            .store()
+            .authors();
 
-    BookFetcher COMPLEX_FETCHER =
-            BookFetcher.$
-                    .allScalarFields()
-                    .store(
-                            BookStoreFetcher.$.allScalarFields()
-                    )
-                    .authors(
-                            AuthorFetcher.$.allScalarFields()
-                    );
+    BookFetcher COMPLEX_FETCHER = BookFetcher.$
+            .allScalarFields()
+            .store(
+                    BookStoreFetcher.$.allScalarFields())
+            .authors(
+                    AuthorFetcher.$.allScalarFields());
 }

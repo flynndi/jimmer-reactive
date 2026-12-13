@@ -1,5 +1,10 @@
 package org.babyfish.jimmer.sql.ast.impl.base;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Objects;
+import java.util.Set;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.embedded.AbstractTypedEmbeddedPropExpression;
 import org.babyfish.jimmer.sql.ast.impl.AbstractMutableStatementImpl;
@@ -9,11 +14,6 @@ import org.babyfish.jimmer.sql.ast.impl.table.TableLikeImplementor;
 import org.babyfish.jimmer.sql.ast.table.BaseTable;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
-
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.Objects;
-import java.util.Set;
 
 public final class BaseTableOwner {
 
@@ -45,16 +45,14 @@ public final class BaseTableOwner {
                 ctx,
                 baseTable.getQuery().getMutableQuery(),
                 Collections.newSetFromMap(new IdentityHashMap<>()),
-                block
-        );
+                block);
     }
 
     private static void visitStatementChain(
             AstContext ctx,
             AbstractMutableStatementImpl statement,
             Set<AbstractMutableStatementImpl> visiting,
-            Runnable block
-    ) {
+            Runnable block) {
         if (!visiting.add(statement)) {
             ctx.pushStatement(statement);
             try {
@@ -77,8 +75,7 @@ public final class BaseTableOwner {
                         } finally {
                             ctx.popStatement();
                         }
-                    }
-            );
+                    });
         } else {
             ctx.pushStatement(statement);
             try {
@@ -92,7 +89,8 @@ public final class BaseTableOwner {
 
     @Override
     public boolean equals(Object o) {
-        if (o == null || getClass() != o.getClass()) return false;
+        if (o == null || getClass() != o.getClass())
+            return false;
 
         BaseTableOwner that = (BaseTableOwner) o;
         return index == that.index && baseTable == that.baseTable;

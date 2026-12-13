@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.model.pg;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.*;
 import org.babyfish.jimmer.sql.model.Gender;
 import org.babyfish.jimmer.sql.model.arrays.Priority;
-
-import java.util.List;
 
 @DatabaseValidationIgnore
 @Entity

@@ -1,17 +1,18 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.Book;
-import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.model.Book;
+import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
 
 class PostgresUnionTest extends PostgresTestSupport {
 

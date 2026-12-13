@@ -1,6 +1,24 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+
+import jakarta.inject.Inject;
+
+import org.babyfish.jimmer.jackson.v2.ImmutableModuleV2;
+import org.babyfish.jimmer.jackson.v3.ImmutableModuleV3;
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.jboss.logmanager.ExtLogRecord;
+import org.junit.jupiter.api.Test;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
+
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
@@ -9,43 +27,48 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import io.vertx.sqlclient.Pool;
 import io.vertx.sqlclient.Tuple;
-import jakarta.inject.Inject;
-import org.babyfish.jimmer.jackson.v2.ImmutableModuleV2;
-import org.babyfish.jimmer.jackson.v3.ImmutableModuleV3;
-import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
-import org.jboss.logmanager.ExtLogRecord;
-import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
-
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.logging.Handler;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
-
-import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 @TestProfile(ExecutionProfile.class)
 class ExecutionBeansTest {
-    @Inject ReactiveJSqlClient defaults;
-    @Inject Pool pool;
-    @Inject @ReactiveDataSource("inventory") ReactiveJSqlClient inventory;
-    @Inject @ReactiveDataSource("inventory") Pool inventoryPool;
-    @Inject @ReactiveDataSource("custom") ReactiveJSqlClient custom;
-    @Inject @ReactiveDataSource("custom") Pool customPool;
-    @Inject ExecutionProfile.Calls calls;
-    @Inject ObjectMapper mapper2;
-    @Inject @ReactiveDataSource("inventory") JsonMapper mapper3;
+    @Inject
+    ReactiveJSqlClient defaults;
+    @Inject
+    Pool pool;
+    @Inject
+    @ReactiveDataSource("inventory")
+    ReactiveJSqlClient inventory;
+    @Inject
+    @ReactiveDataSource("inventory")
+    Pool inventoryPool;
+    @Inject
+    @ReactiveDataSource("custom")
+    ReactiveJSqlClient custom;
+    @Inject
+    @ReactiveDataSource("custom")
+    Pool customPool;
+    @Inject
+    ExecutionProfile.Calls calls;
+    @Inject
+    ObjectMapper mapper2;
+    @Inject
+    @ReactiveDataSource("inventory")
+    JsonMapper mapper3;
 
     @Test
     void logsOnceAndPassesTheOriginalTransactionConnectionToTheExecutor() throws Exception {
         List<String> messages = new CopyOnWriteArrayList<>();
         var handler = new Handler() {
-            public void publish(LogRecord record) { messages.add(ExtLogRecord.wrap(record).getFormattedMessage()); }
-            public void flush() {}
-            public void close() {}
+            public void publish(LogRecord record) {
+                messages.add(ExtLogRecord.wrap(record).getFormattedMessage());
+            }
+
+            public void flush() {
+            }
+
+            public void close() {
+            }
         };
         var logger = Logger.getLogger(ReactiveExecutor.class.getName());
         calls.connections.clear();

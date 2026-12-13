@@ -1,6 +1,12 @@
 // Jimmer Reactive: Match parent statements through the shared AST.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.time.temporal.Temporal;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.lang.OldChain;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.*;
@@ -19,12 +25,6 @@ import org.babyfish.jimmer.sql.ast.table.spi.BaseTableFactory;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
-import java.time.temporal.Temporal;
-import java.util.Collections;
-import java.util.Date;
-import java.util.List;
-import java.util.function.Supplier;
-
 public class MutableBaseQueryImpl extends AbstractMutableQueryImpl implements MutableBaseQuery {
 
     private AbstractMutableStatementImpl parent;
@@ -37,15 +37,13 @@ public class MutableBaseQueryImpl extends AbstractMutableQueryImpl implements Mu
 
     public MutableBaseQueryImpl(
             ReactiveJSqlClientImplementor sqlClient,
-            TableLike<?> table
-    ) {
+            TableLike<?> table) {
         super(sqlClient, table);
     }
 
     public MutableBaseQueryImpl(
             ReactiveJSqlClientImplementor sqlClient,
-            ImmutableType immutableType
-    ) {
+            ImmutableType immutableType) {
         super(sqlClient, immutableType);
     }
 
@@ -68,45 +66,60 @@ public class MutableBaseQueryImpl extends AbstractMutableQueryImpl implements Mu
      * This method is deprecated, using {@code Dynamic Predicates}
      * is a more convenient approach.
      *
-     * <p>Please look at this example:</p>
+     * <p>
+     * Please look at this example:
+     * </p>
+     *
      * <pre>{@code
      * whereIf(name != null, table.name().eq(name))
      * }</pre>
+     *
      * When {@code name} is null, this code works because
      * {@code eq(null)} is automatically translated by Jimmer
      * to {@code isNull()}, which doesn't cause an exception.
      *
-     * <p>Let's look at another example:</p>
+     * <p>
+     * Let's look at another example:
+     * </p>
+     *
      * <pre>{@code
      * whereIf(minPrice != null, table.price().ge(minPrice))
      * }</pre>
+     *
      * Except RUST marco, almost all programming languages
      * calculate all parameters first and then call the function.
      * Therefore, before {@code whereIf} is executed, {@code ge(null)}
      * already causes an exception.
      *
-     * <p>For this reason, {@code whereIf} provides an overloaded form with a lambda parameter:</p>
+     * <p>
+     * For this reason, {@code whereIf} provides an overloaded form with a lambda parameter:
+     * </p>
+     *
      * <pre>{@code
      * whereIf(minPrice != null, () -> table.price().ge(minPrice))
      * }</pre>
+     *
      * Although this overloaded form can solve this problem,
      * it ultimately adds a mental burden during development.
      *
-     * <p>Therefore, Jimmer provides {@code Dynamic Predicates}</p>
+     * <p>
+     * Therefore, Jimmer provides {@code Dynamic Predicates}
+     * </p>
      *
      * <ul>
-     *     <li>
-     *         <b>Java</b>:
-     *         eqIf, neIf, ltIf, leIf, gtIf, geIf, likeIf, ilikeIf, betweenIf
-     *     </li>
-     *     <li>
-     *         <b>Kotlin</b>:
-     *         eq?, ne?, lt?, le?, gt?, ge?, like?, ilike?, betweenIf?
-     *     </li>
+     * <li>
+     * <b>Java</b>:
+     * eqIf, neIf, ltIf, leIf, gtIf, geIf, likeIf, ilikeIf, betweenIf
+     * </li>
+     * <li>
+     * <b>Kotlin</b>:
+     * eq?, ne?, lt?, le?, gt?, ge?, like?, ilike?, betweenIf?
+     * </li>
      * </ul>
      * <p>
      * Taking Java's {@code geIf} as an example, this functionality
      * is ultimately implemented like this.
+     *
      * <pre>{@code
      * where(table.price().geIf(minPrice))
      * }</pre>
@@ -184,13 +197,11 @@ public class MutableBaseQueryImpl extends AbstractMutableQueryImpl implements Mu
         } else if (parent instanceof MutableBaseQueryImpl) {
             if (ctx != parent.getContext()) {
                 throw new IllegalStateException(
-                        "The recursive base query cannot be added to statement context"
-                );
+                        "The recursive base query cannot be added to statement context");
             }
         } else if (!this.parent.isCompatibleParent(parent)) {
             throw new IllegalStateException(
-                    "The base query cannot be added to parent query because it is belong to another parent query"
-            );
+                    "The base query cannot be added to parent query because it is belong to another parent query");
         }
     }
 
@@ -203,12 +214,10 @@ public class MutableBaseQueryImpl extends AbstractMutableQueryImpl implements Mu
     @Override
     @SuppressWarnings("unchecked")
     public <B extends BaseTable> ConfigurableBaseQuery<B> select(
-            BaseTableProjection<B> projection
-    ) {
+            BaseTableProjection<B> projection) {
         return (ConfigurableBaseQuery<B>) select(
                 projection.getSelections(),
-                projection.getBaseTableFactory()
-        );
+                projection.getBaseTableFactory());
     }
 
     @Override
@@ -217,20 +226,17 @@ public class MutableBaseQueryImpl extends AbstractMutableQueryImpl implements Mu
                 Collections.singletonList(table),
                 null,
                 this,
-                EntityBaseTableFactory.INSTANCE
-        );
+                EntityBaseTableFactory.INSTANCE);
     }
 
     public ConfigurableBaseQuery<BaseTable> select(
             List<Selection<?>> selections,
-            BaseTableFactory<?, ?> baseTableFactory
-    ) {
+            BaseTableFactory<?, ?> baseTableFactory) {
         return new ConfigurableBaseQueryImpl<>(
                 selections,
                 null,
                 this,
-                baseTableFactory
-        );
+                baseTableFactory);
     }
 
     @Override
@@ -254,12 +260,14 @@ public class MutableBaseQueryImpl extends AbstractMutableQueryImpl implements Mu
     }
 
     @Override
-    public <V extends Number & Comparable<V>> ConfigurableBaseQuery.Query1<NumericExpression<V>> addSelect(NumericExpression<V> expr) {
+    public <V extends Number & Comparable<V>> ConfigurableBaseQuery.Query1<NumericExpression<V>> addSelect(
+            NumericExpression<V> expr) {
         return new ConfigurableBaseQueryImpl.Query1Impl<>(expr, this);
     }
 
     @Override
-    public <V extends Comparable<?>> ConfigurableBaseQuery.Query1<ComparableExpression<V>> addSelect(ComparableExpression<V> expr) {
+    public <V extends Comparable<?>> ConfigurableBaseQuery.Query1<ComparableExpression<V>> addSelect(
+            ComparableExpression<V> expr) {
         return new ConfigurableBaseQueryImpl.Query1Impl<>(expr, this);
     }
 
@@ -269,7 +277,8 @@ public class MutableBaseQueryImpl extends AbstractMutableQueryImpl implements Mu
     }
 
     @Override
-    public <V extends Temporal & Comparable<?>> ConfigurableBaseQuery.Query1<TemporalExpression<V>> addSelect(TemporalExpression<V> expr) {
+    public <V extends Temporal & Comparable<?>> ConfigurableBaseQuery.Query1<TemporalExpression<V>> addSelect(
+            TemporalExpression<V> expr) {
         return new ConfigurableBaseQueryImpl.Query1Impl<>(expr, this);
     }
 

@@ -1,5 +1,8 @@
 package org.babyfish.jimmer.sql.filter.impl;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.babyfish.jimmer.lang.OldChain;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
@@ -16,13 +19,9 @@ import org.babyfish.jimmer.sql.ast.table.spi.UntypedJoinDisabledTableProxy;
 import org.babyfish.jimmer.sql.filter.FilterArgs;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.ArrayList;
-import java.util.List;
-
 public class FilterArgsImpl<P extends Props> implements FilterArgs<P> {
 
-    private static final String JOIN_DISABLED_REASON =
-            "it is not allowed by in filter";
+    private static final String JOIN_DISABLED_REASON = "it is not allowed by in filter";
 
     private final TableLikeImplementor<?> tableLikeImplementor;
 
@@ -35,12 +34,12 @@ public class FilterArgsImpl<P extends Props> implements FilterArgs<P> {
         this.tableLikeImplementor = tableLikeImplementor;
         if (forCache) {
             if (props instanceof TableImplementor<?>) {
-                props = new UntypedJoinDisabledTableProxy<>((TableImplementor<?>)props, JOIN_DISABLED_REASON);
+                props = new UntypedJoinDisabledTableProxy<>((TableImplementor<?>) props, JOIN_DISABLED_REASON);
             } else {
-                props = ((TableProxy<?>)props).__disableJoin(JOIN_DISABLED_REASON);
+                props = ((TableProxy<?>) props).__disableJoin(JOIN_DISABLED_REASON);
             }
         }
-        this.props = (P)props;
+        this.props = (P) props;
     }
 
     @Override
@@ -97,8 +96,8 @@ public class FilterArgsImpl<P extends Props> implements FilterArgs<P> {
     }
 
     @Override
-    public <SE, ST extends TableEx<SE>, TE, TT extends TableEx<TE>>
-    MutableSubQuery createAssociationSubQuery(AssociationTable<SE, ST, TE, TT> table) {
+    public <SE, ST extends TableEx<SE>, TE, TT extends TableEx<TE>> MutableSubQuery createAssociationSubQuery(
+            AssociationTable<SE, ST, TE, TT> table) {
         FilterableImplementor filterable = tableLikeImplementor.getStatement();
         return filterable.createAssociationSubQuery(table);
     }

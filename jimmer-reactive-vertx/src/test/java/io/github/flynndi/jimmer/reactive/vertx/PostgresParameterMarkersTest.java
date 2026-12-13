@@ -1,20 +1,21 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.vertx.pgclient.spi.PgDriver;
-import io.vertx.sqlclient.SqlConnection;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.reflect.Proxy;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+import io.vertx.pgclient.spi.PgDriver;
+import io.vertx.sqlclient.SqlConnection;
 
 class PostgresParameterMarkersTest {
 
     @Test
     void explicitDriverControlsMarkersWithoutReadingMetadata() {
         var raw = (SqlConnection) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{SqlConnection.class}, (proxy, method, args) -> fail(method.toString()));
+                new Class<?>[] { SqlConnection.class }, (proxy, method, args) -> fail(method.toString()));
         var driver = new PgDriver() {
             @Override
             public int appendQueryPlaceholder(StringBuilder sql, int index, int current) {
@@ -31,7 +32,7 @@ class PostgresParameterMarkersTest {
     @Test
     void missingMetadataLeavesQuestionMarksIntact() {
         var raw = (SqlConnection) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[]{SqlConnection.class}, (proxy, method, args) -> {
+                new Class<?>[] { SqlConnection.class }, (proxy, method, args) -> {
                     assertEquals("databaseMetadata", method.getName());
                     return null;
                 });

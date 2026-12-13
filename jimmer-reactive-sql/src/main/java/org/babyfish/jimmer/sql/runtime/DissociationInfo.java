@@ -1,5 +1,8 @@
 package org.babyfish.jimmer.sql.runtime;
 
+import java.util.List;
+import java.util.Objects;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.sql.DissociateAction;
@@ -7,9 +10,6 @@ import org.babyfish.jimmer.sql.meta.MetadataStrategy;
 import org.babyfish.jimmer.sql.meta.MiddleTable;
 import org.babyfish.jimmer.sql.meta.Storage;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.List;
-import java.util.Objects;
 
 public final class DissociationInfo {
 
@@ -70,8 +70,10 @@ public final class DissociationInfo {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         DissociationInfo that = (DissociationInfo) o;
         return Objects.equals(props, that.props) && Objects.equals(backProps, that.backProps);
     }

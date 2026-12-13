@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.runtime;
 
-import org.babyfish.jimmer.meta.ImmutableProp;
-
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Set;
+
+import org.babyfish.jimmer.meta.ImmutableProp;
 
 public interface PropScalarProviderFactory {
 
@@ -12,8 +12,7 @@ public interface PropScalarProviderFactory {
 
     static PropScalarProviderFactory combine(
             PropScalarProviderFactory a,
-            PropScalarProviderFactory b
-    ) {
+            PropScalarProviderFactory b) {
         return CombinedPropScalarProviderFactory.combine(a, b);
     }
 }
@@ -30,8 +29,7 @@ class CombinedPropScalarProviderFactory implements PropScalarProviderFactory {
 
     static PropScalarProviderFactory combine(
             PropScalarProviderFactory a,
-            PropScalarProviderFactory b
-    ) {
+            PropScalarProviderFactory b) {
         if (a == null) {
             return b;
         }
@@ -78,8 +76,7 @@ class CombinedPropScalarProviderFactory implements PropScalarProviderFactory {
                                 f +
                                 "\", they create different scalar provider for the property \"" +
                                 prop +
-                                "\""
-                );
+                                "\"");
             }
         }
         return provider;

@@ -1,5 +1,11 @@
 package org.babyfish.jimmer.sql.util;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+
+import java.util.stream.Collectors;
+
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.InheritanceInfo;
 import org.babyfish.jimmer.sql.Column;
@@ -8,12 +14,6 @@ import org.babyfish.jimmer.sql.model.inheritance.singletable.Client;
 import org.babyfish.jimmer.sql.model.inheritance.singletable.Organization;
 import org.babyfish.jimmer.sql.model.inheritance.singletable.Person;
 import org.junit.jupiter.api.Test;
-
-import java.util.stream.Collectors;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 
 public class InheritanceMetadataTest {
 
@@ -43,13 +43,11 @@ public class InheritanceMetadataTest {
                         .stream()
                         .map(it -> it.getJavaClass().getSimpleName())
                         .collect(Collectors.toList())
-                        .toString()
-        );
+                        .toString());
         assertEquals(
                 "{ORG=org.babyfish.jimmer.sql.model.inheritance.singletable.Organization, " +
                         "Person=org.babyfish.jimmer.sql.model.inheritance.singletable.Person}",
-                info.getDiscriminatorTypeMap().toString()
-        );
+                info.getDiscriminatorTypeMap().toString());
     }
 
 }

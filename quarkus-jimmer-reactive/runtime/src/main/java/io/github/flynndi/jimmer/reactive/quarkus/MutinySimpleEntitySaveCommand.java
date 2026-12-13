@@ -1,12 +1,13 @@
 package io.github.flynndi.jimmer.reactive.quarkus;
 
-import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
-import io.smallrye.mutiny.Uni;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
+
+import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import io.smallrye.mutiny.Uni;
 
 /** Immutable save options; each subscription executes the configured command. */
 public final class MutinySimpleEntitySaveCommand<E> {
@@ -58,7 +59,8 @@ public final class MutinySimpleEntitySaveCommand<E> {
     }
 
     public MutinySimpleEntitySaveCommand<E> addExceptionTranslator(ReactiveExceptionTranslator<?> translator) {
-        if (translator == null) return this;
+        if (translator == null)
+            return this;
         return new MutinySimpleEntitySaveCommand<>(delegate.addExceptionTranslator(translator));
     }
 

@@ -1,11 +1,12 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveDeleteCommand;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.DissociateAction;
 import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
 import org.babyfish.jimmer.sql.ast.mutation.DeleteResult;
+
+import io.github.flynndi.jimmer.reactive.ReactiveDeleteCommand;
 import reactor.core.publisher.Mono;
 
 public final class ReactorDeleteCommand implements ReactorExecutable<DeleteResult> {

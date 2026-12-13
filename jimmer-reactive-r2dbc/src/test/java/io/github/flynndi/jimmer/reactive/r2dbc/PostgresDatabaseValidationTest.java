@@ -1,19 +1,20 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.runtime.PostgresDatabaseValidator;
-import org.babyfish.jimmer.sql.exception.DatabaseValidationException;
-import org.babyfish.jimmer.sql.meta.DefaultDatabaseSchemaStrategy;
-import org.babyfish.jimmer.sql.model.wild.Task;
-import org.babyfish.jimmer.sql.model.wild.Worker;
-import org.junit.jupiter.api.Test;
-import reactor.core.publisher.Mono;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.exception.DatabaseValidationException;
+import org.babyfish.jimmer.sql.meta.DefaultDatabaseSchemaStrategy;
+import org.babyfish.jimmer.sql.model.wild.Task;
+import org.babyfish.jimmer.sql.model.wild.Worker;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.runtime.PostgresDatabaseValidator;
+import reactor.core.publisher.Mono;
 
 class PostgresDatabaseValidationTest extends PostgresTestSupport {
 

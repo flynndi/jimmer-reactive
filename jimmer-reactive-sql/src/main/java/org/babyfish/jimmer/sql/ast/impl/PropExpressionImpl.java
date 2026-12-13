@@ -1,5 +1,9 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.time.temporal.Temporal;
+import java.util.Date;
+import java.util.List;
+
 import org.babyfish.jimmer.EmbeddableDto;
 import org.babyfish.jimmer.meta.EmbeddedLevel;
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -23,10 +27,6 @@ import org.babyfish.jimmer.sql.meta.MetadataStrategy;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.time.temporal.Temporal;
-import java.util.Date;
-import java.util.List;
 
 public class PropExpressionImpl<T>
         extends AbstractExpression<T>
@@ -72,29 +72,25 @@ public class PropExpressionImpl<T>
             throw new IllegalArgumentException(
                     "Cannot create prop expression for transient property \"" +
                             prop +
-                            "\""
-            );
+                            "\"");
         }
         if (prop.isView()) {
             throw new IllegalArgumentException(
                     "Cannot create prop expression for view property \"" +
                             prop +
-                            "\""
-            );
+                            "\"");
         }
         if (!prop.getDependencies().isEmpty()) {
             throw new IllegalArgumentException(
                     "Cannot create prop expression for java/kotlin based calculated property \"" +
                             prop +
-                            "\""
-            );
+                            "\"");
         }
         if (prop.isAssociation(TargetLevel.PERSISTENT)) {
             throw new IllegalArgumentException(
                     "Cannot create prop expression for java/kotlin based association property \"" +
                             prop +
-                            "\""
-            );
+                            "\"");
         }
         if (prop.isEmbedded(EmbeddedLevel.SCALAR)) {
             return new EmbeddedImpl<>(table, prop, rawId);
@@ -180,7 +176,7 @@ public class PropExpressionImpl<T>
     @Override
     public EmbeddedColumns.Partial getPartial(MetadataStrategy strategy) {
         if (base != null || prop.isEmbedded(EmbeddedLevel.SCALAR)) {
-            return prop.<EmbeddedColumns>getStorage(strategy).partial(path);
+            return prop.<EmbeddedColumns> getStorage(strategy).partial(path);
         }
         return null;
     }
@@ -255,8 +251,7 @@ public class PropExpressionImpl<T>
                             PropExpression.class.getName() +
                             "\" rendered by \"" +
                             BatchSqlBuilder.class.getName() +
-                            "\" cannot be tuple or embeddable type"
-            );
+                            "\" cannot be tuple or embeddable type");
         }
         ValueGetter getter = getters.get(0);
         builder.sql(getter);
@@ -394,8 +389,7 @@ public class PropExpressionImpl<T>
                                 prop +
                                 "\" does not belong to the current embeddable type \"" +
                                 this.deepestProp.getTargetType() +
-                                "\""
-                );
+                                "\"");
             }
             return (XE) PropExpressionImpl.of(this, prop);
         }
@@ -418,8 +412,7 @@ public class PropExpressionImpl<T>
                                 this.deepestProp.getTargetType() +
                                 "\" but the static type is based on \"" +
                                 fetcher.getImmutableType() +
-                                "\""
-                );
+                                "\"");
             }
             return new FetcherSelectionImpl<V>(this, metadata);
         }

@@ -1,22 +1,23 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
-import io.r2dbc.spi.R2dbcDataIntegrityViolationException;
-import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
-import org.babyfish.jimmer.sql.model.SysUser;
-import org.babyfish.jimmer.sql.model.SysUserDraft;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.babyfish.jimmer.sql.model.SysUser;
+import org.babyfish.jimmer.sql.model.SysUserDraft;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.r2dbc.spi.R2dbcDataIntegrityViolationException;
 
 class PostgresBatchSaveTest extends PostgresTestSupport {
 
@@ -57,8 +58,10 @@ class PostgresBatchSaveTest extends PostgresTestSupport {
         var client = clientBuilder(SysUser.class)
                 .setConnectionManager(ReactiveConnectionManager.of(
                         () -> CompletableFuture.completedFuture(db),
-                        used -> { released.complete(null); return CompletableFuture.completedFuture(null); }
-                ))
+                        used -> {
+                            released.complete(null);
+                            return CompletableFuture.completedFuture(null);
+                        }))
                 .setExecutor(new R2dbcReactiveExecutor(new ReactiveExecutor() {
                     @Override
                     public CompletionStage<ReactiveResultSet> select(ReactiveConnection c, String sql, List<Object> args) {
@@ -67,8 +70,7 @@ class PostgresBatchSaveTest extends PostgresTestSupport {
 
                     @Override
                     public CompletionStage<List<ReactiveResultSet>> selectBatch(
-                            ReactiveConnection c, String sql, List<List<Object>> rows
-                    ) {
+                            ReactiveConnection c, String sql, List<List<Object>> rows) {
                         var inFlight = DEFAULT.selectBatch(c, sql, rows);
                         started.complete(null);
                         return inFlight.thenCompose(result -> resume.thenApply(ignored -> result));

@@ -1,6 +1,11 @@
 // Jimmer Reactive: Recursive CTEs join an entity to a base table for both class and lambda joins.
 package org.babyfish.jimmer.sql.ast.impl.table;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+
 import org.babyfish.jimmer.impl.util.ClassCache;
 import org.babyfish.jimmer.lang.Generics;
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -13,15 +18,9 @@ import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.WeakJoin;
 import org.babyfish.jimmer.sql.ast.table.spi.*;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.ParameterizedType;
-import java.lang.reflect.Type;
-
 abstract class WeakJoinHandleImpl implements WeakJoinHandle {
 
-    private static final ClassCache<WeakJoinHandle> CACHE =
-            new ClassCache<>(WeakJoinHandleImpl::create);
+    private static final ClassCache<WeakJoinHandle> CACHE = new ClassCache<>(WeakJoinHandleImpl::create);
 
     private static final Class<?> K_BASE_TABLE_TYPE;
 
@@ -54,15 +53,13 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
                         "Cannot create instance of \"" +
                                 using.value() +
                                 "\"",
-                        ex.getTargetException()
-                );
+                        ex.getTargetException());
             } catch (Exception ex) {
                 throw new IllegalArgumentException(
                         "Cannot create instance of \"" +
                                 using.value() +
                                 "\"",
-                        ex
-                );
+                        ex);
             }
             WeakJoinMetadata metadata = parser.parse(weakJoinType);
             if (metadata != null) {
@@ -74,15 +71,13 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
                         ImmutableType.get(metadata.getTargetEntityType()),
                         false,
                         false,
-                        createWeakJoin(weakJoinType)
-                );
+                        createWeakJoin(weakJoinType));
             }
         }
         Type[] typeArguments = Generics.getTypeArguments(weakJoinType, WeakJoin.class);
         if (typeArguments.length == 0) {
             throw new IllegalArgumentException(
-                    "Illegal class \"" + weakJoinType.getName() + "\", generic arguments are missing"
-            );
+                    "Illegal class \"" + weakJoinType.getName() + "\", generic arguments are missing");
         }
         Type sourceTableType = typeArguments[0];
         Type targetTableType = typeArguments[1];
@@ -97,8 +92,7 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
                             weakJoinType.getName() +
                             "\", the source type \"" +
                             sourceType +
-                            "\" is not entity"
-            );
+                            "\" is not entity");
         }
         if (!(targetType instanceof Class<?>) || !((Class<?>) targetType).isAnnotationPresent(Entity.class)) {
             throw new IllegalArgumentException(
@@ -106,8 +100,7 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
                             weakJoinType.getName() +
                             "\", the target type \"" +
                             targetType +
-                            "\" is not entity"
-            );
+                            "\" is not entity");
         }
         boolean hasSourceWrapper = TableProxies.tableWrapperClass((Class<?>) sourceType) != null;
         boolean hasTargetWrapper = TableProxies.tableWrapperClass((Class<?>) targetType) != null;
@@ -116,8 +109,7 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
                 ImmutableType.get((Class<?>) targetType),
                 hasSourceWrapper,
                 hasTargetWrapper,
-                createWeakJoin(weakJoinType)
-        );
+                createWeakJoin(weakJoinType));
     }
 
     @SuppressWarnings("unchecked")
@@ -129,8 +121,7 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
             throw new IllegalArgumentException(
                     "No default constructor can be found in \"" +
                             weakJoinType.getName() +
-                            "\""
-            );
+                            "\"");
         }
         constructor.setAccessible(true);
         WeakJoin<TableLike<?>, TableLike<?>> weakJoin;
@@ -141,15 +132,13 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
                     "Cannot create instance of \"" +
                             weakJoinType.getName() +
                             "\"",
-                    ex
-            );
+                    ex);
         } catch (InvocationTargetException ex) {
             throw new IllegalArgumentException(
                     "Cannot create instance of \"" +
                             weakJoinType.getName() +
                             "\"",
-                    ex.getTargetException()
-            );
+                    ex.getTargetException());
         }
         return weakJoin;
     }
@@ -175,13 +164,11 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
 
     static final class EntityTableHandleImpl extends WeakJoinHandleImpl implements WeakJoinHandle.EntityTableHandle {
 
-        private static final String JOIN_ERROR_REASON =
-                "it is forbidden in the implementation of \"" +
-                        WeakJoin.class.getName() +
-                        "\"";
+        private static final String JOIN_ERROR_REASON = "it is forbidden in the implementation of \"" +
+                WeakJoin.class.getName() +
+                "\"";
 
-        private static final ClassCache<WeakJoinHandle> CACHE =
-                new ClassCache<>(EntityTableHandleImpl::create);
+        private static final ClassCache<WeakJoinHandle> CACHE = new ClassCache<>(EntityTableHandleImpl::create);
 
         private final WeakJoinLambda weakJoinLambda;
 
@@ -198,8 +185,7 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
                 ImmutableType targetType,
                 boolean hasSourceWrapper,
                 boolean hasTargetWrapper,
-                WeakJoin<TableLike<?>, TableLike<?>> weakJoin
-        ) {
+                WeakJoin<TableLike<?>, TableLike<?>> weakJoin) {
             super(weakJoin);
             this.weakJoinLambda = null;
             this.sourceType = sourceType;
@@ -212,8 +198,7 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
                 WeakJoinLambda weakJoinLambda,
                 boolean hasSourceWrapper,
                 boolean hasTargetWrapper,
-                WeakJoin<TableLike<?>, TableLike<?>> weakJoin
-        ) {
+                WeakJoin<TableLike<?>, TableLike<?>> weakJoin) {
             super(weakJoin);
             this.weakJoinLambda = weakJoinLambda;
             this.sourceType = ImmutableType.get(weakJoinLambda.getSourceType());
@@ -234,9 +219,7 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
 
         @Override
         public int hashCode() {
-            return weakJoinLambda != null ?
-                    weakJoinLambda.hashCode() :
-                    getWeakJoinType().hashCode();
+            return weakJoinLambda != null ? weakJoinLambda.hashCode() : getWeakJoinType().hashCode();
         }
 
         @Override
@@ -266,8 +249,7 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
         public Predicate createPredicate(
                 TableLike<?> source,
                 TableLike<?> target,
-                AbstractMutableStatementImpl statement
-        ) {
+                AbstractMutableStatementImpl statement) {
             if (source instanceof BaseTable) {
                 source = BaseTableProxies.wrap((BaseTable) source);
             }
@@ -275,26 +257,19 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
                 target = BaseTableProxies.wrap((BaseTable) target);
             }
             if (weakJoin instanceof KWeakJoinImplementor) {
-                KWeakJoinImplementor<Object, Object> implementor =
-                        (KWeakJoinImplementor<Object, Object>) weakJoin;
+                KWeakJoinImplementor<Object, Object> implementor = (KWeakJoinImplementor<Object, Object>) weakJoin;
                 return implementor.on(
-                        source instanceof TableProxy<?> ?
-                                (Table<Object>) ((TableProxy<?>) source).__unwrap() :
-                                (Table<Object>) source,
-                        target instanceof TableProxy<?> ?
-                                (Table<Object>) ((TableProxy<?>) target).__unwrap() :
-                                (Table<Object>) target,
-                        statement
-                );
+                        source instanceof TableProxy<?> ? (Table<Object>) ((TableProxy<?>) source).__unwrap()
+                                : (Table<Object>) source,
+                        target instanceof TableProxy<?> ? (Table<Object>) ((TableProxy<?>) target).__unwrap()
+                                : (Table<Object>) target,
+                        statement);
             }
             return weakJoin.on(
-                    hasSourceWrapper ?
-                            ((TableProxy<?>) TableProxies.wrap((Table<?>) source)).__disableJoin(JOIN_ERROR_REASON) :
-                            new UntypedJoinDisabledTableProxy<>((TableImplementor<?>) source, JOIN_ERROR_REASON),
-                    hasTargetWrapper ?
-                            ((TableProxy<?>) TableProxies.wrap((Table<?>) target)).__disableJoin(JOIN_ERROR_REASON) :
-                            new UntypedJoinDisabledTableProxy<>((TableImplementor<?>) target, JOIN_ERROR_REASON)
-            );
+                    hasSourceWrapper ? ((TableProxy<?>) TableProxies.wrap((Table<?>) source)).__disableJoin(JOIN_ERROR_REASON)
+                            : new UntypedJoinDisabledTableProxy<>((TableImplementor<?>) source, JOIN_ERROR_REASON),
+                    hasTargetWrapper ? ((TableProxy<?>) TableProxies.wrap((Table<?>) target)).__disableJoin(JOIN_ERROR_REASON)
+                            : new UntypedJoinDisabledTableProxy<>((TableImplementor<?>) target, JOIN_ERROR_REASON));
         }
 
         @SuppressWarnings("unchecked")
@@ -302,8 +277,7 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
             Type[] typeArguments = Generics.getTypeArguments(weakJoinType, WeakJoin.class);
             if (typeArguments.length == 0) {
                 throw new IllegalArgumentException(
-                        "Illegal class \"" + weakJoinType.getName() + "\", generic arguments are missing"
-                );
+                        "Illegal class \"" + weakJoinType.getName() + "\", generic arguments are missing");
             }
             Type sourceTableType = typeArguments[0];
             Type targetTableType = typeArguments[1];
@@ -313,15 +287,13 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
                 throw new IllegalArgumentException(
                         "Illegal class \"" +
                                 weakJoinType.getName() +
-                                "\", the source type is not entity"
-                );
+                                "\", the source type is not entity");
             }
             if (!(targetType instanceof Class<?>) || !((Class<?>) targetType).isAnnotationPresent(Entity.class)) {
                 throw new IllegalArgumentException(
                         "Illegal class \"" +
                                 weakJoinType.getName() +
-                                "\", the target type is not entity"
-                );
+                                "\", the target type is not entity");
             }
             boolean hasSourceWrapper = TableProxies.tableWrapperClass((Class<?>) sourceType) != null;
             boolean hasTargetWrapper = TableProxies.tableWrapperClass((Class<?>) targetType) != null;
@@ -332,8 +304,7 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
                 throw new IllegalArgumentException(
                         "No default constructor can be found in \"" +
                                 weakJoinType.getName() +
-                                "\""
-                );
+                                "\"");
             }
             constructor.setAccessible(true);
             WeakJoin<TableLike<?>, TableLike<?>> weakJoin;
@@ -344,23 +315,20 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
                         "Cannot create instance of \"" +
                                 weakJoinType.getName() +
                                 "\"",
-                        ex
-                );
+                        ex);
             } catch (InvocationTargetException ex) {
                 throw new IllegalArgumentException(
                         "Cannot create instance of \"" +
                                 weakJoinType.getName() +
                                 "\"",
-                        ex.getTargetException()
-                );
+                        ex.getTargetException());
             }
             return new EntityTableHandleImpl(
                     ImmutableType.get((Class<?>) sourceType),
                     ImmutableType.get((Class<?>) targetType),
                     hasSourceWrapper,
                     hasTargetWrapper,
-                    weakJoin
-            );
+                    weakJoin);
         }
     }
 
@@ -370,8 +338,7 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
 
         BaseTableHandleImpl(
                 WeakJoinLambda weakJoinLambda,
-                WeakJoin<TableLike<?>, TableLike<?>> weakJoin
-        ) {
+                WeakJoin<TableLike<?>, TableLike<?>> weakJoin) {
             super(weakJoin);
             this.weakJoinLambda = weakJoinLambda;
         }
@@ -380,18 +347,15 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
         @Override
         public Predicate createPredicate(TableLike<?> source, TableLike<?> target, AbstractMutableStatementImpl statement) {
             if (weakJoin instanceof KWeakJoinImplementor) {
-                KWeakJoinImplementor<Object, Object> implementor =
-                        (KWeakJoinImplementor<Object, Object>) weakJoin;
+                KWeakJoinImplementor<Object, Object> implementor = (KWeakJoinImplementor<Object, Object>) weakJoin;
                 return implementor.on(
                         (TableLike<Object>) source,
                         (TableLike<Object>) target,
-                        statement
-                );
+                        statement);
             }
             return weakJoin.on(
                     wrapBaseTable(source),
-                    wrapBaseTable(target)
-            );
+                    wrapBaseTable(target));
         }
 
         private static TableLike<?> wrapBaseTable(TableLike<?> table) {
@@ -403,9 +367,7 @@ abstract class WeakJoinHandleImpl implements WeakJoinHandle {
 
         @Override
         public int hashCode() {
-            return weakJoinLambda != null ?
-                    weakJoinLambda.hashCode() :
-                    getWeakJoinType().hashCode();
+            return weakJoinLambda != null ? weakJoinLambda.hashCode() : getWeakJoinType().hashCode();
         }
 
         @Override

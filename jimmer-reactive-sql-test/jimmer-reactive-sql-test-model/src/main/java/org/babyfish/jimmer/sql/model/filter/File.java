@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.model.filter;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.*;
 import org.jspecify.annotations.Nullable;
-
-import java.util.List;
 
 @Entity
 @KeyUniqueConstraint(isNullNotDistinct = true)

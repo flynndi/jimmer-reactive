@@ -20,8 +20,7 @@ public class MixedCompanyViewTest extends Tests {
         province.setProvinceName("myProvince");
         view.setProvince(province);
 
-        MixedCompanyView.TargetOf_province.TargetOf_country country =
-                new MixedCompanyView.TargetOf_province.TargetOf_country();
+        MixedCompanyView.TargetOf_province.TargetOf_country country = new MixedCompanyView.TargetOf_province.TargetOf_country();
         country.setCountryName("myCountry");
         province.setCountry(country);
 
@@ -42,8 +41,7 @@ public class MixedCompanyViewTest extends Tests {
                         "--->--->}" +
                         "--->}" +
                         "}",
-                view.toEntity()
-        );
+                view.toEntity());
     }
 
     @Test
@@ -79,7 +77,6 @@ public class MixedCompanyViewTest extends Tests {
                         "--->--->)" +
                         "--->)" +
                         ")",
-                new MixedCompanyView(company)
-        );
+                new MixedCompanyView(company));
     }
 }

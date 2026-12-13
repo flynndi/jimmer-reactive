@@ -1,11 +1,11 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime;
 
+import static io.quarkus.reactive.transaction.runtime.TransactionalInterceptorBase.TRANSACTIONAL_METHOD_KEY;
+
 import io.quarkus.reactive.transaction.runtime.ReactiveResource;
 import io.smallrye.common.vertx.ContextLocals;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Context;
-
-import static io.quarkus.reactive.transaction.runtime.TransactionalInterceptorBase.TRANSACTIONAL_METHOD_KEY;
 
 public final class JimmerReactiveResource implements ReactiveResource {
 

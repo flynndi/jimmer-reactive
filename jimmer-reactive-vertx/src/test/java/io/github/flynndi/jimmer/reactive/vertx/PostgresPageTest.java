@@ -1,5 +1,16 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.babyfish.jimmer.sql.ast.Expression;
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveConfigurableRootQuery;
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
@@ -8,20 +19,11 @@ import io.github.flynndi.jimmer.reactive.vertx.model.Book;
 import io.github.flynndi.jimmer.reactive.vertx.model.BookFetcher;
 import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
 import io.vertx.pgclient.spi.PgDriver;
-import org.babyfish.jimmer.sql.ast.Expression;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresPageTest extends PostgresTestSupport {
 
-    private record Call(ReactiveConnection connection, String sql, List<Object> args) {}
+    private record Call(ReactiveConnection connection, String sql, List<Object> args) {
+    }
 
     private final List<Call> calls = new ArrayList<>();
     private ReactiveJSqlClient client;
@@ -29,7 +31,9 @@ class PostgresPageTest extends PostgresTestSupport {
 
     @BeforeEach
     void createBooks() throws Exception {
-        await(pool.query("create temporary table book as select i::bigint as id, 'book-' || i as name from generate_series(1, 8) i").execute());
+        await(pool.query(
+                "create temporary table book as select i::bigint as id, 'book-' || i as name from generate_series(1, 8) i")
+                .execute());
         client = ReactiveJSqlClient.newBuilder()
                 .setOffsetOptimizingThreshold(4)
                 .setReverseSortOptimizationEnabled(true)
@@ -112,7 +116,7 @@ class PostgresPageTest extends PostgresTestSupport {
 
     @Test
     void unpagedSizesExecuteTheOriginalQueryOnceAndNegativePageSkipsSql() throws Exception {
-        for (int size : new int[] {0, -1, Integer.MAX_VALUE}) {
+        for (int size : new int[] { 0, -1, Integer.MAX_VALUE }) {
             calls.clear();
             var page = await(ids.limit(2, 1).fetchPage(-1, size));
             assertEquals(List.of(2L, 3L), page.getRows());

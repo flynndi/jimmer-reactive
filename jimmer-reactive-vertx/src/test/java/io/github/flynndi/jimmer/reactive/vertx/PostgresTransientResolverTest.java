@@ -1,19 +1,19 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
-
-import io.github.flynndi.jimmer.reactive.*;
-import org.babyfish.jimmer.sql.model.provider.*;
-import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
+import org.babyfish.jimmer.sql.model.provider.*;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
 
 class PostgresTransientResolverTest extends PostgresTestSupport {
 
@@ -34,7 +34,8 @@ class PostgresTransientResolverTest extends PostgresTestSupport {
                 .setDialect(new VertxPostgresDialect())
                 .setDefaultBatchSize(2)
                 .setTransientResolverProvider(new ReactiveTransientResolverProvider() {
-                    @Override public ReactiveTransientResolver<?, ?> get(String ref, ReactiveJSqlClient client) {
+                    @Override
+                    public ReactiveTransientResolver<?, ?> get(String ref, ReactiveJSqlClient client) {
                         assertEquals("related", ref);
                         lookupCount.incrementAndGet();
                         return related;
@@ -47,13 +48,15 @@ class PostgresTransientResolverTest extends PostgresTestSupport {
                 }).build();
         var raw = await(pool.getConnection());
         try {
-            await(raw.query("create temporary table resolver_node(id bigint primary key, name text, parent_id bigint)").execute());
+            await(raw.query("create temporary table resolver_node(id bigint primary key, name text, parent_id bigint)")
+                    .execute());
             var tx = await(raw.begin());
             await(raw.query("insert into pg_temp.resolver_node values (1,'one',null),(2,'two',1),(3,'three',2)").execute());
             var connection = new VertxReactiveConnection(raw);
-            var fields = ResolverNodeFetcher.$.label().related(ResolverNodeFetcher.$.name()).parent(ResolverNodeFetcher.$.label());
-            var rows = await(client.withConnection(connection, scoped ->
-                    scoped.createQuery(node).orderBy(node.id()).select(node.id(), node.fetch(fields)).execute()));
+            var fields = ResolverNodeFetcher.$.label().related(ResolverNodeFetcher.$.name())
+                    .parent(ResolverNodeFetcher.$.label());
+            var rows = await(client.withConnection(connection,
+                    scoped -> scoped.createQuery(node).orderBy(node.id()).select(node.id(), node.fetch(fields)).execute()));
             var first = rows.getFirst().get_2();
             assertEquals("ONE", first.label());
             assertNull(first.parent());
@@ -63,15 +66,16 @@ class PostgresTransientResolverTest extends PostgresTestSupport {
             assertEquals(List.of(List.of(1L, 2L), List.of(3L)), input);
             assertEquals(1, lookupCount.get());
             var joined = ResolverNodeFetcher.$.parent(ReferenceFetchType.JOIN_ALWAYS, ResolverNodeFetcher.$.label());
-            var joinedRows = await(client.withConnection(connection, scoped ->
-                    scoped.createQuery(node).orderBy(node.id()).select(node.fetch(joined)).execute()));
+            var joinedRows = await(client.withConnection(connection,
+                    scoped -> scoped.createQuery(node).orderBy(node.id()).select(node.fetch(joined)).execute()));
             assertNull(joinedRows.getFirst().parent());
             assertEquals("TWO", joinedRows.getLast().parent().label());
             seen.forEach(c -> assertSame(connection, c));
             assertInstanceOf(IllegalStateException.class, leaked.get().findById(ResolverNode.class, 1L)
                     .toCompletableFuture().exceptionNow());
             await(tx.rollback());
-            assertEquals(0L, await(raw.query("select count(*) from pg_temp.resolver_node").execute()).iterator().next().getLong(0));
+            assertEquals(0L,
+                    await(raw.query("select count(*) from pg_temp.resolver_node").execute()).iterator().next().getLong(0));
         } finally {
             await(raw.close());
         }

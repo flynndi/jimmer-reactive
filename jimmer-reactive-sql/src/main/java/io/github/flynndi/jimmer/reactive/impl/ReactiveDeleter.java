@@ -1,6 +1,18 @@
 // Jimmer Reactive: Adapt Deleter and MutableDeleteImpl to preflight references and execute on one connection.
 package io.github.flynndi.jimmer.reactive.impl;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.DissociateAction;
@@ -24,22 +36,11 @@ import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
 import org.babyfish.jimmer.sql.runtime.MutationPath;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.function.Supplier;
-
 /** One execution only. Resolve every CHECK and dependency before issuing the first mutation. */
 final class ReactiveDeleter {
 
-    private record Mutation(AffectedTable table, Supplier<CompletionStage<Integer>> execute) {}
+    private record Mutation(AffectedTable table, Supplier<CompletionStage<Integer>> execute) {
+    }
 
     private final ReactiveJSqlClientImplementor client;
     private final StatementExecution statements;
@@ -50,8 +51,7 @@ final class ReactiveDeleter {
 
     ReactiveDeleter(
             ReactiveJSqlClientImplementor client, StatementExecution statements,
-            DeleteMode mode, Map<ImmutableProp, DissociateAction> actions
-    ) {
+            DeleteMode mode, Map<ImmutableProp, DissociateAction> actions) {
         this.client = client;
         this.statements = statements;
         this.mode = mode;
@@ -78,19 +78,20 @@ final class ReactiveDeleter {
         // getDissociationInfo alone misses incoming associations without an inverse property.
         if (!client.hasTransactionListeners(type) && (info == null || info.getProps().isEmpty()) &&
                 entities.getAllBackProps(type).stream()
-                .noneMatch(p -> p.isMiddleTableDefinition() || p.isColumnDefinition())) {
+                        .noneMatch(p -> p.isMiddleTableDefinition() || p.isColumnDefinition())) {
             deleteFromSingleTable(query, logical, List.of());
             return flush();
         }
         Table<?> table = query.getTable();
-        var selection = query.select(table.<Object>getId());
+        var selection = query.select(table.<Object> getId());
         // Lock the matching roots before inspecting their children. PostgreSQL disallows DISTINCT
         // with FOR UPDATE, so collapse duplicate IDs from joined predicates after a locking read.
         boolean lock = statements.connection().isTransactionActive();
         var plan = QueryPlan.prepare(lock ? selection.forUpdate() : selection.distinct());
         return statements.select(plan).thenCompose(rows -> {
             var ids = QueryRows.read(client, plan, rows);
-            if (conditional && lock) ids = List.copyOf(new LinkedHashSet<>(ids));
+            if (conditional && lock)
+                ids = List.copyOf(new LinkedHashSet<>(ids));
             return prepare(MutationPath.root(type), ids, logical);
         }).thenCompose(ignored -> flush());
     }
@@ -115,17 +116,20 @@ final class ReactiveDeleter {
         var query = new MutableRootQueryImpl<Table<?>>(client, type, ExecutionPurpose.delete(QueryReason.NONE),
                 FilterLevel.IGNORE_ALL);
         Table<?> table = query.getTable();
-        if (logical) query.where(LogicalDeletedFilterProvider.notDeleted(table, type.getLogicalDeletedInfo()));
-        var id = table.<Object>getId();
+        if (logical)
+            query.where(LogicalDeletedFilterProvider.notDeleted(table, type.getLogicalDeletedInfo()));
+        var id = table.<Object> getId();
         return query.where(ids.size() == 1 ? id.eq(ids.iterator().next()) : id.in(ids));
     }
 
     private CompletionStage<Void> prepare(MutationPath path, List<Object> ids, boolean logical) {
-        if (ids.isEmpty()) return CompletableFuture.completedFuture(null);
+        if (ids.isEmpty())
+            return CompletableFuture.completedFuture(null);
         var type = path.getType();
         // A batch may contain both a parent and its descendants. Overlap alone is not a cycle.
         var group = new Tuple2<>(type, Set.copyOf(ids));
-        if (!active.add(group)) throw new CircularDeletionException(path, ids.getFirst());
+        if (!active.add(group))
+            throw new CircularDeletionException(path, ids.getFirst());
         var entities = client.getEntityManager();
         var info = entities.getDissociationInfo(type);
         if (info != null) {
@@ -135,7 +139,8 @@ final class ReactiveDeleter {
         }
         CompletionStage<Void> ready = CompletableFuture.completedFuture(null);
         for (var backProp : entities.getAllBackProps(type)) {
-            if (backProp.getMappedBy() != null || backProp.isRemote()) continue;
+            if (backProp.getMappedBy() != null || backProp.isRemote())
+                continue;
             if (backProp.isMiddleTableDefinition()) {
                 disconnectMiddleTable(backProp, true, ids, logical);
             } else if (backProp.isColumnDefinition()) {
@@ -153,23 +158,24 @@ final class ReactiveDeleter {
         var sql = operator.disconnect(ids, logical);
         if (sql != null) {
             var command = operator.command(sql, false, !logical);
-            if (client.hasTransactionListeners(prop)) statements.checkTransaction(true);
+            if (client.hasTransactionListeners(prop))
+                statements.checkTransaction(true);
             mutations.add(new Mutation(AffectedTable.of(prop), () -> command.apply(statements)));
         }
     }
 
     private CompletionStage<Void> disconnectChildren(
-            MutationPath path, ImmutableProp backProp, List<Object> ids, boolean parentLogical
-    ) {
+            MutationPath path, ImmutableProp backProp, List<Object> ids, boolean parentLogical) {
         var action = ReactiveChildTableOperator.dissociation(
-                client, actions.getOrDefault(backProp, backProp.getDissociateAction())
-        );
-        if (action == DissociateAction.LAX) return CompletableFuture.completedFuture(null);
+                client, actions.getOrDefault(backProp, backProp.getDissociateAction()));
+        if (action == DissociateAction.LAX)
+            return CompletableFuture.completedFuture(null);
         var child = path.backFrom(backProp);
         var type = child.getType();
         boolean checking = action == DissociateAction.CHECK;
         boolean detach = action == DissociateAction.SET_NULL;
-        if (!checking) validate(type);
+        if (!checking)
+            validate(type);
         if (detach && !client.hasTransactionListeners(type)) {
             addMutation(type, ReactiveChildTableOperator.setNull(client, backProp, ids, parentLogical, null).build(),
                     List.of(), false);
@@ -178,10 +184,10 @@ final class ReactiveDeleter {
         boolean logical = (checking || detach ? type.getLogicalDeletedInfo() != null : logical(type)) &&
                 (parentLogical || !backProp.isTargetForeignKeyReal(client.getMetadataStrategy()));
         var plan = ReactiveChildTableOperator.findDisconnectingIds(
-                client, backProp, ids, checking, logical, statements.connection().isTransactionActive()
-        );
+                client, backProp, ids, checking, logical, statements.connection().isTransactionActive());
         return statements.select(plan).thenCompose(rows -> {
-            if (rows.rows().isEmpty()) return CompletableFuture.completedFuture(null);
+            if (rows.rows().isEmpty())
+                return CompletableFuture.completedFuture(null);
             if (checking) {
                 throw new SaveException.CannotDissociateTarget(child, "Cannot dissociate target of " + backProp);
             }
@@ -205,7 +211,8 @@ final class ReactiveDeleter {
                         .sql(" set ").logicalDeleteAssignment(type.getLogicalDeletedInfo(), null, null);
             } else {
                 builder.sql("delete");
-                if (dialect.isDeletedAliasRequired()) builder.sql(" ").sql(alias);
+                if (dialect.isDeletedAliasRequired())
+                    builder.sql(" ").sql(alias);
                 builder.from().sql(table).sql(dialect.isDeleteNeedsAsKeyword() ? " as " : " ").sql(alias);
             }
         });
@@ -213,22 +220,21 @@ final class ReactiveDeleter {
     }
 
     private void addMutation(
-            ImmutableType type, Tuple3<String, List<Object>, List<Integer>> sql, List<Object> ids, boolean physical
-    ) {
+            ImmutableType type, Tuple3<String, List<Object>, List<Integer>> sql, List<Object> ids, boolean physical) {
         Supplier<CompletionStage<Integer>> write = () -> statements.update(
-                sql.get_1(), sql.get_3(), sql.get_2(), ExecutionPurpose.delete(QueryReason.NONE)
-        );
+                sql.get_1(), sql.get_3(), sql.get_2(), ExecutionPurpose.delete(QueryReason.NONE));
         var table = AffectedTable.of(type);
         if (ids.isEmpty() || !client.hasTransactionListeners(type)) {
             mutations.add(new Mutation(table, write));
             return;
         }
-        mutations.add(new Mutation(table, () ->
-                ReactiveMutationTrigger.disconnect(statements, client, type, ids, physical, write)));
+        mutations.add(
+                new Mutation(table, () -> ReactiveMutationTrigger.disconnect(statements, client, type, ids, physical, write)));
     }
 
     private CompletionStage<DeleteResult> flush() {
-        if (mutations.isEmpty()) return CompletableFuture.completedFuture(new DeleteResult(Map.of()));
+        if (mutations.isEmpty())
+            return CompletableFuture.completedFuture(new DeleteResult(Map.of()));
         // Only record invalidation after every reference check has passed, before the first actual write.
         return statements.mutate(client, this::executeMutations);
     }
@@ -238,7 +244,8 @@ final class ReactiveDeleter {
         CompletionStage<Void> done = CompletableFuture.completedFuture(null);
         for (var mutation : mutations) {
             done = done.thenCompose(ignored -> mutation.execute().get().thenAccept(count -> {
-                if (count != 0) counts.merge(mutation.table(), count, Math::addExact);
+                if (count != 0)
+                    counts.merge(mutation.table(), count, Math::addExact);
             }));
         }
         return done.thenApply(ignored -> new DeleteResult(counts));

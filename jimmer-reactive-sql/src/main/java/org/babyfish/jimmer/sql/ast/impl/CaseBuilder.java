@@ -1,15 +1,15 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
 import org.babyfish.jimmer.lang.OldChain;
 import org.babyfish.jimmer.sql.ast.*;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-import java.util.stream.Collectors;
 
 public class CaseBuilder<T> {
 
@@ -40,32 +40,29 @@ public class CaseBuilder<T> {
         return otherwise(Literals.any(otherwise));
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     public Expression<T> otherwise(Expression<T> otherwise) {
         List<Tuple2<Predicate, Expression<T>>> whens = new ArrayList<>(this.whens);
         if (String.class.isAssignableFrom(type)) {
             return (Expression<T>) new StrExpr(
-                    (List<Tuple2<Predicate, Expression<String>>>)(List<?>)whens,
-                    (Expression<String>)otherwise
-            );
+                    (List<Tuple2<Predicate, Expression<String>>>) (List<?>) whens,
+                    (Expression<String>) otherwise);
         }
         if (type.isPrimitive() || Number.class.isAssignableFrom(type)) {
             return (Expression<T>) new NumExpr(
                     type,
                     whens,
-                    otherwise
-            );
+                    otherwise);
         }
         if (Comparable.class.isAssignableFrom(type)) {
             return (Expression<T>) new CmpExpr(
                     type,
                     whens,
-                    otherwise
-            );
+                    otherwise);
         }
         return new AnyExpr<>(type, whens, otherwise);
     }
-    
+
     public static class Str extends CaseBuilder<String> {
 
         Str() {
@@ -97,7 +94,7 @@ public class CaseBuilder<T> {
             return (StringExpression) super.otherwise(otherwise);
         }
     }
-    
+
     public static class Num<N extends Number & Comparable<N>> extends CaseBuilder<N> {
 
         Num(Class<N> type) {
@@ -106,12 +103,12 @@ public class CaseBuilder<T> {
 
         @Override
         public Num<N> when(Predicate cond, N then) {
-            return (Num<N>)super.when(cond, then);
+            return (Num<N>) super.when(cond, then);
         }
 
         @Override
         public Num<N> when(Predicate cond, Expression<N> then) {
-            return (Num<N>)super.when(cond, then);
+            return (Num<N>) super.when(cond, then);
         }
 
         @Override
@@ -129,7 +126,7 @@ public class CaseBuilder<T> {
             return (NumericExpression<N>) super.otherwise(otherwise);
         }
     }
-    
+
     public static class Cmp<T extends Comparable<?>> extends CaseBuilder<T> {
 
         Cmp(Class<T> type) {
@@ -150,7 +147,7 @@ public class CaseBuilder<T> {
         public ComparableExpression<T> otherwiseNull() {
             return (ComparableExpression<T>) super.otherwiseNull();
         }
-        
+
         @Override
         public ComparableExpression<T> otherwise(T otherwise) {
             return (ComparableExpression<T>) super.otherwise(otherwise);
@@ -173,13 +170,11 @@ public class CaseBuilder<T> {
         AnyExpr(
                 Class<T> type,
                 List<Tuple2<Predicate, Expression<T>>> whens,
-                Expression<T> otherwise
-        ) {
+                Expression<T> otherwise) {
             this.type = type;
             this.whens = whens;
             this.otherwise = otherwise;
         }
-
 
         @Override
         public Class<T> getType() {
@@ -197,7 +192,8 @@ public class CaseBuilder<T> {
                 ((Ast) when.get_1()).accept(visitor);
                 ((Ast) when.get_2()).accept(visitor);
             }
-            if (otherwise != null) ((Ast) otherwise).accept(visitor);
+            if (otherwise != null)
+                ((Ast) otherwise).accept(visitor);
         }
 
         @Override
@@ -229,17 +225,18 @@ public class CaseBuilder<T> {
             this.whens = whens.stream().map(
                     it -> new Tuple2<>(
                             ctx.resolveVirtualPredicate(it.get_1()),
-                            ctx.resolveVirtualPredicate(it.get_2())
-                    )
-            ).collect(Collectors.toList());
+                            ctx.resolveVirtualPredicate(it.get_2())))
+                    .collect(Collectors.toList());
             this.otherwise = ctx.resolveVirtualPredicate(otherwise);
             return this;
         }
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             AnyExpr<?> anyExpr = (AnyExpr<?>) o;
             return type.equals(anyExpr.type) && whens.equals(anyExpr.whens) && otherwise.equals(anyExpr.otherwise);
         }
@@ -249,35 +246,33 @@ public class CaseBuilder<T> {
             return Objects.hash(type, whens, otherwise);
         }
     }
-    
+
     private static class StrExpr extends AnyExpr<String> implements StringExpressionImplementor {
-        
+
         StrExpr(
-                List<Tuple2<Predicate, Expression<String>>> whens, 
-                Expression<String> otherwise
-        ) {
+                List<Tuple2<Predicate, Expression<String>>> whens,
+                Expression<String> otherwise) {
             super(String.class, whens, otherwise);
         }
     }
-    
-    private static class NumExpr<N extends Number & Comparable<N>> extends AnyExpr<N> implements NumericExpressionImplementor<N> {
+
+    private static class NumExpr<N extends Number & Comparable<N>> extends AnyExpr<N>
+            implements NumericExpressionImplementor<N> {
 
         NumExpr(
                 Class<N> type,
-                List<Tuple2<Predicate, Expression<N>>> whens, 
-                Expression<N> otherwise
-        ) {
+                List<Tuple2<Predicate, Expression<N>>> whens,
+                Expression<N> otherwise) {
             super(type, whens, otherwise);
         }
     }
-    
+
     private static class CmpExpr<T extends Comparable<?>> extends AnyExpr<T> implements ComparableExpressionImplementor<T> {
-        
+
         CmpExpr(
-                Class<T> type, 
+                Class<T> type,
                 List<Tuple2<Predicate, Expression<T>>> whens,
-                Expression<T> otherwise
-        ) {
+                Expression<T> otherwise) {
             super(type, whens, otherwise);
         }
     }

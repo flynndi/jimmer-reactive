@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.model.pg;
 
-import org.babyfish.jimmer.sql.*;
-import org.jspecify.annotations.Nullable;
-
 import java.util.List;
 import java.util.Map;
+
+import org.babyfish.jimmer.sql.*;
+import org.jspecify.annotations.Nullable;
 
 @DatabaseValidationIgnore
 @Entity

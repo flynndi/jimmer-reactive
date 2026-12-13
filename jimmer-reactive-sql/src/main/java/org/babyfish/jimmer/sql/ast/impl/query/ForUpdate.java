@@ -43,7 +43,8 @@ public final class ForUpdate {
 
     @Override
     public boolean equals(Object o) {
-        if (!(o instanceof ForUpdate)) return false;
+        if (!(o instanceof ForUpdate))
+            return false;
 
         ForUpdate forUpdate = (ForUpdate) o;
         return lockMode == forUpdate.lockMode && lockWait.equals(forUpdate.lockWait);
@@ -72,7 +73,6 @@ public final class ForUpdate {
                         a +
                         "\" and \"" +
                         b +
-                        "\""
-        );
+                        "\"");
     }
 }

@@ -1,13 +1,13 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import org.babyfish.jimmer.jackson.codec.*;
+import static org.babyfish.jimmer.jackson.ClassUtils.classExists;
 
 import java.util.List;
 import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.function.Supplier;
 
-import static org.babyfish.jimmer.jackson.ClassUtils.classExists;
+import org.babyfish.jimmer.jackson.codec.*;
 
 public final class DeferredJsonCodec implements JsonCodec<Object> {
 
@@ -53,15 +53,58 @@ public final class DeferredJsonCodec implements JsonCodec<Object> {
         return new DeferredJsonCodec(() -> codec().withCustomizations(copy));
     }
 
-    @Override public JsonConverter converter() { return codec().converter(); }
-    @Override public <T> JsonReader<T> readerFor(Class<T> type) { return codec().readerFor(type); }
-    @Override public <T> JsonReader<T> readerFor(TypeCreator<Object> type) { return codec().readerFor(type); }
-    @Override public <T> JsonReader<T[]> readerForArrayOf(Class<T> type) { return codec().readerForArrayOf(type); }
-    @Override public <T> JsonReader<List<T>> readerForListOf(Class<T> type) { return codec().readerForListOf(type); }
-    @Override public <V> JsonReader<Map<String, V>> readerForMapOf(Class<V> type) { return codec().readerForMapOf(type); }
-    @Override public JsonReader<Node> treeReader() { return codec().treeReader(); }
-    @Override public JsonWriter writer() { return codec().writer(); }
-    @Override public JsonWriter writerFor(Class<?> type) { return codec().writerFor(type); }
-    @Override public JsonWriter writerFor(TypeCreator<Object> type) { return codec().writerFor(type); }
-    @Override public JacksonVersion version() { return codec().version(); }
+    @Override
+    public JsonConverter converter() {
+        return codec().converter();
+    }
+
+    @Override
+    public <T> JsonReader<T> readerFor(Class<T> type) {
+        return codec().readerFor(type);
+    }
+
+    @Override
+    public <T> JsonReader<T> readerFor(TypeCreator<Object> type) {
+        return codec().readerFor(type);
+    }
+
+    @Override
+    public <T> JsonReader<T[]> readerForArrayOf(Class<T> type) {
+        return codec().readerForArrayOf(type);
+    }
+
+    @Override
+    public <T> JsonReader<List<T>> readerForListOf(Class<T> type) {
+        return codec().readerForListOf(type);
+    }
+
+    @Override
+    public <V> JsonReader<Map<String, V>> readerForMapOf(Class<V> type) {
+        return codec().readerForMapOf(type);
+    }
+
+    @Override
+    public JsonReader<Node> treeReader() {
+        return codec().treeReader();
+    }
+
+    @Override
+    public JsonWriter writer() {
+        return codec().writer();
+    }
+
+    @Override
+    public JsonWriter writerFor(Class<?> type) {
+        return codec().writerFor(type);
+    }
+
+    @Override
+    public JsonWriter writerFor(TypeCreator<Object> type) {
+        return codec().writerFor(type);
+    }
+
+    @Override
+    public JacksonVersion version() {
+        return codec().version();
+    }
 }

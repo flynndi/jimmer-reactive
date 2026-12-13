@@ -1,10 +1,9 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.spring.autoconfigure.JimmerReactiveProperties;
-import io.r2dbc.spi.Connection;
-import io.r2dbc.spi.ConnectionFactory;
-import io.r2dbc.spi.ConnectionFactoryMetadata;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Map;
+
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.pg.JsonWrapper;
 import org.babyfish.jimmer.sql.model.placeholders.PlayerTable;
@@ -16,19 +15,22 @@ import org.springframework.boot.r2dbc.autoconfigure.R2dbcAutoConfiguration;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.env.MapPropertySource;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.spring.autoconfigure.JimmerReactiveProperties;
+import io.r2dbc.spi.Connection;
+import io.r2dbc.spi.ConnectionFactory;
+import io.r2dbc.spi.ConnectionFactoryMetadata;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
-
-import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class JimmerReactiveAutoConfigurationTest {
 
     private final Factory selected = new Factory();
 
     @EnableAutoConfiguration
-    static class ScanningApplication {}
+    static class ScanningApplication {
+    }
 
     @Test
     void scansSerializedPropertiesWithoutAnEntityManagerBean() {
@@ -37,8 +39,7 @@ class JimmerReactiveAutoConfigurationTest {
             // The APT test JAR also contains Player, whose mappings use Spring placeholders.
             context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("mappings", Map.of(
                     "schema", "sports", "tables.player", "players",
-                    "columns.player.name", "display_name", "columns.player.teamId", "team_id"
-            )));
+                    "columns.player.name", "display_name", "columns.player.teamId", "team_id")));
             context.register(ScanningApplication.class);
             context.refresh();
             assertTrue(context.getBeansOfType(EntityManager.class).isEmpty());
@@ -46,13 +47,15 @@ class JimmerReactiveAutoConfigurationTest {
             var connection = new RecordingConnection();
             connection.reply("Alice");
             var player = PlayerTable.$;
-            StepVerifier.create(client.withConnection(connection, bound ->
-                    bound.createQuery(player).select(player.name()).fetchOne())).expectNext("Alice").verifyComplete();
+            StepVerifier
+                    .create(client.withConnection(connection,
+                            bound -> bound.createQuery(player).select(player.name()).fetchOne()))
+                    .expectNext("Alice").verifyComplete();
             var statement = connection.statements.getFirst();
             assertTrue(statement.contains("sports.players"), statement);
             assertTrue(statement.contains("display_name"), statement);
-            StepVerifier.create(client.findById(JsonWrapper.class, 1L)).expectErrorSatisfies(error ->
-                    assertSame(selected.failure, NestedExceptionUtils.getMostSpecificCause(error))).verify();
+            StepVerifier.create(client.findById(JsonWrapper.class, 1L)).expectErrorSatisfies(
+                    error -> assertSame(selected.failure, NestedExceptionUtils.getMostSpecificCause(error))).verify();
         }
     }
 
@@ -61,8 +64,7 @@ class JimmerReactiveAutoConfigurationTest {
         try (var context = application(Map.of(
                 "spring.r2dbc.url", "r2dbc:postgresql://test@localhost/example",
                 "spring.r2dbc.pool.enabled", false,
-                "jimmer.reactive.mutation-transaction-required", true
-        ))) {
+                "jimmer.reactive.mutation-transaction-required", true))) {
             context.registerBean(ConnectionFactoryDecorator.class, () -> delegate -> selected);
             context.refresh();
             assertTrue(context.getBean(JimmerReactiveProperties.class).mutationTransactionRequired());
@@ -85,8 +87,9 @@ class JimmerReactiveAutoConfigurationTest {
         assertSame(selected, context.getBean(ConnectionFactory.class));
         assertTrue(context.getBeansOfType(ReactiveJSqlClient.class).isEmpty());
         var query = context.getBean(ReactorJSqlClient.class).findById(SysUser.class, 1L);
-        StepVerifier.create(query).expectErrorSatisfies(error ->
-                assertSame(selected.failure, NestedExceptionUtils.getMostSpecificCause(error))).verify();
+        StepVerifier.create(query)
+                .expectErrorSatisfies(error -> assertSame(selected.failure, NestedExceptionUtils.getMostSpecificCause(error)))
+                .verify();
     }
 
     @Test
@@ -130,9 +133,13 @@ class JimmerReactiveAutoConfigurationTest {
         final RuntimeException failure = new IllegalStateException("factory probe");
 
         @Override
-        public Mono<Connection> create() { return Mono.error(failure); }
+        public Mono<Connection> create() {
+            return Mono.error(failure);
+        }
 
         @Override
-        public ConnectionFactoryMetadata getMetadata() { return () -> "PostgreSQL"; }
+        public ConnectionFactoryMetadata getMetadata() {
+            return () -> "PostgreSQL";
+        }
     }
 }

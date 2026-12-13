@@ -16,30 +16,23 @@ import org.babyfish.jimmer.sql.fetcher.Fetcher
 import org.babyfish.jimmer.sql.kt.ast.mutation.KBatchSaveResult
 import org.babyfish.jimmer.sql.kt.ast.mutation.KSimpleSaveResult
 
-class ReactiveKEntities internal constructor(private val delegate: ReactiveEntities) :
-    ReactiveKEntityOperations(delegate) {
+class ReactiveKEntities internal constructor(private val delegate: ReactiveEntities) : ReactiveKEntityOperations(delegate) {
     fun forUpdate(): ReactiveKEntities = ReactiveKEntities(delegate.forUpdate())
 }
 
 abstract class ReactiveKEntityOperations internal constructor(private val delegate: ReactiveEntities) {
 
-    suspend fun <E : Any> findById(type: KClass<E>, id: Any): E? =
-        delegate.findById(type.java, id).await()
+    suspend fun <E : Any> findById(type: KClass<E>, id: Any): E? = delegate.findById(type.java, id).await()
 
-    suspend fun <E : Any> findById(fetcher: Fetcher<E>, id: Any): E? =
-        delegate.findById(fetcher, id).await()
+    suspend fun <E : Any> findById(fetcher: Fetcher<E>, id: Any): E? = delegate.findById(fetcher, id).await()
 
-    suspend fun <E : Any> findOneById(type: KClass<E>, id: Any): E =
-        delegate.findOneById(type.java, id).await()
+    suspend fun <E : Any> findOneById(type: KClass<E>, id: Any): E = delegate.findOneById(type.java, id).await()
 
-    suspend fun <E : Any> findOneById(fetcher: Fetcher<E>, id: Any): E =
-        delegate.findOneById(fetcher, id).await()
+    suspend fun <E : Any> findOneById(fetcher: Fetcher<E>, id: Any): E = delegate.findOneById(fetcher, id).await()
 
-    suspend fun <E : Any> findByIds(type: KClass<E>, ids: Iterable<*>): List<E> =
-        delegate.findByIds(type.java, ids).await()
+    suspend fun <E : Any> findByIds(type: KClass<E>, ids: Iterable<*>): List<E> = delegate.findByIds(type.java, ids).await()
 
-    suspend fun <E : Any> findByIds(fetcher: Fetcher<E>, ids: Iterable<*>): List<E> =
-        delegate.findByIds(fetcher, ids).await()
+    suspend fun <E : Any> findByIds(fetcher: Fetcher<E>, ids: Iterable<*>): List<E> = delegate.findByIds(fetcher, ids).await()
 
     suspend fun <ID, E : Any> findMapByIds(type: KClass<E>, ids: Iterable<ID>): Map<ID, E> =
         delegate.findMapByIds(type.java, ids).await()
@@ -51,111 +44,108 @@ abstract class ReactiveKEntityOperations internal constructor(private val delega
 
     suspend fun <E : Any> save(
         entity: E,
-        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null
-    ): KSimpleSaveResult<E> =
-        saveCommand(entity, block).execute()
+        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null,
+    ): KSimpleSaveResult<E> = saveCommand(entity, block).execute()
 
     suspend fun <E : Any> save(
-        entity: E, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): KSimpleSaveResult<E> =
-        saveCommand(entity, mode, associatedMode, block).execute()
+        entity: E,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): KSimpleSaveResult<E> = saveCommand(entity, mode, associatedMode, block).execute()
 
     fun <E : Any> saveCommand(
         entity: E,
-        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null
-    ): ReactiveKSimpleEntitySaveCommand<E> =
-        ReactiveKSimpleEntitySaveCommand(delegate.saveKCommand(entity, block))
+        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null,
+    ): ReactiveKSimpleEntitySaveCommand<E> = ReactiveKSimpleEntitySaveCommand(delegate.saveKCommand(entity, block))
 
     fun <E : Any> saveCommand(
-        entity: E, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): ReactiveKSimpleEntitySaveCommand<E> =
-        saveCommand(entity, saveOptions(mode, associatedMode, block))
+        entity: E,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): ReactiveKSimpleEntitySaveCommand<E> = saveCommand(entity, saveOptions(mode, associatedMode, block))
 
     suspend fun <E : Any> save(
         input: Input<E>,
-        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null
-    ): KSimpleSaveResult<E> =
-        saveCommand(input, block).execute()
+        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null,
+    ): KSimpleSaveResult<E> = saveCommand(input, block).execute()
 
     suspend fun <E : Any> save(
-        input: Input<E>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): KSimpleSaveResult<E> =
-        saveCommand(input, mode, associatedMode, block).execute()
+        input: Input<E>,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): KSimpleSaveResult<E> = saveCommand(input, mode, associatedMode, block).execute()
 
     fun <E : Any> saveCommand(
         input: Input<E>,
-        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null
-    ): ReactiveKSimpleEntitySaveCommand<E> =
-        ReactiveKSimpleEntitySaveCommand(delegate.saveKCommand(input.toEntity(), block))
+        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null,
+    ): ReactiveKSimpleEntitySaveCommand<E> = ReactiveKSimpleEntitySaveCommand(delegate.saveKCommand(input.toEntity(), block))
 
     fun <E : Any> saveCommand(
-        input: Input<E>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): ReactiveKSimpleEntitySaveCommand<E> =
-        saveCommand(input, saveOptions(mode, associatedMode, block))
+        input: Input<E>,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): ReactiveKSimpleEntitySaveCommand<E> = saveCommand(input, saveOptions(mode, associatedMode, block))
 
     suspend fun <E : Any> saveEntities(
         entities: Iterable<E>,
-        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null
-    ): KBatchSaveResult<E> =
-        saveEntitiesCommand(entities, block).execute()
+        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null,
+    ): KBatchSaveResult<E> = saveEntitiesCommand(entities, block).execute()
 
     suspend fun <E : Any> saveEntities(
-        entities: Iterable<E>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): KBatchSaveResult<E> =
-        saveEntitiesCommand(entities, mode, associatedMode, block).execute()
+        entities: Iterable<E>,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): KBatchSaveResult<E> = saveEntitiesCommand(entities, mode, associatedMode, block).execute()
 
     fun <E : Any> saveEntitiesCommand(
         entities: Iterable<E>,
-        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null
-    ): ReactiveKBatchEntitySaveCommand<E> =
-        ReactiveKBatchEntitySaveCommand(delegate.saveEntitiesKCommand(entities, block))
+        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null,
+    ): ReactiveKBatchEntitySaveCommand<E> = ReactiveKBatchEntitySaveCommand(delegate.saveEntitiesKCommand(entities, block))
 
     fun <E : Any> saveEntitiesCommand(
-        entities: Iterable<E>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): ReactiveKBatchEntitySaveCommand<E> =
-        saveEntitiesCommand(entities, saveOptions(mode, associatedMode, block))
+        entities: Iterable<E>,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): ReactiveKBatchEntitySaveCommand<E> = saveEntitiesCommand(entities, saveOptions(mode, associatedMode, block))
 
     suspend fun <E : Any> saveInputs(
         inputs: Iterable<Input<E>>,
-        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null
-    ): KBatchSaveResult<E> =
-        saveInputsCommand(inputs, block).execute()
+        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null,
+    ): KBatchSaveResult<E> = saveInputsCommand(inputs, block).execute()
 
     suspend fun <E : Any> saveInputs(
-        inputs: Iterable<Input<E>>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): KBatchSaveResult<E> =
-        saveInputsCommand(inputs, mode, associatedMode, block).execute()
+        inputs: Iterable<Input<E>>,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): KBatchSaveResult<E> = saveInputsCommand(inputs, mode, associatedMode, block).execute()
 
     fun <E : Any> saveInputsCommand(
         input: Iterable<Input<E>>,
-        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null
+        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null,
     ): ReactiveKBatchEntitySaveCommand<E> =
         ReactiveKBatchEntitySaveCommand(delegate.saveEntitiesKCommand(input.map { it.toEntity() }, block))
 
     fun <E : Any> saveInputsCommand(
-        inputs: Iterable<Input<E>>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): ReactiveKBatchEntitySaveCommand<E> =
-        saveInputsCommand(inputs, saveOptions(mode, associatedMode, block))
+        inputs: Iterable<Input<E>>,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): ReactiveKBatchEntitySaveCommand<E> = saveInputsCommand(inputs, saveOptions(mode, associatedMode, block))
 }
 
-class ReactiveKSimpleEntitySaveCommand<E : Any> internal constructor(
-    private val command: ReactiveSimpleEntitySaveCommand<E>
-) {
+class ReactiveKSimpleEntitySaveCommand<E : Any> internal constructor(private val command: ReactiveSimpleEntitySaveCommand<E>) {
     suspend fun execute(fetcher: Fetcher<E>? = null): KSimpleSaveResult<E> =
         KotlinMutationResults.wrap((if (fetcher == null) command.execute() else command.execute(fetcher)).await())
 }
 
-class ReactiveKBatchEntitySaveCommand<E : Any> internal constructor(
-    private val command: ReactiveBatchEntitySaveCommand<E>
-) {
+class ReactiveKBatchEntitySaveCommand<E : Any> internal constructor(private val command: ReactiveBatchEntitySaveCommand<E>) {
     suspend fun execute(fetcher: Fetcher<E>? = null): KBatchSaveResult<E> =
         KotlinMutationResults.wrap((if (fetcher == null) command.execute() else command.execute(fetcher)).await())
 }

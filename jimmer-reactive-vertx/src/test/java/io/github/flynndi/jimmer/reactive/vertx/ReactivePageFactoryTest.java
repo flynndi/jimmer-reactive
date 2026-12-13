@@ -1,17 +1,19 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactivePageSource;
-import org.babyfish.jimmer.sql.model.TreeNodeTable;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static io.github.flynndi.jimmer.reactive.vertx.PendingTreeConnection.row;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
+
+import org.babyfish.jimmer.sql.model.TreeNodeTable;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactivePageSource;
+
 class ReactivePageFactoryTest {
 
-    private record CustomPage(List<Long> rows, long total, ReactivePageSource source) {}
+    private record CustomPage(List<Long> rows, long total, ReactivePageSource source) {
+    }
 
     @Test
     void suppliesRequestedMetadataForBothPopulatedAndOutOfRangePages() {
@@ -34,7 +36,9 @@ class ReactivePageFactoryTest {
         var tree = TreeNodeTable.$;
         var query = PendingTreeConnection.client(connection).createQuery(tree).select(tree.id());
         var failure = new IllegalStateException("custom page failed");
-        var result = query.fetchPage(0, 1, (rows, total, source) -> { throw failure; }).toCompletableFuture();
+        var result = query.fetchPage(0, 1, (rows, total, source) -> {
+            throw failure;
+        }).toCompletableFuture();
 
         connection.reply(row(2L));
         assertEquals(0, connection.releases);

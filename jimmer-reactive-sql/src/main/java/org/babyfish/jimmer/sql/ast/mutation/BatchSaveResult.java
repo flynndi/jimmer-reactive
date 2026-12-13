@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.ast.mutation;
 
-import org.jetbrains.annotations.NotNull;
-
 import java.util.*;
 import java.util.function.Function;
+
+import org.jetbrains.annotations.NotNull;
 
 public class BatchSaveResult<E> extends AbstractMutationResult {
 
@@ -11,8 +11,7 @@ public class BatchSaveResult<E> extends AbstractMutationResult {
 
     public BatchSaveResult(
             Map<AffectedTable, Integer> affectedRowMap,
-            List<Item<E>> items
-    ) {
+            List<Item<E>> items) {
         super(affectedRowMap);
         this.items = Collections.unmodifiableList(items);
     }
@@ -28,8 +27,10 @@ public class BatchSaveResult<E> extends AbstractMutationResult {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         BatchSaveResult<?> that = (BatchSaveResult<?>) o;
         return affectedRowCountMap.equals(that.affectedRowCountMap) &&
                 items.equals(that.items);
@@ -45,16 +46,14 @@ public class BatchSaveResult<E> extends AbstractMutationResult {
     }
 
     public <V extends org.babyfish.jimmer.View<E>> BatchSaveResult.View<E, V> toView(
-            Function<E, V> converter
-    ) {
+            Function<E, V> converter) {
         List<View.ViewItem<E, V>> viewItems = new ArrayList<>(items.size());
         for (Item<E> item : items) {
             View.ViewItem<E, V> viewItem = new View.ViewItem<>(
                     item.originalEntity,
                     item.modifiedEntity,
                     item.accepted,
-                    converter.apply(item.modifiedEntity)
-            );
+                    converter.apply(item.modifiedEntity));
             viewItems.add(viewItem);
         }
         return new View<>(affectedRowCountMap, viewItems);

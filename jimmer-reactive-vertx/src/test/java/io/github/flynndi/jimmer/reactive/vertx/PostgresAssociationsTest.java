@@ -1,14 +1,6 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.vertx.pgclient.PgException;
-import io.vertx.sqlclient.Tuple;
-import org.babyfish.jimmer.sql.ast.Expression;
-import org.babyfish.jimmer.sql.ast.table.AssociationTable;
-import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
-import org.babyfish.jimmer.sql.model.*;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +8,16 @@ import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.ast.Expression;
+import org.babyfish.jimmer.sql.ast.table.AssociationTable;
+import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
+import org.babyfish.jimmer.sql.model.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.*;
+import io.vertx.pgclient.PgException;
+import io.vertx.sqlclient.Tuple;
 
 class PostgresAssociationsTest extends PostgresSaveSupport {
 
@@ -40,7 +41,8 @@ class PostgresAssociationsTest extends PostgresSaveSupport {
                 )
                 """).execute());
         await(observer.preparedQuery("insert into book values ($1, 'One'), ($2, 'Two')").execute(Tuple.of(B1, B2)));
-        await(observer.preparedQuery("insert into author values ($1, 'A'), ($2, 'B'), ($3, 'C')").execute(Tuple.of(A7, A8, A9)));
+        await(observer.preparedQuery("insert into author values ($1, 'A'), ($2, 'B'), ($3, 'C')")
+                .execute(Tuple.of(A7, A8, A9)));
         client = clientBuilder(false, Book.class, BookStore.class, Author.class, Country.class)
                 .setDefaultBatchSize(2)
                 .setExecutor(new ReactiveExecutor() {
@@ -67,11 +69,11 @@ class PostgresAssociationsTest extends PostgresSaveSupport {
             var transaction = await(raw.begin());
             try {
                 var connection = new VertxReactiveConnection(raw);
-                assertEquals(1, await(client.<Integer>withConnection(connection,
+                assertEquals(1, await(client.<Integer> withConnection(connection,
                         bound -> bound.getAssociations(BookProps.AUTHORS).insert(B1, A7))));
-                assertEquals(1, await(client.<Integer>withConnection(connection,
+                assertEquals(1, await(client.<Integer> withConnection(connection,
                         bound -> bound.getAssociations(AuthorProps.BOOKS).insert(A8, B2))));
-                assertEquals(0, await(client.<Integer>withConnection(connection,
+                assertEquals(0, await(client.<Integer> withConnection(connection,
                         bound -> bound.getAssociations(BookProps.AUTHORS).reverse().insertIfAbsent(A8, B2))));
                 assertTrue(rows().isEmpty());
             } finally {
@@ -178,14 +180,14 @@ class PostgresAssociationsTest extends PostgresSaveSupport {
         var books = AssociationTable.of(BookTableEx.class, BookTableEx::authors);
         var authors = AssociationTable.of(AuthorTableEx.class, AuthorTableEx::books);
         assertEquals(List.of(new Tuple2<>(A7, "A"), new Tuple2<>(A8, "B")),
-                await(client.createQuery(books).where(books.<UUID>sourceId().eq(B1))
+                await(client.createQuery(books).where(books.<UUID> sourceId().eq(B1))
                         .orderBy(books.target().firstName())
-                        .select(books.<UUID>targetId(), books.target().firstName()).execute()));
-        assertTrue(await(client.createQuery(books).where(books.<UUID>sourceId().eq(B2))
-                .select(books.<UUID>targetId()).execute()).isEmpty());
+                        .select(books.<UUID> targetId(), books.target().firstName()).execute()));
+        assertTrue(await(client.createQuery(books).where(books.<UUID> sourceId().eq(B2))
+                .select(books.<UUID> targetId()).execute()).isEmpty());
         assertEquals(List.of(new Tuple2<>(B1, "One")),
-                await(client.createQuery(authors).where(authors.<UUID>sourceId().eq(A8))
-                        .select(authors.<UUID>targetId(), authors.target().name()).execute()));
+                await(client.createQuery(authors).where(authors.<UUID> sourceId().eq(A8))
+                        .select(authors.<UUID> targetId(), authors.target().name()).execute()));
     }
 
     @Test
@@ -195,8 +197,8 @@ class PostgresAssociationsTest extends PostgresSaveSupport {
         var failure = assertThrows(ExecutionException.class, () -> transaction(client, bound -> {
             var mapping = AssociationTable.of(BookTableEx.class, BookTableEx::authors);
             var selected = bound.createBaseQuery(mapping)
-                    .where(mapping.<UUID>sourceId().eq(B1), mapping.<UUID>targetId().ne(A9))
-                    .addSelect(Expression.value(B2)).addSelect(mapping.<UUID>targetId()).asBaseTable();
+                    .where(mapping.<UUID> sourceId().eq(B1), mapping.<UUID> targetId().ne(A9))
+                    .addSelect(Expression.value(B2)).addSelect(mapping.<UUID> targetId()).asBaseTable();
             var target = AssociationTable.of(BookTableEx.class, BookTableEx::authors);
             var command = bound.createInsert(target, selected)
                     .set(target.sourceId(), selected.get_1())
@@ -207,8 +209,8 @@ class PostgresAssociationsTest extends PostgresSaveSupport {
                 return command.execute();
             }).thenCompose(count -> {
                 assertEquals(0, count);
-                return bound.createQuery(target).where(target.<UUID>sourceId().eq(B2))
-                        .orderBy(target.targetId()).select(target.<UUID>targetId()).execute();
+                return bound.createQuery(target).where(target.<UUID> sourceId().eq(B2))
+                        .orderBy(target.targetId()).select(target.<UUID> targetId()).execute();
             }).thenApply(ids -> {
                 assertEquals(List.of(A7, A8), ids);
                 throw rollback;

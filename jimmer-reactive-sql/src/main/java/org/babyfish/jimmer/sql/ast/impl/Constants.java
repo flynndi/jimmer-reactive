@@ -1,12 +1,11 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.NumericExpression;
 import org.babyfish.jimmer.sql.ast.StringExpression;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
-import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Objects;
 
 public class Constants {
 
@@ -31,7 +30,7 @@ public class Constants {
         @SuppressWarnings("unchecked")
         @Override
         public Class<N> getType() {
-            return (Class<N>)value.getClass();
+            return (Class<N>) value.getClass();
         }
 
         @Override
@@ -60,8 +59,10 @@ public class Constants {
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             Num<?> num = (Num<?>) o;
             return value.equals(num.value);
         }
@@ -86,7 +87,8 @@ public class Constants {
         }
 
         @Override
-        public void accept(@NotNull AstVisitor visitor) {}
+        public void accept(@NotNull AstVisitor visitor) {
+        }
 
         @Override
         public void renderTo(@NotNull AbstractSqlBuilder<?> builder) {

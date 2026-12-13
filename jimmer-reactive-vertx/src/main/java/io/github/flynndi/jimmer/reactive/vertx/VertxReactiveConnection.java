@@ -1,5 +1,12 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CompletionStage;
+
+import org.jspecify.annotations.Nullable;
+
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
@@ -8,17 +15,11 @@ import io.github.flynndi.jimmer.reactive.runtime.ParameterMarkers;
 import io.github.flynndi.jimmer.reactive.runtime.PostgresParameters;
 import io.vertx.sqlclient.DatabaseException;
 import io.vertx.sqlclient.Pool;
-import io.vertx.sqlclient.SqlConnection;
-import io.vertx.sqlclient.RowSet;
 import io.vertx.sqlclient.Row;
+import io.vertx.sqlclient.RowSet;
+import io.vertx.sqlclient.SqlConnection;
 import io.vertx.sqlclient.Tuple;
 import io.vertx.sqlclient.spi.Driver;
-import org.jspecify.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-import java.util.concurrent.CompletionStage;
 
 /** Adapts a Vert.x connection without taking ownership of it or its transaction. */
 public final class VertxReactiveConnection implements ReactiveConnection {
@@ -49,8 +50,7 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         Objects.requireNonNull(pool, "pool");
         return ReactiveConnectionManager.of(
                 () -> pool.getConnection().map(c -> new VertxReactiveConnection(c, driver)).toCompletionStage(),
-                borrowed -> borrowed.connection.close().toCompletionStage()
-        );
+                borrowed -> borrowed.connection.close().toCompletionStage());
     }
 
     @Override

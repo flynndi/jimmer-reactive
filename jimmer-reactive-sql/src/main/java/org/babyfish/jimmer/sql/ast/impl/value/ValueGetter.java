@@ -1,6 +1,10 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.value;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.Expression;
@@ -15,11 +19,6 @@ import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import org.babyfish.jimmer.sql.runtime.ScalarProvider;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 
 public interface ValueGetter {
 
@@ -29,26 +28,22 @@ public interface ValueGetter {
 
     @SuppressWarnings("unchecked")
     static <T> List<ValueGetter> valueGetters(
-        ReactiveJSqlClientImplementor sqlClient,
-        Expression<T> expression,
-        T value
-    ) {
+            ReactiveJSqlClientImplementor sqlClient,
+            Expression<T> expression,
+            T value) {
         if (expression instanceof PropExpression<?>) {
             return valueGetters(sqlClient, (PropExpression<T>) expression, value);
         }
         if (expression instanceof TupleExpressionImplementor<?>) {
-            TupleExpressionImplementor<?> tupleExpressionImplementor =
-                    (TupleExpressionImplementor<?>) expression;
-            TupleImplementor tupleImplementor =
-                    (TupleImplementor) value;
+            TupleExpressionImplementor<?> tupleExpressionImplementor = (TupleExpressionImplementor<?>) expression;
+            TupleImplementor tupleImplementor = (TupleImplementor) value;
             int size = tupleExpressionImplementor.size();
             if (tupleImplementor != null && tupleExpressionImplementor.size() != tupleImplementor.size()) {
                 throw new IllegalArgumentException(
                         "The size of tuple expression is " +
                                 size +
                                 ", but the size of the tuple value is " +
-                                tupleImplementor.size()
-                );
+                                tupleImplementor.size());
             }
             List<ValueGetter>[] gettersArr = new List[size];
             for (int i = 0; i < size; i++) {
@@ -57,48 +52,40 @@ public interface ValueGetter {
                     throw new IllegalArgumentException(
                             "The TupleExpression[" +
                                     i +
-                                    "] is not expression"
-                    );
+                                    "] is not expression");
                 }
                 gettersArr[i] = valueGetters(
                         sqlClient,
                         (Expression<Object>) selection,
-                        tupleImplementor != null ? tupleImplementor.get(i) : null
-                );
+                        tupleImplementor != null ? tupleImplementor.get(i) : null);
             }
             return ValueGetter.tupleGetters(gettersArr);
         }
         ExpressionImplementor<?> expressionImplementor = (ExpressionImplementor<?>) expression;
         if (ImmutableType.tryGet(expressionImplementor.getType()) != null) {
             throw new IllegalArgumentException(
-                    "The expression whose type is embeddable type must be prop expression"
-            );
+                    "The expression whose type is embeddable type must be prop expression");
         }
         return Collections.singletonList(
-                new NonColumnDefinitionValueGetter(sqlClient, expressionImplementor)
-        );
+                new NonColumnDefinitionValueGetter(sqlClient, expressionImplementor));
     }
 
     @SuppressWarnings("unchecked")
     static <T> List<ValueGetter> valueGetters(
             ReactiveJSqlClientImplementor sqlClient,
             PropExpression<T> propExpression,
-            T value
-    ) {
+            T value) {
         PropExpressionImplementor<?> propExpressionImplementor = ((PropExpressionImplementor<T>) propExpression);
         ImmutableProp deepestProp = propExpressionImplementor.getDeepestProp();
         if (!deepestProp.isColumnDefinition()) {
             return Collections.singletonList(
                     new NonColumnDefinitionValueGetter(
                             sqlClient,
-                            propExpressionImplementor
-                    )
-            );
+                            propExpressionImplementor));
         }
         List<ImmutableProp> props = new ArrayList<>();
-        for (PropExpressionImplementor<?> pei = (PropExpressionImplementor<?>) propExpression;
-             pei != null;
-             pei = pei.getBase()) {
+        for (PropExpressionImplementor<?> pei = (PropExpressionImplementor<?>) propExpression; pei != null; pei = pei
+                .getBase()) {
             props.add(0, pei.getDeepestProp());
         }
         Table<?> table = propExpressionImplementor.getTable();
@@ -112,10 +99,10 @@ public interface ValueGetter {
             boolean inverse;
             if (table instanceof TableProxy<?>) {
                 joinProp = ((TableProxy<?>) table).__prop();
-                inverse = ((TableProxy<?>)table).__isInverse();
+                inverse = ((TableProxy<?>) table).__isInverse();
             } else {
                 joinProp = ((TableImplementor<?>) table).getJoinProp();
-                inverse = ((TableImplementor<?>)table).isInverse();
+                inverse = ((TableImplementor<?>) table).isInverse();
             }
             boolean isAddable = false;
             if (joinProp != null) {
@@ -141,8 +128,7 @@ public interface ValueGetter {
                 table,
                 rawId,
                 props,
-                value
-        );
+                value);
         if (baseTableOwner != null) {
             return BaseTableValueGetter.wrap(baseTableOwner, propExpressionImplementor, getters);
         }
@@ -151,15 +137,13 @@ public interface ValueGetter {
 
     static List<ValueGetter> valueGetters(
             ReactiveJSqlClientImplementor sqlClient,
-            ImmutableProp prop
-    ) {
+            ImmutableProp prop) {
         return AbstractValueGetter.createValueGetters(sqlClient, prop, null);
     }
 
     static List<ValueGetter> tupleGetters(
             List<ValueGetter> leftGetters,
-            List<ValueGetter> rightGetters
-    ) {
+            List<ValueGetter> rightGetters) {
         List<ValueGetter> getters = new ArrayList<>(leftGetters.size() + rightGetters.size());
         for (ValueGetter leftGetter : leftGetters) {
             getters.add(new TupleValueGetter(0, leftGetter));
@@ -171,8 +155,7 @@ public interface ValueGetter {
     }
 
     static List<ValueGetter> tupleGetters(
-            List<ValueGetter>[] gettersArr
-    ) {
+            List<ValueGetter>[] gettersArr) {
         List<ValueGetter> getters = new ArrayList<>();
         for (int i = 0; i < gettersArr.length; i++) {
             for (ValueGetter getter : gettersArr[i]) {

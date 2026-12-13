@@ -1,5 +1,15 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Map;
+
+import jakarta.enterprise.inject.Produces;
+import jakarta.inject.Inject;
+
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
@@ -11,14 +21,6 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.vertx.sqlclient.Pool;
-import jakarta.enterprise.inject.Produces;
-import jakarta.inject.Inject;
-import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import org.junit.jupiter.api.Test;
-
-import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 @TestProfile(MultipleDataSourcesTest.Sources.class)
@@ -42,8 +44,7 @@ class MultipleDataSourcesTest extends BookTestSupport {
                     Map.entry("quarkus.jimmer-reactive.\"paused\".default-batch-size", "0"),
                     Map.entry("quarkus.datasource.\"offline\".db-kind", "postgresql"),
                     Map.entry("quarkus.datasource.\"offline\".devservices.enabled", "false"),
-                    Map.entry("quarkus.datasource.\"offline\".active", "false")
-            );
+                    Map.entry("quarkus.datasource.\"offline\".active", "false"));
         }
 
         @Produces
@@ -61,16 +62,35 @@ class MultipleDataSourcesTest extends BookTestSupport {
         }
     }
 
-    @Inject @ReactiveDataSource("inventory") ReactiveJSqlClient inventory;
-    @Inject @ReactiveDataSource("inventory") Pool inventoryPool;
-    @Inject @ReactiveDataSource("paused") InjectableInstance<ReactiveJSqlClient> paused;
-    @Inject @ReactiveDataSource("paused") InjectableInstance<Pool> pausedPool;
-    @Inject @ReactiveDataSource("offline") InjectableInstance<ReactiveJSqlClient> offline;
-    @Inject MutinyJSqlClient mutiny;
-    @Inject @ReactiveDataSource("inventory") MutinyJSqlClient inventoryMutiny;
-    @Inject @ReactiveDataSource("custom") MutinyJSqlClient customMutiny;
-    @Inject @ReactiveDataSource("paused") InjectableInstance<MutinyJSqlClient> pausedMutiny;
-    @Inject @ReactiveDataSource("offline") InjectableInstance<MutinyJSqlClient> offlineMutiny;
+    @Inject
+    @ReactiveDataSource("inventory")
+    ReactiveJSqlClient inventory;
+    @Inject
+    @ReactiveDataSource("inventory")
+    Pool inventoryPool;
+    @Inject
+    @ReactiveDataSource("paused")
+    InjectableInstance<ReactiveJSqlClient> paused;
+    @Inject
+    @ReactiveDataSource("paused")
+    InjectableInstance<Pool> pausedPool;
+    @Inject
+    @ReactiveDataSource("offline")
+    InjectableInstance<ReactiveJSqlClient> offline;
+    @Inject
+    MutinyJSqlClient mutiny;
+    @Inject
+    @ReactiveDataSource("inventory")
+    MutinyJSqlClient inventoryMutiny;
+    @Inject
+    @ReactiveDataSource("custom")
+    MutinyJSqlClient customMutiny;
+    @Inject
+    @ReactiveDataSource("paused")
+    InjectableInstance<MutinyJSqlClient> pausedMutiny;
+    @Inject
+    @ReactiveDataSource("offline")
+    InjectableInstance<MutinyJSqlClient> offlineMutiny;
 
     @Test
     void eachClientUsesItsOwnDatabaseAndConfiguration() throws Exception {

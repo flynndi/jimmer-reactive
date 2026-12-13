@@ -1,18 +1,18 @@
 // Jimmer Reactive: Omit DDL for the JDBC transaction cache.
 package org.babyfish.jimmer.sql.dialect;
 
-import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
-import org.babyfish.jimmer.sql.ast.impl.Ast;
-import org.babyfish.jimmer.sql.ast.impl.ExpressionPrecedences;
-import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
-import org.jetbrains.annotations.Nullable;
-
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.Time;
 import java.sql.Timestamp;
 import java.time.*;
 import java.util.UUID;
+
+import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
+import org.babyfish.jimmer.sql.ast.impl.Ast;
+import org.babyfish.jimmer.sql.ast.impl.ExpressionPrecedences;
+import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
+import org.jetbrains.annotations.Nullable;
 
 public abstract class MySqlStyleDialect extends DefaultDialect {
 
@@ -103,8 +103,7 @@ public abstract class MySqlStyleDialect extends DefaultDialect {
             int currentPrecedence,
             Ast subStrAst,
             Ast expressionAst,
-            @Nullable Ast startAst
-    ) {
+            @Nullable Ast startAst) {
         if (startAst != null) {
             builder.sql("locate(")
                     .ast(expressionAst, currentPrecedence)
@@ -119,8 +118,7 @@ public abstract class MySqlStyleDialect extends DefaultDialect {
                     currentPrecedence,
                     subStrAst,
                     expressionAst,
-                    startAst
-            );
+                    startAst);
         }
     }
 
@@ -130,8 +128,7 @@ public abstract class MySqlStyleDialect extends DefaultDialect {
             int currentPrecedence,
             Ast expressionAst,
             Ast valueAst,
-            SqlTimeUnit timeUnit
-    ) {
+            SqlTimeUnit timeUnit) {
         builder.sql("date_add(");
         builder.ast(expressionAst, currentPrecedence);
         builder.sql(", interval ");
@@ -193,8 +190,7 @@ public abstract class MySqlStyleDialect extends DefaultDialect {
                                 timeUnit +
                                 "\" is not supported by \"" +
                                 this.getClass().getName() +
-                                "\""
-                );
+                                "\"");
         }
         builder.sql(")");
     }
@@ -205,8 +201,7 @@ public abstract class MySqlStyleDialect extends DefaultDialect {
             int currentPrecedence,
             Ast expressionAst,
             Ast otherAst,
-            SqlTimeUnit timeUnit
-    ) {
+            SqlTimeUnit timeUnit) {
         String op;
         switch (timeUnit) {
             case NANOSECONDS:
@@ -254,8 +249,7 @@ public abstract class MySqlStyleDialect extends DefaultDialect {
                                 timeUnit +
                                 "\" is not supported by \"" +
                                 this.getClass().getName() +
-                                "\""
-                );
+                                "\"");
         }
         builder.sql("timestampdiff(microsecond, ");
         builder.ast(otherAst, 0);

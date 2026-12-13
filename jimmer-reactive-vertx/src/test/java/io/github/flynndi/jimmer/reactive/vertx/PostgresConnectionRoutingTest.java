@@ -1,15 +1,16 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
-import io.vertx.sqlclient.SqlConnection;
-import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import io.vertx.sqlclient.SqlConnection;
 
 class PostgresConnectionRoutingTest extends PostgresSaveSupport {
 
@@ -19,8 +20,12 @@ class PostgresConnectionRoutingTest extends PostgresSaveSupport {
         try {
             await(primary.query("insert into store(name) values ('primary')").execute());
             // Shadow the same tables only on the replica session, including the fetched association.
-            await(observer.query("create temporary table store as select 101::bigint id, 'replica'::text name, null::text website").execute());
-            await(observer.query("create temporary table store_book as select 1::bigint id, 'book'::text name, 101::bigint store_id").execute());
+            await(observer
+                    .query("create temporary table store as select 101::bigint id, 'replica'::text name, null::text website")
+                    .execute());
+            await(observer
+                    .query("create temporary table store_book as select 1::bigint id, 'book'::text name, 101::bigint store_id")
+                    .execute());
             var writes = new AtomicInteger();
             var reads = new AtomicInteger();
             var client = clientBuilder(false)

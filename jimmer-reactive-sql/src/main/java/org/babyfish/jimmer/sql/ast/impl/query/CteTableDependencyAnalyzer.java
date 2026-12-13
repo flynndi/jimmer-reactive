@@ -1,12 +1,12 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.*;
+
 import org.babyfish.jimmer.sql.ast.impl.AbstractMutableStatementImpl;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.impl.base.BaseTableImplementor;
 import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
 import org.babyfish.jimmer.sql.ast.impl.table.TableLikeImplementor;
-
-import java.util.*;
 
 final class CteTableDependencyAnalyzer {
 
@@ -16,8 +16,7 @@ final class CteTableDependencyAnalyzer {
     static CteTableDependencies analyze(
             List<AbstractMutableStatementImpl> statements,
             TableUsages tableUsages,
-            AstContext astContext
-    ) {
+            AstContext astContext) {
         if (statements.isEmpty()) {
             return CteTableDependencies.EMPTY;
         }
@@ -41,8 +40,7 @@ final class CteTableDependencyAnalyzer {
         List<RealTable> aliasRootTables = collectAliasRootTables(tableUsages.getRootTables(), astContext);
         return new CteTableDependencies(
                 declarationMap,
-                aliasRootTables
-        );
+                aliasRootTables);
     }
 
     private static List<RealTable> collectRenderTables(RealTable table) {
@@ -119,9 +117,7 @@ final class CteTableDependencyAnalyzer {
                             baseTable.getQuery(),
                             new AstContext(
                                     baseTable.getQuery().getSqlClient(),
-                                    QueryRenderMode.WITHOUT_NESTED_BASE_TABLE_SORTING_AND_PAGING
-                            )
-                    );
+                                    QueryRenderMode.WITHOUT_NESTED_BASE_TABLE_SORTING_AND_PAGING));
                 }
             }
             for (RealTable child : table) {
@@ -159,8 +155,7 @@ final class CteTableDependencyAnalyzer {
             }
             AstContext astContext = new AstContext(
                     baseTable.getQuery().getSqlClient(),
-                    QueryRenderMode.WITHOUT_NESTED_BASE_TABLE_SORTING_AND_PAGING
-            );
+                    QueryRenderMode.WITHOUT_NESTED_BASE_TABLE_SORTING_AND_PAGING);
             collectCteDependencies(baseTable.getQuery(), astContext);
             visiting.remove(table);
             visited.add(table);
@@ -178,8 +173,7 @@ final class CteTableDependencyAnalyzer {
         private void collectCteDependencies(ConfigurableBaseQueryImpl<?> query, AstContext parentAstContext) {
             AstContext astContext = new AstContext(
                     parentAstContext.getSqlClient(),
-                    QueryRenderMode.WITHOUT_NESTED_BASE_TABLE_SORTING_AND_PAGING
-            );
+                    QueryRenderMode.WITHOUT_NESTED_BASE_TABLE_SORTING_AND_PAGING);
             astContext.pushStatement(query.getMutableQuery());
             try {
                 TableLikeImplementor<?> tableLikeImplementor = query.getMutableQuery().getTableLikeImplementor();

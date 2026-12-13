@@ -1,6 +1,9 @@
 // Jimmer Reactive: Exercise shared model and metadata behavior independently of JDBC.
 package org.babyfish.jimmer.sql.cache;
 
+import java.util.Collection;
+import java.util.SortedMap;
+
 import org.babyfish.jimmer.sql.ast.table.Props;
 import org.babyfish.jimmer.sql.cache.spi.PropCacheInvalidators;
 import org.babyfish.jimmer.sql.event.AssociationEvent;
@@ -12,9 +15,6 @@ import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import java.util.Collection;
-import java.util.SortedMap;
-
 public class PropCacheInvalidatorTest {
 
     @Test
@@ -24,61 +24,45 @@ public class PropCacheInvalidatorTest {
                 PropCacheInvalidators.isGetAffectedSourceIdsOverridden(
                         new A(),
                         EntityEvent.class,
-                        null
-                )
-        );
+                        null));
         Assertions.assertFalse(
                 PropCacheInvalidators.isGetAffectedSourceIdsOverridden(
                         new A(),
                         AssociationEvent.class,
-                        null
-                )
-        );
+                        null));
 
         Assertions.assertTrue(
                 PropCacheInvalidators.isGetAffectedSourceIdsOverridden(
                         new B(),
                         EntityEvent.class,
-                        null
-                )
-        );
+                        null));
         Assertions.assertFalse(
                 PropCacheInvalidators.isGetAffectedSourceIdsOverridden(
                         new B(),
                         AssociationEvent.class,
-                        null
-                )
-        );
+                        null));
 
         Assertions.assertFalse(
                 PropCacheInvalidators.isGetAffectedSourceIdsOverridden(
                         new C(),
                         EntityEvent.class,
-                        null
-                )
-        );
+                        null));
         Assertions.assertTrue(
                 PropCacheInvalidators.isGetAffectedSourceIdsOverridden(
                         new C(),
                         AssociationEvent.class,
-                        null
-                )
-        );
+                        null));
 
         Assertions.assertTrue(
                 PropCacheInvalidators.isGetAffectedSourceIdsOverridden(
                         new D(),
                         EntityEvent.class,
-                        null
-                )
-        );
+                        null));
         Assertions.assertTrue(
                 PropCacheInvalidators.isGetAffectedSourceIdsOverridden(
                         new D(),
                         AssociationEvent.class,
-                        null
-                )
-        );
+                        null));
     }
 
     private static class A implements CacheableFilter<Props> {

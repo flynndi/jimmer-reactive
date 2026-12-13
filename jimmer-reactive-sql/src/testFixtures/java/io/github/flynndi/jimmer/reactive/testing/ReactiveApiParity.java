@@ -1,20 +1,22 @@
 package io.github.flynndi.jimmer.reactive.testing;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
-import org.babyfish.jimmer.lang.Generics;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.*;
 import java.util.*;
 import java.util.concurrent.CompletionStage;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.babyfish.jimmer.lang.Generics;
+
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 
 /** Shared signature checks for Java facades with a different asynchronous return type. */
 public final class ReactiveApiParity {
 
-    private ReactiveApiParity() {}
+    private ReactiveApiParity() {
+    }
 
     public static void verify(Map<Class<?>, Class<?>> businessTypes, Class<?> returnType) {
         var expectedTypes = new HashMap<>(businessTypes);

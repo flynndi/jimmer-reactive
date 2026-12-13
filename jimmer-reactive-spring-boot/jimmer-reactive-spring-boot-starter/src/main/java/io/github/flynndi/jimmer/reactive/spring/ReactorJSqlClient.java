@@ -1,13 +1,13 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.ReactiveExecutable;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
-import io.github.flynndi.jimmer.reactive.impl.ReactiveStatements;
-import io.github.flynndi.jimmer.reactive.spring.transaction.SpringConnectionManager;
-import io.r2dbc.spi.ConnectionFactory;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.association.meta.AssociationType;
@@ -33,20 +33,22 @@ import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.filter.FilterConfig;
 import org.babyfish.jimmer.sql.filter.Filters;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import reactor.core.publisher.Mono;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.function.Consumer;
-import java.util.function.Function;
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutable;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
+import io.github.flynndi.jimmer.reactive.impl.ReactiveStatements;
+import io.github.flynndi.jimmer.reactive.spring.transaction.SpringConnectionManager;
+import io.r2dbc.spi.ConnectionFactory;
+import reactor.core.publisher.Mono;
 
 /**
  * Cold Jimmer operations that participate in the subscriber's Spring R2DBC transaction.
  *
- * <p>Each subscription gets its own execution context. Prepared queries retain their AST
+ * <p>
+ * Each subscription gets its own execution context. Prepared queries retain their AST
  * and the filter predicates applied on first render. If the tenant depends on the subscriber,
  * select the filters and build the query inside {@code Mono.deferContextual}.
  * Re-subscribing to a write executes it again.
@@ -57,8 +59,7 @@ public final class ReactorJSqlClient {
     private final ReactiveJSqlClientImplementor client;
 
     private ReactorJSqlClient(
-            Mono<SpringConnectionManager> managers, ReactiveJSqlClient client
-    ) {
+            Mono<SpringConnectionManager> managers, ReactiveJSqlClient client) {
         this.managers = managers;
         if (!(client instanceof ReactiveJSqlClientImplementor implementor)) {
             throw new IllegalArgumentException("Expected a client built by ReactiveJSqlClient.newBuilder()");
@@ -79,8 +80,8 @@ public final class ReactorJSqlClient {
         return new ReactorMutableRootQuery<>(this, client.createQuery(table));
     }
 
-    public <SE, ST extends Table<SE>, TE, TT extends Table<TE>>
-    ReactorMutableRootQuery<AssociationTable<SE, ST, TE, TT>> createQuery(AssociationTable<SE, ST, TE, TT> table) {
+    public <SE, ST extends Table<SE>, TE, TT extends Table<TE>> ReactorMutableRootQuery<AssociationTable<SE, ST, TE, TT>> createQuery(
+            AssociationTable<SE, ST, TE, TT> table) {
         return new ReactorMutableRootQuery<>(this, client.createQuery(table));
     }
 
@@ -107,16 +108,14 @@ public final class ReactorJSqlClient {
     public <T extends TableProxy<?>, R extends TableLike<?>> MutableRecursiveBaseQuery<R> createBaseQuery(
             T table,
             RecursiveRef<R> recursiveRef,
-            WeakJoin<T, R> weakJoinLambda
-    ) {
+            WeakJoin<T, R> weakJoinLambda) {
         return client.createBaseQuery(table, recursiveRef, weakJoinLambda);
     }
 
     public <T extends TableProxy<?>, R extends TableLike<?>> MutableRecursiveBaseQuery<R> createBaseQuery(
             T table,
             RecursiveRef<R> recursiveRef,
-            Class<? extends WeakJoin<T, R>> weakJoinType
-    ) {
+            Class<? extends WeakJoin<T, R>> weakJoinType) {
         return client.createBaseQuery(table, recursiveRef, weakJoinType);
     }
 
@@ -192,13 +191,12 @@ public final class ReactorJSqlClient {
     /** Build and execute a Jimmer query or command inside the callback on each subscription. */
     public <R> Mono<R> execute(Function<? super ReactiveJSqlClient, ? extends CompletionStage<R>> operation) {
         Objects.requireNonNull(operation, "operation");
-        return managers.flatMap(manager ->
-                Mono.fromCompletionStage(() -> operation.apply(client.withConnectionManager(manager))));
+        return managers
+                .flatMap(manager -> Mono.fromCompletionStage(() -> operation.apply(client.withConnectionManager(manager))));
     }
 
     <R> Mono<R> submit(Function<ReactiveStatements, CompletionStage<R>> operation) {
-        return managers.flatMap(manager ->
-                Mono.fromCompletionStage(() -> operation.apply(new ReactiveStatements(manager))));
+        return managers.flatMap(manager -> Mono.fromCompletionStage(() -> operation.apply(new ReactiveStatements(manager))));
     }
 
     <R> ReactorExecutable<R> prepare(ReactiveExecutable<R> command) {

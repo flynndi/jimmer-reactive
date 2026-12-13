@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Objects;
 
 class LengthExpression extends AbstractExpression<Integer> implements NumericExpressionImplementor<Integer> {
 
@@ -26,13 +26,13 @@ class LengthExpression extends AbstractExpression<Integer> implements NumericExp
 
     @Override
     public void accept(@NotNull AstVisitor visitor) {
-        ((Ast)raw).accept(visitor);
+        ((Ast) raw).accept(visitor);
     }
 
     @Override
     public void renderTo(@NotNull AbstractSqlBuilder<?> builder) {
         builder.sql("length(");
-        ((Ast)raw).renderTo(builder);
+        ((Ast) raw).renderTo(builder);
         builder.sql(")");
     }
 
@@ -49,8 +49,10 @@ class LengthExpression extends AbstractExpression<Integer> implements NumericExp
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         LengthExpression that = (LengthExpression) o;
         return raw.equals(that.raw);
     }
@@ -59,4 +61,4 @@ class LengthExpression extends AbstractExpression<Integer> implements NumericExp
     public int hashCode() {
         return Objects.hash(raw);
     }
-} 
+}

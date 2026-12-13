@@ -1,9 +1,10 @@
 package org.babyfish.jimmer.sql.tuple;
 
-import lombok.Data;
+import java.util.UUID;
+
 import org.babyfish.jimmer.sql.TypedTuple;
 
-import java.util.UUID;
+import lombok.Data;
 
 @TypedTuple
 @Data

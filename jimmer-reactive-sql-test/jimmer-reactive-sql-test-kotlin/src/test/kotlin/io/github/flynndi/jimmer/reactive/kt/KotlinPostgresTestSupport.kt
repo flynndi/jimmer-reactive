@@ -18,7 +18,9 @@ abstract class KotlinPostgresTestSupport {
     fun openPool() {
         val uri = System.getenv("JIMMER_TEST_PG_URI")
         if (uri.isNullOrBlank()) {
-            check(!java.lang.Boolean.getBoolean("jimmer.test.requirePostgres")) { "-PrequirePostgres requires JIMMER_TEST_PG_URI" }
+            check(!java.lang.Boolean.getBoolean("jimmer.test.requirePostgres")) {
+                "-PrequirePostgres requires JIMMER_TEST_PG_URI"
+            }
             assumeTrue(false, "Set JIMMER_TEST_PG_URI to run PostgreSQL tests")
         }
         val options = PgConnectOptions.fromUri(uri)

@@ -1,5 +1,9 @@
 package org.babyfish.jimmer.sql.ast.impl.mutation;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 import org.babyfish.jimmer.lang.Ref;
 import org.babyfish.jimmer.meta.*;
 import org.babyfish.jimmer.runtime.DraftSpi;
@@ -7,10 +11,6 @@ import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.fetcher.Field;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherImplementor;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 
 class SaveFetcherAnalysis {
 
@@ -29,8 +29,7 @@ class SaveFetcherAnalysis {
             boolean scalarOnly,
             List<ImmutableProp> returningProps,
             List<ImmutableProp> databaseDefaultProps,
-            List<ImmutableProp> completableProps
-    ) {
+            List<ImmutableProp> completableProps) {
         this.hasTypeBranches = hasTypeBranches;
         this.scalarOnly = scalarOnly;
         this.returningProps = Collections.unmodifiableList(returningProps);
@@ -63,11 +62,9 @@ class SaveFetcherAnalysis {
                 inheritanceInfo,
                 returningProps,
                 databaseDefaultProps,
-                completableProps
-        );
+                completableProps);
         if (stageType != null && inheritanceInfo != null) {
-            for (Fetcher<?> typeBranchFetcher :
-                    ((FetcherImplementor<?>) fetcher).__getTypeBranchFetcherMap().values()) {
+            for (Fetcher<?> typeBranchFetcher : ((FetcherImplementor<?>) fetcher).__getTypeBranchFetcherMap().values()) {
                 if (typeBranchFetcher.getImmutableType().getAllTypes().contains(stageType)) {
                     collectFetcherProps(
                             typeBranchFetcher,
@@ -75,8 +72,7 @@ class SaveFetcherAnalysis {
                             inheritanceInfo,
                             returningProps,
                             databaseDefaultProps,
-                            completableProps
-                    );
+                            completableProps);
                 }
             }
         }
@@ -85,8 +81,7 @@ class SaveFetcherAnalysis {
                 scalarOnly,
                 returningProps,
                 databaseDefaultProps,
-                completableProps
-        );
+                completableProps);
     }
 
     private static void collectFetcherProps(
@@ -95,8 +90,7 @@ class SaveFetcherAnalysis {
             @Nullable InheritanceInfo inheritanceInfo,
             List<ImmutableProp> returningProps,
             List<ImmutableProp> databaseDefaultProps,
-            List<ImmutableProp> completableProps
-    ) {
+            List<ImmutableProp> completableProps) {
         for (Field field : fetcher.getFieldMap().values()) {
             ImmutableProp prop = field.getProp();
             if (!isScalarColumnProp(prop)) {

@@ -1,8 +1,9 @@
 package io.github.flynndi.jimmer.reactive.quarkus;
 
+import org.jspecify.annotations.Nullable;
+
 import io.github.flynndi.jimmer.reactive.ReactiveAssociationSaveCommand;
 import io.smallrye.mutiny.Uni;
-import org.jspecify.annotations.Nullable;
 
 public final class MutinyAssociationSaveCommand implements MutinyExecutable<Integer> {
 

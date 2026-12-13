@@ -1,16 +1,16 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.BiFunction;
+
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.impl.associated.VirtualPredicate;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.table.JoinTypeMergeScope;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.function.BiFunction;
 
 public abstract class CompositePredicate extends AbstractPredicate {
 
@@ -22,11 +22,11 @@ public abstract class CompositePredicate extends AbstractPredicate {
         this.predicates = predicates;
     }
 
-    public static Predicate and(Predicate ... predicates) {
+    public static Predicate and(Predicate... predicates) {
         return composite(predicates, And::new);
     }
 
-    public static Predicate or(Predicate ... predicates) {
+    public static Predicate or(Predicate... predicates) {
         return composite(predicates, Or::new);
     }
 
@@ -38,7 +38,7 @@ public abstract class CompositePredicate extends AbstractPredicate {
                 List<Predicate> list = new ArrayList<>(predicates.length - 1);
                 for (Predicate p2 : predicates) {
                     if (p2 != null) {
-                        if (((Ast)p2).hasVirtualPredicate()) {
+                        if (((Ast) p2).hasVirtualPredicate()) {
                             hasVirtualPredicate = true;
                         }
                         list.add(p2);
@@ -46,7 +46,7 @@ public abstract class CompositePredicate extends AbstractPredicate {
                 }
                 arr = list.toArray(EMPTY_PREDICATE_ARR);
                 break;
-            } else if (((Ast)p).hasVirtualPredicate()) {
+            } else if (((Ast) p).hasVirtualPredicate()) {
                 hasVirtualPredicate = true;
             }
         }
@@ -94,8 +94,10 @@ public abstract class CompositePredicate extends AbstractPredicate {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || this.getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || this.getClass() != o.getClass())
+            return false;
         CompositePredicate that = (CompositePredicate) o;
         return Arrays.equals(predicates, that.predicates);
     }

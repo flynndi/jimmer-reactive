@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.ast.query.specification;
 
+import java.util.*;
+
 import org.babyfish.jimmer.meta.EmbeddedLevel;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -14,8 +16,6 @@ import org.babyfish.jimmer.sql.ast.query.MutableQuery;
 import org.babyfish.jimmer.sql.ast.table.PolymorphicTable;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
-
-import java.util.*;
 
 public class PredicateApplier {
 
@@ -70,8 +70,7 @@ public class PredicateApplier {
         ImmutableType tableType = table.getImmutableType();
         if (tableType.getInheritanceInfo() != null &&
                 tableType.getJavaClass() != type &&
-                tableType.getJavaClass().isAssignableFrom(type)
-        ) {
+                tableType.getJavaClass().isAssignableFrom(type)) {
             where(TableProxies.instanceOf(table, type));
         }
     }
@@ -118,8 +117,7 @@ public class PredicateApplier {
         throw new IllegalStateException(
                 "The current table cannot be resolved to \"" +
                         TableImplementor.class.getName() +
-                        "\" immediately"
-        );
+                        "\" immediately");
     }
 
     public void eq(ImmutableProp[] props, Object value) {
@@ -140,7 +138,7 @@ public class PredicateApplier {
         where(context.statement(), context.get(prop).ne(value));
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     public void gt(ImmutableProp prop, Object value) {
         if (value == null) {
             return;
@@ -149,7 +147,7 @@ public class PredicateApplier {
         where(context.statement(), expr.gt((Comparable<Comparable<?>>) value));
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     public void ge(ImmutableProp prop, Object value) {
         if (value == null) {
             return;
@@ -158,7 +156,7 @@ public class PredicateApplier {
         where(context.statement(), expr.ge((Comparable<Comparable<?>>) value));
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     public void lt(ImmutableProp prop, Object value) {
         if (value == null) {
             return;
@@ -167,7 +165,7 @@ public class PredicateApplier {
         where(context.statement(), expr.lt((Comparable<Comparable<?>>) value));
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     public void le(ImmutableProp prop, Object value) {
         if (value == null) {
             return;
@@ -182,9 +180,8 @@ public class PredicateApplier {
         }
         Predicate[] predicates = new Predicate[props.length];
         for (int i = predicates.length - 1; i >= 0; --i) {
-            predicates[i] = props[i].isAssociation(TargetLevel.ENTITY) ?
-                    context.table().getAssociatedId(props[i]).isNull() :
-                    context.get(props[i]).isNull();
+            predicates[i] = props[i].isAssociation(TargetLevel.ENTITY) ? context.table().getAssociatedId(props[i]).isNull()
+                    : context.get(props[i]).isNull();
         }
         where(context.statement(), Predicate.or(predicates));
     }
@@ -195,9 +192,8 @@ public class PredicateApplier {
         }
         Predicate[] predicates = new Predicate[props.length];
         for (int i = predicates.length - 1; i >= 0; --i) {
-            predicates[i] = props[i].isAssociation(TargetLevel.ENTITY) ?
-                    context.table().getAssociatedId(props[i]).isNotNull() :
-                    context.get(props[i]).isNotNull();
+            predicates[i] = props[i].isAssociation(TargetLevel.ENTITY) ? context.table().getAssociatedId(props[i]).isNotNull()
+                    : context.get(props[i]).isNotNull();
         }
         where(context.statement(), Predicate.or(predicates));
     }
@@ -209,9 +205,8 @@ public class PredicateApplier {
         LikeMode mode = likeMode(matchStart, matchEnd);
         Predicate[] predicates = new Predicate[props.length];
         for (int i = predicates.length - 1; i >= 0; --i) {
-            predicates[i] = insensitive ?
-                    ((StringExpression) context.<String>get(props[i])).ilike(value, mode) :
-                    ((StringExpression) context.<String>get(props[i])).like(value, mode);
+            predicates[i] = insensitive ? ((StringExpression) context.<String> get(props[i])).ilike(value, mode)
+                    : ((StringExpression) context.<String> get(props[i])).like(value, mode);
         }
         where(context.statement(), Predicate.or(predicates));
     }
@@ -221,9 +216,8 @@ public class PredicateApplier {
             return;
         }
         LikeMode mode = likeMode(matchStart, matchEnd);
-        Predicate predicate = insensitive ?
-                ((StringExpression) context.<String>get(prop)).ilike(value, mode) :
-                ((StringExpression) context.<String>get(prop)).like(value, mode);
+        Predicate predicate = insensitive ? ((StringExpression) context.<String> get(prop)).ilike(value, mode)
+                : ((StringExpression) context.<String> get(prop)).like(value, mode);
         where(context.statement(), Predicate.not(predicate));
     }
 
@@ -254,9 +248,9 @@ public class PredicateApplier {
         Predicate[] predicates = new Predicate[props.length];
         for (int i = predicates.length - 1; i >= 0; --i) {
             ImmutableProp prop = props[i];
-            predicates[i] = prop.isReferenceList(TargetLevel.ENTITY) ?
-                    context.table().exists(prop, target -> target.getId().eq(associatedId)) :
-                    context.table().getAssociatedId(props[i]).eq(associatedId);
+            predicates[i] = prop.isReferenceList(TargetLevel.ENTITY)
+                    ? context.table().exists(prop, target -> target.getId().eq(associatedId))
+                    : context.table().getAssociatedId(props[i]).eq(associatedId);
         }
         where(context.statement(), Predicate.or(predicates));
     }
@@ -289,9 +283,9 @@ public class PredicateApplier {
         Predicate[] predicates = new Predicate[props.length];
         for (int i = predicates.length - 1; i >= 0; --i) {
             ImmutableProp prop = props[i];
-            predicates[i] = prop.isReferenceList(TargetLevel.ENTITY) ?
-                    context.table().exists(prop, target -> target.getId().in((Collection<Object>) associatedIds)) :
-                    context.table().getAssociatedId(prop).in((Collection<Object>) associatedIds);
+            predicates[i] = prop.isReferenceList(TargetLevel.ENTITY)
+                    ? context.table().exists(prop, target -> target.getId().in((Collection<Object>) associatedIds))
+                    : context.table().getAssociatedId(prop).in((Collection<Object>) associatedIds);
         }
         where(context.statement(), Predicate.or(predicates));
     }
@@ -382,8 +376,7 @@ public class PredicateApplier {
         Context(
                 Context parent,
                 AbstractMutableStatementImpl statement,
-                ImmutableProp prop
-        ) {
+                ImmutableProp prop) {
             this.parent = parent;
             this._statement = statement;
             this.prop = prop;
@@ -393,8 +386,7 @@ public class PredicateApplier {
                             "Cannot create predicate applier for the statement because " +
                                     "its table is not \"" +
                                     Table.class.getName() +
-                                    "\""
-                    );
+                                    "\"");
                 }
                 this._table = statement.getTable();
             }
@@ -406,8 +398,7 @@ public class PredicateApplier {
                 Context parent,
                 AbstractMutableStatementImpl statement,
                 Table<?> table,
-                ImmutableProp prop
-        ) {
+                ImmutableProp prop) {
             this.parent = parent;
             this._statement = statement;
             this._table = table;
@@ -419,8 +410,7 @@ public class PredicateApplier {
         Context(
                 Context parent,
                 boolean borrowParentStatement,
-                ImmutableProp prop
-        ) {
+                ImmutableProp prop) {
             this.parent = parent;
             this.borrowParentStatement = borrowParentStatement;
             this.prop = prop;
@@ -430,15 +420,13 @@ public class PredicateApplier {
 
         Context(
                 Context parent,
-                ImmutableProp prop
-        ) {
+                ImmutableProp prop) {
             this.parent = parent;
             this._statement = parent.statement();
             this._table = parent.table();
             this.prop = prop;
-            this._embedded = parent._embedded != null ?
-                    (PropExpression.Embedded<?>) parent._embedded.get(prop) :
-                    (PropExpression.Embedded<?>) _table.get(prop);
+            this._embedded = parent._embedded != null ? (PropExpression.Embedded<?>) parent._embedded.get(prop)
+                    : (PropExpression.Embedded<?>) _table.get(prop);
             this.baseContextForProps = null;
         }
 
@@ -454,18 +442,16 @@ public class PredicateApplier {
                                 type.getName() +
                                 "\" does not belong to the inheritance hierarchy of \"" +
                                 currentJavaClass.getName() +
-                                "\""
-                );
+                                "\"");
             }
             return new Context(
                     this,
                     statement(),
                     tryTreatAs(table, type),
-                    prop
-            );
+                    prop);
         }
 
-        @SuppressWarnings({"unchecked", "rawtypes"})
+        @SuppressWarnings({ "unchecked", "rawtypes" })
         private Table<?> tryTreatAs(Table<?> table, Class<?> type) {
             ImmutableType immutableType = ImmutableType.get(type);
             if (table instanceof TableImplementor<?>) {
@@ -482,8 +468,7 @@ public class PredicateApplier {
                             table +
                             "\" as \"" +
                             immutableType +
-                            "\""
-            );
+                            "\"");
         }
 
         AbstractMutableStatementImpl statement() {
@@ -505,9 +490,7 @@ public class PredicateApplier {
                     }
                     subQuery.where(
                             parent.table().getId().eq(
-                                    subQuery.<Table<?>>getTable().inverseGetAssociatedId(prop)
-                            )
-                    );
+                                    subQuery.<Table<?>> getTable().inverseGetAssociatedId(prop)));
                     PredicateApplier.this.where(parentStatement, subQuery.exists());
                     this._statement = statement = subQuery;
                 }
@@ -534,8 +517,7 @@ public class PredicateApplier {
             }
             Context baseContext = baseContextForProps;
             if (baseContext != null &&
-                    prop.getDeclaringType().isAssignableFrom(baseContext.table().getImmutableType())
-            ) {
+                    prop.getDeclaringType().isAssignableFrom(baseContext.table().getImmutableType())) {
                 return baseContext.get(prop);
             }
             return table().get(prop);

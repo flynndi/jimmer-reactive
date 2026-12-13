@@ -28,8 +28,10 @@ public final class UpdateJoin {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         UpdateJoin that = (UpdateJoin) o;
         return joinedTableUpdatable == that.joinedTableUpdatable && from == that.from;
     }

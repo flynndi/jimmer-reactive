@@ -1,9 +1,15 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
-import io.github.flynndi.jimmer.reactive.testing.TestCache;
+import static io.github.flynndi.jimmer.reactive.vertx.PendingTreeConnection.row;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.SortedMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.cache.ParameterMaps;
 import org.babyfish.jimmer.sql.event.EntityEvent;
@@ -17,15 +23,10 @@ import org.babyfish.jimmer.sql.model.hr.dto.EmployeeView;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
-import java.util.Collection;
-import java.util.List;
-import java.util.SortedMap;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-
-import static io.github.flynndi.jimmer.reactive.vertx.PendingTreeConnection.row;
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
+import io.github.flynndi.jimmer.reactive.testing.TestCache;
 
 class ReactiveCacheTest {
 
@@ -43,7 +44,8 @@ class ReactiveCacheTest {
                     return completedFuture(null);
                 }))
                 .setCacheFactory(new ReactiveCacheFactory() {
-                    @Override public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
+                    @Override
+                    public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
                         return type.getJavaClass() == Employee.class ? cache : null;
                     }
                 });
@@ -53,13 +55,23 @@ class ReactiveCacheTest {
     void aChangedTenantCannotUseAnotherScopeAfterAcquisitionOrDuringCacheLookup() {
         var tenant = new CacheableFilter<EmployeeProps>() {
             String value = "A";
-            public SortedMap<String, Object> getParameters() { return ParameterMaps.of("tenant", value); }
-            public boolean isAffectedBy(EntityEvent<?> event) { return true; }
-            public void filter(FilterArgs<EmployeeProps> args) { args.where(args.getTable().name().eq(value)); }
+
+            public SortedMap<String, Object> getParameters() {
+                return ParameterMaps.of("tenant", value);
+            }
+
+            public boolean isAffectedBy(EntityEvent<?> event) {
+                return true;
+            }
+
+            public void filter(FilterArgs<EmployeeProps> args) {
+                args.where(args.getTable().name().eq(value));
+            }
         };
         var lookup = new CompletableFuture<ReactiveCache.Snapshot<Object, Object>>();
         var cache = new TestCache() {
-            @Override public CompletionStage<Snapshot<Object, Object>> getAll(Scope scope, Collection<Object> keys) {
+            @Override
+            public CompletionStage<Snapshot<Object, Object>> getAll(Scope scope, Collection<Object> keys) {
                 reads++;
                 return lookup;
             }
@@ -99,7 +111,8 @@ class ReactiveCacheTest {
     void cancellationWhileReadingCacheDoesNotStartSqlOrReleaseEarly() {
         var future = new CompletableFuture<ReactiveCache.Snapshot<Object, Object>>();
         var cache = new TestCache() {
-            @Override public CompletionStage<Snapshot<Object, Object>> getAll(Scope scope, Collection<Object> keys) {
+            @Override
+            public CompletionStage<Snapshot<Object, Object>> getAll(Scope scope, Collection<Object> keys) {
                 return future;
             }
         };
@@ -132,8 +145,13 @@ class ReactiveCacheTest {
     void unknownTransactionStateBypassesBothLookupAndWrite() {
         var cache = new TestCache();
         var lease = new ReactiveConnection() {
-            @Override public boolean isTransactionActive() { throw new UnsupportedOperationException(); }
-            @Override public CompletionStage<ReactiveResultSet> select(String sql, List<Object> args) {
+            @Override
+            public boolean isTransactionActive() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public CompletionStage<ReactiveResultSet> select(String sql, List<Object> args) {
                 return connection.select(sql, args);
             }
         };

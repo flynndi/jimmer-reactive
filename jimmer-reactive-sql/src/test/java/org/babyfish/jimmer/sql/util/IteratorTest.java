@@ -1,14 +1,14 @@
 package org.babyfish.jimmer.sql.util;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Iterator;
+
 import org.babyfish.jimmer.sql.ast.impl.util.ConcattedIterator;
 import org.babyfish.jimmer.sql.ast.impl.util.FlaternIterator;
 import org.babyfish.jimmer.sql.ast.impl.util.InList;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Iterator;
 
 public class IteratorTest {
 
@@ -21,8 +21,7 @@ public class IteratorTest {
                 Arrays.asList(9, 16).iterator(),
                 Collections.emptyIterator(),
                 Arrays.asList(25, 36).iterator(),
-                Collections.emptyIterator()
-        );
+                Collections.emptyIterator());
         StringBuilder builder = new StringBuilder();
         while (itr.hasNext()) {
             builder.append(itr.next()).append(':');
@@ -34,15 +33,13 @@ public class IteratorTest {
     public void testFlat() {
         Iterator<Integer> itr = new FlaternIterator<>(
                 Arrays.asList(
-                        Collections.<Integer>emptyList(),
+                        Collections.<Integer> emptyList(),
                         Arrays.asList(1, 4),
-                        Collections.<Integer>emptyList(),
+                        Collections.<Integer> emptyList(),
                         Arrays.asList(9, 16),
-                        Collections.<Integer>emptyList(),
+                        Collections.<Integer> emptyList(),
                         Arrays.asList(25, 36),
-                        Collections.<Integer>emptyList()
-                ).iterator()
-        );
+                        Collections.<Integer> emptyList()).iterator());
         StringBuilder builder = new StringBuilder();
         while (itr.hasNext()) {
             builder.append(itr.next()).append(':');
@@ -55,11 +52,9 @@ public class IteratorTest {
         InList<Integer> list = new InList<>(
                 Arrays.asList(
                         1, 4, 9, 16, 25, 36, 49,
-                        64, 81, 100
-                ),
+                        64, 81, 100),
                 true,
-                7
-        );
+                7);
         StringBuilder builder = new StringBuilder();
         for (Iterable<Integer> iterable : list) {
             for (Integer i : iterable) {
@@ -70,8 +65,7 @@ public class IteratorTest {
         Assertions.assertEquals(
                 "1 4 9 16 25 36 49 \n" +
                         "64 81 100 100 \n",
-                builder.toString()
-        );
+                builder.toString());
     }
 
     @Test
@@ -79,11 +73,9 @@ public class IteratorTest {
         InList<Integer> list = new InList<>(
                 Arrays.asList(
                         null, 1, 4, 9, 16, 25, null, 36, null, 49, null,
-                        null, 64, 81, null, 100, null
-                ),
+                        null, 64, 81, null, 100, null),
                 true,
-                7
-        );
+                7);
         InList.Committer committer = list.committer();
         StringBuilder builder = new StringBuilder();
         for (Iterable<Integer> iterable : list) {
@@ -98,19 +90,16 @@ public class IteratorTest {
         Assertions.assertEquals(
                 "1 4 9 16 25 36 49 \n" +
                         "64 81 100 100 \n",
-                builder.toString()
-        );
+                builder.toString());
     }
 
     @Test
     public void testEmptyInListWithCommitter() {
         InList<Integer> list = new InList<>(
                 Arrays.asList(
-                        null, null, null
-                ),
+                        null, null, null),
                 true,
-                Integer.MAX_VALUE
-        );
+                Integer.MAX_VALUE);
         InList.Committer committer = list.committer();
         StringBuilder builder = new StringBuilder();
         for (Iterable<Integer> iterable : list) {
@@ -124,7 +113,6 @@ public class IteratorTest {
         }
         Assertions.assertEquals(
                 "\n",
-                builder.toString()
-        );
+                builder.toString());
     }
 }

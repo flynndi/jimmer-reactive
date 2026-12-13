@@ -1,3 +1,4 @@
 package org.babyfish.jimmer.sql.ast.impl.table;
 
-public class JoinTypeMergeScope {}
+public class JoinTypeMergeScope {
+}

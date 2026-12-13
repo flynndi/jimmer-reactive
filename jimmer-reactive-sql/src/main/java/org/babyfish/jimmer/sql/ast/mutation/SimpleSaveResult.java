@@ -1,16 +1,18 @@
 package org.babyfish.jimmer.sql.ast.mutation;
 
-import org.jetbrains.annotations.NotNull;
-
 import java.util.Map;
 import java.util.function.Function;
+
+import org.jetbrains.annotations.NotNull;
 
 /**
  * Result of saving one root entity and its supplied associations.
  *
- * <p>The entity snapshots and logical acceptance are defined by {@link MutationResultItem}.
+ * <p>
+ * The entity snapshots and logical acceptance are defined by {@link MutationResultItem}.
  * Affected-row counts include associated entities and association tables, and are independent
- * of both {@link #isAccepted()} and {@link #isModified()}.</p>
+ * of both {@link #isAccepted()} and {@link #isModified()}.
+ * </p>
  *
  * @param <E> The root entity type
  */
@@ -26,8 +28,7 @@ public class SimpleSaveResult<E> extends AbstractMutationResult implements Mutat
     public SimpleSaveResult(
             Map<AffectedTable, Integer> affectedRowCountMap,
             E originalEntity,
-            E modifiedEntity
-    ) {
+            E modifiedEntity) {
         this(affectedRowCountMap, originalEntity, modifiedEntity, true);
     }
 
@@ -36,8 +37,7 @@ public class SimpleSaveResult<E> extends AbstractMutationResult implements Mutat
             Map<AffectedTable, Integer> affectedRowCountMap,
             E originalEntity,
             E modifiedEntity,
-            boolean accepted
-    ) {
+            boolean accepted) {
         super(affectedRowCountMap);
         this.originalEntity = originalEntity;
         this.modifiedEntity = modifiedEntity;
@@ -72,8 +72,10 @@ public class SimpleSaveResult<E> extends AbstractMutationResult implements Mutat
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         SimpleSaveResult<?> that = (SimpleSaveResult<?>) o;
         return affectedRowCountMap.equals(that.affectedRowCountMap) &&
                 originalEntity == that.originalEntity &&
@@ -94,15 +96,13 @@ public class SimpleSaveResult<E> extends AbstractMutationResult implements Mutat
 
     /** Converts the resulting entity to a view, preserving row counts, snapshots, and acceptance. */
     public <V extends org.babyfish.jimmer.View<E>> View<E, V> toView(
-            Function<E, V> converter
-    ) {
+            Function<E, V> converter) {
         return new View<>(
                 affectedRowCountMap,
                 originalEntity,
                 modifiedEntity,
                 accepted,
-                converter.apply(modifiedEntity)
-        );
+                converter.apply(modifiedEntity));
     }
 
     /** A save result that also exposes the resulting entity as a view. */
@@ -115,8 +115,7 @@ public class SimpleSaveResult<E> extends AbstractMutationResult implements Mutat
                 E originalEntity,
                 E modifiedEntity,
                 boolean accepted,
-                V modifiedView
-        ) {
+                V modifiedView) {
             super(affectedRowCountMap, originalEntity, modifiedEntity, accepted);
             this.modifiedView = modifiedView;
         }

@@ -1,21 +1,10 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreDraft;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreProps;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.VersionedItem;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.VersionedItemDraft;
-import org.babyfish.jimmer.ImmutableObjects;
-import org.babyfish.jimmer.meta.TypedProp;
-import org.babyfish.jimmer.runtime.DraftSpi;
-import org.babyfish.jimmer.runtime.Internal;
-import org.babyfish.jimmer.sql.DraftInterceptor;
-import org.babyfish.jimmer.sql.exception.SaveException;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.REPLACE;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPSERT;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -25,11 +14,23 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.REPLACE;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPSERT;
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.ImmutableObjects;
+import org.babyfish.jimmer.meta.TypedProp;
+import org.babyfish.jimmer.runtime.DraftSpi;
+import org.babyfish.jimmer.runtime.Internal;
+import org.babyfish.jimmer.sql.DraftInterceptor;
+import org.babyfish.jimmer.sql.exception.SaveException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreDraft;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreProps;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.VersionedItem;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.VersionedItemDraft;
 
 class PostgresDraftInterceptorTest extends PostgresSaveSupport {
 
@@ -101,10 +102,12 @@ class PostgresDraftInterceptorTest extends PostgresSaveSupport {
                 "sku text unique, description text, version int not null)").execute());
         var client = clientBuilder(false, VersionedItem.class)
                 .addDraftInterceptor(new DraftInterceptor<VersionedItem, VersionedItemDraft>() {
-                    @Override public void beforeSave(VersionedItemDraft draft, VersionedItem original) {
+                    @Override
+                    public void beforeSave(VersionedItemDraft draft, VersionedItem original) {
                         assertNull(original);
                         assertEquals(0, draft.version());
-                        if (draft.sku().equals("bad")) draft.setSku("changed");
+                        if (draft.sku().equals("bad"))
+                            draft.setSku("changed");
                     }
                 }).build();
         var input = VersionedItemDraft.$.produce(d -> d.setSku("good"));
@@ -118,12 +121,14 @@ class PostgresDraftInterceptorTest extends PostgresSaveSupport {
     @Test
     void rejectsAChangedIdBeforeAnyRowIsWritten() throws Exception {
         var client = clientBuilder(false).addDraftInterceptors(new DraftInterceptor<Store, StoreDraft>() {
-            @Override public void beforeSave(StoreDraft draft, Store original) {
-                if (draft.id() == 102L) draft.setId(999L);
+            @Override
+            public void beforeSave(StoreDraft draft, Store original) {
+                if (draft.id() == 102L)
+                    draft.setId(999L);
             }
         }).build();
-        var failure = assertThrows(ExecutionException.class, () ->
-                await(client.saveEntities(List.of(input(101), input(102)), UPDATE_ONLY, REPLACE)));
+        var failure = assertThrows(ExecutionException.class,
+                () -> await(client.saveEntities(List.of(input(101), input(102)), UPDATE_ONLY, REPLACE)));
         assertInstanceOf(SaveException.IllegalIdGenerator.class, failure.getCause());
         var rows = await(observer.query("select name from store order by id").execute());
         assertEquals(List.of("a", "b"), rows.stream().map(row -> row.getString(0)).toList());
@@ -136,23 +141,29 @@ class PostgresDraftInterceptorTest extends PostgresSaveSupport {
         var resume = new CompletableFuture<ReactiveResultSet>();
         var connection = new VertxReactiveConnection(observer);
         var client = clientBuilder(false).setExecutor(new ReactiveExecutor() {
-            @Override public CompletionStage<ReactiveResultSet> select(ReactiveConnection c, String sql, List<Object> args) {
+            @Override
+            public CompletionStage<ReactiveResultSet> select(ReactiveConnection c, String sql, List<Object> args) {
                 assertSame(connection, c);
                 assertThrows(IllegalStateException.class, Internal::currentDraftContext);
                 ReactiveExecutor.DEFAULT.select(c, sql, args).whenComplete((rows, failure) -> {
-                    if (failure == null) read.complete(rows);
-                    else read.completeExceptionally(failure);
+                    if (failure == null)
+                        read.complete(rows);
+                    else
+                        read.completeExceptionally(failure);
                 });
                 return resume;
             }
-            @Override public CompletionStage<Integer> update(ReactiveConnection c, String sql, List<Object> args) {
+
+            @Override
+            public CompletionStage<Integer> update(ReactiveConnection c, String sql, List<Object> args) {
                 assertSame(connection, c);
                 assertThrows(IllegalStateException.class, Internal::currentDraftContext);
                 assertTrue(draft.get().__isResolved());
                 return ReactiveExecutor.super.update(c, sql, args);
             }
         }).addDraftInterceptor(new DraftInterceptor<Store, StoreDraft>() {
-            @Override public void beforeSave(StoreDraft row, Store original) {
+            @Override
+            public void beforeSave(StoreDraft row, Store original) {
                 assertSame(Internal.currentDraftContext(), ((DraftSpi) row).__draftContext());
                 draft.set((DraftSpi) row);
                 row.setWebsite("after-read");

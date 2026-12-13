@@ -1,7 +1,10 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.query.TypedBaseQuery;
 import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
@@ -9,12 +12,10 @@ import org.babyfish.jimmer.sql.model.SysUserTable;
 import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
 import org.babyfish.jimmer.sql.model.TreeNodeTable;
 import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
 import reactor.core.publisher.Mono;
-
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresReactorSetTest extends PostgresTestSupport {
 
@@ -24,8 +25,7 @@ class PostgresReactorSetTest extends PostgresTestSupport {
         var u = SysUserTable.$;
         var names = TypedBaseQuery.unionAll(
                 sql.createBaseQuery(u).where(u.id().eq(1L)).addSelect(u.account()),
-                sql.createBaseQuery(u).where(u.id().eq(2L)).addSelect(u.account())
-        ).asBaseTable();
+                sql.createBaseQuery(u).where(u.id().eq(2L)).addSelect(u.account())).asBaseTable();
         var selected = sql.createSubQuery(u).where(u.id().gt(1L)).select(u.account());
         var left = sql.createQuery(names).where(names.get_1().in(selected)).select(names.get_1());
         var right = sql.createQuery(u).where(u.id().eq(2L)).select(u.account());
@@ -56,8 +56,7 @@ class PostgresReactorSetTest extends PostgresTestSupport {
                     var children = sql.createBaseQuery(node, ref, (child, parent) -> child.parentId().eq(parent.get_1().id()));
                     var depth = children.recursive().get_2();
                     return children.where(depth.lt(3)).addSelect(node).addSelect(depth.plus(Expression.constant(1)));
-                }
-        ).asCteBaseTable();
+                }).asCteBaseTable();
         var read = sql.createQuery(tree).orderBy(tree.get_2()).select(tree.get_1().id(), tree.get_2()).execute();
         assertEquals(List.of(new Tuple2<>(1L, 1)), await(read));
 

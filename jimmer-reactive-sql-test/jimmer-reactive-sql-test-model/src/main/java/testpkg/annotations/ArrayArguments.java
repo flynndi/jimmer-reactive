@@ -6,7 +6,7 @@ import java.lang.annotation.RetentionPolicy;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface ArrayArguments {
 
-    int[] value() default {7};
+    int[] value() default { 7 };
 
     Class<? extends Number>[] numberClass() default {};
 
@@ -16,7 +16,7 @@ public @interface ArrayArguments {
 
     @Retention(RetentionPolicy.RUNTIME)
     @interface N {
-        int[] value() default {9};
+        int[] value() default { 9 };
     }
 
     @Retention(RetentionPolicy.RUNTIME)

@@ -1,18 +1,18 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
+import static io.github.flynndi.jimmer.reactive.vertx.PendingTreeConnection.row;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
 import org.babyfish.jimmer.sql.model.TreeNodeTable;
 import org.babyfish.jimmer.sql.runtime.TupleMapper;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Function;
-
-import static io.github.flynndi.jimmer.reactive.vertx.PendingTreeConnection.row;
-import static org.junit.jupiter.api.Assertions.*;
 
 class ReactiveTupleMapperTest {
 
@@ -26,7 +26,8 @@ class ReactiveTupleMapperTest {
         }
     }
 
-    private record Child(long id, String parent) {}
+    private record Child(long id, String parent) {
+    }
 
     @Test
     void mapsEachRowOnceAfterTheSecondColumnHasLoaded() {
@@ -51,7 +52,9 @@ class ReactiveTupleMapperTest {
     @Test
     void scalarMapperFailureCompletesTheStageAndReleasesTheLease() {
         var failure = new IllegalStateException("mapping");
-        var mapper = new Mapper<String>(List.of(node.name()), args -> { throw failure; });
+        var mapper = new Mapper<String>(List.of(node.name()), args -> {
+            throw failure;
+        });
         var result = PendingTreeConnection.client(connection).createQuery(node)
                 .select(mapper).execute().toCompletableFuture();
         connection.reply(row("root"));

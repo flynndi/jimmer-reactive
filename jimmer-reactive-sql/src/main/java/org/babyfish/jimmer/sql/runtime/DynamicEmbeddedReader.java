@@ -1,16 +1,16 @@
 // Jimmer Reactive: replaced Jakarta Nullable with JetBrains Nullable.
 package org.babyfish.jimmer.sql.runtime;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.List;
+
 import org.babyfish.jimmer.DraftConsumerUncheckedException;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.PropId;
 import org.babyfish.jimmer.runtime.DraftSpi;
 import org.jetbrains.annotations.Nullable;
-
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.List;
 
 class DynamicEmbeddedReader implements Reader<Object> {
 
@@ -31,8 +31,7 @@ class DynamicEmbeddedReader implements Reader<Object> {
             List<ImmutableProp> props,
             List<Reader<?>> readers,
             @Nullable List<PropId> shownPropIds,
-            @Nullable List<PropId> hiddenPropIds
-    ) {
+            @Nullable List<PropId> hiddenPropIds) {
         this.type = type;
         this.props = props;
         this.readers = readers;

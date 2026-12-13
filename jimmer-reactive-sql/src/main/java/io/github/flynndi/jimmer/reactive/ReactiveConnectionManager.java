@@ -1,7 +1,5 @@
 package io.github.flynndi.jimmer.reactive;
 
-import org.jspecify.annotations.Nullable;
-
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -12,6 +10,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import org.jspecify.annotations.Nullable;
+
 public interface ReactiveConnectionManager {
 
     /**
@@ -21,8 +21,7 @@ public interface ReactiveConnectionManager {
      */
     default <R> CompletionStage<R> execute(
             @Nullable ReactiveConnection existing,
-            Function<ReactiveConnection, CompletionStage<R>> work
-    ) {
+            Function<ReactiveConnection, CompletionStage<R>> work) {
         Objects.requireNonNull(work, "work");
         return executeCancellable(existing, (connection, cancelled) -> work.apply(connection));
     }
@@ -40,8 +39,7 @@ public interface ReactiveConnectionManager {
      */
     default <R> CompletionStage<R> executeCancellable(
             @Nullable ReactiveConnection existing,
-            BiFunction<ReactiveConnection, BooleanSupplier, CompletionStage<R>> work
-    ) {
+            BiFunction<ReactiveConnection, BooleanSupplier, CompletionStage<R>> work) {
         Objects.requireNonNull(work, "work");
         return detached(cancelled -> existing != null
                 ? work.apply(existing, cancelled)
@@ -54,8 +52,7 @@ public interface ReactiveConnectionManager {
      */
     static <C extends ReactiveConnection> ReactiveConnectionManager of(
             Supplier<? extends CompletionStage<C>> acquire,
-            Function<? super C, ? extends CompletionStage<Void>> release
-    ) {
+            Function<? super C, ? extends CompletionStage<Void>> release) {
         Objects.requireNonNull(acquire, "acquire");
         Objects.requireNonNull(release, "release");
         return new ReactiveConnectionManager() {
@@ -67,8 +64,7 @@ public interface ReactiveConnectionManager {
             @Override
             public <R> CompletionStage<R> executeCancellable(
                     @Nullable ReactiveConnection existing,
-                    BiFunction<ReactiveConnection, BooleanSupplier, CompletionStage<R>> work
-            ) {
+                    BiFunction<ReactiveConnection, BooleanSupplier, CompletionStage<R>> work) {
                 if (existing != null) {
                     return ReactiveConnectionManager.super.executeCancellable(existing, work);
                 }
@@ -84,8 +80,7 @@ public interface ReactiveConnectionManager {
     private static <R> CompletionStage<R> runWork(
             ReactiveConnection connection,
             BooleanSupplier cancelled,
-            BiFunction<ReactiveConnection, BooleanSupplier, CompletionStage<R>> work
-    ) {
+            BiFunction<ReactiveConnection, BooleanSupplier, CompletionStage<R>> work) {
         return cancelled.getAsBoolean()
                 ? CompletableFuture.failedFuture(new CancellationException())
                 : invoke(() -> work.apply(connection, cancelled));
@@ -105,8 +100,7 @@ public interface ReactiveConnectionManager {
     }
 
     private static <R> CompletionStage<R> releaseAfter(
-            CompletionStage<R> work, Supplier<? extends CompletionStage<Void>> release
-    ) {
+            CompletionStage<R> work, Supplier<? extends CompletionStage<Void>> release) {
         return work.handle((value, workError) -> {
             CompletionStage<Void> released = invoke(release);
             if (workError != null) {

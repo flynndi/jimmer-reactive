@@ -1,21 +1,21 @@
 package org.babyfish.jimmer.sql.dto;
 
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.UUID;
+
 import org.babyfish.jimmer.sql.common.Tests;
 import org.babyfish.jimmer.sql.model.Book;
-import org.babyfish.jimmer.sql.model.dto.BookInput;
-import org.babyfish.jimmer.sql.model.dto.BookInput2;
-import org.babyfish.jimmer.sql.model.dto.BookInput3;
 import org.babyfish.jimmer.sql.model.dto.BookDynamicFoldInput;
 import org.babyfish.jimmer.sql.model.dto.BookFixedFoldInput;
 import org.babyfish.jimmer.sql.model.dto.BookFoldInput;
 import org.babyfish.jimmer.sql.model.dto.BookFuzzyFoldInput;
+import org.babyfish.jimmer.sql.model.dto.BookInput;
+import org.babyfish.jimmer.sql.model.dto.BookInput2;
+import org.babyfish.jimmer.sql.model.dto.BookInput3;
 import org.babyfish.jimmer.sql.model.dto.BookStaticFoldInput;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-
-import java.math.BigDecimal;
-import java.util.Arrays;
-import java.util.UUID;
 
 public class BookInputTest extends Tests {
 
@@ -30,9 +30,7 @@ public class BookInputTest extends Tests {
         input.setAuthorIds(
                 Arrays.asList(
                         UUID.fromString("b71100ba-1ffd-4d3a-9fc0-14b1b0a394c2"),
-                        UUID.fromString("457b3804-448a-4288-833d-67f171f11aea")
-                )
-        );
+                        UUID.fromString("457b3804-448a-4288-833d-67f171f11aea")));
         Book book = input.toEntity();
         assertContentEquals(
                 "{" +
@@ -45,8 +43,7 @@ public class BookInputTest extends Tests {
                         "--->--->{\"id\":\"457b3804-448a-4288-833d-67f171f11aea\"}" +
                         "--->]" +
                         "}",
-                book
-        );
+                book);
         Assertions.assertEquals(input, new BookInput(book));
     }
 
@@ -61,9 +58,7 @@ public class BookInputTest extends Tests {
         input.setAuthorIds(
                 Arrays.asList(
                         UUID.fromString("b71100ba-1ffd-4d3a-9fc0-14b1b0a394c2"),
-                        UUID.fromString("457b3804-448a-4288-833d-67f171f11aea")
-                )
-        );
+                        UUID.fromString("457b3804-448a-4288-833d-67f171f11aea")));
         Book book = input.toEntity();
         assertContentEquals(
                 "{" +
@@ -76,8 +71,7 @@ public class BookInputTest extends Tests {
                         "--->--->{\"id\":\"457b3804-448a-4288-833d-67f171f11aea\"}" +
                         "--->]" +
                         "}",
-                book
-        );
+                book);
         Assertions.assertEquals(input, new BookInput2(book));
     }
 
@@ -92,9 +86,7 @@ public class BookInputTest extends Tests {
         input.setAuthorIds(
                 Arrays.asList(
                         UUID.fromString("b71100ba-1ffd-4d3a-9fc0-14b1b0a394c2"),
-                        UUID.fromString("457b3804-448a-4288-833d-67f171f11aea")
-                )
-        );
+                        UUID.fromString("457b3804-448a-4288-833d-67f171f11aea")));
         Book book = input.toEntity();
         assertContentEquals(
                 "{" +
@@ -107,8 +99,7 @@ public class BookInputTest extends Tests {
                         "--->--->{\"id\":\"457b3804-448a-4288-833d-67f171f11aea\"}" +
                         "--->]" +
                         "}",
-                book
-        );
+                book);
         Assertions.assertEquals(input, new BookInput3(book));
     }
 
@@ -127,8 +118,7 @@ public class BookInputTest extends Tests {
                         "--->\"name\":\"SQL in Action\"," +
                         "--->\"edition\":1" +
                         "}",
-                book
-        );
+                book);
         Assertions.assertEquals(input, new BookFoldInput(book));
     }
 
@@ -174,7 +164,6 @@ public class BookInputTest extends Tests {
                         "--->\"name\":\"SQL in Action\"," +
                         "--->\"edition\":1" +
                         "}",
-                book
-        );
+                book);
     }
 }

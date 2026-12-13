@@ -1,10 +1,11 @@
 package io.github.flynndi.jimmer.reactive.quarkus;
 
-import io.github.flynndi.jimmer.reactive.ReactiveTypedRootQuery;
-import io.smallrye.mutiny.Uni;
+import java.util.List;
+
 import org.jspecify.annotations.Nullable;
 
-import java.util.List;
+import io.github.flynndi.jimmer.reactive.ReactiveTypedRootQuery;
+import io.smallrye.mutiny.Uni;
 
 public class MutinyTypedRootQuery<R> {
 

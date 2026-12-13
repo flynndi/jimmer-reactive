@@ -1,16 +1,17 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.vertx.model.Book;
-import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.concurrent.CompletionStage;
 
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.Book;
+import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
 
 class QueryExecutionTest implements ReactiveConnection {
 
@@ -21,9 +22,14 @@ class QueryExecutionTest implements ReactiveConnection {
     @Test
     void shortCircuitsEmptyQueriesAndReleasesOnMappingFailure() {
         var manager = ReactiveConnectionManager.of(
-                () -> { acquired++; return completedFuture(this); },
-                c -> { released++; return completedFuture(null); }
-        );
+                () -> {
+                    acquired++;
+                    return completedFuture(this);
+                },
+                c -> {
+                    released++;
+                    return completedFuture(null);
+                });
         var client = ReactiveJSqlClient.newBuilder().setConnectionManager(manager)
                 .setEntityManager(new EntityManager(Book.class)).build();
         var book = BookTable.$;
@@ -47,8 +53,13 @@ class QueryExecutionTest implements ReactiveConnection {
     public CompletionStage<ReactiveResultSet> select(String sql, List<Object> args) {
         assertTrue(sql.endsWith("NAME = $1"));
         assertEquals(List.of("a?"), args);
-        return completedFuture(new ReactiveResultSet(List.of(index -> { throw failure; })));
+        return completedFuture(new ReactiveResultSet(List.of(index -> {
+            throw failure;
+        })));
     }
 
-    @Override public boolean isTransactionActive() { return false; }
+    @Override
+    public boolean isTransactionActive() {
+        return false;
+    }
 }

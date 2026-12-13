@@ -1,17 +1,8 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.UuidNode;
-import io.github.flynndi.jimmer.reactive.vertx.model.UuidNodeFetcher;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
-import io.vertx.sqlclient.Tuple;
-import org.babyfish.jimmer.sql.ast.Expression;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
-import org.babyfish.jimmer.sql.exception.ExecutionException;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.babyfish.jimmer.sql.runtime.Reader;
-import org.babyfish.jimmer.sql.runtime.ScalarProvider;
-import org.junit.jupiter.api.Test;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -22,17 +13,34 @@ import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.ast.Expression;
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.exception.ExecutionException;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.babyfish.jimmer.sql.runtime.Reader;
+import org.babyfish.jimmer.sql.runtime.ScalarProvider;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.model.UuidNode;
+import io.github.flynndi.jimmer.reactive.vertx.model.UuidNodeFetcher;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import io.vertx.sqlclient.Tuple;
 
 class PostgresScalarProviderTest extends PostgresSaveSupport {
 
     @Test
     void propertyFactoriesConvertPredicatesAndReadsAfterExplicitBindings() throws Exception {
         record Prefix(String value) implements ScalarProvider<String, String> {
-            @Override public String toSql(String name) { return value + name; }
-            @Override public String toScalar(String name) { return name.substring(value.length()); }
+            @Override
+            public String toSql(String name) {
+                return value + name;
+            }
+
+            @Override
+            public String toScalar(String name) {
+                return name.substring(value.length());
+            }
         }
         var client = clientBuilder(false)
                 .addPropScalarProviderFactory(prop -> {
@@ -106,15 +114,21 @@ class PostgresScalarProviderTest extends PostgresSaveSupport {
                         names.add(name);
                         return "z/" + name;
                     }
-                    public String toScalar(String value) { return value.substring(2); }
+
+                    public String toScalar(String value) {
+                        return value.substring(2);
+                    }
                 })
                 .addScalarProvider(new ScalarProvider<UUID, UUID>() {
                     public UUID toSql(UUID value) {
                         uuidWrites.incrementAndGet();
-                        return value.getMostSignificantBits() == 0 ? null :
-                                new UUID(value.getMostSignificantBits() + 1, value.getLeastSignificantBits());
+                        return value.getMostSignificantBits() == 0 ? null
+                                : new UUID(value.getMostSignificantBits() + 1, value.getLeastSignificantBits());
                     }
-                    public UUID toScalar(UUID value) { return value; }
+
+                    public UUID toScalar(UUID value) {
+                        return value;
+                    }
                 })
                 .build();
         await(observer.query("insert into store(name) values ('z/middle')").execute());
@@ -152,38 +166,53 @@ class PostgresScalarProviderTest extends PostgresSaveSupport {
     void reportsThePropertyAndOriginalCauseInBothDirections() throws Exception {
         var failure = new IllegalArgumentException("invalid store name");
         var client = withNameProvider(new ScalarProvider<String, String>() {
-            public String toSql(String name) { throw failure; }
-            public String toScalar(String value) { throw failure; }
+            public String toSql(String name) {
+                throw failure;
+            }
+
+            public String toScalar(String value) {
+                throw failure;
+            }
         });
         var store = StoreDraft.$.produce(d -> d.setName("north"));
-        var write = assertThrows(CompletionException.class, () ->
-                client.save(store, INSERT_ONLY, APPEND).toCompletableFuture().join());
+        var write = assertThrows(CompletionException.class,
+                () -> client.save(store, INSERT_ONLY, APPEND).toCompletableFuture().join());
         assertSame(failure, scalarFailure(write).getCause());
         await(observer.query("insert into store(name) values ('north')").execute());
-        var read = assertThrows(CompletionException.class, () ->
-                client.createQuery(StoreTable.$).select(StoreTable.$.name()).fetchOne().toCompletableFuture().join());
+        var read = assertThrows(CompletionException.class,
+                () -> client.createQuery(StoreTable.$).select(StoreTable.$.name()).fetchOne().toCompletableFuture().join());
         assertSame(failure, scalarFailure(read).getCause());
     }
 
     @Test
     void rejectsReadersThatRequireAJdbcStatement() throws Exception {
-        record DriverValue(String text) {}
+        record DriverValue(String text) {
+        }
         var client = withNameProvider(new ScalarProvider<String, DriverValue>() {
-            public DriverValue toSql(String name) { return new DriverValue(name); }
-            public String toScalar(DriverValue value) { return value.text(); }
+            public DriverValue toSql(String name) {
+                return new DriverValue(name);
+            }
+
+            public String toScalar(DriverValue value) {
+                return value.text();
+            }
+
             public Reader<DriverValue> reader() {
                 return new Reader<>() {
                     public DriverValue read(ResultSet rs, Context ctx) throws SQLException {
                         rs.getStatement().getConnection();
                         return new DriverValue(rs.getString(ctx.col()));
                     }
-                    public void skip(Context ctx) { ctx.col(); }
+
+                    public void skip(Context ctx) {
+                        ctx.col();
+                    }
                 };
             }
         });
         await(observer.query("insert into store(name) values ('north')").execute());
-        var read = assertThrows(CompletionException.class, () ->
-                client.createQuery(StoreTable.$).select(StoreTable.$.name()).fetchOne().toCompletableFuture().join());
+        var read = assertThrows(CompletionException.class,
+                () -> client.createQuery(StoreTable.$).select(StoreTable.$.name()).fetchOne().toCompletableFuture().join());
         assertTrue(scalarFailure(read).getCause().getMessage().contains("getStatement"));
     }
 

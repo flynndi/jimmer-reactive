@@ -1,6 +1,11 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.value;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.lang.Ref;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -19,11 +24,6 @@ import org.babyfish.jimmer.sql.meta.*;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.function.Supplier;
 
 abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
 
@@ -61,7 +61,7 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
         this.sqlClient = sqlClient;
         this.valueProp = null;
         this.javaType = expression.getType();
-        this.scalarProvider = sqlClient.<Object, Object>getScalarProvider((Class<Object>) expression.getType());
+        this.scalarProvider = sqlClient.<Object, Object> getScalarProvider((Class<Object>) expression.getType());
         this.sqlTypeName = sqlClient
                 .getMetadataStrategy()
                 .getSqlTypeStrategy()
@@ -85,15 +85,13 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
     static List<ValueGetter> createValueGetters(
             ReactiveJSqlClientImplementor sqlClient,
             ImmutableProp prop,
-            Object value
-    ) {
+            Object value) {
         return createValueGetters(
                 sqlClient,
                 null,
                 false,
                 Collections.singletonList(prop),
-                value
-        );
+                value);
     }
 
     static List<ValueGetter> createValueGetters(
@@ -101,8 +99,7 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
             Table<?> table,
             boolean rawId,
             List<ImmutableProp> props,
-            Object value
-    ) {
+            Object value) {
         boolean inverse = false;
         if (table != null) {
             if (table instanceof TableProxy<?>) {
@@ -163,10 +160,8 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
         }
         if (definition instanceof MultipleJoinColumns) {
             MultipleJoinColumns joinColumns = (MultipleJoinColumns) definition;
-            EmbeddedColumns targetIdColumns =
-                    inverse ?
-                            originalRootProp.getDeclaringType().getIdProp().getStorage(strategy) :
-                            originalRootProp.getTargetType().getIdProp().getStorage(strategy);
+            EmbeddedColumns targetIdColumns = inverse ? originalRootProp.getDeclaringType().getIdProp().getStorage(strategy)
+                    : originalRootProp.getTargetType().getIdProp().getStorage(strategy);
             int size = joinColumns.size();
             List<ValueGetter> getters = new ArrayList<>();
             for (int i = 0; i < size; i++) {
@@ -188,9 +183,7 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
                                     embeddedProps.get(embeddedProps.size() - 1),
                                     rootProp,
                                     columnName,
-                                    rootProp.isReference(TargetLevel.ENTITY)
-                            )
-                    );
+                                    rootProp.isReference(TargetLevel.ENTITY)));
                 }
             }
             return getters;
@@ -217,9 +210,7 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
                                     embeddedProps.get(embeddedProps.size() - 1),
                                     rootProp,
                                     columnName,
-                                    rootProp.isReference(TargetLevel.ENTITY)
-                            )
-                    );
+                                    rootProp.isReference(TargetLevel.ENTITY)));
                 }
             }
             return getters;
@@ -227,24 +218,19 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
         return Collections.singletonList(
                 new SimpleValueGetter(
                         sqlClient,
-                        rootProp.isReference(TargetLevel.ENTITY) ?
-                                rootProp.getTargetType().getIdProp() :
-                                rootProp,
+                        rootProp.isReference(TargetLevel.ENTITY) ? rootProp.getTargetType().getIdProp() : rootProp,
                         rootProp,
                         table,
                         rawId,
                         definition.name(0),
-                        rootProp.isReference(TargetLevel.ENTITY)
-                )
-        );
+                        rootProp.isReference(TargetLevel.ENTITY)));
     }
 
     private static boolean isDirect(
             ReactiveJSqlClientImplementor sqlClient,
             Table<?> table,
             List<ImmutableProp> props,
-            boolean rawId
-    ) {
+            boolean rawId) {
         if (table == null) {
             return true;
         }
@@ -260,8 +246,7 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
 
     private static boolean startsWith(
             List<ImmutableProp> props,
-            List<ImmutableProp> prefixProps
-    ) {
+            List<ImmutableProp> prefixProps) {
         int size = prefixProps.size();
         if (props.size() < size) {
             return false;
@@ -278,8 +263,7 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
     static String joinedTypeBranchUpdateRootAlias(
             AbstractSqlBuilder<?> builder,
             TableImplementor<?> tableImplementor,
-            ImmutableProp columnProp
-    ) {
+            ImmutableProp columnProp) {
         AstContext astContext = builder.getAstContext();
         if (astContext == null ||
                 columnProp.isId() ||
@@ -298,8 +282,7 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
             AbstractSqlBuilder<?> builder,
             TableImplementor<?> tableImplementor,
             ImmutableProp columnProp,
-            String columnName
-    ) {
+            String columnName) {
         String updateAlias = joinedTypeBranchUpdateAlias(builder, tableImplementor, columnProp);
         if (updateAlias != null) {
             builder.sql(updateAlias).sql(".").sql(columnName);
@@ -322,8 +305,7 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
     private static String joinedTypeBranchUpdateAlias(
             AbstractSqlBuilder<?> builder,
             TableImplementor<?> tableImplementor,
-            ImmutableProp columnProp
-    ) {
+            ImmutableProp columnProp) {
         AstContext astContext = builder.getAstContext();
         if (astContext == null ||
                 columnProp.isId() ||
@@ -345,8 +327,7 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
     static String joinedTypeBranchAlias(
             AbstractSqlBuilder<?> builder,
             TableImplementor<?> tableImplementor,
-            ImmutableProp columnProp
-    ) {
+            ImmutableProp columnProp) {
         AstContext astContext = builder.getAstContext();
         if (astContext == null ||
                 columnProp.isId() ||
@@ -360,15 +341,13 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
                 !TableImplementor.isJoinedTypeBranchTableRendered(
                         builder,
                         tableImplementor,
-                        stageType
-                )) {
+                        stageType)) {
             return null;
         }
         return TableImplementor.joinedTypeStageAlias(
                 builder.assertSimple(),
                 tableImplementor,
-                stageType
-        );
+                stageType);
     }
 
     private static boolean isLoaded(Object value, List<ImmutableProp> props) {
@@ -418,9 +397,7 @@ abstract class AbstractValueGetter implements ValueGetter, GetterMetadata {
 
     @Override
     public Class<?> getSqlType() {
-        return scalarProvider != null ?
-                ScalarProviderUtils.getSqlType(scalarProvider, sqlClient.getDialect()) :
-                javaType;
+        return scalarProvider != null ? ScalarProviderUtils.getSqlType(scalarProvider, sqlClient.getDialect()) : javaType;
     }
 
     @Override

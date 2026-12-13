@@ -1,13 +1,13 @@
 package org.babyfish.jimmer.sql.ast;
 
+import java.time.temporal.Temporal;
+import java.util.Date;
+
 import org.babyfish.jimmer.EmbeddableDto;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.ast.impl.*;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.jetbrains.annotations.NotNull;
-
-import java.time.temporal.Temporal;
-import java.util.Date;
 
 public interface PropExpression<T> extends Expression<T> {
 

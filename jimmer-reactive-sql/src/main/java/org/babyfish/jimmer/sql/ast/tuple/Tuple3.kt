@@ -2,13 +2,15 @@ package org.babyfish.jimmer.sql.ast.tuple
 
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonProperty
-import org.babyfish.jimmer.sql.ast.impl.TupleImplementor
 import java.util.function.BiFunction
+import org.babyfish.jimmer.sql.ast.impl.TupleImplementor
 
-data class Tuple3<T1, T2, T3> @JsonCreator constructor(
+data class Tuple3<T1, T2, T3>
+@JsonCreator
+constructor(
     @JsonProperty("_1") val _1: T1,
     @JsonProperty("_2") val _2: T2,
-    @JsonProperty("_3") val _3: T3
+    @JsonProperty("_3") val _3: T3,
 ) : TupleImplementor {
 
     override fun size(): Int = 3
@@ -25,23 +27,23 @@ data class Tuple3<T1, T2, T3> @JsonCreator constructor(
         Tuple3(
             block.apply(_1, 0),
             block.apply(_2, 1),
-            block.apply(_3, 2)
+            block.apply(_3, 2),
         )
 
     companion object {
         @JvmStatic
         @Suppress("UNCHECKED_CAST")
-        fun <T> projection1(tuples: Collection<Tuple3<T, *, *>>) : Collection<T> =
+        fun <T> projection1(tuples: Collection<Tuple3<T, *, *>>): Collection<T> =
             TupleImplementor.projection(tuples, 0) as Collection<T>
 
         @JvmStatic
         @Suppress("UNCHECKED_CAST")
-        fun <T> projection2(tuples: Collection<Tuple3<*, T, *>>) : Collection<T> =
+        fun <T> projection2(tuples: Collection<Tuple3<*, T, *>>): Collection<T> =
             TupleImplementor.projection(tuples, 1) as Collection<T>
 
         @JvmStatic
         @Suppress("UNCHECKED_CAST")
-        fun <T> projection3(tuples: Collection<Tuple3<*, *, T>>) : Collection<T> =
+        fun <T> projection3(tuples: Collection<Tuple3<*, *, T>>): Collection<T> =
             TupleImplementor.projection(tuples, 2) as Collection<T>
     }
 }

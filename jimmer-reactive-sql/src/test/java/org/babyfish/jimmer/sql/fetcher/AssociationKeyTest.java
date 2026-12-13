@@ -1,9 +1,13 @@
 package org.babyfish.jimmer.sql.fetcher;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
-import org.babyfish.jimmer.sql.common.SqlTestClients;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.collection.TypedList;
+import org.babyfish.jimmer.sql.common.SqlTestClients;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.fetcher.impl.AssociationQueries;
 import org.babyfish.jimmer.sql.model.*;
@@ -11,19 +15,15 @@ import org.babyfish.jimmer.sql.model.embedded.*;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
-
 class AssociationKeyTest {
 
     @Test
     void tupleKeysBindComponentsInBothDirections() {
-        var client = SqlTestClients.forPlanning(new PostgresDialect(), new EntityManager(Order.class, OrderItem.class, Product.class));
-        var ids = List.<Object>of(
+        var client = SqlTestClients.forPlanning(new PostgresDialect(),
+                new EntityManager(Order.class, OrderItem.class, Product.class));
+        var ids = List.<Object> of(
                 OrderIdDraft.$.produce(d -> d.setX("x1").setY("y1")),
-                OrderIdDraft.$.produce(d -> d.setX("x2").setY("y2"))
-        );
+                OrderIdDraft.$.produce(d -> d.setX("x2").setY("y2")));
         var parent = OrderItemFetcher.$.order(OrderFetcher.$.name()).getFieldMap().get("order");
         var children = OrderFetcher.$.orderItems(OrderItemFetcher.$.name()).getFieldMap().get("orderItems");
         for (var field : List.of(parent, children)) {
@@ -51,7 +51,8 @@ class AssociationKeyTest {
         assertEquals(List.of(1L, 2L, 3L), plan.variables());
 
         var table = TreeNodeTable.$;
-        var normal = QueryPlan.prepare(MutableRootQueryImpl.forTable(client, table).where(table.id().in(List.of(1L, 2L))).select(table.id()));
+        var normal = QueryPlan
+                .prepare(MutableRootQueryImpl.forTable(client, table).where(table.id().in(List.of(1L, 2L))).select(table.id()));
         assertTrue(normal.sql().contains(" = any(?)"), normal.sql());
         assertInstanceOf(TypedList.class, normal.variables().getFirst());
     }

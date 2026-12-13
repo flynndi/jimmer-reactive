@@ -1,13 +1,14 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.runtime.ExecutorContext;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.List;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 
 /** Keeps the application call site across asynchronous pool acquisition and follow-up statements. */
 record ReactiveSqlLog(ReactiveJSqlClientImplementor client, List<StackTraceElement> caller) {

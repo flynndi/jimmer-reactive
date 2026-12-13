@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.ast.impl.table;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.AbstractMutableStatementImpl;
-import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.impl.AstVisitor;
-import org.babyfish.jimmer.sql.ast.impl.base.AbstractBaseTableSymbol;
 import org.babyfish.jimmer.sql.ast.impl.base.BaseTableImplementor;
 import org.babyfish.jimmer.sql.ast.impl.base.BaseTableSymbol;
 import org.babyfish.jimmer.sql.ast.impl.query.ConfigurableBaseQueryImpl;
@@ -13,10 +13,7 @@ import org.babyfish.jimmer.sql.ast.impl.query.MergedBaseQueryImpl;
 import org.babyfish.jimmer.sql.ast.impl.query.TypedBaseQueryImplementor;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.util.AbstractDataManager;
-import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.List;
 
 public class BaseTableImpl extends AbstractDataManager<BaseTableImpl.Key, BaseTableImpl> implements BaseTableImplementor {
 
@@ -36,8 +33,7 @@ public class BaseTableImpl extends AbstractDataManager<BaseTableImpl.Key, BaseTa
     public static BaseTableImplementor of(
             BaseTableSymbol symbol,
             TableLikeImplementor<?> parent,
-            BaseTableImplementor recursive
-    ) {
+            BaseTableImplementor recursive) {
         if (parent == null) {
             return new BaseTableImpl(symbol, null, null);
         }
@@ -58,8 +54,7 @@ public class BaseTableImpl extends AbstractDataManager<BaseTableImpl.Key, BaseTa
             parentImpl.setHasBaseTable();
             child = parentImpl.computedIfAbsent(
                     new TableImpl.Key("", symbol.getJoinType(), symbol.getWeakJoinHandle(), false),
-                    () -> new BaseTableImpl(symbol, parent, recursive)
-            );
+                    () -> new BaseTableImpl(symbol, parent, recursive));
         }
         return child;
     }
@@ -195,7 +190,7 @@ public class BaseTableImpl extends AbstractDataManager<BaseTableImpl.Key, BaseTa
         if (up && parent != null) {
             builder.append(",parent=");
             if (parent instanceof BaseTableImpl) {
-                ((BaseTableImpl)parent).toString(true, false, builder);
+                ((BaseTableImpl) parent).toString(true, false, builder);
             } else {
                 builder.append(parent);
             }
@@ -229,7 +224,8 @@ public class BaseTableImpl extends AbstractDataManager<BaseTableImpl.Key, BaseTa
 
         @Override
         public boolean equals(Object o) {
-            if (o == null || getClass() != o.getClass()) return false;
+            if (o == null || getClass() != o.getClass())
+                return false;
             Key key = (Key) o;
             return handle.equals(key.handle) && joinType == key.joinType;
         }

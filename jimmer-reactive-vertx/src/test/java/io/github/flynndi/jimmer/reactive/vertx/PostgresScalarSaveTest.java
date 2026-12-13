@@ -1,8 +1,14 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
-import io.vertx.core.Future;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.REPLACE;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.exception.SaveException;
@@ -10,14 +16,9 @@ import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ExecutionException;
-
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.REPLACE;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.*;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import io.vertx.core.Future;
 
 class PostgresScalarSaveTest extends PostgresTestSupport {
 
@@ -42,10 +43,12 @@ class PostgresScalarSaveTest extends PostgresTestSupport {
         client = ReactiveJSqlClient.newBuilder().setEntityManager(new EntityManager(StockItem.class, VersionedItem.class))
                 .setDialect(new PostgresDialect()).setConnectionManager(VertxReactiveConnection.manager(pool))
                 .setExecutor(new ReactiveExecutor() {
-                    public CompletionStage<ReactiveResultSet> select(ReactiveConnection con, String statement, List<Object> args) {
+                    public CompletionStage<ReactiveResultSet> select(ReactiveConnection con, String statement,
+                            List<Object> args) {
                         record(con, statement, args);
                         return ReactiveExecutor.DEFAULT.select(con, statement, args);
                     }
+
                     public CompletionStage<Integer> update(ReactiveConnection con, String statement, List<Object> args) {
                         record(con, statement, args);
                         return ReactiveExecutor.DEFAULT.update(con, statement, args);
@@ -64,10 +67,8 @@ class PostgresScalarSaveTest extends PostgresTestSupport {
         var first = StockItemDraft.$.produce(d -> d.setSku("adapter").setDescription("first"));
         var second = StockItemDraft.$.produce(d -> d.setSku("adapter").setDescription("second"));
         var pair = await(pool.withTransaction(raw -> Future.fromCompletionStage(
-                client.withConnection(new VertxReactiveConnection(raw), bound ->
-                        bound.save(first, UPSERT, REPLACE).thenCompose(inserted ->
-                                bound.save(second, UPSERT, REPLACE).thenApply(updated -> List.of(inserted, updated))))
-        )));
+                client.withConnection(new VertxReactiveConnection(raw), bound -> bound.save(first, UPSERT, REPLACE).thenCompose(
+                        inserted -> bound.save(second, UPSERT, REPLACE).thenApply(updated -> List.of(inserted, updated)))))));
         var inserted = pair.get(0);
         var updated = pair.get(1);
         assertSame(connections.get(0), connections.get(1));

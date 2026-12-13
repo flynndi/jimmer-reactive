@@ -1,13 +1,13 @@
 package io.github.flynndi.jimmer.reactive.spring.autoconfigure;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.meta.MetaStringResolver;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.config.EmbeddedValueResolver;
-
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.List;
 
 /** Let Spring select candidates, including primary beans and beans in the parent context. */
 final class SqlClientBeans {

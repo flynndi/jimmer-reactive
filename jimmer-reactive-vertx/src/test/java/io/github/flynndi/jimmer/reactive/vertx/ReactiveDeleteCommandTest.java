@@ -1,10 +1,14 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookProps;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreProps;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
 import org.babyfish.jimmer.sql.DissociateAction;
 import org.babyfish.jimmer.sql.ast.mutation.AffectedTable;
 import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
@@ -19,14 +23,11 @@ import org.babyfish.jimmer.sql.model.inheritance.AdministratorMetadataProps;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
-import java.math.BigInteger;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookProps;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreProps;
 
 class ReactiveDeleteCommandTest {
 
@@ -49,9 +50,10 @@ class ReactiveDeleteCommandTest {
         var client = connection.client();
         var empty = client.deleteByIds(Store.class, List.of()).toCompletableFuture().resultNow();
         assertEquals(new DeleteResult(Map.of()), empty);
-        var escaped = client.withConnection(connection, bound ->
-                completedFuture(bound.getEntities().deleteAllCommand(Store.class, List.of()))
-        ).toCompletableFuture().resultNow();
+        var escaped = client
+                .withConnection(connection,
+                        bound -> completedFuture(bound.getEntities().deleteAllCommand(Store.class, List.of())))
+                .toCompletableFuture().resultNow();
         assertInstanceOf(IllegalStateException.class, escaped.execute().toCompletableFuture().exceptionNow());
         assertEquals(0, connection.acquired);
     }
@@ -82,7 +84,10 @@ class ReactiveDeleteCommandTest {
         var released = new CompletableFuture<Void>();
         var writes = new ArrayList<String>();
         var connection = new ReactiveConnection() {
-            @Override public boolean isTransactionActive() { return true; }
+            @Override
+            public boolean isTransactionActive() {
+                return true;
+            }
 
             @Override
             public CompletableFuture<ReactiveResultSet> select(String sql, List<Object> args) {

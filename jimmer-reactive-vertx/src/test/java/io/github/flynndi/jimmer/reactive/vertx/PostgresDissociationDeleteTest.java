@@ -1,6 +1,10 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.vertx.sqlclient.SqlConnection;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.Locale;
+
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.model.wild.DissociationChild;
@@ -9,14 +13,12 @@ import org.babyfish.jimmer.sql.model.wild.DissociationParentDraft;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import java.util.List;
-import java.util.Locale;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.vertx.sqlclient.SqlConnection;
 
 class PostgresDissociationDeleteTest extends PostgresSaveSupport {
 
-    private record Child(long id, boolean deleted) {}
+    private record Child(long id, boolean deleted) {
+    }
 
     @ParameterizedTest(name = "logical={0}, real FK={1}, join count={2}, rollback={3}")
     @CsvSource({
@@ -27,7 +29,7 @@ class PostgresDissociationDeleteTest extends PostgresSaveSupport {
             "false, false, 2, false"
     })
     void replacesLeafChildrenInTheCallersTransaction(boolean logical, boolean realFk, int joinCount,
-                                                      boolean rollback) throws Exception {
+            boolean rollback) throws Exception {
         await(observer.query("create table dissociation_parent(id bigint primary key, name text)").execute());
         await(observer.query("create table dissociation_child(id bigint primary key, deleted boolean not null, " +
                 "parent_id bigint" + (realFk ? " references dissociation_parent" : "") + ")").execute());
@@ -45,8 +47,8 @@ class PostgresDissociationDeleteTest extends PostgresSaveSupport {
         var connection = await(pool.getConnection());
         try {
             var tx = await(connection.begin());
-            var saved = await(client.withConnection(new VertxReactiveConnection(connection), bound ->
-                    bound.save(replacement, SaveMode.UPDATE_ONLY, AssociatedSaveMode.REPLACE)));
+            var saved = await(client.withConnection(new VertxReactiveConnection(connection),
+                    bound -> bound.save(replacement, SaveMode.UPDATE_ONLY, AssociatedSaveMode.REPLACE)));
             assertEquals(logical || !realFk ? 1 : 2, saved.getAffectedRowCount(DissociationChild.class));
             assertEquals(expected, children(connection));
             assertEquals(original, children(observer));

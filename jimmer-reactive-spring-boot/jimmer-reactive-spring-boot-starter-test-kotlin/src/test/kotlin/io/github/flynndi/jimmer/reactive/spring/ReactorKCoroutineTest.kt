@@ -27,8 +27,7 @@ import reactor.core.publisher.Mono
 
 internal class ReactorKCoroutineTest : PostgresKotlinTestSupport() {
 
-    @EnableTransactionManagement
-    class Config
+    @EnableTransactionManagement class Config
 
     open class Writer(private val sql: ReactorKSqlClient) {
         @Transactional
@@ -52,9 +51,11 @@ internal class ReactorKCoroutineTest : PostgresKotlinTestSupport() {
 
         suspend fun writeAndWait(sql: ReactorKSqlClient) {
             val manager = TransactionSynchronizationManager.forCurrentTransaction().awaitSingle()
-            manager.registerSynchronization(object : TransactionSynchronization {
-                override fun afterCompletion(status: Int) = Mono.fromRunnable<Void> { completed.complete(status) }
-            })
+            manager.registerSynchronization(
+                object : TransactionSynchronization {
+                    override fun afterCompletion(status: Int) = Mono.fromRunnable<Void> { completed.complete(status) }
+                }
+            )
             inserted.complete(sql.insert("cancelled"))
             awaitCancellation()
         }
@@ -79,15 +80,16 @@ internal class ReactorKCoroutineTest : PostgresKotlinTestSupport() {
         assertCancellation { signals -> tx.executeAndAwait { signals.writeAndWait(sql) } }
     }
 
-    private suspend fun assertCancellation(write: suspend (Signals) -> Unit) = withTimeout(15_000) {
-        val signals = Signals()
-        val writing = launch { write(signals) }
-        val id = signals.inserted.await()
-        writing.cancelAndJoin()
-        // A different connection cannot see an uncommitted row, even before rollback.
-        assertEquals(TransactionSynchronization.STATUS_ROLLED_BACK, signals.completed.await())
-        assertNull(sql.findById(Book::class, id).awaitSingleOrNull())
-    }
+    private suspend fun assertCancellation(write: suspend (Signals) -> Unit) =
+        withTimeout(15_000) {
+            val signals = Signals()
+            val writing = launch { write(signals) }
+            val id = signals.inserted.await()
+            writing.cancelAndJoin()
+            // A different connection cannot see an uncommitted row, even before rollback.
+            assertEquals(TransactionSynchronization.STATUS_ROLLED_BACK, signals.completed.await())
+            assertNull(sql.findById(Book::class, id).awaitSingleOrNull())
+        }
 
     private fun withWriter(test: suspend (Writer) -> Unit) = runBlocking {
         AnnotationConfigApplicationContext().use { context ->
@@ -102,5 +104,8 @@ internal class ReactorKCoroutineTest : PostgresKotlinTestSupport() {
 
 private suspend fun ReactorKSqlClient.insert(title: String): Long =
     save(new(Book::class).by { name = title }, SaveMode.INSERT_ONLY) {
-        setTransactionRequired(true)
-    }.awaitSingle().modifiedEntity.id
+            setTransactionRequired(true)
+        }
+        .awaitSingle()
+        .modifiedEntity
+        .id

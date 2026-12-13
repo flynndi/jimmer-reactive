@@ -1,12 +1,12 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.LikeMode;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.StringExpression;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Objects;
 
 class LikePredicate extends AbstractPredicate {
 
@@ -22,8 +22,7 @@ class LikePredicate extends AbstractPredicate {
             StringExpression expression,
             String pattern,
             boolean insensitive,
-            LikeMode likeMode
-    ) {
+            LikeMode likeMode) {
         if (pattern == null) {
             pattern = "";
         }
@@ -38,8 +37,7 @@ class LikePredicate extends AbstractPredicate {
             StringExpression expression,
             String pattern,
             boolean insensitive,
-            boolean negative
-    ) {
+            boolean negative) {
         this.expression = expression;
         this.pattern = pattern;
         this.insensitive = insensitive;
@@ -57,13 +55,12 @@ class LikePredicate extends AbstractPredicate {
                 expression,
                 pattern,
                 insensitive,
-                !negative
-        );
+                !negative);
     }
 
     @Override
     public void accept(@NotNull AstVisitor visitor) {
-        ((Ast)expression).accept(visitor);
+        ((Ast) expression).accept(visitor);
     }
 
     @Override
@@ -97,10 +94,13 @@ class LikePredicate extends AbstractPredicate {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof LikePredicate)) return false;
+        if (this == o)
+            return true;
+        if (!(o instanceof LikePredicate))
+            return false;
         LikePredicate that = (LikePredicate) o;
-        return insensitive == that.insensitive && negative == that.negative && expression.equals(that.expression) && pattern.equals(that.pattern);
+        return insensitive == that.insensitive && negative == that.negative && expression.equals(that.expression)
+                && pattern.equals(that.pattern);
     }
 
     @Override

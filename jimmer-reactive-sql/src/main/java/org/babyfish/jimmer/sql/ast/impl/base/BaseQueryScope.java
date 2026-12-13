@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.ast.impl.base;
 
+import java.util.*;
+
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryAnalysisContext;
 import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
 import org.babyfish.jimmer.sql.ast.table.Table;
-
-import java.util.*;
 
 final class BaseQueryScope {
 
@@ -13,11 +13,9 @@ final class BaseQueryScope {
 
     private final Map<RealTable, BaseQueryExport> exportMap = new LinkedHashMap<>();
 
-    private final Map<BaseTableSymbol, BaseQueryExport> exportMapByBaseTable =
-            new IdentityHashMap<>();
+    private final Map<BaseTableSymbol, BaseQueryExport> exportMapByBaseTable = new IdentityHashMap<>();
 
-    private final BaseQueryExport.ColumnIndexSequence columnIndexSequence =
-            new BaseQueryExport.ColumnIndexSequence();
+    private final BaseQueryExport.ColumnIndexSequence columnIndexSequence = new BaseQueryExport.ColumnIndexSequence();
 
     BaseQueryScope(QueryAnalysisContext ctx) {
         this.ctx = ctx;

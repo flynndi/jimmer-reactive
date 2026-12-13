@@ -1,12 +1,6 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
-import io.vertx.core.Future;
-import io.vertx.pgclient.PgException;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -14,7 +8,14 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
+import io.vertx.core.Future;
+import io.vertx.pgclient.PgException;
 
 class PostgresUpdateTriggerFailureTest extends PostgresSaveSupport {
 
@@ -37,10 +38,10 @@ class PostgresUpdateTriggerFailureTest extends PostgresSaveSupport {
         await(observer.query("insert into store(name) values ('original')").execute());
         var failure = new IllegalStateException("new snapshot failed");
         var reads = new AtomicInteger();
-        var client = clientBuilder(false).setExecutor((connection, sql, args) ->
-                reads.incrementAndGet() == 2 ? CompletableFuture.failedFuture(failure) :
-                        ReactiveExecutor.DEFAULT.select(connection, sql, args)
-        ).build();
+        var client = clientBuilder(false)
+                .setExecutor((connection, sql, args) -> reads.incrementAndGet() == 2 ? CompletableFuture.failedFuture(failure)
+                        : ReactiveExecutor.DEFAULT.select(connection, sql, args))
+                .build();
         var delivered = new AtomicInteger();
         client.getTriggers().addEntityListener(Store.class, event -> delivered.incrementAndGet());
         var transaction = pool.withTransaction(writer -> Future.fromCompletionStage(
@@ -73,8 +74,8 @@ class PostgresUpdateTriggerFailureTest extends PostgresSaveSupport {
             var tx = await(writer.begin());
             try {
                 var drained = new CompletableFuture<Throwable>();
-                var scope = client.withConnection(new VertxReactiveConnection(writer), bound ->
-                        update(bound).whenComplete((count, error) -> drained.complete(error)));
+                var scope = client.withConnection(new VertxReactiveConnection(writer),
+                        bound -> update(bound).whenComplete((count, error) -> drained.complete(error)));
                 await(ready);
                 assertTrue(scope.toCompletableFuture().cancel(false));
                 release.complete(null);

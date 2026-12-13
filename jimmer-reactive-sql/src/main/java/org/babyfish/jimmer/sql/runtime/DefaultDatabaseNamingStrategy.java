@@ -7,11 +7,9 @@ import org.babyfish.jimmer.sql.meta.DatabaseNamingStrategy;
 
 public class DefaultDatabaseNamingStrategy implements DatabaseNamingStrategy {
 
-    public static final DefaultDatabaseNamingStrategy UPPER_CASE =
-            new DefaultDatabaseNamingStrategy(false);
+    public static final DefaultDatabaseNamingStrategy UPPER_CASE = new DefaultDatabaseNamingStrategy(false);
 
-    public static final DefaultDatabaseNamingStrategy LOWER_CASE =
-            new DefaultDatabaseNamingStrategy(true);
+    public static final DefaultDatabaseNamingStrategy LOWER_CASE = new DefaultDatabaseNamingStrategy(true);
 
     private final boolean lowercase;
 

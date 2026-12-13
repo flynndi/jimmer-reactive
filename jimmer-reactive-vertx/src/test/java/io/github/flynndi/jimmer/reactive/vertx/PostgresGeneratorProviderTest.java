@@ -1,10 +1,14 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
-import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.meta.ModelException;
 import org.babyfish.jimmer.sql.meta.LogicalDeletedValueGenerator;
@@ -12,14 +16,10 @@ import org.babyfish.jimmer.sql.meta.UserIdGenerator;
 import org.babyfish.jimmer.sql.model.provider.*;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
 
 class PostgresGeneratorProviderTest extends PostgresSaveSupport {
 
@@ -49,7 +49,8 @@ class PostgresGeneratorProviderTest extends PostgresSaveSupport {
         var lookups = new AtomicInteger();
         var client = clientBuilder(false, GeneratedNode.class)
                 .setUserIdGeneratorProvider(new ReactiveUserIdGeneratorProvider() {
-                    @Override public UserIdGenerator<?> get(Class<? extends UserIdGenerator<?>> type, ReactiveJSqlClient client) {
+                    @Override
+                    public UserIdGenerator<?> get(Class<? extends UserIdGenerator<?>> type, ReactiveJSqlClient client) {
                         assertEquals(GeneratedNode.NodeIds.class, type);
                         lookups.incrementAndGet();
                         return new GeneratedNode.NodeIds(100);
@@ -69,7 +70,10 @@ class PostgresGeneratorProviderTest extends PostgresSaveSupport {
     }
 
     static class ItemIds implements UserIdGenerator<UUID> {
-        @Override public UUID generate(Class<?> type) { return UUID.randomUUID(); }
+        @Override
+        public UUID generate(Class<?> type) {
+            return UUID.randomUUID();
+        }
     }
 
     @Test
@@ -77,7 +81,8 @@ class PostgresGeneratorProviderTest extends PostgresSaveSupport {
         await(observer.query("create table generated_uuid_item(id uuid primary key, code text unique, value text)").execute());
         var client = clientBuilder(false, GeneratedUuidItem.class)
                 .setUserIdGeneratorProvider(new ReactiveUserIdGeneratorProvider() {
-                    @Override public UserIdGenerator<?> get(String ref, ReactiveJSqlClient client) {
+                    @Override
+                    public UserIdGenerator<?> get(String ref, ReactiveJSqlClient client) {
                         assertEquals("itemIds", ref);
                         return new ItemIds();
                     }
@@ -97,7 +102,10 @@ class PostgresGeneratorProviderTest extends PostgresSaveSupport {
     }
 
     static class DeletionStamp implements LogicalDeletedValueGenerator<Long> {
-        @Override public Long generate() { return 129L; }
+        @Override
+        public Long generate() {
+            return 129L;
+        }
     }
 
     @Test
@@ -106,7 +114,8 @@ class PostgresGeneratorProviderTest extends PostgresSaveSupport {
         await(observer.query("insert into archivable_item values (1,0),(2,0)").execute());
         var client = clientBuilder(false, ArchivableItem.class)
                 .setLogicalDeletedValueGeneratorProvider(new ReactiveLogicalDeletedValueGeneratorProvider() {
-                    @Override public LogicalDeletedValueGenerator<?> get(String ref, ReactiveJSqlClient client) {
+                    @Override
+                    public LogicalDeletedValueGenerator<?> get(String ref, ReactiveJSqlClient client) {
                         assertEquals("deletionStamp", ref);
                         return new DeletionStamp();
                     }

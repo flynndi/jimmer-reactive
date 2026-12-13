@@ -1,16 +1,6 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.vertx.VertxPostgresDialect;
-import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.junit.QuarkusTestProfile;
-import io.quarkus.test.junit.TestProfile;
-import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
-import org.babyfish.jimmer.sql.meta.ForeignKeyStrategy;
-import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
-import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import org.jboss.logmanager.ExtLogRecord;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.Map;
@@ -19,13 +9,25 @@ import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
+import org.babyfish.jimmer.sql.meta.ForeignKeyStrategy;
+import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.jboss.logmanager.ExtLogRecord;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.vertx.VertxPostgresDialect;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.QuarkusTestProfile;
+import io.quarkus.test.junit.TestProfile;
 
 @QuarkusTest
 @TestProfile(ReactiveConfigTest.Overrides.class)
 class ReactiveConfigTest extends BookTestSupport {
 
-    public static class CustomDialect extends VertxPostgresDialect {}
+    public static class CustomDialect extends VertxPostgresDialect {
+    }
 
     public static class Overrides implements QuarkusTestProfile {
         @Override
@@ -52,8 +54,7 @@ class ReactiveConfigTest extends BookTestSupport {
                     Map.entry("quarkus.jimmer-reactive.id-only-target-checking-level", "ALL"),
                     Map.entry("quarkus.jimmer-reactive.max-command-join-count", "0"),
                     Map.entry("quarkus.jimmer-reactive.dissociation-logical-delete-enabled", "true"),
-                    Map.entry("quarkus.jimmer-reactive.target-transferable", "true")
-            );
+                    Map.entry("quarkus.jimmer-reactive.target-transferable", "true"));
         }
     }
 
@@ -82,9 +83,15 @@ class ReactiveConfigTest extends BookTestSupport {
     void logsFormattedSqlWithBindingsAndCallerAcrossPoolAcquisition() throws Exception {
         List<String> messages = new CopyOnWriteArrayList<>();
         var handler = new Handler() {
-            public void publish(LogRecord record) { messages.add(ExtLogRecord.wrap(record).getFormattedMessage()); }
-            public void flush() {}
-            public void close() {}
+            public void publish(LogRecord record) {
+                messages.add(ExtLogRecord.wrap(record).getFormattedMessage());
+            }
+
+            public void flush() {
+            }
+
+            public void close() {
+            }
         };
         var logger = Logger.getLogger(ReactiveExecutor.class.getName());
         logger.addHandler(handler);
@@ -100,7 +107,8 @@ class ReactiveConfigTest extends BookTestSupport {
         assertTrue(messages.getFirst().contains("Jimmer''s book"), messages::toString);
         for (var message : messages) {
             assertTrue(message.contains("\n"), message);
-            assertTrue(message.contains("ReactiveConfigTest.logsFormattedSqlWithBindingsAndCallerAcrossPoolAcquisition"), message);
+            assertTrue(message.contains("ReactiveConfigTest.logsFormattedSqlWithBindingsAndCallerAcrossPoolAcquisition"),
+                    message);
         }
     }
 }

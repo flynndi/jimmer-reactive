@@ -1,5 +1,9 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+
 import org.babyfish.jimmer.sql.dialect.SqlServerDialect;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeTable;
@@ -7,21 +11,18 @@ import org.babyfish.jimmer.sql.model.embedded.*;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+
 import reactor.test.StepVerifier;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class InListConfigTest {
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
+    @ValueSource(booleans = { true, false })
     void scalarAndExpandedPaddingAreIndependentOnDialectsWithoutTupleIn(boolean scalar) {
         var factory = new JimmerReactiveAutoConfigurationTest.Factory();
-        try (var context = SpringClientTestSupport.context(factory, beans ->
-                beans.registerBean(EntityManager.class, () ->
-                        new EntityManager(TreeNode.class, Order.class, OrderItem.class, Product.class)),
+        try (var context = SpringClientTestSupport.context(factory,
+                beans -> beans.registerBean(EntityManager.class,
+                        () -> new EntityManager(TreeNode.class, Order.class, OrderItem.class, Product.class)),
                 "dialect", SqlServerDialect.class.getName(),
                 "in-list-padding-enabled", Boolean.toString(scalar),
                 "expanded-in-list-padding-enabled", Boolean.toString(!scalar))) {
@@ -35,9 +36,11 @@ class InListConfigTest {
                     OrderIdDraft.$.produce(d -> d.setX("a").setY("1")),
                     OrderIdDraft.$.produce(d -> d.setX("b").setY("2")),
                     OrderIdDraft.$.produce(d -> d.setX("c").setY("3")));
-            StepVerifier.create(client.withConnection(connection, bound ->
-                    bound.createQuery(node).where(node.id().in(List.of(1L, 2L, 3L))).select(node.id()).execute()
-                            .then(bound.createQuery(order).where(order.id().in(ids)).select(order.name()).execute())))
+            StepVerifier
+                    .create(client.withConnection(connection,
+                            bound -> bound.createQuery(node).where(node.id().in(List.of(1L, 2L, 3L))).select(node.id())
+                                    .execute()
+                                    .then(bound.createQuery(order).where(order.id().in(ids)).select(order.name()).execute())))
                     .expectNext(List.of("order")).verifyComplete();
 
             assertEquals(scalar ? List.of(1L, 2L, 3L, 3L) : List.of(1L, 2L, 3L), connection.bindings.getFirst());

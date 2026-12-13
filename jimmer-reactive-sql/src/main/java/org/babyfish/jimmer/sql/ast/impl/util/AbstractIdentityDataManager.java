@@ -11,7 +11,7 @@ public abstract class AbstractIdentityDataManager<K, V> {
         final int hash;
         final K key;
         V value;
-        Node<K,V> next;
+        Node<K, V> next;
 
         private Node(int hash, K key, V value, Node<K, V> next) {
             this.hash = hash;

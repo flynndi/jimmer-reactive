@@ -1,5 +1,13 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
+import static org.junit.jupiter.api.Assertions.*;
+
+import jakarta.inject.Inject;
+
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
@@ -7,22 +15,24 @@ import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import io.vertx.sqlclient.Pool;
-import jakarta.inject.Inject;
-import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
-import org.junit.jupiter.api.Test;
-
-import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 @TestProfile(ProviderProfile.class)
 class ProviderIntegrationTest {
-    @Inject ReactiveJSqlClient defaults;
-    @Inject @ReactiveDataSource("inventory") ReactiveJSqlClient inventory;
-    @Inject Pool pool;
-    @Inject @ReactiveDataSource("inventory") Pool inventoryPool;
-    @Inject ReactiveCacheFlusher flusher;
-    @Inject ProviderProfile.Evictions evictions;
+    @Inject
+    ReactiveJSqlClient defaults;
+    @Inject
+    @ReactiveDataSource("inventory")
+    ReactiveJSqlClient inventory;
+    @Inject
+    Pool pool;
+    @Inject
+    @ReactiveDataSource("inventory")
+    Pool inventoryPool;
+    @Inject
+    ReactiveCacheFlusher flusher;
+    @Inject
+    ProviderProfile.Evictions evictions;
 
     @Test
     void providersAndCommittedInvalidationsFollowTheirOwnDataSource() throws Exception {
@@ -44,12 +54,14 @@ class ProviderIntegrationTest {
         var raw = await(pool.getConnection().toCompletionStage());
         try {
             var tx = await(raw.begin().toCompletionStage());
-            await(raw.query("create temporary table jr_generated_entry(id bigint primary key, name text not null)").execute().toCompletionStage());
-            await(raw.query("create temporary table jr_archived_entry(id bigint primary key, deleted_millis bigint not null)").execute().toCompletionStage());
+            await(raw.query("create temporary table jr_generated_entry(id bigint primary key, name text not null)").execute()
+                    .toCompletionStage());
+            await(raw.query("create temporary table jr_archived_entry(id bigint primary key, deleted_millis bigint not null)")
+                    .execute().toCompletionStage());
             await(raw.query("insert into pg_temp.jr_archived_entry values (1, 0)").execute().toCompletionStage());
             var model = GeneratedEntryDraft.$.produce(d -> d.setName("entry"));
-            var row = await(client.withConnection(new VertxReactiveConnection(raw), bound ->
-                    bound.saveCommand(model).setMode(SaveMode.INSERT_ONLY).execute().thenCompose(saved -> {
+            var row = await(client.withConnection(new VertxReactiveConnection(raw),
+                    bound -> bound.saveCommand(model).setMode(SaveMode.INSERT_ONLY).execute().thenCompose(saved -> {
                         assertEquals(id, saved.getModifiedEntity().id());
                         var t = ArchivedEntryTable.$;
                         return bound.createDelete(t).where(t.id().eq(1L)).execute();

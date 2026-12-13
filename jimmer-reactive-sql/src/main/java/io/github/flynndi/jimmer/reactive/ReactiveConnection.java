@@ -1,9 +1,9 @@
 package io.github.flynndi.jimmer.reactive;
 
-import org.jspecify.annotations.Nullable;
-
 import java.util.List;
 import java.util.concurrent.CompletionStage;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * A single reactive database connection. Its owner controls the transaction
@@ -21,7 +21,8 @@ public interface ReactiveConnection {
 
     /** Execute one statement per tuple and retain each tuple's own result set in parameter order. */
     default CompletionStage<List<ReactiveResultSet>> selectBatch(String sql, List<List<@Nullable Object>> rows) {
-        return java.util.concurrent.CompletableFuture.failedFuture(new UnsupportedOperationException("Batch returning is unsupported"));
+        return java.util.concurrent.CompletableFuture
+                .failedFuture(new UnsupportedOperationException("Batch returning is unsupported"));
     }
 
     /** Translate bind markers for this driver before the executor observes the statement. */
@@ -38,6 +39,7 @@ public interface ReactiveConnection {
 
     interface Savepoint {
         CompletionStage<Void> rollback();
+
         CompletionStage<Void> release();
     }
 

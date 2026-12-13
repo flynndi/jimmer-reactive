@@ -12,8 +12,7 @@ class AssociationTableImpl<SE, ST extends TableEx<SE>, TE, TT extends TableEx<TE
 
     public AssociationTableImpl(
             AbstractMutableStatementImpl statement,
-            AssociationType associationType
-    ) {
+            AssociationType associationType) {
         super(
                 statement,
                 associationType,
@@ -23,7 +22,6 @@ class AssociationTableImpl<SE, ST extends TableEx<SE>, TE, TT extends TableEx<TE
                 null,
                 null,
                 JoinType.INNER,
-                false
-        );
+                false);
     }
 }

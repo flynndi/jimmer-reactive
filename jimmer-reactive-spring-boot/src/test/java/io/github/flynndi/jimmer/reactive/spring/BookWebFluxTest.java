@@ -1,17 +1,18 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.spring.it.BookApplication;
-import io.r2dbc.spi.ConnectionFactory;
-import org.junit.jupiter.api.Test;
-import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.http.MediaType;
-import org.springframework.test.web.reactive.server.WebTestClient;
-import tools.jackson.databind.json.JsonMapper;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.Duration;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+import io.github.flynndi.jimmer.reactive.spring.it.BookApplication;
+import io.r2dbc.spi.ConnectionFactory;
+import tools.jackson.databind.json.JsonMapper;
 
 class BookWebFluxTest extends SpringPostgresTestSupport {
 
@@ -44,8 +45,7 @@ class BookWebFluxTest extends SpringPostgresTestSupport {
             for (String type : List.of(
                     "org.babyfish.jimmer.sql.JSqlClient", "org.springframework.jdbc.core.JdbcTemplate",
                     "org.postgresql.Driver", "io.quarkus.runtime.Quarkus", "io.vertx.sqlclient.SqlClient",
-                    "io.smallrye.mutiny.Uni"
-            )) {
+                    "io.smallrye.mutiny.Uni")) {
                 assertThrows(ClassNotFoundException.class, () -> Class.forName(type, false, getClass().getClassLoader()), type);
             }
         }

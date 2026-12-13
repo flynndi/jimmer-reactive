@@ -1,16 +1,17 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
-import io.r2dbc.spi.Connection;
-import io.r2dbc.spi.ConnectionFactory;
-import io.r2dbc.spi.ConnectionFactoryMetadata;
-import org.junit.jupiter.api.Test;
-import reactor.core.publisher.Mono;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.reflect.Proxy;
 import java.util.concurrent.CompletableFuture;
 
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+import io.r2dbc.spi.Connection;
+import io.r2dbc.spi.ConnectionFactory;
+import io.r2dbc.spi.ConnectionFactoryMetadata;
+import reactor.core.publisher.Mono;
 
 class R2dbcConnectionManagerTest implements ConnectionFactory {
 
@@ -18,7 +19,7 @@ class R2dbcConnectionManagerTest implements ConnectionFactory {
     private int released;
     private Mono<Void> close = Mono.empty();
     private final Connection connection = (Connection) Proxy.newProxyInstance(
-            Connection.class.getClassLoader(), new Class<?>[]{Connection.class}, (proxy, method, args) -> {
+            Connection.class.getClassLoader(), new Class<?>[] { Connection.class }, (proxy, method, args) -> {
                 if (!method.getName().equals("close")) {
                     throw new AssertionError(method);
                 }

@@ -9,6 +9,7 @@ import org.babyfish.jimmer.sql.ast.mutation.SaveMode
 class ReactiveKSaveCommandDsl internal constructor() : ReactiveKSaveCommandPartialDsl() {
     internal var mode: SaveMode? = null
         private set
+
     internal var associatedModeAll: AssociatedSaveMode? = null
         private set
 
@@ -26,12 +27,16 @@ class ReactiveKSaveCommandDsl internal constructor() : ReactiveKSaveCommandParti
 sealed class ReactiveKSaveCommandPartialDsl {
     internal var typeChangeAllowed: Boolean? = null
         private set
+
     internal var saveReturningEnabled: Boolean? = null
         private set
+
     internal var saveResultReadsAllProperties: Boolean? = null
         private set
+
     internal var transactionRequired: Boolean? = null
         private set
+
     internal var constraintViolationTranslatable: Boolean? = null
         private set
 

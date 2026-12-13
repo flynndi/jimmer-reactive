@@ -1,8 +1,11 @@
 // Jimmer Reactive: Preserve Jimmer native insert-select plans and use the scoped reactive connection.
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutable;
-import io.github.flynndi.jimmer.reactive.ReactiveReturningSelectable;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.BiFunction;
+
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.meta.*;
 import org.babyfish.jimmer.meta.spi.ImmutableTypeImplementor;
@@ -43,10 +46,8 @@ import org.babyfish.jimmer.sql.runtime.*;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.function.BiFunction;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutable;
+import io.github.flynndi.jimmer.reactive.ReactiveReturningSelectable;
 
 abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
         extends AbstractMutableStatementImpl
@@ -54,7 +55,12 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
 
     final QueryExecution execution;
 
-    enum Role {KEY, INSERT, UPDATE, MERGE}
+    enum Role {
+        KEY,
+        INSERT,
+        UPDATE,
+        MERGE
+    }
 
     final MutableRootQueryImpl<BaseTable> sourceQuery;
 
@@ -82,8 +88,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
     ReactiveAbstractInsertFromSelectImpl(
             QueryExecution execution,
             TableProxy<?> target,
-            S source
-    ) {
+            S source) {
         super(execution.client(), MutationQuerySupport.requireMutationTarget(target));
         this.execution = execution;
         Objects.requireNonNull(source, "source cannot be null");
@@ -99,8 +104,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
                 execution.client(),
                 rawSource,
                 ExecutionPurpose.UPDATE,
-                FilterLevel.DEFAULT
-        );
+                FilterLevel.DEFAULT);
         this.sourceTable = sourceQuery.getTableLikeImplementor();
         validateTargetType();
     }
@@ -111,8 +115,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
         if (inheritanceInfo != null && inheritanceInfo.getStrategy() == InheritanceType.JOINED) {
             throw new IllegalArgumentException(
                     "Insert/upsert from select does not support joined-inheritance target type \"" +
-                            type + "\""
-            );
+                            type + "\"");
         }
     }
 
@@ -130,8 +133,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
             PropExpression<T> targetExpression,
             @Nullable Expression<T> insertSource,
             @Nullable Expression<T> updateExpression,
-            Role role
-    ) {
+            Role role) {
         validateMutable();
         if (role == Role.UPDATE) {
             Objects.requireNonNull(updateExpression, "update expression cannot be null");
@@ -155,37 +157,32 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
         Assignment assignment = new Assignment(target, insertSource, updateExpression, role);
         if (assignments.putIfAbsent(target, assignment) != null) {
             throw new IllegalStateException(
-                    "The target property \"" + target.prop + "\" cannot be assigned more than once"
-            );
+                    "The target property \"" + target.prop + "\" cannot be assigned more than once");
         }
         validateNoOverlappingColumns(target);
     }
 
     private static void validateAssignmentType(
             PropExpression<?> target,
-            Expression<?> source
-    ) {
+            Expression<?> source) {
         Class<?> targetType = Classes.boxTypeOf(((ExpressionImplementor<?>) target).getType());
         Class<?> sourceType = Classes.boxTypeOf(((ExpressionImplementor<?>) source).getType());
         if (!targetType.isAssignableFrom(sourceType)) {
             throw new IllegalArgumentException(
                     "The source expression type \"" + sourceType.getName() +
                             "\" is incompatible with target expression type \"" +
-                            targetType.getName() + "\""
-            );
+                            targetType.getName() + "\"");
         }
     }
 
     private void validateTarget(Target target) {
         if (!AbstractTypedTable.__refEquals(getTable(), target.table)) {
             throw new IllegalArgumentException(
-                    "The assignment target \"" + target.expr + "\" does not belong to the mutation target"
-            );
+                    "The assignment target \"" + target.expr + "\" does not belong to the mutation target");
         }
         if (!target.prop.isColumnDefinition()) {
             throw new IllegalArgumentException(
-                    "The assignment target property \"" + target.prop + "\" is not backed by physical columns"
-            );
+                    "The assignment target property \"" + target.prop + "\" is not backed by physical columns");
         }
     }
 
@@ -200,8 +197,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
                 if (names.contains(name)) {
                     assignments.remove(target);
                     throw new IllegalStateException(
-                            "The physical target column \"" + name + "\" cannot be assigned more than once"
-                    );
+                            "The physical target column \"" + name + "\" cannot be assigned more than once");
                 }
             }
         }
@@ -222,16 +218,15 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
     }
 
     CompletionStage<Integer> execute(QueryExecution execution) {
-        return execute(execution, null, null, (statements, plan) ->
-                statements.update(plan.sql(), plan.variablePositions(), plan.variables(), plan.purpose()));
+        return execute(execution, null, null, (statements, plan) -> statements.update(plan.sql(), plan.variablePositions(),
+                plan.variables(), plan.purpose()));
     }
 
     private <R, T> CompletionStage<T> execute(
             QueryExecution execution,
             @Nullable List<Selection<?>> selections,
             @Nullable TupleCreator<R> tupleCreator,
-            BiFunction<StatementExecution, QueryPlan<R>, CompletionStage<T>> submit
-    ) {
+            BiFunction<StatementExecution, QueryPlan<R>, CompletionStage<T>> submit) {
         try {
             var existing = execution.binding() != null ? execution.binding().get() : null;
             var plan = prepare(selections, tupleCreator);
@@ -246,8 +241,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
 
     private synchronized <R> QueryPlan<R> prepare(
             @Nullable List<Selection<?>> selections,
-            @Nullable TupleCreator<R> tupleCreator
-    ) {
+            @Nullable TupleCreator<R> tupleCreator) {
         validateCommand(selections);
         validateNativePlan();
         AstContext astContext = new AstContext(getSqlClient());
@@ -263,8 +257,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
         var sql = builder.build();
         return new QueryPlan<>(
                 sql.get_1(), sql.get_2(), sql.get_3(), selections != null ? selections : List.of(),
-                tupleCreator, ExecutionPurpose.UPDATE, null
-        );
+                tupleCreator, ExecutionPurpose.UPDATE, null);
     }
 
     abstract void validateSemantics();
@@ -320,8 +313,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
             IdGenerator generator = getSqlClient().getGeneratorContext().getIdGenerator(type);
             if (generator instanceof SequenceIdGenerator) {
                 String sql = getSqlClient().getDialect().getSelectIdFromSequenceSql(
-                        ((SequenceIdGenerator) generator).getSequenceName()
-                );
+                        ((SequenceIdGenerator) generator).getSequenceName());
                 if (sql.regionMatches(true, 0, "select ", 0, 7)) {
                     sql = sql.substring(7);
                 }
@@ -347,9 +339,9 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
             throw unsupported("filtered or logically deleted association tables");
         }
         var client = getSqlClient();
-        boolean observed = getType() instanceof AssociationType association ?
-                client.hasTransactionListeners(association.getBaseProp()) :
-                client.hasTransactionListeners(getType());
+        boolean observed = getType() instanceof AssociationType association
+                ? client.hasTransactionListeners(association.getBaseProp())
+                : client.hasTransactionListeners(getType());
         if (observed) {
             throw unsupported("transaction triggers");
         }
@@ -504,8 +496,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
             @Override
             public void visitBaseTableExpression(
                     BaseTableOwner baseTableOwner,
-                    Expression<?> expression
-            ) {
+                    Expression<?> expression) {
                 if (baseTableOwner.getBaseTable() == sourceSymbol &&
                         !loadedSources.contains(expression) &&
                         visited.add(expression)) {
@@ -533,25 +524,21 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
     }
 
     private InsertFromSelectMode mutationMode() {
-        return isUpsert() ?
-                InsertFromSelectMode.UPSERT :
-                isConflictIgnored() ?
-                        InsertFromSelectMode.INSERT_IF_ABSENT :
-                        InsertFromSelectMode.INSERT;
+        return isUpsert() ? InsertFromSelectMode.UPSERT
+                : isConflictIgnored() ? InsertFromSelectMode.INSERT_IF_ABSENT : InsertFromSelectMode.INSERT;
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     private void addImplicit(ImmutableProp prop, Object value) {
         Assignment existing = assignmentByProp(prop);
         if (existing != null && existing.insertSource != null) {
             return;
         }
         PropExpression expression = ((Table<?>) getTable()).get(prop);
-        Expression sourceExpression = value instanceof Expression<?> ?
-                (Expression<?>) value :
-                Expression.any().value(value);
+        Expression sourceExpression = value instanceof Expression<?> ? (Expression<?>) value : Expression.any().value(value);
         if (existing != null) {
-            assignments.put(existing.target, new Assignment(existing.target, sourceExpression, existing.updateExpression, Role.MERGE));
+            assignments.put(existing.target,
+                    new Assignment(existing.target, sourceExpression, existing.updateExpression, Role.MERGE));
         } else {
             addAssignment(expression, sourceExpression, null, Role.INSERT);
         }
@@ -575,19 +562,16 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
         for (Target target : targets) {
             if (!distinctTargets.add(target)) {
                 throw new IllegalArgumentException(
-                        "Duplicate " + label + " property \"" + target.expr + "\""
-                );
+                        "Duplicate " + label + " property \"" + target.expr + "\"");
             }
             if (!assignments.containsKey(target)) {
                 throw new IllegalArgumentException(
-                        "The " + label + " property \"" + target.expr + "\" has no insert assignment"
-                );
+                        "The " + label + " property \"" + target.expr + "\" has no insert assignment");
             }
         }
         if (!isUnique(targets)) {
             throw new IllegalArgumentException(
-                    "The " + label + " properties " + targets + " do not uniquely identify a target row"
-            );
+                    "The " + label + " properties " + targets + " do not uniquely identify a target row");
         }
         return new ArrayList<>(targets);
     }
@@ -605,8 +589,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
         if (type instanceof AssociationType) {
             return columns.equals(columnNames(Arrays.asList(
                     type.getProp("source"),
-                    type.getProp("target")
-            )));
+                    type.getProp("target"))));
         }
         for (Set<ImmutableProp> group : type.getKeyMatcher().toMap().values()) {
             if (columns.equals(columnNames(group))) {
@@ -642,8 +625,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
         if (type instanceof AssociationType) {
             List<Target> associationTargets = targetsForUniqueProps(Arrays.asList(
                     type.getProp("source"),
-                    type.getProp("target")
-            ));
+                    type.getProp("target")));
             if (!associationTargets.isEmpty()) {
                 return associationTargets;
             }
@@ -655,8 +637,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
             }
         }
         throw new IllegalStateException(
-                "Cannot infer an eligible conflict key for target type \"" + type + "\""
-        );
+                "Cannot infer an eligible conflict key for target type \"" + type + "\"");
     }
 
     private List<Target> targetsForUniqueProps(Collection<ImmutableProp> props) {
@@ -670,8 +651,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
             if (assignment.insertSource != null && originals.contains(assignment.target.prop.toOriginal())) {
                 targets.add(assignment.target);
                 assignedColumns.addAll(
-                        assignment.target.columnNames(getSqlClient().getMetadataStrategy())
-                );
+                        assignment.target.columnNames(getSqlClient().getMetadataStrategy()));
             }
         }
         return assignedColumns.equals(columnNames(props)) ? targets : Collections.emptyList();
@@ -680,13 +660,11 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
     private void validateReturningSelection(Selection<?> selection) {
         if (!(selection instanceof PropExpression<?>)) {
             throw new IllegalArgumentException(
-                    "Insert/upsert returning supports only physical target properties"
-            );
+                    "Insert/upsert returning supports only physical target properties");
         }
         Target target = Target.of(
                 (PropExpression<?>) selection,
-                getSqlClient().getMetadataStrategy()
-        );
+                getSqlClient().getMetadataStrategy());
         validateTarget(target);
     }
 
@@ -784,8 +762,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
         for (Selection<?> selection : selections) {
             Target target = Target.of(
                     (PropExpression<?>) selection,
-                    getSqlClient().getMetadataStrategy()
-            );
+                    getSqlClient().getMetadataStrategy());
             builder.separator();
             renderTarget(builder, target, null);
         }
@@ -808,8 +785,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
 
         private NativeInsertFromSelectContext(
                 @Nullable SqlBuilder builder,
-                @Nullable List<Selection<?>> returningSelections
-        ) {
+                @Nullable List<Selection<?>> returningSelections) {
             this.builder = builder;
             this.returningSelections = returningSelections;
         }
@@ -917,8 +893,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
             SqlBuilder builder = builder();
             builder.logicalDeleteConflictPredicate(
                     logicalDeletedInfo,
-                    targetAlias ? targetAlias(builder) : null
-            );
+                    targetAlias ? targetAlias(builder) : null);
             return this;
         }
 
@@ -1031,8 +1006,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
         public InsertFromSelectContext appendUpdateAssignments(
                 boolean targetAlias,
                 @Nullable String insertedValuePrefix,
-                @Nullable String insertedValueSuffix
-        ) {
+                @Nullable String insertedValueSuffix) {
             SqlBuilder builder = builder();
             withSourceScope(insertedValueReplacements(insertedValuePrefix, insertedValueSuffix), () -> {
                 String targetPrefix = targetAlias ? targetAlias(builder) : null;
@@ -1057,8 +1031,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
         @Override
         public InsertFromSelectContext appendFakeUpdateAssignment(
                 boolean leftTargetAlias,
-                boolean rightTargetAlias
-        ) {
+                boolean rightTargetAlias) {
             SqlBuilder builder = builder();
             Target fake = fakeUpdateTarget();
             renderTarget(builder, fake, leftTargetAlias ? targetAlias(builder) : null);
@@ -1070,8 +1043,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
         @Override
         public InsertFromSelectContext appendUpdatePredicates(
                 @Nullable String insertedValuePrefix,
-                @Nullable String insertedValueSuffix
-        ) {
+                @Nullable String insertedValueSuffix) {
             SqlBuilder builder = builder();
             withSourceScope(insertedValueReplacements(insertedValuePrefix, insertedValueSuffix), () -> {
                 if (discriminatorUpdatePredicate != null) {
@@ -1104,8 +1076,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
 
         private Map<Object, String> insertedValueReplacements(
                 @Nullable String prefix,
-                @Nullable String suffix
-        ) {
+                @Nullable String suffix) {
             if (prefix == null) {
                 return Collections.emptyMap();
             }
@@ -1115,8 +1086,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
                 if (assignment.insertSource != null && assignment.target.definition.size() == 1) {
                     map.put(
                             assignment.insertSource,
-                            prefix + assignment.target.definition.name(0) + actualSuffix
-                    );
+                            prefix + assignment.target.definition.name(0) + actualSuffix);
                 }
             }
             return map;
@@ -1156,8 +1126,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
         return new ExecutionException(
                 "Dialect \"" + getSqlClient().getDialect().getClass().getName() +
                         "\" cannot preserve " + (isUpsert() ? "upsert" : "insert") +
-                        "-from-select semantics: unsupported " + capability
-        );
+                        "-from-select semantics: unsupported " + capability);
     }
 
     private void acceptForAnalysis(@NotNull AstVisitor visitor) {
@@ -1202,8 +1171,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
     public <T1, T2, T3> ReactiveExecutable<List<Tuple3<T1, T2, T3>>> returning(
             Selection<T1> s1,
             Selection<T2> s2,
-            Selection<T3> s3
-    ) {
+            Selection<T3> s3) {
         return returning0(Arrays.asList(s1, s2, s3), null);
     }
 
@@ -1212,8 +1180,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
             Selection<T1> s1,
             Selection<T2> s2,
             Selection<T3> s3,
-            Selection<T4> s4
-    ) {
+            Selection<T4> s4) {
         return returning0(Arrays.asList(s1, s2, s3, s4), null);
     }
 
@@ -1223,8 +1190,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
             Selection<T2> s2,
             Selection<T3> s3,
             Selection<T4> s4,
-            Selection<T5> s5
-    ) {
+            Selection<T5> s5) {
         return returning0(Arrays.asList(s1, s2, s3, s4, s5), null);
     }
 
@@ -1235,8 +1201,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
             Selection<T3> s3,
             Selection<T4> s4,
             Selection<T5> s5,
-            Selection<T6> s6
-    ) {
+            Selection<T6> s6) {
         return returning0(Arrays.asList(s1, s2, s3, s4, s5, s6), null);
     }
 
@@ -1248,8 +1213,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
             Selection<T4> s4,
             Selection<T5> s5,
             Selection<T6> s6,
-            Selection<T7> s7
-    ) {
+            Selection<T7> s7) {
         return returning0(Arrays.asList(s1, s2, s3, s4, s5, s6, s7), null);
     }
 
@@ -1262,14 +1226,12 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
             Selection<T5> s5,
             Selection<T6> s6,
             Selection<T7> s7,
-            Selection<T8> s8
-    ) {
+            Selection<T8> s8) {
         return returning0(Arrays.asList(s1, s2, s3, s4, s5, s6, s7, s8), null);
     }
 
     @Override
-    public <T1, T2, T3, T4, T5, T6, T7, T8, T9>
-    ReactiveExecutable<List<Tuple9<T1, T2, T3, T4, T5, T6, T7, T8, T9>>> returning(
+    public <T1, T2, T3, T4, T5, T6, T7, T8, T9> ReactiveExecutable<List<Tuple9<T1, T2, T3, T4, T5, T6, T7, T8, T9>>> returning(
             Selection<T1> s1,
             Selection<T2> s2,
             Selection<T3> s3,
@@ -1278,8 +1240,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
             Selection<T6> s6,
             Selection<T7> s7,
             Selection<T8> s8,
-            Selection<T9> s9
-    ) {
+            Selection<T9> s9) {
         return returning0(Arrays.asList(s1, s2, s3, s4, s5, s6, s7, s8, s9), null);
     }
 
@@ -1291,13 +1252,11 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
 
     private <R> ReactiveExecutable<List<R>> returning0(
             List<Selection<?>> selections,
-            @Nullable TupleCreator<R> tupleCreator
-    ) {
+            @Nullable TupleCreator<R> tupleCreator) {
         validateMutable();
         List<Selection<?>> immutableSelections = Collections.unmodifiableList(new ArrayList<>(selections));
-        return new ReactiveStatements.Prepared<>(execution, scope ->
-                execute(scope, immutableSelections, tupleCreator, (statements, plan) ->
-                        statements.select(plan).thenApply(rows -> QueryRows.read(scope.client(), plan, rows))));
+        return new ReactiveStatements.Prepared<>(execution, scope -> execute(scope, immutableSelections, tupleCreator,
+                (statements, plan) -> statements.select(plan).thenApply(rows -> QueryRows.read(scope.client(), plan, rows))));
     }
 
     static final class Assignment {
@@ -1328,8 +1287,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
                 Table<?> table,
                 ImmutableProp prop,
                 PropExpressionImplementor<?> expr,
-                ColumnDefinition definition
-        ) {
+                ColumnDefinition definition) {
             this.table = table;
             this.prop = prop;
             this.expr = expr;

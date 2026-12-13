@@ -1,12 +1,12 @@
 package org.babyfish.jimmer.sql.dto;
 
-import org.babyfish.jimmer.sql.model.inheritance.Role;
-import org.babyfish.jimmer.sql.model.inheritance.dto.RoleWithMappedSuperclassFragmentView;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.LocalDateTime;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.babyfish.jimmer.sql.model.inheritance.Role;
+import org.babyfish.jimmer.sql.model.inheritance.dto.RoleWithMappedSuperclassFragmentView;
+import org.junit.jupiter.api.Test;
 
 public class MappedSuperclassFragmentTest {
 

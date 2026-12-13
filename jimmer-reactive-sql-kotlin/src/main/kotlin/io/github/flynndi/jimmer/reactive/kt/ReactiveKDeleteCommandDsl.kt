@@ -1,11 +1,11 @@
 package io.github.flynndi.jimmer.reactive.kt
 
 import io.github.flynndi.jimmer.reactive.ReactiveDeleteCommand
+import kotlin.reflect.KProperty1
 import org.babyfish.jimmer.kt.DslScope
 import org.babyfish.jimmer.kt.toImmutableProp
 import org.babyfish.jimmer.sql.DissociateAction
 import org.babyfish.jimmer.sql.ast.mutation.DeleteMode
-import kotlin.reflect.KProperty1
 
 /** The subset of Jimmer's KDeleteCommandDsl supported by reactive ID deletion. */
 @DslScope

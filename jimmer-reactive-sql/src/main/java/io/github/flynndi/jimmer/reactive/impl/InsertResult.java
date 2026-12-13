@@ -1,5 +1,8 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.runtime.DraftSpi;
 import org.babyfish.jimmer.runtime.Internal;
@@ -7,14 +10,13 @@ import org.babyfish.jimmer.sql.ast.mutation.AffectedTable;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.jspecify.annotations.Nullable;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-
 final class InsertResult {
 
-    private InsertResult() {}
+    private InsertResult() {
+    }
 
-    record ParentId(ImmutableProp prop, Object value, Object entity) {}
+    record ParentId(ImmutableProp prop, Object value, Object entity) {
+    }
 
     // No draft can escape across an asynchronous boundary.
     static <E> SimpleSaveResult<E> finish(E original, Object id, @Nullable ParentId parent) {

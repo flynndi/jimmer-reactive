@@ -1,6 +1,13 @@
 // Jimmer Reactive: Exercise shared model and metadata behavior independently of JDBC.
 package org.babyfish.jimmer.sql.dto;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.util.Collections;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.model.inheritance.joined.organization.Company;
 import org.babyfish.jimmer.sql.model.inheritance.joined.organization.Department;
 import org.babyfish.jimmer.sql.model.inheritance.joined.organization.Director;
@@ -9,13 +16,6 @@ import org.babyfish.jimmer.sql.model.inheritance.single.employee.Employee;
 import org.babyfish.jimmer.sql.model.inheritance.single.employee.FullTimeEmployee;
 import org.babyfish.jimmer.sql.model.inheritance.single.employee.dto.EmployeeInput;
 import org.junit.jupiter.api.Test;
-
-import java.util.Collections;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 public class DeepAssociationPolymorphicDtoTest {
 
@@ -27,15 +27,13 @@ public class DeepAssociationPolymorphicDtoTest {
         input.setShareCount(10000);
 
         // 嵌套 director (1-level 关联)
-        OrganizationInput.Company.TargetOf_director director =
-                new OrganizationInput.Company.TargetOf_director();
+        OrganizationInput.Company.TargetOf_director director = new OrganizationInput.Company.TargetOf_director();
         director.setId(5900L);
         director.setFullName("Alice Anderson");
         input.setDirector(director);
 
         // 嵌套 departments (1-level 关联,每个 department 有 manager 2-level 关联)
-        OrganizationInput.Company.TargetOf_departments department =
-                new OrganizationInput.Company.TargetOf_departments();
+        OrganizationInput.Company.TargetOf_departments department = new OrganizationInput.Company.TargetOf_departments();
         department.setId(5100L);
         department.setName("Engineering");
         input.setDepartments(Collections.singletonList(department));
@@ -69,13 +67,11 @@ public class DeepAssociationPolymorphicDtoTest {
         ftInput.setType("FULL_TIME");
         ftInput.setAnnualSalary(95000L);
 
-        EmployeeInput.FullTimeEmployee.TargetOf_supervisor supervisor =
-                new EmployeeInput.FullTimeEmployee.TargetOf_supervisor();
+        EmployeeInput.FullTimeEmployee.TargetOf_supervisor supervisor = new EmployeeInput.FullTimeEmployee.TargetOf_supervisor();
         supervisor.setId(6000L);
         supervisor.setFullName("Alice Allen");
         // FT 的 TargetOf_supervisor 投影 department,所以这里设它
-        EmployeeInput.FullTimeEmployee.TargetOf_supervisor.TargetOf_department department =
-                new EmployeeInput.FullTimeEmployee.TargetOf_supervisor.TargetOf_department();
+        EmployeeInput.FullTimeEmployee.TargetOf_supervisor.TargetOf_department department = new EmployeeInput.FullTimeEmployee.TargetOf_supervisor.TargetOf_department();
         department.setId(6900L);
         department.setName("Engineering");
         department.setLocation("Beijing");

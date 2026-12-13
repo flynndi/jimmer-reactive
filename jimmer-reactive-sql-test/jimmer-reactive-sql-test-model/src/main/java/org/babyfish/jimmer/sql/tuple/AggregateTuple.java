@@ -1,10 +1,11 @@
 package org.babyfish.jimmer.sql.tuple;
 
-import lombok.Data;
-import org.babyfish.jimmer.sql.TypedTuple;
-
 import java.math.BigDecimal;
 import java.util.UUID;
+
+import org.babyfish.jimmer.sql.TypedTuple;
+
+import lombok.Data;
 
 @TypedTuple
 @Data

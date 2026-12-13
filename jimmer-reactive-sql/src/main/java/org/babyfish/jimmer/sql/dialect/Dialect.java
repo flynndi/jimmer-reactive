@@ -1,6 +1,11 @@
 // Jimmer Reactive: Omit JDBC cache DDL and support typed parameters in polymorphic expressions.
 package org.babyfish.jimmer.sql.dialect;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
 import org.babyfish.jimmer.sql.ast.impl.ExpressionPrecedences;
@@ -12,11 +17,6 @@ import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.meta.SqlTypeStrategy;
 import org.babyfish.jimmer.sql.runtime.Reader;
 import org.jetbrains.annotations.Nullable;
-
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Timestamp;
-import java.util.List;
 
 public interface Dialect extends SqlTypeStrategy {
 
@@ -291,24 +291,21 @@ public interface Dialect extends SqlTypeStrategy {
         throw new UnsupportedOperationException(
                 "The insert-returning statement is not supported by \"" +
                         getClass().getName() +
-                        "\""
-        );
+                        "\"");
     }
 
     default void updateByValues(UpdateByValuesContext ctx) {
         throw new UnsupportedOperationException(
                 "The update-by-values statement is not supported by \"" +
                         getClass().getName() +
-                        "\""
-        );
+                        "\"");
     }
 
     default void updateReturning(UpdateReturningContext ctx) {
         throw new UnsupportedOperationException(
                 "The update-returning statement is not supported by \"" +
                         getClass().getName() +
-                        "\""
-        );
+                        "\"");
     }
 
     void upsert(UpsertContext ctx);
@@ -344,7 +341,9 @@ public interface Dialect extends SqlTypeStrategy {
 
     interface InsertReturningContext {
 
-        default boolean isIdOverridden() { return false; }
+        default boolean isIdOverridden() {
+            return false;
+        }
 
         InsertReturningContext sql(String sql);
 
@@ -399,7 +398,9 @@ public interface Dialect extends SqlTypeStrategy {
 
     interface UpsertContext {
 
-        default boolean isIdOverridden() { return false; }
+        default boolean isIdOverridden() {
+            return false;
+        }
 
         boolean hasUpdatedColumns();
 
@@ -453,12 +454,12 @@ public interface Dialect extends SqlTypeStrategy {
                 String targetPrefix,
                 String targetSuffix,
                 String sourcePrefix,
-                String sourceSuffix
-        );
+                String sourceSuffix);
 
         UpsertContext appendFakeUpdateAssignment(String targetPrefix, String targetSuffix);
 
-        UpsertContext appendConditionalUpdatingAssignments(String sourcePrefix, String sourceSuffix, String valuePrefix, String valueSuffix);
+        UpsertContext appendConditionalUpdatingAssignments(String sourcePrefix, String sourceSuffix, String valuePrefix,
+                String valueSuffix);
 
         UpsertContext appendUpdateCondition(String targetPrefix, String targetSuffix, String sourcePrefix, String sourceSuffix);
 
@@ -468,8 +469,7 @@ public interface Dialect extends SqlTypeStrategy {
             throw new UnsupportedOperationException(
                     "The upsert-returning statement is not supported by \"" +
                             getClass().getName() +
-                            "\""
-            );
+                            "\"");
         }
 
         UpsertContext appendId();
@@ -480,8 +480,7 @@ public interface Dialect extends SqlTypeStrategy {
             int currentPrecedence,
             Ast expression,
             Ast length,
-            Ast padString
-    ) {
+            Ast padString) {
         builder.sql("lpad(")
                 .ast(expression, currentPrecedence)
                 .sql(", ")
@@ -496,8 +495,7 @@ public interface Dialect extends SqlTypeStrategy {
             int currentPrecedence,
             Ast expression,
             Ast length,
-            Ast padString
-    ) {
+            Ast padString) {
         builder.sql("rpad(")
                 .ast(expression, currentPrecedence)
                 .sql(", ")
@@ -512,14 +510,12 @@ public interface Dialect extends SqlTypeStrategy {
             int currentPrecedence,
             Ast subStrAst,
             Ast expressionAst,
-            @Nullable Ast startAst
-    ) {
+            @Nullable Ast startAst) {
         if (startAst != null) {
             throw new IllegalArgumentException(
                     "The dialect \"" +
                             getClass().getName() +
-                            "\" does not support the third `start` parameter of `position`"
-            );
+                            "\" does not support the third `start` parameter of `position`");
         }
         builder.sql("position(")
                 .ast(expressionAst, currentPrecedence)
@@ -532,8 +528,7 @@ public interface Dialect extends SqlTypeStrategy {
             AbstractSqlBuilder<?> builder,
             int currentPrecedence,
             Ast expressionAst,
-            Ast lengthAst
-    ) {
+            Ast lengthAst) {
         builder.sql("left(")
                 .ast(expressionAst, currentPrecedence)
                 .sql(", ")
@@ -545,8 +540,7 @@ public interface Dialect extends SqlTypeStrategy {
             AbstractSqlBuilder<?> builder,
             int currentPrecedence,
             Ast expressionAst,
-            Ast lengthAst
-    ) {
+            Ast lengthAst) {
         builder.sql("right(")
                 .ast(expressionAst, currentPrecedence)
                 .sql(", ")
@@ -559,8 +553,7 @@ public interface Dialect extends SqlTypeStrategy {
             int currentPrecedence,
             Ast expressionAst,
             Ast startAst,
-            @Nullable Ast lengthAst
-    ) {
+            @Nullable Ast lengthAst) {
         builder.sql("substring(")
                 .ast(expressionAst, currentPrecedence)
                 .sql(", ")
@@ -577,8 +570,7 @@ public interface Dialect extends SqlTypeStrategy {
             int currentPrecedence,
             Ast expressionAst,
             Ast valueAst,
-            SqlTimeUnit timeUnit
-    ) {
+            SqlTimeUnit timeUnit) {
         builder.sql("dateadd(");
         switch (timeUnit) {
             case NANOSECONDS:
@@ -616,8 +608,7 @@ public interface Dialect extends SqlTypeStrategy {
                                 timeUnit +
                                 "\" is not supported by \"" +
                                 this.getClass().getName() +
-                                "\""
-                );
+                                "\"");
         }
 
         builder.ast(valueAst, 0);
@@ -648,8 +639,7 @@ public interface Dialect extends SqlTypeStrategy {
             int currentPrecedence,
             Ast expressionAst,
             Ast otherAst,
-            SqlTimeUnit timeUnit
-    ) {
+            SqlTimeUnit timeUnit) {
         builder
                 .sql("(")
                 .ast(expressionAst, ExpressionPrecedences.PLUS)

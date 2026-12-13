@@ -8,9 +8,7 @@ import org.babyfish.jimmer.Slice
 import org.babyfish.jimmer.sql.ast.query.LockMode
 import org.babyfish.jimmer.sql.ast.query.LockWait
 
-open class ReactiveKTypedRootQuery<R> internal constructor(
-    private val query: ReactiveTypedRootQuery<R>
-) {
+open class ReactiveKTypedRootQuery<R> internal constructor(private val query: ReactiveTypedRootQuery<R>) {
 
     suspend fun execute(): List<R> = query.execute().await()
 
@@ -29,27 +27,20 @@ open class ReactiveKTypedRootQuery<R> internal constructor(
         ReactiveKTypedRootQuery(query.unionAll(other.query))
 }
 
-class ReactiveKConfigurableRootQuery<R> internal constructor(
-    private val query: ReactiveConfigurableRootQuery<R>
-) : ReactiveKTypedRootQuery<R>(query) {
+class ReactiveKConfigurableRootQuery<R> internal constructor(private val query: ReactiveConfigurableRootQuery<R>) :
+    ReactiveKTypedRootQuery<R>(query) {
 
-    fun distinct() =
-        ReactiveKConfigurableRootQuery(query.distinct())
+    fun distinct() = ReactiveKConfigurableRootQuery(query.distinct())
 
-    fun limit(limit: Int) =
-        ReactiveKConfigurableRootQuery(query.limit(limit))
+    fun limit(limit: Int) = ReactiveKConfigurableRootQuery(query.limit(limit))
 
-    fun limit(limit: Int, offset: Long) =
-        ReactiveKConfigurableRootQuery(query.limit(limit, offset))
+    fun limit(limit: Int, offset: Long) = ReactiveKConfigurableRootQuery(query.limit(limit, offset))
 
-    fun offset(offset: Long) =
-        ReactiveKConfigurableRootQuery(query.offset(offset))
+    fun offset(offset: Long) = ReactiveKConfigurableRootQuery(query.offset(offset))
 
-    fun forUpdate(forUpdate: Boolean = true) =
-        ReactiveKConfigurableRootQuery(query.forUpdate(forUpdate))
+    fun forUpdate(forUpdate: Boolean = true) = ReactiveKConfigurableRootQuery(query.forUpdate(forUpdate))
 
-    fun forUpdate(lockMode: LockMode, lockWait: LockWait) =
-        ReactiveKConfigurableRootQuery(query.forUpdate(lockMode, lockWait))
+    fun forUpdate(lockMode: LockMode, lockWait: LockWait) = ReactiveKConfigurableRootQuery(query.forUpdate(lockMode, lockWait))
 
     fun setReverseSortOptimizationEnabled(enabled: Boolean) =
         ReactiveKConfigurableRootQuery(query.setReverseSortOptimizationEnabled(enabled))
@@ -58,9 +49,7 @@ class ReactiveKConfigurableRootQuery<R> internal constructor(
 
     suspend fun fetchUnlimitedCount(): Long = query.fetchUnlimitedCount().await()
 
-    suspend fun fetchPage(pageIndex: Int, pageSize: Int): Page<R> =
-        query.fetchPage(pageIndex, pageSize).await()
+    suspend fun fetchPage(pageIndex: Int, pageSize: Int): Page<R> = query.fetchPage(pageIndex, pageSize).await()
 
-    suspend fun fetchSlice(limit: Int, offset: Int): Slice<R> =
-        query.fetchSlice(limit, offset).await()
+    suspend fun fetchSlice(limit: Int, offset: Int): Slice<R> = query.fetchSlice(limit, offset).await()
 }

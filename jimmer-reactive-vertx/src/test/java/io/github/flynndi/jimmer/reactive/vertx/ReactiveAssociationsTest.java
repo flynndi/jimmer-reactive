@@ -1,13 +1,7 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.runtime.ParameterMarkers;
-import org.babyfish.jimmer.sql.association.meta.AssociationType;
-import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
-import org.babyfish.jimmer.sql.model.*;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,8 +10,15 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.association.meta.AssociationType;
+import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.model.*;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.runtime.ParameterMarkers;
 
 class ReactiveAssociationsTest implements ReactiveConnection {
 
@@ -42,8 +43,8 @@ class ReactiveAssociationsTest implements ReactiveConnection {
                         assertTrue(pending == null || pending.isDone());
                         released++;
                         return completedFuture(null);
-                    }
-            )).build();
+                    }))
+            .build();
 
     @Test
     void validatesTheWholeInputBeforeBorrowingAConnection() {
@@ -83,8 +84,7 @@ class ReactiveAssociationsTest implements ReactiveConnection {
     @Test
     void evenAnEmptyCommandCannotOutliveTheBoundConnection() {
         var escaped = client.withConnection(this, bound -> completedFuture(
-                bound.getAssociations(BookProps.AUTHORS).deleteAllCommand(List.of())
-        )).toCompletableFuture().resultNow();
+                bound.getAssociations(BookProps.AUTHORS).deleteAllCommand(List.of()))).toCompletableFuture().resultNow();
         assertInstanceOf(IllegalStateException.class, escaped.execute().toCompletableFuture().exceptionNow());
         assertTrue(sql.isEmpty());
         assertEquals(0, acquired);

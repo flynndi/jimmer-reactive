@@ -1,6 +1,10 @@
 // Jimmer Reactive: Document scalar metadata without the JDBC client builder.
 package org.babyfish.jimmer.sql.runtime;
 
+import java.lang.reflect.Type;
+import java.util.*;
+import java.util.function.Consumer;
+
 import org.babyfish.jimmer.impl.util.ClassCache;
 import org.babyfish.jimmer.lang.Generics;
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -9,10 +13,6 @@ import org.babyfish.jimmer.sql.Entity;
 import org.babyfish.jimmer.sql.MappedSuperclass;
 import org.babyfish.jimmer.sql.ast.impl.TupleImplementor;
 import org.jetbrains.annotations.NotNull;
-
-import java.lang.reflect.Type;
-import java.util.*;
-import java.util.function.Consumer;
 
 public interface ScalarProvider<T, S> {
 
@@ -34,8 +34,8 @@ public interface ScalarProvider<T, S> {
     /**
      * User can override this method, it can return null, empty or handled property.
      * <ul>
-     *     <li>Null or empty: Global scalar provider, can be applied to any properties</li>
-     *     <li>Otherwise: Property-specific scalar provider</li>
+     * <li>Null or empty: Global scalar provider, can be applied to any properties</li>
+     * <li>Otherwise: Property-specific scalar provider</li>
      * </ul>
      *
      * @return Null or handled property.
@@ -53,17 +53,14 @@ public interface ScalarProvider<T, S> {
     }
 
     static <E extends Enum<E>> ScalarProvider<E, String> enumProviderByString(
-            Class<E> enumType
-    ) {
+            Class<E> enumType) {
         return enumProviderByString(enumType, null);
     }
 
     static <E extends Enum<E>> ScalarProvider<E, String> enumProviderByString(
             Class<E> enumType,
-            Consumer<EnumProviderBuilder<E, String>> block
-    ) {
-        EnumProviderBuilder<E, String> builder =
-                EnumProviderBuilder.of(enumType, String.class, Enum::name);
+            Consumer<EnumProviderBuilder<E, String>> block) {
+        EnumProviderBuilder<E, String> builder = EnumProviderBuilder.of(enumType, String.class, Enum::name);
         if (block != null) {
             block.accept(builder);
         }
@@ -71,17 +68,14 @@ public interface ScalarProvider<T, S> {
     }
 
     static <E extends Enum<E>> ScalarProvider<E, Integer> enumProviderByInt(
-            Class<E> enumType
-    ) {
+            Class<E> enumType) {
         return enumProviderByInt(enumType, null);
     }
 
     static <E extends Enum<E>> ScalarProvider<E, Integer> enumProviderByInt(
             Class<E> enumType,
-            Consumer<EnumProviderBuilder<E, Integer>> block
-    ) {
-        EnumProviderBuilder<E, Integer> builder =
-                EnumProviderBuilder.of(enumType, Integer.class, Enum::ordinal);
+            Consumer<EnumProviderBuilder<E, Integer>> block) {
+        EnumProviderBuilder<E, Integer> builder = EnumProviderBuilder.of(enumType, Integer.class, Enum::ordinal);
         if (block != null) {
             block.accept(builder);
         }
@@ -120,8 +114,7 @@ public interface ScalarProvider<T, S> {
                                 scalarProviderType.getName() +
                                 "\" + does not implement \"" +
                                 ScalarProvider.class.getName() +
-                                "\""
-                );
+                                "\"");
             }
             Type[] argTypes = Generics.getTypeArguments(scalarProviderType, ScalarProvider.class);
             if (argTypes.length == 0) {
@@ -130,8 +123,7 @@ public interface ScalarProvider<T, S> {
                                 scalarProviderType.getName() +
                                 "\", it does not specify generic arguments for \"" +
                                 ScalarProvider.class.getName() +
-                                "\""
-                );
+                                "\"");
             }
             Type scalarType = argTypes[0];
             Class<?> sqlType = (Class<?>) argTypes[1];
@@ -154,22 +146,19 @@ public interface ScalarProvider<T, S> {
                 throw new IllegalArgumentException(
                         "Illegal scalar type \"" +
                                 scalarClass.getName() +
-                                "\", it cannot be void"
-                );
+                                "\", it cannot be void");
             }
             if (scalarType == Object.class) {
                 throw new IllegalArgumentException(
                         "Illegal scalar type \"" +
                                 scalarClass.getName() +
-                                "\", scalar provider does not support object type which means any"
-                );
+                                "\", scalar provider does not support object type which means any");
             }
             if (TupleImplementor.class.isAssignableFrom(scalarClass)) {
                 throw new IllegalArgumentException(
                         "Illegal scalar type \"" +
                                 scalarClass.getName() +
-                                "\", scalar provider does not support tuple type"
-                );
+                                "\", scalar provider does not support tuple type");
             }
             Class<?> annotationType = getOrmAnnotationType(scalarClass);
             if (annotationType != null) {
@@ -178,8 +167,7 @@ public interface ScalarProvider<T, S> {
                                 scalarClass.getName() +
                                 "\", scalar provider does not support scalar type which is decorated by \"@" +
                                 annotationType.getName() +
-                                "\""
-                );
+                                "\"");
             }
         }
 

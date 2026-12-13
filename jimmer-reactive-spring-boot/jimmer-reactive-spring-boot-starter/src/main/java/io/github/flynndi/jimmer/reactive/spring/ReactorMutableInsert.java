@@ -1,9 +1,10 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveMutableInsert;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
+
+import io.github.flynndi.jimmer.reactive.ReactiveMutableInsert;
 import reactor.core.publisher.Mono;
 
 public final class ReactorMutableInsert<S extends TableLike<?>>

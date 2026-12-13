@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.fetcher.impl;
 
+import java.util.List;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.sql.ast.Expression;
@@ -18,8 +20,6 @@ import org.babyfish.jimmer.sql.fetcher.FieldFilter;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
-import java.util.List;
-
 /** Prepares independent association batches without opening a JDBC connection. */
 public final class AssociationQueries {
 
@@ -31,8 +31,9 @@ public final class AssociationQueries {
     private AssociationQueries(ReactiveJSqlClientImplementor client, Field field) {
         this.client = client;
         this.field = field;
-        var order = field.getFilter() != null && !field.getProp().getTargetType().isKotlinClass() ?
-                new AssociationQueryOrder(field) : null;
+        var order = field.getFilter() != null && !field.getProp().getTargetType().isKotlinClass()
+                ? new AssociationQueryOrder(field)
+                : null;
         orderedTable = order != null ? order.getTable() : null;
         orders = order != null ? order.orders() : List.of();
     }
@@ -56,8 +57,8 @@ public final class AssociationQueries {
         var prop = field.getProp();
         var query = createBatchQuery(ids);
         Table<Object> target = query.getTable();
-        Expression<Object> key = byTargetId ?
-                target.get(prop.getTargetType().getIdProp().getName()) : target.inverseGetAssociatedId(prop);
+        Expression<Object> key = byTargetId ? target.get(prop.getTargetType().getIdProp().getName())
+                : target.inverseGetAssociatedId(prop);
         query.where(!byTargetId && ids.size() == 1 ? key.eq(ids.getFirst()) : key.in(ids));
         query.setOrderByPriority(MutableRootQueryImpl.ORDER_BY_PRIORITY_GLOBAL_FILTER);
         // Apply target filters to the bound root, including when field ordering uses a TableProxy.
@@ -65,19 +66,20 @@ public final class AssociationQueries {
         applyDefaultOrder(query, target, prop);
         // An implicit collection behind @IdView has no child Fetcher. Use Jimmer's ID-only default.
         Fetcher<?> child = field.getChildFetcher(true);
-        if (child == null) child = new FetcherImpl<>(prop.getTargetType().getJavaClass());
+        if (child == null)
+            child = new FetcherImpl<>(prop.getTargetType().getJavaClass());
         var selection = new FetcherSelectionImpl<>(target, FetchPath.of(null, prop), (Fetcher<Object>) child);
         // With one source the grouping key is known without selecting another column.
-        return !byTargetId && ids.size() > 1 ?
-                QueryPlan.prepare(query.select(key, selection)) :
-                QueryPlan.prepare(query.select(selection));
+        return !byTargetId && ids.size() > 1 ? QueryPlan.prepare(query.select(key, selection))
+                : QueryPlan.prepare(query.select(selection));
     }
 
     @SuppressWarnings("unchecked")
     MutableRootQueryImpl<Table<Object>> createBatchQuery(List<Object> ids) {
-        MutableRootQueryImpl<Table<Object>> query = orderedTable != null ?
-                new MutableRootQueryImpl<>(client, orderedTable, ExecutionPurpose.LOAD, FilterLevel.IGNORE_ALL) :
-                new MutableRootQueryImpl<>(client, field.getProp().getTargetType(), ExecutionPurpose.LOAD, FilterLevel.IGNORE_ALL);
+        MutableRootQueryImpl<Table<Object>> query = orderedTable != null
+                ? new MutableRootQueryImpl<>(client, orderedTable, ExecutionPurpose.LOAD, FilterLevel.IGNORE_ALL)
+                : new MutableRootQueryImpl<>(client, field.getProp().getTargetType(), ExecutionPurpose.LOAD,
+                        FilterLevel.IGNORE_ALL);
         query.setOrderByPriority(MutableRootQueryImpl.ORDER_BY_PRIORITY_PROP_FILTER);
         if (orderedTable != null) {
             query.orderBy(orders);

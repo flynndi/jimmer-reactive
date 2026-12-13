@@ -1,10 +1,14 @@
 package io.github.flynndi.jimmer.reactive.quarkus;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
-import io.smallrye.mutiny.Uni;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.association.meta.AssociationType;
@@ -31,14 +35,11 @@ import org.babyfish.jimmer.sql.filter.FilterConfig;
 import org.babyfish.jimmer.sql.filter.Filters;
 import org.jspecify.annotations.Nullable;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.function.Consumer;
-import java.util.function.Function;
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
+import io.smallrye.mutiny.Uni;
 
 /** Each subscription starts a new operation on the underlying data source's client. */
 public final class MutinyJSqlClient {
@@ -53,8 +54,8 @@ public final class MutinyJSqlClient {
         return new MutinyMutableRootQuery<>(client.createQuery(table));
     }
 
-    public <SE, ST extends Table<SE>, TE, TT extends Table<TE>>
-    MutinyMutableRootQuery<AssociationTable<SE, ST, TE, TT>> createQuery(AssociationTable<SE, ST, TE, TT> table) {
+    public <SE, ST extends Table<SE>, TE, TT extends Table<TE>> MutinyMutableRootQuery<AssociationTable<SE, ST, TE, TT>> createQuery(
+            AssociationTable<SE, ST, TE, TT> table) {
         return new MutinyMutableRootQuery<>(client.createQuery(table));
     }
 
@@ -81,16 +82,14 @@ public final class MutinyJSqlClient {
     public <T extends TableProxy<?>, R extends TableLike<?>> MutableRecursiveBaseQuery<R> createBaseQuery(
             T table,
             RecursiveRef<R> recursiveRef,
-            WeakJoin<T, R> weakJoinLambda
-    ) {
+            WeakJoin<T, R> weakJoinLambda) {
         return client.createBaseQuery(table, recursiveRef, weakJoinLambda);
     }
 
     public <T extends TableProxy<?>, R extends TableLike<?>> MutableRecursiveBaseQuery<R> createBaseQuery(
             T table,
             RecursiveRef<R> recursiveRef,
-            Class<? extends WeakJoin<T, R>> weakJoinType
-    ) {
+            Class<? extends WeakJoin<T, R>> weakJoinType) {
         return client.createBaseQuery(table, recursiveRef, weakJoinType);
     }
 
@@ -247,7 +246,7 @@ public final class MutinyJSqlClient {
             var cancellation = new CompletableFuture<Void>();
             return Uni.createFrom().completionStage(() -> client.withConnection(connection, bound -> {
                 if (cancellation.isDone()) {
-                    return CompletableFuture.<R>failedFuture(new CancellationException());
+                    return CompletableFuture.<R> failedFuture(new CancellationException());
                 }
                 var result = work.apply(new MutinyJSqlClient(bound)).subscribeAsCompletionStage(context);
                 // The core isolates in-flight driver work. Also cancel the user's Uni if it is waiting elsewhere.

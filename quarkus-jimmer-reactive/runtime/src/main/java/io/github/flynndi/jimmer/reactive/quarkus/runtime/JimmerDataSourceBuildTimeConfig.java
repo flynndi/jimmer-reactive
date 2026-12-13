@@ -1,9 +1,10 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime;
 
-import io.quarkus.runtime.annotations.ConfigGroup;
+import java.util.Optional;
+
 import org.babyfish.jimmer.sql.event.TriggerType;
 
-import java.util.Optional;
+import io.quarkus.runtime.annotations.ConfigGroup;
 
 @ConfigGroup
 public interface JimmerDataSourceBuildTimeConfig {

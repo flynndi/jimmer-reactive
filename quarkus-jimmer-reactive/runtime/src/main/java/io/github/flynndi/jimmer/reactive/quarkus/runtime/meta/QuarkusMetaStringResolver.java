@@ -1,11 +1,12 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime.meta;
 
-import io.quarkus.runtime.configuration.ConfigurationException;
-import io.smallrye.common.expression.Expression;
+import java.util.Set;
+
 import org.babyfish.jimmer.sql.meta.MetaStringResolver;
 import org.eclipse.microprofile.config.ConfigProvider;
 
-import java.util.Set;
+import io.quarkus.runtime.configuration.ConfigurationException;
+import io.smallrye.common.expression.Expression;
 
 /** Resolves configuration expressions and the legacy {key} shorthand in Jimmer annotations. */
 public enum QuarkusMetaStringResolver implements MetaStringResolver {

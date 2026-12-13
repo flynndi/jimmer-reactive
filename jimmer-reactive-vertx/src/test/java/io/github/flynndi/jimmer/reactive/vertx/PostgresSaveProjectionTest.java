@@ -1,22 +1,23 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPSERT;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletionStage;
+
+import org.babyfish.jimmer.ImmutableObjects;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreDraft;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreFetcher;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreProps;
-import org.babyfish.jimmer.ImmutableObjects;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CompletionStage;
-
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPSERT;
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresSaveProjectionTest extends PostgresSaveSupport {
 
@@ -98,8 +99,7 @@ class PostgresSaveProjectionTest extends PostgresSaveSupport {
         assertEquals("omitted", refreshed.website());
         assertEquals(List.of(
                 "update STORE set NAME = $1 where ID = $2 returning ID, WEBSITE",
-                "update STORE set NAME = $1 where ID = $2 returning ID, NAME, WEBSITE"
-        ), statements);
+                "update STORE set NAME = $1 where ID = $2 returning ID, NAME, WEBSITE"), statements);
     }
 
     @Test

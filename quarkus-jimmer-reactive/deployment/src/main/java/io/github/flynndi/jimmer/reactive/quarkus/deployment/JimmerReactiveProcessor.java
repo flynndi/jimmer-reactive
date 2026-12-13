@@ -1,62 +1,14 @@
 package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
-import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
-import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
-import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
-import io.github.flynndi.jimmer.reactive.kt.ReactiveKSqlClient;
-import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
-import io.github.flynndi.jimmer.reactive.quarkus.MutinyKCustomizer;
-import io.github.flynndi.jimmer.reactive.quarkus.MutinyKInitializer;
-import io.github.flynndi.jimmer.reactive.quarkus.MutinyKSqlClient;
-import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerConfigValidator;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveBuildTimeConfig.Language;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveBuildTimeConfig;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveConfig;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveResource;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.MutinyJSqlClientCreator;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.MutinyKSqlClientCreator;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveKSqlClientCreator;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveSqlClientCreator;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.cache.ReactiveCacheFlusherCreator;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.cache.ReactiveCacheFlusherImpl;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.cache.TransactionCacheLifecycle;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerExecutionBeans;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerLanguageBeans;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.SqlClientBeans;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
-import io.quarkus.arc.ActiveResult;
-import io.quarkus.arc.InjectableInstance;
-import io.quarkus.arc.deployment.AdditionalBeanBuildItem;
-import io.quarkus.arc.deployment.SyntheticBeanBuildItem;
-import io.quarkus.arc.deployment.UnremovableBeanBuildItem;
-import io.quarkus.arc.deployment.ValidationPhaseBuildItem.ValidationErrorBuildItem;
-import io.quarkus.arc.deployment.ValidationPhaseBuildItem;
-import io.quarkus.bootstrap.classloading.QuarkusClassLoader;
-import io.quarkus.datasource.common.runtime.DatabaseKind;
-import io.quarkus.deployment.annotations.BuildProducer;
-import io.quarkus.deployment.annotations.BuildStep;
-import io.quarkus.deployment.builditem.FeatureBuildItem;
-import io.quarkus.gizmo2.Const;
-import io.quarkus.gizmo2.desc.ConstructorDesc;
-import io.quarkus.gizmo2.desc.MethodDesc;
-import io.quarkus.reactive.datasource.deployment.ReactiveDataSourceBuildUtil;
-import io.quarkus.reactive.datasource.spi.ReactiveDataSourceBuildItem;
-import io.quarkus.reactive.transaction.runtime.ReactiveResource;
-import io.quarkus.runtime.configuration.ConfigurationException;
-import io.vertx.core.Vertx;
-import io.vertx.sqlclient.Pool;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+
 import jakarta.enterprise.inject.AmbiguousResolutionException;
 import jakarta.enterprise.inject.Default;
 import jakarta.enterprise.inject.spi.DeploymentException;
 import jakarta.inject.Singleton;
+
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.sql.DraftInterceptor;
 import org.babyfish.jimmer.sql.DraftPreProcessor;
@@ -78,9 +30,59 @@ import org.jboss.jandex.DotName;
 import org.jboss.jandex.ParameterizedType;
 import org.jboss.jandex.Type;
 
-import java.util.List;
-import java.util.Set;
-import java.util.function.Consumer;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
+import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
+import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.kt.ReactiveKSqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyKCustomizer;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyKInitializer;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyKSqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerConfigValidator;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveBuildTimeConfig;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveBuildTimeConfig.Language;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveConfig;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveResource;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.MutinyJSqlClientCreator;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.MutinyKSqlClientCreator;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveKSqlClientCreator;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveSqlClientCreator;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.cache.ReactiveCacheFlusherCreator;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.cache.ReactiveCacheFlusherImpl;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.cache.TransactionCacheLifecycle;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerExecutionBeans;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerLanguageBeans;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.SqlClientBeans;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
+import io.quarkus.arc.ActiveResult;
+import io.quarkus.arc.InjectableInstance;
+import io.quarkus.arc.deployment.AdditionalBeanBuildItem;
+import io.quarkus.arc.deployment.SyntheticBeanBuildItem;
+import io.quarkus.arc.deployment.UnremovableBeanBuildItem;
+import io.quarkus.arc.deployment.ValidationPhaseBuildItem;
+import io.quarkus.arc.deployment.ValidationPhaseBuildItem.ValidationErrorBuildItem;
+import io.quarkus.bootstrap.classloading.QuarkusClassLoader;
+import io.quarkus.datasource.common.runtime.DatabaseKind;
+import io.quarkus.deployment.annotations.BuildProducer;
+import io.quarkus.deployment.annotations.BuildStep;
+import io.quarkus.deployment.builditem.FeatureBuildItem;
+import io.quarkus.gizmo2.Const;
+import io.quarkus.gizmo2.desc.ConstructorDesc;
+import io.quarkus.gizmo2.desc.MethodDesc;
+import io.quarkus.reactive.datasource.deployment.ReactiveDataSourceBuildUtil;
+import io.quarkus.reactive.datasource.spi.ReactiveDataSourceBuildItem;
+import io.quarkus.reactive.transaction.runtime.ReactiveResource;
+import io.quarkus.runtime.configuration.ConfigurationException;
+import io.vertx.core.Vertx;
+import io.vertx.sqlclient.Pool;
 
 class JimmerReactiveProcessor {
     private static final String KOTLIN_ADAPTER = "io.github.flynndi.jimmer.reactive.kt.ReactiveKSqlClient";
@@ -98,8 +100,7 @@ class JimmerReactiveProcessor {
             return new ValidationErrorBuildItem(new ConfigurationException(
                     "quarkus.jimmer-reactive.language=kotlin requires io.github.flynndi:jimmer-reactive-sql-kotlin. " +
                             "Add it to your application using the same version as the extension.",
-                    Set.of("quarkus.jimmer-reactive.language")
-            ));
+                    Set.of("quarkus.jimmer-reactive.language")));
         }
         return null;
     }
@@ -110,8 +111,8 @@ class JimmerReactiveProcessor {
 
     @BuildStep
     void registerClients(JimmerReactiveBuildTimeConfig config, List<ReactiveDataSourceBuildItem> dataSources,
-                         BuildProducer<SyntheticBeanBuildItem> beans, BuildProducer<AdditionalBeanBuildItem> additional,
-                         BuildProducer<UnremovableBeanBuildItem> retained) {
+            BuildProducer<SyntheticBeanBuildItem> beans, BuildProducer<AdditionalBeanBuildItem> additional,
+            BuildProducer<UnremovableBeanBuildItem> retained) {
         if (!config.enabled()) {
             return;
         }
@@ -142,8 +143,11 @@ class JimmerReactiveProcessor {
                     .addInjectionPoint(ClassType.create(Vertx.class))
                     .addInjectionPoint(ClassType.create(JimmerReactiveConfig.class))
                     .addInjectionPoint(pool, qualifier)
-                    .addInjectionPoint(ParameterizedType.create(InjectableInstance.class, ClassType.create(ReactiveCacheInvalidator.class)), qualifier)
-                    .addInjectionPoint(ParameterizedType.create(InjectableInstance.class, ClassType.create(ReactiveJSqlClient.class)), qualifier)
+                    .addInjectionPoint(ParameterizedType.create(InjectableInstance.class,
+                            ClassType.create(ReactiveCacheInvalidator.class)), qualifier)
+                    .addInjectionPoint(
+                            ParameterizedType.create(InjectableInstance.class, ClassType.create(ReactiveJSqlClient.class)),
+                            qualifier)
                     .creator(ReactiveCacheFlusherCreator.class)
                     .done());
             beans.produce(clientBean(ReactiveJSqlClient.class, name)
@@ -175,7 +179,7 @@ class JimmerReactiveProcessor {
     }
 
     private static void registerStrategies(boolean kotlin, BuildProducer<AdditionalBeanBuildItem> additional,
-                                           BuildProducer<UnremovableBeanBuildItem> retained) {
+            BuildProducer<UnremovableBeanBuildItem> retained) {
         // Keep unavailable Kotlin and Jackson APIs out of the native image's reachable code.
         var adapters = AdditionalBeanBuildItem.builder().setDefaultScope(DotName.createSimple(Singleton.class))
                 .addBeanClasses(SqlClientBeans.Dependencies.class, JimmerConfigValidator.class,
@@ -224,12 +228,13 @@ class JimmerReactiveProcessor {
             if (!selected.getProviderType().equals(jimmerType)) {
                 errors.produce(new ValidationErrorBuildItem(new DeploymentException(
                         "The default ReactiveResource resolves to " + selected +
-                        ". JimmerReactiveResource must be selected to clean up the transactional data source.")));
+                                ". JimmerReactiveResource must be selected to clean up the transactional data source.")));
             }
         } catch (AmbiguousResolutionException ex) {
             errors.produce(new ValidationErrorBuildItem(new DeploymentException(
                     "Ambiguous default ReactiveResource beans " + candidates +
-                    ". JimmerReactiveResource must be selected to clean up the transactional data source.", ex)));
+                            ". JimmerReactiveResource must be selected to clean up the transactional data source.",
+                    ex)));
         }
     }
 
@@ -243,8 +248,10 @@ class JimmerReactiveProcessor {
                 .param(ReactiveSqlClientCreator.DATA_SOURCE_NAME, name)
                 .checkActive(generation -> {
                     var body = generation.checkActiveMethod();
-                    body.return_(body.invokeStatic(MethodDesc.of(type == ReactiveCacheFlusherImpl.class ?
-                            ReactiveCacheFlusherCreator.class : ReactiveSqlClientCreator.class, "checkActive",
+                    body.return_(body.invokeStatic(MethodDesc.of(
+                            type == ReactiveCacheFlusherImpl.class ? ReactiveCacheFlusherCreator.class
+                                    : ReactiveSqlClientCreator.class,
+                            "checkActive",
                             ActiveResult.class, String.class), Const.of(name)));
                 });
     }

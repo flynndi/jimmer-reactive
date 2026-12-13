@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.impl.table.StatementContext;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Internal bridge that lets mutation statements reuse the normal base-query analysis.
@@ -18,8 +18,7 @@ public final class MutationQueryAnalyzer {
     public static void apply(
             SqlBuilder builder,
             TypedQueryImplementor mutation,
-            TypedBaseQueryImplementor<?> source
-    ) {
+            TypedBaseQueryImplementor<?> source) {
         AstContext astContext = builder.getAstContext();
         QueryAnalyzer analyzer = new QueryAnalyzer(astContext, mutation);
         List<ConfigurableBaseQueryImpl<?>> queries = new ArrayList<>();
@@ -36,8 +35,7 @@ public final class MutationQueryAnalyzer {
         source.applyGlobalFilters(
                 astContext,
                 sourceContext != null ? sourceContext.getFilterLevel() : FilterLevel.DEFAULT,
-                analyzer.analyzeJoinRequirements()
-        );
+                analyzer.analyzeJoinRequirements());
         builder.setQueryAnalysis(analyzer.analyze());
     }
 }

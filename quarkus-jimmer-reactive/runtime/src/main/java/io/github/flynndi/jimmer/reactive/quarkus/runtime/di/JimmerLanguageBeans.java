@@ -1,16 +1,18 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime.di;
 
+import java.util.Objects;
+
+import jakarta.enterprise.util.TypeLiteral;
+
+import org.babyfish.jimmer.sql.di.AopProxyProvider;
+import org.babyfish.jimmer.sql.filter.Filter;
+import org.babyfish.jimmer.sql.kt.filter.KFilter;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.kt.runtime.KotlinFilters;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyKCustomizer;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
-import jakarta.enterprise.util.TypeLiteral;
-import org.babyfish.jimmer.sql.di.AopProxyProvider;
-import org.babyfish.jimmer.sql.filter.Filter;
-import org.babyfish.jimmer.sql.kt.filter.KFilter;
-
-import java.util.Objects;
 
 /** The deployment processor registers only the selected language. */
 public abstract class JimmerLanguageBeans {
@@ -24,7 +26,8 @@ public abstract class JimmerLanguageBeans {
     abstract void addExtensions(SqlClientBeans beans, ReactiveJSqlClient.Builder builder, AopProxyProvider aop);
 
     public static final class JavaExtensions extends JimmerLanguageBeans {
-        private static final TypeLiteral<Filter<?>> FILTER = new TypeLiteral<>() {};
+        private static final TypeLiteral<Filter<?>> FILTER = new TypeLiteral<>() {
+        };
 
         @Override
         void addExtensions(SqlClientBeans beans, ReactiveJSqlClient.Builder builder, AopProxyProvider aop) {
@@ -35,7 +38,8 @@ public abstract class JimmerLanguageBeans {
     }
 
     public static final class KotlinExtensions extends JimmerLanguageBeans {
-        private static final TypeLiteral<KFilter<?>> FILTER = new TypeLiteral<>() {};
+        private static final TypeLiteral<KFilter<?>> FILTER = new TypeLiteral<>() {
+        };
 
         @Override
         void addExtensions(SqlClientBeans beans, ReactiveJSqlClient.Builder builder, AopProxyProvider aop) {

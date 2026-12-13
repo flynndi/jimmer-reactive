@@ -1,13 +1,12 @@
 package io.github.flynndi.jimmer.reactive.spring.transaction;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
-import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
-import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
-import io.r2dbc.spi.Connection;
-import io.r2dbc.spi.ConnectionFactory;
-import io.r2dbc.spi.Wrapped;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.Ordered;
 import org.springframework.r2dbc.connection.ConnectionHolder;
@@ -18,15 +17,17 @@ import org.springframework.transaction.reactive.TransactionContext;
 import org.springframework.transaction.reactive.TransactionContextManager;
 import org.springframework.transaction.reactive.TransactionSynchronization;
 import org.springframework.transaction.reactive.TransactionSynchronizationManager;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
+import io.r2dbc.spi.Connection;
+import io.r2dbc.spi.ConnectionFactory;
+import io.r2dbc.spi.Wrapped;
 import reactor.core.publisher.Mono;
 import reactor.util.context.ContextView;
-
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.function.BiFunction;
-import java.util.function.BooleanSupplier;
-import java.util.function.Function;
 
 /** One subscriber's connection policy. Spring owns acquisition, release and transaction boundaries. */
 public final class SpringConnectionManager implements ReactiveConnectionManager {
@@ -39,8 +40,7 @@ public final class SpringConnectionManager implements ReactiveConnectionManager 
 
     private SpringConnectionManager(
             DatabaseClient database, TransactionProbe transactions, ContextView context,
-            @Nullable TransactionContext transaction
-    ) {
+            @Nullable TransactionContext transaction) {
         this.database = database;
         this.transactions = transactions;
         this.context = context;
@@ -65,21 +65,19 @@ public final class SpringConnectionManager implements ReactiveConnectionManager 
 
     @Override
     public <R> CompletionStage<R> execute(Function<ReactiveConnection, CompletionStage<R>> work) {
-        Mono<R> operation = database.<R>inConnection(connection -> Mono.fromCompletionStage(() ->
-                work.apply(new R2dbcReactiveConnection(connection, context, participates(connection)))
-        ));
+        Mono<R> operation = database.<R> inConnection(connection -> Mono.fromCompletionStage(
+                () -> work.apply(new R2dbcReactiveConnection(connection, context, participates(connection)))));
         return submit(operation);
     }
 
     @Override
     public <R> CompletionStage<R> executeCancellable(
             @Nullable ReactiveConnection existing,
-            BiFunction<ReactiveConnection, BooleanSupplier, CompletionStage<R>> work
-    ) {
+            BiFunction<ReactiveConnection, BooleanSupplier, CompletionStage<R>> work) {
         if (existing instanceof R2dbcReactiveConnection db) {
             var scoped = db.withContext(context, this::participates);
-            return ReactiveConnectionManager.super.executeCancellable(scoped, (connection, cancelled) ->
-                    submit(Mono.fromCompletionStage(() -> work.apply(connection, cancelled))));
+            return ReactiveConnectionManager.super.executeCancellable(scoped,
+                    (connection, cancelled) -> submit(Mono.fromCompletionStage(() -> work.apply(connection, cancelled))));
         }
         return ReactiveConnectionManager.super.executeCancellable(
                 existing == null ? null : new UnverifiedConnection(existing), work);

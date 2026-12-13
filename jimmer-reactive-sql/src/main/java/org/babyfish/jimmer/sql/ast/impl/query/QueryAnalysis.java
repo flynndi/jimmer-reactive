@@ -1,20 +1,20 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.List;
+import java.util.Set;
+
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ast.impl.AbstractMutableStatementImpl;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
-import org.babyfish.jimmer.sql.ast.impl.base.BaseQueryExports;
 import org.babyfish.jimmer.sql.ast.impl.base.BaseQueryExportSelection;
+import org.babyfish.jimmer.sql.ast.impl.base.BaseQueryExports;
 import org.babyfish.jimmer.sql.ast.impl.base.BaseSelectionAliasRender;
 import org.babyfish.jimmer.sql.ast.impl.base.BaseTableOwner;
 import org.babyfish.jimmer.sql.ast.impl.table.TableAliases;
 import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
 import org.babyfish.jimmer.sql.ast.query.ConfigurableBaseQuery;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-import java.util.Set;
 
 public final class QueryAnalysis {
 
@@ -36,8 +36,7 @@ public final class QueryAnalysis {
             JoinedTypeBranchTableUsages joinedTypeBranchTableUsages,
             TableAliases tableAliases,
             BaseQueryExports baseQueryExports,
-            CteTableDependencies cteTableDependencies
-    ) {
+            CteTableDependencies cteTableDependencies) {
         this.joinRequirements = joinRequirements;
         this.tableUsages = tableUsages;
         this.joinedTypeBranchTableUsages = joinedTypeBranchTableUsages;

@@ -1,16 +1,8 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.cache.*;
-import io.github.flynndi.jimmer.reactive.vertx.VertxPostgresDialect;
-import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
-import io.quarkus.test.junit.QuarkusTest;
-import io.vertx.sqlclient.Pool;
-import jakarta.inject.Inject;
-import org.babyfish.jimmer.meta.ImmutableProp;
-import org.babyfish.jimmer.meta.ImmutableType;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -19,14 +11,25 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.*;
+import jakarta.inject.Inject;
+
+import org.babyfish.jimmer.meta.ImmutableProp;
+import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.cache.*;
+import io.github.flynndi.jimmer.reactive.vertx.VertxPostgresDialect;
+import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
+import io.quarkus.test.junit.QuarkusTest;
+import io.vertx.sqlclient.Pool;
 
 @QuarkusTest
 class PreciseCacheInvalidationTest {
 
-    @Inject Pool pool;
+    @Inject
+    Pool pool;
 
     @Test
     void onlyReplaceTheMarkerOfTheCommandWithCompleteEvents() throws Exception {
@@ -51,23 +54,34 @@ class PreciseCacheInvalidationTest {
                 .setConnectionManager(VertxReactiveConnection.manager(pool))
                 .setTransactionCacheOperator(operator)
                 .setCacheFactory("precise", new ReactiveCacheFactory() {
-                    public ReactiveCache<?, ?> createObjectCache(ImmutableType type) { return new TestCache(); }
-                    public ReactiveCache<?, ?> createAssociatedIdCache(ImmutableProp prop) { return new TestCache(); }
-                    public ReactiveCache<?, ?> createAssociatedIdListCache(ImmutableProp prop) { return new TestCache(); }
+                    public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
+                        return new TestCache();
+                    }
+
+                    public ReactiveCache<?, ?> createAssociatedIdCache(ImmutableProp prop) {
+                        return new TestCache();
+                    }
+
+                    public ReactiveCache<?, ?> createAssociatedIdListCache(ImmutableProp prop) {
+                        return new TestCache();
+                    }
                 })
                 .build();
-        client.getTriggers(true).addAssociationListener(event -> {});
+        client.getTriggers(true).addAssociationListener(event -> {
+        });
         var folder = FilterFolderTable.$;
         var raw = await(pool.getConnection().toCompletionStage());
         try {
             var conn = new VertxReactiveConnection(raw);
             var tx = await(raw.begin().toCompletionStage());
             await(operator.initialize(conn));
-            await(raw.query("""
-                    create temporary table jr_filter_folder(id bigint primary key, name text, parent_id bigint);
-                    insert into jr_filter_folder values (1, 'old', null), (2, 'new', null), (3, 'child', 1);
-                    create temporary table jr_member_follow(member_id bigint, followed_id bigint, primary key(member_id, followed_id))
-                    """).execute().toCompletionStage());
+            await(raw
+                    .query("""
+                            create temporary table jr_filter_folder(id bigint primary key, name text, parent_id bigint);
+                            insert into jr_filter_folder values (1, 'old', null), (2, 'new', null), (3, 'child', 1);
+                            create temporary table jr_member_follow(member_id bigint, followed_id bigint, primary key(member_id, followed_id))
+                            """)
+                    .execute().toCompletionStage());
             await(client.withConnection(conn, sql -> sql.createUpdate(folder)
                     .set(folder.parent().id(), 2L).where(folder.id().eq(3L)).execute()));
             await(client.withConnection(conn, sql -> sql.getAssociations(ReadingMemberProps.FOLLOWING)
@@ -85,13 +99,13 @@ class PreciseCacheInvalidationTest {
                     FilterFolderProps.ID.unwrap(), Set.of(3L),
                     FilterFolderProps.PARENT.unwrap(), Set.of(3L),
                     FilterFolderProps.CHILDREN.unwrap(), Set.of(1L, 2L),
-                    ReadingMemberProps.FOLLOWING.unwrap(), Set.of(8L)
-            ), keys);
+                    ReadingMemberProps.FOLLOWING.unwrap(), Set.of(8L)), keys);
 
             // The owner can still commit after a listener fails. A later command must leave that marker intact.
             var fail = new AtomicBoolean(true);
             client.getTriggers(true).addEntityListener(FilterFolder.class, event -> {
-                if (fail.getAndSet(false)) throw new IllegalStateException("listener");
+                if (fail.getAndSet(false))
+                    throw new IllegalStateException("listener");
             });
             tx = await(raw.begin().toCompletionStage());
             var error = assertThrows(ExecutionException.class, () -> await(client.withConnection(conn,

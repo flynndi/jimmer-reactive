@@ -1,8 +1,10 @@
 package org.babyfish.jimmer.sql.binlog;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.jackson.v2.JsonCodecV2;
@@ -19,10 +21,10 @@ import org.babyfish.jimmer.sql.model.middle.*;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 
 class BinLogTest {
 

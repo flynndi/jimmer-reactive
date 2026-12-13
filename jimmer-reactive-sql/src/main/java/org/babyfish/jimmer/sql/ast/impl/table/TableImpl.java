@@ -1,5 +1,11 @@
 package org.babyfish.jimmer.sql.ast.impl.table;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.View;
 import org.babyfish.jimmer.meta.*;
 import org.babyfish.jimmer.sql.ImmutableProps;
@@ -35,12 +41,6 @@ import org.babyfish.jimmer.sql.meta.SqlTemplate;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Objects;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplementor<?>> implements TableImplementor<E> {
 
@@ -82,8 +82,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
             ImmutableProp joinProp,
             WeakJoinHandle weakJoinHandle,
             JoinType joinType,
-            boolean fetch
-    ) {
+            boolean fetch) {
         if (statement == null) {
             throw new AssertionError("Internal bug: Bad constructor arguments for TableImpl");
         }
@@ -103,7 +102,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
         this.statement = statement;
         this.immutableType = immutableType;
         this.parent = parent;
-        this.order = order != -1 ? order : parent != null ? (long)parent.size() : 0L;
+        this.order = order != -1 ? order : parent != null ? (long) parent.size() : 0L;
         this.isInverse = isInverse;
         this.joinProp = joinProp;
         this.weakJoinHandle = weakJoinHandle;
@@ -118,8 +117,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
             ImmutableType immutableType,
             TableImpl<?> parent,
             long order,
-            JoinType joinType
-    ) {
+            JoinType joinType) {
         if (statement == null || immutableType == null || parent == null) {
             throw new AssertionError("Internal bug: Bad constructor arguments for TableImpl");
         }
@@ -139,8 +137,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
     private TableImpl(
             TableImpl<E> base,
             TableImpl<?> parent,
-            @Nullable BaseTableOwner baseTableOwner
-    ) {
+            @Nullable BaseTableOwner baseTableOwner) {
         this.statement = base.statement;
         this.immutableType = base.immutableType;
         this.parent = parent;
@@ -236,8 +233,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
         RealTableImpl realTable = realTable0(
                 ctx.getAstContext().getJoinTypeMergeScope(),
                 parent,
-                ctx.getRequiredJoinType(this)
-        );
+                ctx.getRequiredJoinType(this));
         ctx.applyAliases(realTable);
         ctx.getTableAliasScope().ensureAlias(realTable);
         return realTable;
@@ -248,8 +244,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
         return realTable0(
                 ctx.getAstContext().getJoinTypeMergeScope(),
                 parent,
-                ctx.getRequiredJoinType(this)
-        );
+                ctx.getRequiredJoinType(this));
     }
 
     @Override
@@ -259,9 +254,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
             return realTable(queryRenderContext);
         }
         AstContext astContext = builder.getAstContext();
-        return astContext != null ?
-                realTable(astContext) :
-                realTable((JoinTypeMergeScope) null);
+        return astContext != null ? realTable(astContext) : realTable((JoinTypeMergeScope) null);
     }
 
     @Override
@@ -272,8 +265,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
     private RealTableImpl realTable0(
             JoinTypeMergeScope scope,
             TableImpl<?> parent,
-            @Nullable JoinType requiredJoinType
-    ) {
+            @Nullable JoinType requiredJoinType) {
         RealTableImpl realTable = this.realTable;
         if (realTable == null) {
             if (parent == null) {
@@ -297,7 +289,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
 
     @Override
     public Predicate eq(Example<E> example) {
-        return ((ExampleImpl<E>)example).toPredicate(this);
+        return ((ExampleImpl<E>) example).toPredicate(this);
     }
 
     @Override
@@ -330,7 +322,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
     @Override
     public NumericExpression<Long> count(boolean distinct) {
         if (immutableType instanceof AssociationType) {
-            return this.get(((AssociationType)immutableType).getSourceProp().getName()).count();
+            return this.get(((AssociationType) immutableType).getSourceProp().getName()).count();
         }
         return this.get(immutableType.getIdProp().getName()).count(distinct);
     }
@@ -352,8 +344,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
             throw new IllegalArgumentException(
                     "The current table is remote so that only the id property \"" +
                             immutableType.getIdProp() +
-                            "\" can be accessed"
-            );
+                            "\" can be accessed");
         }
         if (prop.getDeclaringType() != immutableType) {
             if (!prop.getDeclaringType().isAssignableFrom(immutableType)) {
@@ -362,8 +353,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
                                 prop +
                                 "\" does not belong to the current type \"" +
                                 immutableType +
-                                "\""
-                );
+                                "\"");
             }
             prop = immutableType.getProp(prop.getName());
         }
@@ -422,8 +412,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
         TableImplementor<?> joinedTable = inverseJoinImplementor(
                 prop,
                 oppositeProp != null && oppositeProp.isNullable() ? JoinType.LEFT : JoinType.INNER,
-                -1
-        );
+                -1);
         return joinedTable.get(joinedTable.getImmutableType().getIdProp(), true);
     }
 
@@ -450,8 +439,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
     @Override
     public <XT extends Table<?>> XT inverseJoin(
             Class<XT> targetTableType,
-            Function<XT, ? extends Table<?>> backPropBlock
-    ) {
+            Function<XT, ? extends Table<?>> backPropBlock) {
         return inverseJoin(ImmutableProps.join(targetTableType, backPropBlock));
     }
 
@@ -459,8 +447,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
     public <XT extends Table<?>> XT inverseJoin(
             Class<XT> targetTableType,
             Function<XT, ? extends Table<?>> backPropBlock,
-            JoinType joinType
-    ) {
+            JoinType joinType) {
         return inverseJoin(ImmutableProps.join(targetTableType, backPropBlock), joinType);
     }
 
@@ -500,40 +487,34 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
                                 prop +
                                 "\" does not belong to the current type \"" +
                                 immutableType +
-                                "\""
-                );
+                                "\"");
             }
             prop = immutableType.getProp(prop.getName());
         }
         ImmutableProp manyToManyViewBaseProp = prop.getManyToManyViewBaseProp();
         if (manyToManyViewBaseProp != null) {
-            return (TableImplementor<X>)
-                    ((TableImpl<Object>)join0(false, manyToManyViewBaseProp, joinType, order))
-                            .join0(false, prop.getManyToManyViewBaseDeeperProp(), joinType, order);
+            return (TableImplementor<X>) ((TableImpl<Object>) join0(false, manyToManyViewBaseProp, joinType, order))
+                    .join0(false, prop.getManyToManyViewBaseDeeperProp(), joinType, order);
         }
         if (!prop.isAssociation(TargetLevel.ENTITY)) {
             if (isRemote()) {
                 throw new IllegalStateException(
-                        "The current table is remote so that join is not supported"
-                );
+                        "The current table is remote so that join is not supported");
             }
             if (prop.isTransient()) {
                 throw new IllegalArgumentException(
-                        "\"" + prop + "\" cannot be transient"
-                );
+                        "\"" + prop + "\" cannot be transient");
             }
             if (prop.isRemote() && prop.getMappedBy() != null) {
                 throw new IllegalArgumentException(
-                        "\"" + prop + "\" cannot be remote and reversed(with `mappedBy`)"
-                );
+                        "\"" + prop + "\" cannot be remote and reversed(with `mappedBy`)");
             }
             throw new IllegalArgumentException(
                     "\"" +
                             prop +
                             "\" is not association property of \"" +
                             this.immutableType +
-                            "\""
-            );
+                            "\"");
         }
         return (TableImplementor<X>) join0(false, prop, joinType, order);
     }
@@ -548,8 +529,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
                             treatedAs +
                             "\" is not a derived type of \"" +
                             immutableType +
-                            "\""
-            );
+                            "\"");
         }
         if (inheritanceInfo.getConcreteTypes(treatedAs).isEmpty()) {
             throw new ExecutionException(
@@ -557,8 +537,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
                             this +
                             "\" as \"" +
                             treatedAs +
-                            "\" because it is abstract and has no instantiable type"
-            );
+                            "\" because it is abstract and has no instantiable type");
         }
         if (treatedAs == immutableType) {
             return (TableImplementor<X>) this;
@@ -573,30 +552,29 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
                 treatedAs,
                 this,
                 -1,
-                joinType
-        );
+                joinType);
         putValue(key, table);
         return (TableImplementor<X>) table;
     }
 
     @Override
-    public <X> TableImplementor<X>  inverseJoinImplementor(ImmutableProp prop) {
+    public <X> TableImplementor<X> inverseJoinImplementor(ImmutableProp prop) {
         return inverseJoinImplementor(prop, JoinType.INNER, -1);
     }
 
     @Override
-    public <X> TableImplementor<X>  inverseJoinImplementor(TypedProp.Association<?, ?> prop) {
+    public <X> TableImplementor<X> inverseJoinImplementor(TypedProp.Association<?, ?> prop) {
         return inverseJoinImplementor(prop.unwrap(), JoinType.INNER, -1);
     }
 
     @Override
-    public <X> TableImplementor<X>  inverseJoinImplementor(TypedProp.Association<?, ?> prop, JoinType joinType) {
+    public <X> TableImplementor<X> inverseJoinImplementor(TypedProp.Association<?, ?> prop, JoinType joinType) {
         return inverseJoinImplementor(prop.unwrap(), joinType, -1);
     }
 
     @SuppressWarnings("unchecked")
     @Override
-    public <X> TableImplementor<X>  inverseJoinImplementor(ImmutableProp backProp, JoinType joinType, long order) {
+    public <X> TableImplementor<X> inverseJoinImplementor(ImmutableProp backProp, JoinType joinType, long order) {
         if (backProp.getTargetType() != immutableType) {
             throw new IllegalArgumentException("'" + backProp + "' is not back association property");
         }
@@ -605,9 +583,9 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
         }
         ImmutableProp manyToManyViewBaseProp = backProp.getManyToManyViewBaseProp();
         if (manyToManyViewBaseProp != null) {
-            return (TableImplementor<X>)
-                    ((TableImpl<?>)join0(true, backProp.getManyToManyViewBaseDeeperProp(), joinType, order))
-                            .join0(true, manyToManyViewBaseProp, joinType, order);
+            return (TableImplementor<X>) ((TableImpl<?>) join0(true, backProp.getManyToManyViewBaseDeeperProp(), joinType,
+                    order))
+                    .join0(true, manyToManyViewBaseProp, joinType, order);
         }
         return (TableImplementor<X>) join0(true, backProp, joinType, order);
     }
@@ -616,19 +594,16 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
             boolean isInverse,
             ImmutableProp prop,
             JoinType joinType,
-            long order
-    ) {
+            long order) {
         if (prop.isTransient()) {
             throw new ExecutionException(
                     "Cannot join to '" +
                             prop.getName() +
-                            "' because it's transient association"
-            );
+                            "' because it's transient association");
         }
         if (isInverse && prop instanceof AssociationProp) {
             throw new ExecutionException(
-                    "Cannot join to '" + prop + "' by inverse mode because it's property of association entity"
-            );
+                    "Cannot join to '" + prop + "' by inverse mode because it's property of association entity");
         }
 
         // TODO:
@@ -649,16 +624,14 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
                     !isInverse,
                     prop.getMappedBy(),
                     joinType,
-                    order
-            );
+                    order);
         }
         return join1(
                 joinName,
                 isInverse,
                 prop,
                 joinType,
-                order
-        );
+                order);
     }
 
     private TableImplementor<?> join1(
@@ -666,8 +639,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
             boolean isInverse,
             ImmutableProp prop,
             JoinType joinType,
-            long order
-    ) {
+            long order) {
         Key key = new Key(joinName, joinType, null, false);
         TableImpl<?> joinedTable = (TableImpl<?>) getValue(key);
         if (joinedTable != null) {
@@ -682,8 +654,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
                 prop,
                 null,
                 joinType,
-                false
-        );
+                false);
         putValue(key, joinedTable);
         return joinedTable;
     }
@@ -698,33 +669,29 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
     public <X> TableImplementor<X> weakJoinImplementor(
             Class<? extends Table<?>> targetTableType,
             JoinType joinType,
-            WeakJoin<?, ?> weakJoinLambda
-    ) {
+            WeakJoin<?, ?> weakJoinLambda) {
         return weakJoinImplementor(
                 WeakJoinHandle.of(
                         JWeakJoinLambdaFactory.get(weakJoinLambda),
                         true,
                         true,
-                        (WeakJoin<TableLike<?>, TableLike<?>>) weakJoinLambda
-                ),
+                        (WeakJoin<TableLike<?>, TableLike<?>>) weakJoinLambda),
                 joinType,
-                -1
-        );
+                -1);
     }
 
     @Override
     public <X> TableImplementor<X> weakJoinImplementor(WeakJoinHandle handle, JoinType joinType, long order) {
         return new TableImpl<>(
                 statement,
-                ((WeakJoinHandle.EntityTableHandle)handle).getTargetType(),
+                ((WeakJoinHandle.EntityTableHandle) handle).getTargetType(),
                 this,
                 order,
                 isInverse,
                 null,
                 handle,
                 joinType,
-                false
-        );
+                false);
     }
 
     @SuppressWarnings("unchecked")
@@ -743,8 +710,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
                             ManyToOne.class.getName() +
                             "\" or \"@" +
                             OneToOne.class.getName() +
-                            "\""
-            );
+                            "\"");
         }
         JoinType joinType = prop.isNullable() ? JoinType.LEFT : JoinType.INNER;
 
@@ -763,8 +729,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
                 mappedBy != null ? mappedBy : prop,
                 null,
                 joinType,
-                true
-        );
+                true);
         putValue(key, joinedTable);
         return joinedTable;
     }
@@ -785,8 +750,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
                             this +
                             "\" but the fetcher type is \"" +
                             fetcher.getImmutableType() +
-                            "\""
-            );
+                            "\"");
         }
         return new FetcherSelectionImpl<>(this, fetcher);
     }
@@ -804,8 +768,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
                             this +
                             "\" but the static type is based on \"" +
                             fetcher.getImmutableType() +
-                            "\""
-            );
+                            "\"");
         }
         return new FetcherSelectionImpl<>(this, metadata);
     }
@@ -839,8 +802,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
             ColumnDefinition optionalDefinition,
             boolean withPrefix,
             Function<Integer, String> asBlock,
-            boolean idViewAllowed
-    ) {
+            boolean idViewAllowed) {
         if (renderJoinedTypeBranchUpdateSelection(prop, builder, optionalDefinition, asBlock)) {
             return;
         }
@@ -851,16 +813,14 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
                 optionalDefinition,
                 withPrefix,
                 asBlock,
-                idViewAllowed
-        );
+                idViewAllowed);
     }
 
     private boolean renderJoinedTypeBranchUpdateSelection(
             ImmutableProp prop,
             AbstractSqlBuilder<?> builder,
             ColumnDefinition optionalDefinition,
-            Function<Integer, String> asBlock
-    ) {
+            Function<Integer, String> asBlock) {
         AstContext astContext = builder.getAstContext();
         if (astContext == null || isTreated() || prop.isId() || prop.toOriginal().isId()) {
             return false;
@@ -884,9 +844,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
             return true;
         }
         MetadataStrategy strategy = builder.sqlClient().getMetadataStrategy();
-        ColumnDefinition definition = optionalDefinition != null ?
-                optionalDefinition :
-                prop.getStorage(strategy);
+        ColumnDefinition definition = optionalDefinition != null ? optionalDefinition : prop.getStorage(strategy);
         builder.definition(alias, definition, asBlock);
         return true;
     }
@@ -933,9 +891,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
     @Override
     public TableRowCountDestructive getDestructive() {
         if (treated) {
-            return joinType == JoinType.LEFT ?
-                    TableRowCountDestructive.NONE :
-                    TableRowCountDestructive.BREAK_ROW_COUNT;
+            return joinType == JoinType.LEFT ? TableRowCountDestructive.NONE : TableRowCountDestructive.BREAK_ROW_COUNT;
         }
         if (joinProp == null) {
             return TableRowCountDestructive.NONE;
@@ -967,8 +923,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
                             prop +
                             "\", there is no such property \"" +
                             immutableType +
-                            "\""
-            );
+                            "\"");
         }
         return exists(joinProp, block);
     }
@@ -979,8 +934,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
         return new AssociatedPredicate(
                 this,
                 prop,
-                (Function<Table<?>, Predicate>) block
-        );
+                (Function<Table<?>, Predicate>) block);
     }
 
     @Override
@@ -995,7 +949,7 @@ class TableImpl<E> extends AbstractDataManager<TableImpl.Key, TableLikeImplement
 
     @Nullable
     @Override
-    public  BaseTableOwner getBaseTableOwner() {
+    public BaseTableOwner getBaseTableOwner() {
         return baseTableOwner;
     }
 

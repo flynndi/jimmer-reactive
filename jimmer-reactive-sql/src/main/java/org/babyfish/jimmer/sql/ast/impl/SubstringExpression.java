@@ -1,12 +1,11 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.Expression;
-import org.babyfish.jimmer.sql.ast.StringExpression;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Objects;
 
 class SubstringExpression extends AbstractExpression<String> implements StringExpressionImplementor {
 
@@ -20,8 +19,7 @@ class SubstringExpression extends AbstractExpression<String> implements StringEx
     SubstringExpression(
             Expression<String> raw,
             Expression<Integer> start,
-            @Nullable Expression<Integer> length
-    ) {
+            @Nullable Expression<Integer> length) {
         this.raw = raw;
         this.start = start;
         this.length = length;
@@ -34,10 +32,10 @@ class SubstringExpression extends AbstractExpression<String> implements StringEx
 
     @Override
     public void accept(@NotNull AstVisitor visitor) {
-        ((Ast)raw).accept(visitor);
-        ((Ast)start).accept(visitor);
+        ((Ast) raw).accept(visitor);
+        ((Ast) start).accept(visitor);
         if (length != null) {
-            ((Ast)length).accept(visitor);
+            ((Ast) length).accept(visitor);
         }
     }
 
@@ -48,15 +46,14 @@ class SubstringExpression extends AbstractExpression<String> implements StringEx
                 precedence(),
                 (Ast) raw,
                 (Ast) start,
-                (Ast) length
-        );
+                (Ast) length);
     }
 
     @Override
     protected boolean determineHasVirtualPredicate() {
-        return hasVirtualPredicate(raw) || 
-               hasVirtualPredicate(start) || 
-               hasVirtualPredicate(length);
+        return hasVirtualPredicate(raw) ||
+                hasVirtualPredicate(start) ||
+                hasVirtualPredicate(length);
     }
 
     @Override
@@ -69,16 +66,18 @@ class SubstringExpression extends AbstractExpression<String> implements StringEx
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         SubstringExpression that = (SubstringExpression) o;
-        return raw.equals(that.raw) && 
-               start.equals(that.start) && 
-               Objects.equals(length, that.length);
+        return raw.equals(that.raw) &&
+                start.equals(that.start) &&
+                Objects.equals(length, that.length);
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(raw, start, length);
     }
-} 
+}

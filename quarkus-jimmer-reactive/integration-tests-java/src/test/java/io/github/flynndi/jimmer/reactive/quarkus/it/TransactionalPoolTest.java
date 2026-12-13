@@ -1,5 +1,17 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.onContext;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.safeContext;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.concurrent.ExecutionException;
+
+import jakarta.inject.Inject;
+
+import org.babyfish.jimmer.sql.ast.Expression;
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.reactive.transaction.runtime.pool.TransactionalContextPool;
@@ -8,25 +20,22 @@ import io.quarkus.test.junit.TestProfile;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Vertx;
 import io.vertx.sqlclient.Pool;
-import jakarta.inject.Inject;
-import org.babyfish.jimmer.sql.ast.Expression;
-import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
-import org.junit.jupiter.api.Test;
-
-import java.util.concurrent.ExecutionException;
-
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.onContext;
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.safeContext;
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 @TestProfile(MultipleDataSourcesTest.Sources.class)
 class TransactionalPoolTest extends BookTestSupport {
-    @Inject Vertx vertx;
-    @Inject TransactionTestSupport.Boundary boundary;
-    @Inject MutinyJSqlClient sql;
-    @Inject @ReactiveDataSource("inventory") MutinyJSqlClient inventory;
-    @Inject @ReactiveDataSource("inventory") Pool inventoryPool;
+    @Inject
+    Vertx vertx;
+    @Inject
+    TransactionTestSupport.Boundary boundary;
+    @Inject
+    MutinyJSqlClient sql;
+    @Inject
+    @ReactiveDataSource("inventory")
+    MutinyJSqlClient inventory;
+    @Inject
+    @ReactiveDataSource("inventory")
+    Pool inventoryPool;
 
     @Test
     void jimmerUsesTheFrameworkTransactionWhileDirectPoolStatementsAutocommit() throws Exception {
@@ -34,9 +43,9 @@ class TransactionalPoolTest extends BookTestSupport {
         var book = BookTable.$;
         // Run the bypass before Jimmer borrows the only connection in this pool.
         var wrappedPool = new TransactionalContextPool(pool);
-        var failed = onContext(safeContext(vertx), () -> boundary.run(() ->
-                Uni.createFrom().completionStage(() -> wrappedPool.preparedQuery(
-                                "insert into pg_temp.jimmer_book values (2, 'pool') returning pg_current_xact_id()::text")
+        var failed = onContext(safeContext(vertx),
+                () -> boundary.run(() -> Uni.createFrom().completionStage(() -> wrappedPool.preparedQuery(
+                        "insert into pg_temp.jimmer_book values (2, 'pool') returning pg_current_xact_id()::text")
                         .execute().toCompletionStage())
                         .chain(rows -> transactionId().chain(first -> {
                             assertNotEquals(rows.iterator().next().getString(0), first);
@@ -61,30 +70,30 @@ class TransactionalPoolTest extends BookTestSupport {
         try {
             var book = BookTable.$;
             var context = safeContext(vertx);
-            var readFirst = onContext(context, () -> boundary.run(() ->
-                    inventory.findById(Book.class, 1L)
-                            .invoke(row -> assertEquals("inventory", row.name()))
-                            .chain(() -> inventory.createUpdate(book).set(book.name(), "pending")
-                                    .where(book.id().eq(1L)).execute())
-                            .chain(() -> inventory.findById(Book.class, 1L))
-                            .invoke(row -> assertEquals("pending", row.name()))
-                            .chain(() -> sql.findById(Book.class, 1L))));
+            var readFirst = onContext(context, () -> boundary.run(() -> inventory.findById(Book.class, 1L)
+                    .invoke(row -> assertEquals("inventory", row.name()))
+                    .chain(() -> inventory.createUpdate(book).set(book.name(), "pending")
+                            .where(book.id().eq(1L)).execute())
+                    .chain(() -> inventory.findById(Book.class, 1L))
+                    .invoke(row -> assertEquals("pending", row.name()))
+                    .chain(() -> sql.findById(Book.class, 1L))));
             var conflict = assertThrows(ExecutionException.class, () -> await(readFirst)).getCause();
             assertInstanceOf(IllegalStateException.class, conflict);
             assertTrue(conflict.getMessage().contains("inventory"), conflict::getMessage);
             assertEquals("inventory", await(inventory.findById(Book.class, 1L).subscribeAsCompletionStage()).name());
 
-            var switching = onContext(context, () -> boundary.run(() ->
-                    sql.createUpdate(book).set(book.name(), "uncommitted").where(book.id().eq(1L)).execute()
-                            .chain(() -> inventory.findById(Book.class, 1L))));
+            var switching = onContext(context,
+                    () -> boundary
+                            .run(() -> sql.createUpdate(book).set(book.name(), "uncommitted").where(book.id().eq(1L)).execute()
+                                    .chain(() -> inventory.findById(Book.class, 1L))));
             var cause = assertThrows(ExecutionException.class, () -> await(switching)).getCause();
             assertInstanceOf(IllegalStateException.class, cause);
             assertTrue(cause.getMessage().contains("inventory"), cause::getMessage);
             assertEquals("inventory", await(inventory.findById(Book.class, 1L).subscribeAsCompletionStage()).name());
 
             var changed = BookDraft.$.produce(b -> b.setId(1L).setName("committed"));
-            var saved = await(onContext(context, () -> boundary.run(() ->
-                    inventory.saveCommand(changed).setMode(SaveMode.UPDATE_ONLY).setTransactionRequired(true).execute())));
+            var saved = await(onContext(context, () -> boundary.run(() -> inventory.saveCommand(changed)
+                    .setMode(SaveMode.UPDATE_ONLY).setTransactionRequired(true).execute())));
             assertEquals(1, saved.getAffectedRowCount(Book.class));
             assertEquals("committed", await(inventory.findById(Book.class, 1L).subscribeAsCompletionStage()).name());
             assertEquals("original", await(sql.findById(Book.class, 1L).subscribeAsCompletionStage()).name());
@@ -102,8 +111,8 @@ class TransactionalPoolTest extends BookTestSupport {
     @Test
     void rejectsAnExistingFrameworkConnectionWhoseDataSourceIsUnknown() throws Exception {
         var foreignPool = new TransactionalContextPool(inventoryPool);
-        var work = onContext(safeContext(vertx), () -> boundary.run(() ->
-                Uni.createFrom().completionStage(() -> foreignPool.getConnection().toCompletionStage())
+        var work = onContext(safeContext(vertx),
+                () -> boundary.run(() -> Uni.createFrom().completionStage(() -> foreignPool.getConnection().toCompletionStage())
                         .chain(conn -> Uni.createFrom().completionStage(() -> conn.close().toCompletionStage()))
                         .chain(() -> sql.findById(Book.class, 1L))));
         var cause = assertThrows(ExecutionException.class, () -> await(work)).getCause();

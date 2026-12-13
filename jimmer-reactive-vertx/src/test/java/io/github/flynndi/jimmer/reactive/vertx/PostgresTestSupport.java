@@ -1,18 +1,19 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+
 import io.vertx.core.Future;
 import io.vertx.pgclient.PgBuilder;
 import io.vertx.pgclient.PgConnectOptions;
 import io.vertx.sqlclient.Pool;
 import io.vertx.sqlclient.PoolOptions;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.TimeUnit;
-
-import static org.junit.jupiter.api.Assertions.fail;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 abstract class PostgresTestSupport {
 
@@ -40,7 +41,8 @@ abstract class PostgresTestSupport {
                 .build();
     }
 
-    void configurePool(PgConnectOptions options, PoolOptions poolOptions) {}
+    void configurePool(PgConnectOptions options, PoolOptions poolOptions) {
+    }
 
     @AfterEach
     void closePool() throws Exception {

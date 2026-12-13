@@ -1,7 +1,11 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+
 import org.aopalliance.intercept.MethodInterceptor;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.DraftInterceptor;
@@ -17,36 +21,52 @@ import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 
 class PostgresExtensionBeansTest extends PostgresTestSupport {
 
     private static class Accounts implements ScalarProvider<String, String> {
-        @Override public List<ImmutableProp> getHandledProps() { return List.of(SysUserProps.ACCOUNT.unwrap()); }
-        @Override public String toSql(String value) { return "prefix-" + value; }
-        @Override public String toScalar(String value) { return value.substring(7); }
+        @Override
+        public List<ImmutableProp> getHandledProps() {
+            return List.of(SysUserProps.ACCOUNT.unwrap());
+        }
+
+        @Override
+        public String toSql(String value) {
+            return "prefix-" + value;
+        }
+
+        @Override
+        public String toScalar(String value) {
+            return value.substring(7);
+        }
     }
 
     private static class Visible implements Filter<SysUserProps> {
-        @Override public void filter(FilterArgs<SysUserProps> args) { args.where(args.getTable().id().eq(1L)); }
+        @Override
+        public void filter(FilterArgs<SysUserProps> args) {
+            args.where(args.getTable().id().eq(1L));
+        }
     }
 
     private static class Prepare implements DraftPreProcessor<SysUserDraft> {
-        @Override public void beforeSave(SysUserDraft draft) { draft.setDescription("prepared"); }
+        @Override
+        public void beforeSave(SysUserDraft draft) {
+            draft.setDescription("prepared");
+        }
     }
 
     private static class Audit implements DraftInterceptor<SysUser, SysUserDraft> {
-        @Override public void beforeSave(SysUserDraft draft, SysUser original) {
+        @Override
+        public void beforeSave(SysUserDraft draft, SysUser original) {
             draft.setDescription(draft.description() + "-audited");
         }
     }
 
     private static class Translate implements ReactiveExceptionTranslator<UniqueConstraintViolation> {
-        @Override public Exception translate(UniqueConstraintViolation ex, Args args) {
+        @Override
+        public Exception translate(UniqueConstraintViolation ex, Args args) {
             return new IllegalArgumentException("duplicate account", ex);
         }
     }
@@ -88,7 +108,8 @@ class PostgresExtensionBeansTest extends PostgresTestSupport {
             c.registerBean(EntityManager.class, () -> new EntityManager(SysUser.class));
             c.registerBean(DraftPreProcessor.class, () -> advised(DraftPreProcessor.class, new Prepare()));
             c.registerBean(DraftInterceptor.class, () -> advised(DraftInterceptor.class, new Audit()));
-            c.registerBean(ReactiveExceptionTranslator.class, () -> advised(ReactiveExceptionTranslator.class, new Translate()));
+            c.registerBean(ReactiveExceptionTranslator.class,
+                    () -> advised(ReactiveExceptionTranslator.class, new Translate()));
         })) {
             var command = ctx.getBean(ReactorJSqlClient.class).saveCommand(user(1L)).setMode(INSERT_ONLY);
             var save = command.execute();

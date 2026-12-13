@@ -1,15 +1,16 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
-import org.babyfish.jimmer.sql.exception.ExecutionException;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static io.github.flynndi.jimmer.reactive.vertx.PostgresSaveSupport.book;
 import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
 import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
 import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+
+import org.babyfish.jimmer.sql.exception.ExecutionException;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
 
 class InsertCascadeTest {
 

@@ -1,9 +1,11 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.*;
-import io.vertx.pgclient.spi.PgDriver;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.Slice;
 import org.babyfish.jimmer.sql.ast.Expression;
@@ -13,18 +15,18 @@ import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.model.*;
+import io.vertx.pgclient.spi.PgDriver;
 
 class PostgresBookQueryTest extends PostgresTestSupport {
 
     private static final String TITLE = "Jimmer's ? 响应式";
     private static final BookTable BOOK = BookTable.$;
 
-    private record Scenario(String title, boolean withName, List<Long> ids) {}
+    private record Scenario(String title, boolean withName, List<Long> ids) {
+    }
 
     private final List<String> statements = new ArrayList<>();
     private final List<List<Object>> parameters = new ArrayList<>();
@@ -153,7 +155,6 @@ class PostgresBookQueryTest extends PostgresTestSupport {
         assertEquals(List.of("a_%"), parameters.getLast());
         assertEquals(List.of(
                 "select tb_1_.ID from BOOK tb_1_ where tb_1_.NAME like $1 order by tb_1_.ID asc",
-                "select tb_1_.ID from BOOK tb_1_ where tb_1_.NAME like $1 order by tb_1_.ID asc"
-        ), statements);
+                "select tb_1_.ID from BOOK tb_1_ where tb_1_.NAME like $1 order by tb_1_.ID asc"), statements);
     }
 }

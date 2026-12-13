@@ -1,7 +1,14 @@
 // Jimmer Reactive: Adapt MiddleTableOperator and ExclusiveIdPairPredicates for multi-row SQL and reactive execution.
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.association.meta.AssociationType;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
@@ -17,20 +24,14 @@ import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.meta.MiddleTable;
-import org.babyfish.jimmer.sql.runtime.Reader;
-import org.babyfish.jimmer.sql.runtime.Readers;
 import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.Reader;
+import org.babyfish.jimmer.sql.runtime.Readers;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jspecify.annotations.Nullable;
 
-import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
-import java.util.concurrent.CompletionStage;
-import java.util.function.Function;
-import java.util.function.Supplier;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 
 /** Renders one command without acquiring a connection or retaining a draft context. */
 final class ReactiveMiddleTableOperator {
@@ -59,22 +60,21 @@ final class ReactiveMiddleTableOperator {
         getters = insertColumns();
     }
 
-    @Nullable ImmutableProp observedProperty() {
+    @Nullable
+    ImmutableProp observedProperty() {
         return observed && middleTable.getFilterInfo() == null ? prop : null;
     }
 
     List<Function<StatementExecution, CompletionStage<Integer>>> render(
-            List<Tuple2<Object, Object>> pairs, boolean delete, boolean ignoreConflict, boolean deleteUnnecessary
-    ) {
+            List<Tuple2<Object, Object>> pairs, boolean delete, boolean ignoreConflict, boolean deleteUnnecessary) {
         var statements = new ArrayList<Function<StatementExecution, CompletionStage<Integer>>>();
         if (deleteUnnecessary) {
             // Never split the retained targets of a source across DELETE predicates.
-            Tuple2.toMultiMap(pairs).forEach((source, retained) ->
-                    statements.add(command(disconnectExcept(source, retained), false, false))
-            );
+            Tuple2.toMultiMap(pairs)
+                    .forEach((source, retained) -> statements.add(command(disconnectExcept(source, retained), false, false)));
         }
         int batchSize = sqlClient.getDefaultBatchSize();
-        for (int start = 0; start < pairs.size(); ) {
+        for (int start = 0; start < pairs.size();) {
             int end = start + Math.min(batchSize, pairs.size() - start);
             var batch = pairs.subList(start, end);
             SqlBuilder builder;
@@ -92,8 +92,7 @@ final class ReactiveMiddleTableOperator {
     }
 
     Function<StatementExecution, CompletionStage<Integer>> command(
-            SqlBuilder builder, boolean insert, boolean includeHistory
-    ) {
+            SqlBuilder builder, boolean insert, boolean includeHistory) {
         if (!observed) {
             var sql = builder.build();
             return statements -> statements.update(sql.get_1(), sql.get_3(), sql.get_2());
@@ -104,8 +103,10 @@ final class ReactiveMiddleTableOperator {
         // RETURNING reports exactly what this statement changed, including ON CONFLICT DO NOTHING.
         builder.sql(" returning ").enter(ScopeType.COMMA);
         // Return columns in property order, even for reverse() and incoming endpoint deletions.
-        for (var column : reversed ? targetGetters : sourceGetters) builder.separator().sql(column);
-        for (var column : reversed ? sourceGetters : targetGetters) builder.separator().sql(column);
+        for (var column : reversed ? targetGetters : sourceGetters)
+            builder.separator().sql(column);
+        for (var column : reversed ? sourceGetters : targetGetters)
+            builder.separator().sql(column);
         var marker = includeHistory ? middleTable.getLogicalDeletedInfo() : null;
         if (marker != null) {
             JoinTableFilters.render(LogicalDeletedBehavior.DEFAULT, marker, null, builder.separator());
@@ -118,15 +119,18 @@ final class ReactiveMiddleTableOperator {
             statements.checkTransaction(true);
             return statements.select(sql.get_1(), sql.get_3(), sql.get_2()).thenApply(result -> {
                 // Hard deletion clears archived links too. Only live pairs were still attached.
-                var live = marker == null ? result : new ReactiveResultSet(result.rows().stream()
-                        .filter(row -> Boolean.TRUE.equals(row.get(referenceGetters.size()))).toList());
+                var live = marker == null ? result
+                        : new ReactiveResultSet(result.rows().stream()
+                                .filter(row -> Boolean.TRUE.equals(row.get(referenceGetters.size()))).toList());
                 var triggers = statements.triggers(sqlClient);
                 try {
                     var rows = MemoryResultSet.open(live, sqlClient.getZoneId());
                     for (var pair : Readers.readRows(sqlClient, reader, rows)) {
                         statements.checkCancelled();
-                        if (insert) triggers.fireMiddleTableInsert(prop, pair.get_1(), pair.get_2(), null);
-                        else triggers.fireMiddleTableDelete(prop, pair.get_1(), pair.get_2(), null);
+                        if (insert)
+                            triggers.fireMiddleTableInsert(prop, pair.get_1(), pair.get_2(), null);
+                        else
+                            triggers.fireMiddleTableDelete(prop, pair.get_1(), pair.get_2(), null);
                     }
                 } catch (SQLException ex) {
                     throw new ExecutionException("Cannot read changed associations for " + prop, ex);
@@ -169,7 +173,8 @@ final class ReactiveMiddleTableOperator {
     }
 
     // Physical removal of an endpoint also removes historical references to its key.
-    @Nullable SqlBuilder disconnect(Collection<?> ids, boolean logical) {
+    @Nullable
+    SqlBuilder disconnect(Collection<?> ids, boolean logical) {
         var deleted = middleTable.getLogicalDeletedInfo();
         if (middleTable.isReadonly() || (!logical && middleTable.isCascadeDeletedBySource()) ||
                 (logical && !middleTable.isDeletedWhenEndpointIsLogicallyDeleted() && deleted == null)) {
@@ -202,8 +207,7 @@ final class ReactiveMiddleTableOperator {
     private void addFilters(SqlBuilder builder, boolean liveOnly) {
         if (liveOnly && middleTable.getLogicalDeletedInfo() != null) {
             JoinTableFilters.render(
-                    LogicalDeletedBehavior.DEFAULT, middleTable.getLogicalDeletedInfo(), null, builder.separator()
-            );
+                    LogicalDeletedBehavior.DEFAULT, middleTable.getLogicalDeletedInfo(), null, builder.separator());
         }
         if (middleTable.getFilterInfo() != null) {
             JoinTableFilters.render(middleTable.getFilterInfo(), null, builder.separator());
@@ -213,7 +217,8 @@ final class ReactiveMiddleTableOperator {
     private List<ValueGetter> insertColumns() {
         var deleted = middleTable.getLogicalDeletedInfo();
         var filter = middleTable.getFilterInfo();
-        if (deleted == null && filter == null) return referenceGetters;
+        if (deleted == null && filter == null)
+            return referenceGetters;
         var columns = new ArrayList<>(referenceGetters);
         if (deleted != null) {
             columns.add(new ExtraColumn(deleted.getColumnName(), deleted.getType(), deleted::allocateInitializedValue));
@@ -234,27 +239,95 @@ final class ReactiveMiddleTableOperator {
             this.rows = rows;
         }
 
-        @Override public boolean hasUpdatedColumns() { return false; }
-        @Override public boolean hasUpdateCondition() { return false; }
-        @Override public boolean hasGeneratedId() { return false; }
-        @Override public boolean isFakeUpdateRequired() { return false; }
-        @Override public boolean isUpdateIgnored() { return true; }
-        @Override public boolean isComplete() { return true; }
-        @Override public boolean isIdInteger() { return false; }
-        @Override public boolean hasConflictPredicate() { return false; }
-        @Override public List<ValueGetter> getConflictGetters() { return getters; }
+        @Override
+        public boolean hasUpdatedColumns() {
+            return false;
+        }
 
-        @Override public UpsertContextImpl sql(String sql) { builder.sql(sql); return this; }
-        @Override public UpsertContextImpl sql(ValueGetter getter) { builder.sql(getter); return this; }
-        @Override public UpsertContextImpl enter(ScopeType type) { builder.enter(type); return this; }
-        @Override public UpsertContextImpl separator() { builder.separator(); return this; }
-        @Override public UpsertContextImpl leave() { builder.leave(); return this; }
-        @Override public UpsertContextImpl appendTableName() { return sql(middleTable.getTableName()); }
-        @Override public UpsertContextImpl appendConflictColumns() { return appendInsertedColumns(""); }
+        @Override
+        public boolean hasUpdateCondition() {
+            return false;
+        }
+
+        @Override
+        public boolean hasGeneratedId() {
+            return false;
+        }
+
+        @Override
+        public boolean isFakeUpdateRequired() {
+            return false;
+        }
+
+        @Override
+        public boolean isUpdateIgnored() {
+            return true;
+        }
+
+        @Override
+        public boolean isComplete() {
+            return true;
+        }
+
+        @Override
+        public boolean isIdInteger() {
+            return false;
+        }
+
+        @Override
+        public boolean hasConflictPredicate() {
+            return false;
+        }
+
+        @Override
+        public List<ValueGetter> getConflictGetters() {
+            return getters;
+        }
+
+        @Override
+        public UpsertContextImpl sql(String sql) {
+            builder.sql(sql);
+            return this;
+        }
+
+        @Override
+        public UpsertContextImpl sql(ValueGetter getter) {
+            builder.sql(getter);
+            return this;
+        }
+
+        @Override
+        public UpsertContextImpl enter(ScopeType type) {
+            builder.enter(type);
+            return this;
+        }
+
+        @Override
+        public UpsertContextImpl separator() {
+            builder.separator();
+            return this;
+        }
+
+        @Override
+        public UpsertContextImpl leave() {
+            builder.leave();
+            return this;
+        }
+
+        @Override
+        public UpsertContextImpl appendTableName() {
+            return sql(middleTable.getTableName());
+        }
+
+        @Override
+        public UpsertContextImpl appendConflictColumns() {
+            return appendInsertedColumns("");
+        }
 
         @Override
         public UpsertContextImpl appendInsertedColumns(String prefix) {
-            for (var column : getters) separator().sql(prefix).sql(column);
+            for (var column : getters)
+                separator().sql(prefix).sql(column);
             return this;
         }
 
@@ -276,32 +349,45 @@ final class ReactiveMiddleTableOperator {
         }
 
         private void appendValues(Tuple2<?, ?> row) {
-            for (var column : getters) builder.separator().rawVariable(column.get(row));
+            for (var column : getters)
+                builder.separator().rawVariable(column.get(row));
         }
 
-        @Override public UpsertContextImpl appendConflictPredicate(String alias) { return this; }
-        @Override public UpsertContextImpl appendGeneratedId() { return this; }
-        @Override public UpsertContextImpl appendId() { return this; }
-        @Override public UpsertContextImpl appendFakeUpdateAssignment(String prefix, String suffix) { return this; }
+        @Override
+        public UpsertContextImpl appendConflictPredicate(String alias) {
+            return this;
+        }
+
+        @Override
+        public UpsertContextImpl appendGeneratedId() {
+            return this;
+        }
+
+        @Override
+        public UpsertContextImpl appendId() {
+            return this;
+        }
+
+        @Override
+        public UpsertContextImpl appendFakeUpdateAssignment(String prefix, String suffix) {
+            return this;
+        }
 
         @Override
         public UpsertContextImpl appendUpdatingAssignments(
-                String targetPrefix, String targetSuffix, String sourcePrefix, String sourceSuffix
-        ) {
+                String targetPrefix, String targetSuffix, String sourcePrefix, String sourceSuffix) {
             return this;
         }
 
         @Override
         public UpsertContextImpl appendConditionalUpdatingAssignments(
-                String sourcePrefix, String sourceSuffix, String valuePrefix, String valueSuffix
-        ) {
+                String sourcePrefix, String sourceSuffix, String valuePrefix, String valueSuffix) {
             return this;
         }
 
         @Override
         public UpsertContextImpl appendUpdateCondition(
-                String targetPrefix, String targetSuffix, String sourcePrefix, String sourceSuffix
-        ) {
+                String targetPrefix, String targetSuffix, String sourcePrefix, String sourceSuffix) {
             return this;
         }
     }
@@ -319,22 +405,65 @@ final class ReactiveMiddleTableOperator {
             this.value = value;
         }
 
-        @Override public Object get(Object pair) { return Variables.process(value.get(), type, sqlClient); }
-        @Override public GetterMetadata metadata() { return this; }
-        @Override public ImmutableProp getValueProp() { return null; }
-        @Override public String getColumnName() { return name; }
-        @Override public boolean isForeignKey() { return false; }
-        @Override public boolean isNullable() { return false; }
-        @Override public boolean isJson() { return false; }
-        @Override public boolean hasDefaultValue() { return false; }
-        @Override public Object getDefaultValue() { return null; }
-        @Override public Class<?> getSqlType() {
+        @Override
+        public Object get(Object pair) {
+            return Variables.process(value.get(), type, sqlClient);
+        }
+
+        @Override
+        public GetterMetadata metadata() {
+            return this;
+        }
+
+        @Override
+        public ImmutableProp getValueProp() {
+            return null;
+        }
+
+        @Override
+        public String getColumnName() {
+            return name;
+        }
+
+        @Override
+        public boolean isForeignKey() {
+            return false;
+        }
+
+        @Override
+        public boolean isNullable() {
+            return false;
+        }
+
+        @Override
+        public boolean isJson() {
+            return false;
+        }
+
+        @Override
+        public boolean hasDefaultValue() {
+            return false;
+        }
+
+        @Override
+        public Object getDefaultValue() {
+            return null;
+        }
+
+        @Override
+        public Class<?> getSqlType() {
             var provider = sqlClient.getScalarProvider(type);
             return provider != null ? provider.getSqlType() : type;
         }
-        @Override public String getSqlTypeName() {
+
+        @Override
+        public String getSqlTypeName() {
             return sqlClient.getMetadataStrategy().getSqlTypeStrategy().sqlType(getSqlType());
         }
-        @Override public void renderTo(AbstractSqlBuilder<?> builder) { builder.sql(name); }
+
+        @Override
+        public void renderTo(AbstractSqlBuilder<?> builder) {
+            builder.sql(name);
+        }
     }
 }

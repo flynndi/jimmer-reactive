@@ -14,5 +14,6 @@ public interface JsonEntry {
     @Serialized
     Payload payload();
 
-    record Payload(String displayName) {}
+    record Payload(String displayName) {
+    }
 }

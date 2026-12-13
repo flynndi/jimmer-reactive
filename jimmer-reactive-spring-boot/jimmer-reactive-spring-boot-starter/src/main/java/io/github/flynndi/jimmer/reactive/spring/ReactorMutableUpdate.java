@@ -1,15 +1,16 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveMutableUpdate;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.query.Filterable;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.jspecify.annotations.Nullable;
-import reactor.core.publisher.Mono;
 
-import java.util.function.Supplier;
+import io.github.flynndi.jimmer.reactive.ReactiveMutableUpdate;
+import reactor.core.publisher.Mono;
 
 public final class ReactorMutableUpdate<T extends Table<?>> implements Filterable, ReactorExecutable<Integer> {
 

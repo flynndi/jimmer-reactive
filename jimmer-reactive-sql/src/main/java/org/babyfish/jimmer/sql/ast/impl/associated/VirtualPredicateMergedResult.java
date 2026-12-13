@@ -1,14 +1,13 @@
 package org.babyfish.jimmer.sql.ast.impl.associated;
 
-import org.babyfish.jimmer.sql.ast.Predicate;
-import org.babyfish.jimmer.sql.ast.impl.*;
-import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
-import org.babyfish.jimmer.sql.runtime.SqlBuilder;
-import org.jetbrains.annotations.NotNull;
-
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+
+import org.babyfish.jimmer.sql.ast.Predicate;
+import org.babyfish.jimmer.sql.ast.impl.*;
+import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
+import org.jetbrains.annotations.NotNull;
 
 public class VirtualPredicateMergedResult extends AbstractPredicate {
 
@@ -79,7 +78,7 @@ public class VirtualPredicateMergedResult extends AbstractPredicate {
 
     @Override
     public int precedence() {
-        return ((ExpressionImplementor<?>)predicate()).precedence();
+        return ((ExpressionImplementor<?>) predicate()).precedence();
     }
 
     private Predicate predicate() {
@@ -113,7 +112,7 @@ public class VirtualPredicateMergedResult extends AbstractPredicate {
                 expression = wrapper.unwrap();
             }
             if (expression instanceof VirtualPredicateMergedResult &&
-                    ((VirtualPredicateMergedResult)expression).predicate() == null) {
+                    ((VirtualPredicateMergedResult) expression).predicate() == null) {
                 itr.remove();
             }
         }

@@ -1,16 +1,17 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime;
 
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveSqlClientConfig;
-import io.quarkus.runtime.annotations.ConfigGroup;
-import io.smallrye.config.WithDefault;
-import org.babyfish.jimmer.sql.EnumType;
-import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
-import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
-
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+
+import org.babyfish.jimmer.sql.EnumType;
+import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
+import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
+
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveSqlClientConfig;
+import io.quarkus.runtime.annotations.ConfigGroup;
+import io.smallrye.config.WithDefault;
 
 @ConfigGroup
 public interface JimmerDataSourceRuntimeConfig extends ReactiveSqlClientConfig {

@@ -1,6 +1,11 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+
 import org.babyfish.jimmer.sql.DissociateAction;
 import org.babyfish.jimmer.sql.event.EntityEvent;
 import org.babyfish.jimmer.sql.event.EntityListener;
@@ -8,11 +13,7 @@ import org.babyfish.jimmer.sql.model.ld.BoolKeyFile;
 import org.babyfish.jimmer.sql.model.ld.BoolKeyFileTable;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.ExecutionException;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
 
 class PostgresDeleteTriggerTest extends PostgresSaveSupport {
 
@@ -30,10 +31,12 @@ class PostgresDeleteTriggerTest extends PostgresSaveSupport {
             delivered.add(event.getOldEntity());
         });
         var failure = new IllegalArgumentException("child rejected");
-        EntityListener<StoreBook> stop = event -> { throw failure; };
+        EntityListener<StoreBook> stop = event -> {
+            throw failure;
+        };
         client.getTriggers().addEntityListener(StoreBook.class, stop);
-        var error = assertThrows(ExecutionException.class, () -> transaction(client, sql ->
-                sql.getEntities().deleteCommand(Store.class, 101L)
+        var error = assertThrows(ExecutionException.class,
+                () -> transaction(client, sql -> sql.getEntities().deleteCommand(Store.class, 101L)
                         .setDissociateAction(StoreBookProps.STORE, DissociateAction.DELETE).execute()));
         assertSame(failure, error.getCause());
         assertEquals(1, delivered.size());

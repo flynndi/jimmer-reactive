@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.dto;
 
+import java.util.Arrays;
+
 import org.babyfish.jimmer.sql.model.inheritance.joinedtable.dto.ClientExhaustiveView;
 import org.babyfish.jimmer.sql.model.inheritance.joinedtable.instantiable.dto.InstantiableClientDefaultView;
 import org.babyfish.jimmer.sql.model.inheritance.joinedtable.instantiable.dto.InstantiableClientExhaustiveView;
@@ -10,9 +12,8 @@ import org.babyfish.jimmer.sql.model.inheritance.singletable.dto.ClientImplicitC
 import org.babyfish.jimmer.sql.model.inheritance.singletable.dto.ClientImplicitDefaultView;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-import testpkg.Named;
 
-import java.util.Arrays;
+import testpkg.Named;
 
 public class PolymorphicDtoGenerationTest {
 
@@ -22,11 +23,9 @@ public class PolymorphicDtoGenerationTest {
         Assertions.assertTrue(ClientExhaustiveView.class.isAnnotationPresent(Deprecated.class));
         Assertions.assertThrows(
                 ClassNotFoundException.class,
-                () -> Class.forName(ClientExhaustiveView.class.getName() + "$Default")
-        );
+                () -> Class.forName(ClientExhaustiveView.class.getName() + "$Default"));
 
-        ClientExhaustiveView.OrganizationBranch organization =
-                new ClientExhaustiveView.OrganizationBranch();
+        ClientExhaustiveView.OrganizationBranch organization = new ClientExhaustiveView.OrganizationBranch();
         organization.setId(1L);
         organization.setName("Acme");
         organization.setTaxCode("T-1");
@@ -41,8 +40,7 @@ public class PolymorphicDtoGenerationTest {
         Assertions.assertTrue(ClientExhaustiveView.OrganizationBranch.class.isAnnotationPresent(Deprecated.class));
         Assertions.assertThrows(
                 NoSuchFieldException.class,
-                () -> ClientExhaustiveView.OrganizationBranch.class.getDeclaredField("METADATA")
-        );
+                () -> ClientExhaustiveView.OrganizationBranch.class.getDeclaredField("METADATA"));
     }
 
     @Test
@@ -66,8 +64,7 @@ public class PolymorphicDtoGenerationTest {
     public void testAbstractRootWithDefaultBranchFields() throws NoSuchMethodException {
         Assertions.assertThrows(
                 NoSuchMethodException.class,
-                () -> ClientDefaultBranchFieldView.class.getMethod("getName")
-        );
+                () -> ClientDefaultBranchFieldView.class.getMethod("getName"));
 
         ClientDefaultBranchFieldView.Default defaultBranch = new ClientDefaultBranchFieldView.Default();
         defaultBranch.setId(20L);
@@ -122,8 +119,7 @@ public class PolymorphicDtoGenerationTest {
         Assertions.assertFalse(InstantiableClientSimpleView.class.isInterface());
         Assertions.assertThrows(
                 ClassNotFoundException.class,
-                () -> Class.forName(InstantiableClientSimpleView.class.getName() + "$Default")
-        );
+                () -> Class.forName(InstantiableClientSimpleView.class.getName() + "$Default"));
 
         InstantiableClientSimpleView view = new InstantiableClientSimpleView();
         view.setId(12L);
@@ -143,8 +139,7 @@ public class PolymorphicDtoGenerationTest {
         Assertions.assertEquals(4L, view.getId());
         Assertions.assertEquals("Concrete root", view.getName());
 
-        InstantiableClientDefaultView.Organization organization =
-                new InstantiableClientDefaultView.Organization();
+        InstantiableClientDefaultView.Organization organization = new InstantiableClientDefaultView.Organization();
         organization.setId(5L);
         organization.setName("Concrete org");
         organization.setTaxCode("T-3");
@@ -155,8 +150,7 @@ public class PolymorphicDtoGenerationTest {
     public void testConcreteRootWithExhaustiveBranches() throws ClassNotFoundException {
         Assertions.assertThrows(
                 ClassNotFoundException.class,
-                () -> Class.forName(InstantiableClientExhaustiveView.class.getName() + "$Default")
-        );
+                () -> Class.forName(InstantiableClientExhaustiveView.class.getName() + "$Default"));
 
         InstantiableClientExhaustiveView.Root root = new InstantiableClientExhaustiveView.Root();
         root.setId(6L);

@@ -15,8 +15,7 @@ public class WeakJoinLambda {
     public WeakJoinLambda(
             InsnList instructions,
             Class<?> sourceType,
-            Class<?> targetType
-    ) {
+            Class<?> targetType) {
         this.instructions = instructions;
         this.sourceType = sourceType;
         this.targetType = targetType;

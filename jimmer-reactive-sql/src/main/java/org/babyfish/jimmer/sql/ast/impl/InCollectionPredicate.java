@@ -1,14 +1,12 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.*;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.render.ComparisonPredicates;
-import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
-import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.*;
 
 class InCollectionPredicate extends AbstractPredicate {
 
@@ -24,8 +22,7 @@ class InCollectionPredicate extends AbstractPredicate {
             Expression<?> expression,
             Collection<?> values,
             boolean nullable,
-            boolean negative
-    ) {
+            boolean negative) {
         this.expression = expression;
         this.values = values;
         this.nullable = nullable;
@@ -45,8 +42,7 @@ class InCollectionPredicate extends AbstractPredicate {
                 negative,
                 expression,
                 values,
-                builder
-        );
+                builder);
     }
 
     @Override
@@ -72,8 +68,10 @@ class InCollectionPredicate extends AbstractPredicate {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof InCollectionPredicate)) return false;
+        if (this == o)
+            return true;
+        if (!(o instanceof InCollectionPredicate))
+            return false;
         InCollectionPredicate that = (InCollectionPredicate) o;
         return negative == that.negative && expression.equals(that.expression) && values.equals(that.values);
     }

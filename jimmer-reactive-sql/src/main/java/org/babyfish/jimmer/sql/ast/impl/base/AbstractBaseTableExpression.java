@@ -64,8 +64,7 @@ abstract class AbstractBaseTableExpression<T, E extends ExpressionImplementor<T>
 
     protected final void renderWithMutationReplacement(
             AbstractSqlBuilder<?> builder,
-            Runnable renderWithoutReplacement
-    ) {
+            Runnable renderWithoutReplacement) {
         Object replacement = builder.getMutationExpressionReplacement(this);
         if (replacement instanceof Ast) {
             ((Ast) replacement).renderTo(builder);

@@ -1,5 +1,11 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Set;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ast.impl.AbstractMutableStatementImpl;
@@ -12,12 +18,6 @@ import org.babyfish.jimmer.sql.ast.impl.table.TableAliases;
 import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Set;
 
 final class QueryAnalyzer implements TypedQueryImplementor.SelectionJoinRequirementCollector {
 
@@ -45,8 +45,7 @@ final class QueryAnalyzer implements TypedQueryImplementor.SelectionJoinRequirem
     private QueryAnalyzer(
             AstContext astContext,
             TypedQueryImplementor ast,
-            boolean materializeAliases
-    ) {
+            boolean materializeAliases) {
         this.astContext = astContext;
         this.ast = ast;
         this.materializeAliases = materializeAliases;
@@ -86,29 +85,23 @@ final class QueryAnalyzer implements TypedQueryImplementor.SelectionJoinRequirem
 
     QueryAnalysis analyze() {
         QueryAnalysis joinRequirementAnalysis = analyzeJoinRequirements();
-        TableUsageAnalysis tableUsageAnalysis =
-                collectTableUsagesAndBaseExports(ast, joinRequirementAnalysis);
+        TableUsageAnalysis tableUsageAnalysis = collectTableUsagesAndBaseExports(ast, joinRequirementAnalysis);
         TableUsages tableUsages = tableUsageAnalysis.tableUsages;
         JoinedTypeBranchTableUsages joinedTypeBranchTableUsages = tableUsageAnalysis.joinedTypeBranchTableUsages;
         BaseQueryExports baseQueryExports = baseQueryExportsCollector.toExports(
-                baseQueryExportUsages.canonicalBaseTableMap()
-        );
+                baseQueryExportUsages.canonicalBaseTableMap());
         CteTableDependencies cteTableDependencies = CteTableDependencyAnalyzer.analyze(
                 tableUsageAnalysis.statements,
                 tableUsages,
-                astContext
-        );
-        TableAliases tableAliases = materializeAliases ?
-                tableUsages.allocateAliases(cteTableDependencies) :
-                TableAliases.EMPTY;
+                astContext);
+        TableAliases tableAliases = materializeAliases ? tableUsages.allocateAliases(cteTableDependencies) : TableAliases.EMPTY;
         return new QueryAnalysis(
                 joinRequirements,
                 tableUsages,
                 joinedTypeBranchTableUsages,
                 tableAliases,
                 baseQueryExports,
-                cteTableDependencies
-        );
+                cteTableDependencies);
     }
 
     private QueryAnalysis analysisFor(JoinRequirements joinRequirements) {
@@ -118,8 +111,7 @@ final class QueryAnalyzer implements TypedQueryImplementor.SelectionJoinRequirem
                 JoinedTypeBranchTableUsages.EMPTY,
                 TableAliases.EMPTY,
                 BaseQueryExports.EMPTY,
-                CteTableDependencies.EMPTY
-        );
+                CteTableDependencies.EMPTY);
     }
 
     private void collectJoinRequirements() {
@@ -128,8 +120,7 @@ final class QueryAnalyzer implements TypedQueryImplementor.SelectionJoinRequirem
 
     private TableUsageAnalysis collectTableUsagesAndBaseExports(
             TypedQueryImplementor ast,
-            QueryAnalysis joinRequirementAnalysis
-    ) {
+            QueryAnalysis joinRequirementAnalysis) {
         List<AbstractMutableStatementImpl> statements = new ArrayList<>();
         TableUsageCollector visitor = new TableUsageCollector(astContext, joinRequirementAnalysis) {
 
@@ -149,8 +140,7 @@ final class QueryAnalyzer implements TypedQueryImplementor.SelectionJoinRequirem
                     if (firstStatement == statement) {
                         return;
                     }
-                    statementSet = this.statementSet =
-                            Collections.newSetFromMap(new IdentityHashMap<>());
+                    statementSet = this.statementSet = Collections.newSetFromMap(new IdentityHashMap<>());
                     statementSet.add(firstStatement);
                 }
                 if (statementSet.add(statement)) {
@@ -212,8 +202,7 @@ final class QueryAnalyzer implements TypedQueryImplementor.SelectionJoinRequirem
         TableUsageAnalysis(
                 TableUsages tableUsages,
                 JoinedTypeBranchTableUsages joinedTypeBranchTableUsages,
-                List<AbstractMutableStatementImpl> statements
-        ) {
+                List<AbstractMutableStatementImpl> statements) {
             this.tableUsages = tableUsages;
             this.joinedTypeBranchTableUsages = joinedTypeBranchTableUsages;
             this.statements = statements;

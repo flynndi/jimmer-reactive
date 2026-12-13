@@ -1,13 +1,13 @@
 package org.babyfish.jimmer.sql.ast.impl.mutation;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.UUID;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.model.*;
 import org.junit.jupiter.api.Test;
-
-import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class SaveShapeMatcherTest {
 

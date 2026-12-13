@@ -1,7 +1,17 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.r2dbc.spi.R2dbcDataIntegrityViolationException;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.REPLACE;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+
 import org.babyfish.jimmer.sql.exception.SaveException;
 import org.babyfish.jimmer.sql.model.*;
 import org.babyfish.jimmer.sql.model.hr.Department;
@@ -12,17 +22,8 @@ import org.babyfish.jimmer.sql.model.wild.WorkerDraft;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ExecutionException;
-
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.REPLACE;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.*;
+import io.r2dbc.spi.R2dbcDataIntegrityViolationException;
 
 class PostgresMutationTest extends PostgresTestSupport {
 
@@ -35,7 +36,8 @@ class PostgresMutationTest extends PostgresTestSupport {
                 Department.class, Employee.class)
                 .setExecutor(new R2dbcReactiveExecutor(new ReactiveExecutor() {
                     @Override
-                    public CompletionStage<ReactiveResultSet> select(ReactiveConnection c, String statement, List<Object> args) {
+                    public CompletionStage<ReactiveResultSet> select(ReactiveConnection c, String statement,
+                            List<Object> args) {
                         sql.add(statement);
                         return DEFAULT.select(c, statement, args);
                     }
@@ -50,7 +52,8 @@ class PostgresMutationTest extends PostgresTestSupport {
     }
 
     private void createWorkerTables() throws Exception {
-        await(db.update("create temporary table worker(id bigint generated always as identity primary key, name text)", List.of()));
+        await(db.update("create temporary table worker(id bigint generated always as identity primary key, name text)",
+                List.of()));
         await(db.update("""
                 create temporary table task(
                     id bigint generated always as identity primary key, name text unique,
@@ -113,7 +116,8 @@ class PostgresMutationTest extends PostgresTestSupport {
     @Test
     void logicallyDeletesLiveChildrenBeforeTheirParentOnlyOnce() throws Exception {
         await(db.update("create temporary table department(id bigint primary key, deleted_millis bigint)", List.of()));
-        await(db.update("create temporary table employee(id bigint primary key, department_id bigint, deleted_millis bigint)", List.of()));
+        await(db.update("create temporary table employee(id bigint primary key, department_id bigint, deleted_millis bigint)",
+                List.of()));
         await(db.update("insert into pg_temp.department values (1, 0)", List.of()));
         await(db.update("insert into pg_temp.employee values (10, 1, 0), (11, 1, 123)", List.of()));
         var result = await(client.deleteById(Department.class, 1L));

@@ -1,17 +1,18 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConfigurableRootQuery;
-import io.github.flynndi.jimmer.reactive.ReactivePageFactory;
-import io.github.flynndi.jimmer.reactive.ReactiveRootSelectable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.Slice;
 import org.babyfish.jimmer.sql.ast.query.ConfigurableRootQuery;
 import org.babyfish.jimmer.sql.ast.query.LockMode;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.function.Function;
+import io.github.flynndi.jimmer.reactive.ReactiveConfigurableRootQuery;
+import io.github.flynndi.jimmer.reactive.ReactivePageFactory;
+import io.github.flynndi.jimmer.reactive.ReactiveRootSelectable;
 
 final class ReactiveConfigurableRootQueryImpl<T extends TableLike<?>, R> extends ReactiveTypedRootQueryImpl<R>
         implements ReactiveConfigurableRootQuery<R> {
@@ -98,9 +99,8 @@ final class ReactiveConfigurableRootQueryImpl<T extends TableLike<?>, R> extends
     @Override
     @SuppressWarnings("unchecked")
     public <X> ReactiveConfigurableRootQueryImpl<T, X> reselect(
-            Function<ReactiveRootSelectable, ReactiveConfigurableRootQuery<X>> block
-    ) {
-        var projected = query.<X>reselect((root, table) -> {
+            Function<ReactiveRootSelectable, ReactiveConfigurableRootQuery<X>> block) {
+        var projected = query.<X> reselect((root, table) -> {
             var view = new ReactiveRootSelectableImpl<>(execution, root);
             var result = block.apply(view);
             if (!(result instanceof ReactiveConfigurableRootQueryImpl<?, X> selected) || selected.source != view) {

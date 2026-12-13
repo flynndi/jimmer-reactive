@@ -1,16 +1,16 @@
 package org.babyfish.jimmer.sql.ast.table.spi;
 
-import org.jetbrains.annotations.NotNull;
-
 import java.util.Arrays;
+
+import org.jetbrains.annotations.NotNull;
 
 public final class BaseTableSelectionLayout {
 
     private static final BaseTableSelectionLayout[] SINGLE_ITEM_LAYOUTS = {
-            new BaseTableSelectionLayout(new BaseTableSelectionKind[]{BaseTableSelectionKind.NON_NULL_TABLE}),
-            new BaseTableSelectionLayout(new BaseTableSelectionKind[]{BaseTableSelectionKind.NULLABLE_TABLE}),
-            new BaseTableSelectionLayout(new BaseTableSelectionKind[]{BaseTableSelectionKind.NON_NULL_EXPRESSION}),
-            new BaseTableSelectionLayout(new BaseTableSelectionKind[]{BaseTableSelectionKind.NULLABLE_EXPRESSION})
+            new BaseTableSelectionLayout(new BaseTableSelectionKind[] { BaseTableSelectionKind.NON_NULL_TABLE }),
+            new BaseTableSelectionLayout(new BaseTableSelectionKind[] { BaseTableSelectionKind.NULLABLE_TABLE }),
+            new BaseTableSelectionLayout(new BaseTableSelectionKind[] { BaseTableSelectionKind.NON_NULL_EXPRESSION }),
+            new BaseTableSelectionLayout(new BaseTableSelectionKind[] { BaseTableSelectionKind.NULLABLE_EXPRESSION })
     };
 
     private final BaseTableSelectionKind[] kinds;

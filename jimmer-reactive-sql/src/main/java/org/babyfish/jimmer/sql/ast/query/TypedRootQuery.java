@@ -6,22 +6,22 @@ import org.babyfish.jimmer.sql.ast.impl.query.MergedTypedRootQueryImpl;
 public interface TypedRootQuery<R> {
 
     @SafeVarargs
-    static <R> TypedRootQuery<R> union(TypedRootQuery<R> ... queries) {
+    static <R> TypedRootQuery<R> union(TypedRootQuery<R>... queries) {
         return MergedTypedRootQueryImpl.of("union", queries);
     }
 
     @SafeVarargs
-    static <R> TypedRootQuery<R> unionAll(TypedRootQuery<R> ... queries) {
+    static <R> TypedRootQuery<R> unionAll(TypedRootQuery<R>... queries) {
         return MergedTypedRootQueryImpl.of("union all", queries);
     }
 
     @SafeVarargs
-    static <R> TypedRootQuery<R> minus(TypedRootQuery<R> ... queries) {
+    static <R> TypedRootQuery<R> minus(TypedRootQuery<R>... queries) {
         return MergedTypedRootQueryImpl.of("minus", queries);
     }
 
     @SafeVarargs
-    static <R> TypedRootQuery<R> intersect(TypedRootQuery<R> ... queries) {
+    static <R> TypedRootQuery<R> intersect(TypedRootQuery<R>... queries) {
         return MergedTypedRootQueryImpl.of("intersect", queries);
     }
 

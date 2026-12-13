@@ -1,10 +1,11 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveMutableUpsert;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
+
+import io.github.flynndi.jimmer.reactive.ReactiveMutableUpsert;
 import reactor.core.publisher.Mono;
 
 public final class ReactorMutableUpsert<S extends TableLike<?>>
@@ -40,8 +41,7 @@ public final class ReactorMutableUpsert<S extends TableLike<?>>
     public <T> ReactorMutableUpsert<S> merge(
             PropExpression<T> target,
             Expression<T> insertSource,
-            Expression<T> updateExpression
-    ) {
+            Expression<T> updateExpression) {
         delegate.merge(target, insertSource, updateExpression);
         return this;
     }

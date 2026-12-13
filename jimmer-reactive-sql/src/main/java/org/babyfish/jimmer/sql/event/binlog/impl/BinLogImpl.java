@@ -1,8 +1,10 @@
 // Jimmer Reactive: Dispatch decoded CDC rows to the external trigger source without a JDBC connection.
 package org.babyfish.jimmer.sql.event.binlog.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.jackson.codec.Node;
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -17,9 +19,8 @@ import org.babyfish.jimmer.sql.meta.impl.DatabaseIdentifiers;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
+import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 
 public final class BinLogImpl implements BinLog {
 
@@ -29,8 +30,7 @@ public final class BinLogImpl implements BinLog {
     public BinLogImpl(
             ReactiveJSqlClientImplementor client, JsonCodec<?> codec,
             Map<ImmutableProp, BinLogPropReader> propReaders, Map<Class<?>, BinLogPropReader> typeReaders,
-            ReactiveTriggers triggers
-    ) {
+            ReactiveTriggers triggers) {
         this.parser = new BinLogParser(client, codec, propReaders, typeReaders);
         this.triggers = triggers;
     }
@@ -42,14 +42,16 @@ public final class BinLogImpl implements BinLog {
 
     @Override
     public void accept(String tableName, Node oldData, Node newData, String reason) {
-        if (oldData != null && oldData.isNull()) oldData = null;
-        if (newData != null && newData.isNull()) newData = null;
-        if (oldData == null && newData == null) return;
+        if (oldData != null && oldData.isNull())
+            oldData = null;
+        if (newData != null && newData.isNull())
+            newData = null;
+        if (oldData == null && newData == null)
+            return;
 
         var client = parser.sqlClient();
         var types = client.getEntityManager().getTypeMapByServiceAndTable(
-                client.getMicroServiceName(), tableName, client.getMetadataStrategy()
-        );
+                client.getMicroServiceName(), tableName, client.getMetadataStrategy());
         if (types.isEmpty()) {
             if (!ReactiveTransactionCacheOperator.TABLE_NAME.equals(DatabaseIdentifiers.comparableIdentifier(tableName))) {
                 LoggerFactory.getLogger(BinLog.class).warn("Unmanaged binlog table: {}", tableName);
@@ -71,8 +73,7 @@ public final class BinLogImpl implements BinLog {
     }
 
     private void middleChanges(
-            AssociationType type, Node oldData, Node newData, String reason, List<Runnable> changes
-    ) {
+            AssociationType type, Node oldData, Node newData, String reason, List<Runnable> changes) {
         var before = parser.parseMiddleRow(type, oldData);
         var after = MiddleRow.merge(before, parser.parseMiddleRow(type, newData));
         var prop = type.getBaseProp();
@@ -91,7 +92,8 @@ public final class BinLogImpl implements BinLog {
     }
 
     private static boolean visible(MiddleRow<?, ?> row, JoinTableFilterInfo filter) {
-        if (row == null || Boolean.TRUE.equals(row.deleted)) return false;
+        if (row == null || Boolean.TRUE.equals(row.deleted))
+            return false;
         if (!complete(row.sourceId) || !complete(row.targetId)) {
             throw new IllegalArgumentException("A binlog association change requires both IDs");
         }

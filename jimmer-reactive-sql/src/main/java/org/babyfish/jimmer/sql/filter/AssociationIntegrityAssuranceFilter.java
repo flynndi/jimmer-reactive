@@ -6,34 +6,45 @@ import org.babyfish.jimmer.sql.ast.table.Props;
  *
  * This interface should only be used by Java, kotlin developers can use `KAssociationIntegrityAssuranceFilter&lt;E&gt;`
  *
- * <p>The user's commitment to ensure that the filtered fields of two associated objects are the same.</p>
+ * <p>
+ * The user's commitment to ensure that the filtered fields of two associated objects are the same.
+ * </p>
  *
  * Let's look at an example with the following defined entities:
- * <pre><code>
+ *
+ * <pre>
+ * <code>
  *  &#64;MappedSupperclass
  *  public interface TenantAware {
  *      String tenant()
  *  }
- * </code></pre>
+ * </code>
+ * </pre>
  *
- * <pre><code>
+ * <pre>
+ * <code>
  *  &#64;Entity
  *  public interface Department extends TenantAware {
  *      ...
  *  }
- * </code></pre>
+ * </code>
+ * </pre>
  *
- * <pre><code>
+ * <pre>
+ * <code>
  *  &#64;Entity
  *  public interface Employee extends TenantAware {
  *      &#64;ManyToOne
  *      Department department(); // Nonnull many-to-one association
  *      ...
  *  }
- * </code></pre>
+ * </code>
+ * </pre>
  *
  * Here both Department and Employee support multi-tenancy, with a defined filter:
- * <pre><code>
+ *
+ * <pre>
+ * <code>
  *  &#64;Entity
  *  public interface TenantAwareFilter extends AssociationIntegrityAssuranceFilter&lt;TenantAwareProps&gt; {
  *      &#64;Override
@@ -41,7 +52,8 @@ import org.babyfish.jimmer.sql.ast.table.Props;
  *          ...
  *      }
  *  }
- * </code></pre>
+ * </code>
+ * </pre>
  *
  * This filter implements the `AssociationIntegrityAssuranceFilter` interface.
  * This indicates the user's commitment that associated `Department` and `Employee` objects must belong to

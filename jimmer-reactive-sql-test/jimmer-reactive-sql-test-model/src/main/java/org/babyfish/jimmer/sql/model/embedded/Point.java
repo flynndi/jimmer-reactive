@@ -10,7 +10,7 @@ public interface Point {
 
     long y();
 
-    @Formula(dependencies = {"x", "y"})
+    @Formula(dependencies = { "x", "y" })
     default double distance() {
         return Math.sqrt(x() * x() + y() * y());
     }

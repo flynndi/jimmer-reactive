@@ -26,9 +26,8 @@ public interface TupleImplementor {
         if (tuples.isEmpty()) {
             return Collections.emptyList();
         }
-        TupleImplementor tupleImplementor = tuples instanceof List<?> ?
-                ((List<? extends TupleImplementor>)tuples).get(0) :
-                tuples.iterator().next();
+        TupleImplementor tupleImplementor = tuples instanceof List<?> ? ((List<? extends TupleImplementor>) tuples).get(0)
+                : tuples.iterator().next();
         if (index < 0 || index >= tupleImplementor.size()) {
             throw new IllegalArgumentException("Index out of range");
         }

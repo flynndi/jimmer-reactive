@@ -1,10 +1,10 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
-import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
-import io.r2dbc.spi.Connection;
-import io.r2dbc.spi.ConnectionFactory;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.transaction.TransactionDefinition.PROPAGATION_SUPPORTS;
+
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.r2dbc.connection.DelegatingConnectionFactory;
 import org.springframework.r2dbc.connection.R2dbcTransactionManager;
@@ -12,12 +12,13 @@ import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.transaction.reactive.TransactionSynchronizationManager;
 import org.springframework.transaction.reactive.TransactionalOperator;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
+
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
+import io.r2dbc.spi.Connection;
+import io.r2dbc.spi.ConnectionFactory;
 import reactor.core.publisher.Mono;
-
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.springframework.transaction.TransactionDefinition.PROPAGATION_SUPPORTS;
 
 class PostgresStrictMutationTest extends PostgresTestSupport {
 
@@ -74,8 +75,8 @@ class PostgresStrictMutationTest extends PostgresTestSupport {
         } finally {
             await(Mono.from(external.close()));
         }
-        var saved = await(tx.transactional(db.inConnection(connection ->
-                sql.withConnection(new R2dbcReactiveConnection(connection), bound -> bound.save(user(2L))))));
+        var saved = await(tx.transactional(db.inConnection(
+                connection -> sql.withConnection(new R2dbcReactiveConnection(connection), bound -> bound.save(user(2L))))));
         assertEquals(1, saved.getTotalAffectedRowCount());
         assertEquals(1, statements.get());
     }

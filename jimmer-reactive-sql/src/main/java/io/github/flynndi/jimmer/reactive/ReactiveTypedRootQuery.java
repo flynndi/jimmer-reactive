@@ -1,9 +1,9 @@
 package io.github.flynndi.jimmer.reactive;
 
-import org.jspecify.annotations.Nullable;
-
 import java.util.List;
 import java.util.concurrent.CompletionStage;
+
+import org.jspecify.annotations.Nullable;
 
 /** Terminals shared by configured and merged queries. */
 public interface ReactiveTypedRootQuery<R> {

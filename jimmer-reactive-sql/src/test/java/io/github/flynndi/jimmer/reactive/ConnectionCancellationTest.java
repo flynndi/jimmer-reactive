@@ -1,8 +1,6 @@
 package io.github.flynndi.jimmer.reactive;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -10,7 +8,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ConnectionCancellationTest {
 
@@ -25,11 +25,10 @@ class ConnectionCancellationTest {
                 assertSame(connection, borrowed);
                 events.add("release");
                 return released;
-            }
-    );
+            });
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
+    @ValueSource(booleans = { false, true })
     void lateConnectionIsReleasedWithoutStartingWork(boolean withSignal) {
         Function<ReactiveConnection, CompletionStage<Void>> work = c -> {
             events.add("work");

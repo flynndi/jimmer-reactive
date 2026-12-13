@@ -38,9 +38,7 @@ public interface TableLikeImplementor<E> extends TableLike<E> {
             return realTable(queryRenderContext);
         }
         AstContext astContext = builder.getAstContext();
-        return astContext != null ?
-                realTable(astContext) :
-                realTable((JoinTypeMergeScope) null);
+        return astContext != null ? realTable(astContext) : realTable((JoinTypeMergeScope) null);
     }
 
     RealTable realTable(JoinTypeMergeScope scope);

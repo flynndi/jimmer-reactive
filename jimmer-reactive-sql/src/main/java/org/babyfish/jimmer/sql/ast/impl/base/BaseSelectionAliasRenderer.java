@@ -1,6 +1,9 @@
 // Jimmer Reactive: Type literal projections even when a derived table has a FROM clause.
 package org.babyfish.jimmer.sql.ast.impl.base;
 
+import java.util.List;
+import java.util.Map;
+
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Selection;
@@ -14,9 +17,6 @@ import org.babyfish.jimmer.sql.ast.impl.table.TableProxies;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 
-import java.util.List;
-import java.util.Map;
-
 final class BaseSelectionAliasRenderer implements BaseSelectionAliasRender {
 
     private final Map<BaseTableSymbol, BaseQueryExport> exportMap;
@@ -28,8 +28,7 @@ final class BaseSelectionAliasRenderer implements BaseSelectionAliasRender {
     BaseSelectionAliasRenderer(
             Map<BaseTableSymbol, BaseQueryExport> exportMap,
             Map<BaseTableSymbol, BaseTableSymbol> canonicalBaseTableMap,
-            BaseTableSymbol baseTableSymbol
-    ) {
+            BaseTableSymbol baseTableSymbol) {
         this.exportMap = exportMap;
         this.canonicalBaseTableMap = canonicalBaseTableMap;
         this.cte = baseTableSymbol.isCte();
@@ -39,8 +38,7 @@ final class BaseSelectionAliasRenderer implements BaseSelectionAliasRender {
     public void render(int index, Selection<?> selection, SqlBuilder builder) {
         RealTable realBaseTable = builder.getAstContext().getRenderedRealBaseTable();
         BaseQueryExport export = export(
-                ((BaseTableImplementor) realBaseTable.getTableLikeImplementor()).toSymbol()
-        );
+                ((BaseTableImplementor) realBaseTable.getTableLikeImplementor()).toSymbol());
         if (export == null || export.isEmpty()) {
             if (index == 0) {
                 builder.separator().sql(cte ? "1" : "1 as c0");
@@ -54,19 +52,17 @@ final class BaseSelectionAliasRenderer implements BaseSelectionAliasRender {
 
         if (selection instanceof Expression<?>) {
             builder.separator();
-            ConfigurableBaseQueryImpl<?> query =
-                    ((BaseTableImplementor) realBaseTable.getTableLikeImplementor()).toSymbol().getQuery();
+            ConfigurableBaseQueryImpl<?> query = ((BaseTableImplementor) realBaseTable.getTableLikeImplementor()).toSymbol()
+                    .getQuery();
             boolean rootless = query.getMutableQuery().getTableLikeImplementor() == null;
             String castType = null;
             if (rootless) {
                 castType = builder.sqlClient().getDialect().getRootlessSelectionCastType(
-                        Classes.primitiveTypeOf(((ExpressionImplementor<?>) selection).getType())
-                );
+                        Classes.primitiveTypeOf(((ExpressionImplementor<?>) selection).getType()));
             }
             if (castType == null && selection instanceof LiteralExpressionImplementor<?>) {
                 castType = builder.sqlClient().getDialect().getUntypedParameterCastType(
-                        ((ExpressionImplementor<?>) selection).getType()
-                );
+                        ((ExpressionImplementor<?>) selection).getType());
             }
             if (castType != null) {
                 builder.sql("cast(");
@@ -77,10 +73,7 @@ final class BaseSelectionAliasRenderer implements BaseSelectionAliasRender {
             }
             if (!cte) {
                 builder.sql(
-                        rootless ?
-                                " as c" :
-                                " c"
-                ).sql(Integer.toString(exportSelection.expressionIndex()));
+                        rootless ? " as c" : " c").sql(Integer.toString(exportSelection.expressionIndex()));
             }
             return;
         }
@@ -89,11 +82,10 @@ final class BaseSelectionAliasRenderer implements BaseSelectionAliasRender {
         BaseTableOwner sourceOwner = BaseTableOwner.of((Table<?>) selection);
         for (BaseQueryExportColumn column : exportSelection.columns()) {
             RealTable childTable = childTableByKeys(realTable, column.getTableKeys());
-            BaseQueryRead sourceRead = sourceOwner == null ? null :
-                    column.getFormula() != null ?
-                            builder.getQueryRenderContext().getBaseQueryReadSupport()
-                                    .formula(sourceOwner, childTable, column.getFormula()) :
-                            builder.getQueryRenderContext().getBaseQueryReadSupport()
+            BaseQueryRead sourceRead = sourceOwner == null ? null
+                    : column.getFormula() != null ? builder.getQueryRenderContext().getBaseQueryReadSupport()
+                            .formula(sourceOwner, childTable, column.getFormula())
+                            : builder.getQueryRenderContext().getBaseQueryReadSupport()
                                     .column(sourceOwner, childTable, column.getName(), column.isForeignKeyInBaseQuery());
             if (column.isForeignKeyInBaseQuery()) {
                 RealTable newChildTable = childTable.getParent();
@@ -121,8 +113,7 @@ final class BaseSelectionAliasRenderer implements BaseSelectionAliasRender {
 
     @Override
     public void renderCteColumns(RealTable realBaseTable, SqlBuilder builder) {
-        BaseTableImplementor baseTableImplementor =
-                (BaseTableImplementor) realBaseTable.getTableLikeImplementor();
+        BaseTableImplementor baseTableImplementor = (BaseTableImplementor) realBaseTable.getTableLikeImplementor();
         ConfigurableBaseQueryImpl<?> query = baseTableImplementor.toSymbol().getQuery();
         List<Selection<?>> selections = query.getSelections();
         int size = selections.size();

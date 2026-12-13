@@ -12,8 +12,7 @@ public interface Example<E> {
         if (obj instanceof View<?>) {
             throw new IllegalArgumentException(
                     "entity cannot be view, " +
-                            "please call another overloaded function whose parameter is view"
-            );
+                            "please call another overloaded function whose parameter is view");
         }
         return new ExampleImpl<>(obj);
     }

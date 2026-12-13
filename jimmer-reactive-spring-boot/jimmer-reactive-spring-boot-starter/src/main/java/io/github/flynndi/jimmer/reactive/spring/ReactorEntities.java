@@ -1,6 +1,9 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveEntities;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.StreamSupport;
+
 import org.babyfish.jimmer.View;
 import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
@@ -11,11 +14,9 @@ import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.ast.query.Example;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
-import reactor.core.publisher.Mono;
 
-import java.util.List;
-import java.util.Map;
-import java.util.stream.StreamSupport;
+import io.github.flynndi.jimmer.reactive.ReactiveEntities;
+import reactor.core.publisher.Mono;
 
 /**
  * Entity operations in the owning client's connection scope.
@@ -94,14 +95,12 @@ public final class ReactorEntities {
     }
 
     public <E> Mono<List<E>> findByExample(
-            Example<E> example, Fetcher<E> fetcher, TypedProp.Scalar<?, ?>... sortedProps
-    ) {
+            Example<E> example, Fetcher<E> fetcher, TypedProp.Scalar<?, ?>... sortedProps) {
         return owner.submit(scope -> scope.bind(delegate).findByExample(example, fetcher, sortedProps));
     }
 
     public <E, V extends View<E>> Mono<List<V>> findExample(
-            Class<V> viewType, Example<E> example, TypedProp.Scalar<?, ?>... sortedProps
-    ) {
+            Class<V> viewType, Example<E> example, TypedProp.Scalar<?, ?>... sortedProps) {
         return owner.submit(scope -> scope.bind(delegate).findExample(viewType, example, sortedProps));
     }
 

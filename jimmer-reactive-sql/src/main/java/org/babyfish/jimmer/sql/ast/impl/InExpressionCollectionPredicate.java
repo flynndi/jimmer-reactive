@@ -1,14 +1,14 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.render.ComparisonPredicates;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
 
 public class InExpressionCollectionPredicate extends AbstractPredicate {
 
@@ -20,8 +20,7 @@ public class InExpressionCollectionPredicate extends AbstractPredicate {
 
     public InExpressionCollectionPredicate(
             boolean negative, Expression<?> expression,
-            Collection<Expression<?>> operands
-    ) {
+            Collection<Expression<?>> operands) {
         this.negative = negative;
         this.expression = expression;
         this.operands = operands;
@@ -47,7 +46,7 @@ public class InExpressionCollectionPredicate extends AbstractPredicate {
     public void accept(@NotNull AstVisitor visitor) {
         ((Ast) expression).accept(visitor);
         for (Expression<?> operand : operands) {
-            ((Ast)operand).accept(visitor);
+            ((Ast) operand).accept(visitor);
         }
     }
 
@@ -57,8 +56,7 @@ public class InExpressionCollectionPredicate extends AbstractPredicate {
                 negative,
                 expression,
                 operands,
-                builder
-        );
+                builder);
     }
 
     @Override

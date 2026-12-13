@@ -1,6 +1,13 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl;
 
+import static org.babyfish.jimmer.sql.ScalarProviderUtils.getSqlType;
+import static org.babyfish.jimmer.sql.ScalarProviderUtils.toSql;
+
+import java.lang.reflect.Array;
+import java.time.LocalDateTime;
+import java.util.Collection;
+
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.meta.EmbeddedLevel;
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -15,20 +22,12 @@ import org.babyfish.jimmer.sql.runtime.*;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.reflect.Array;
-import java.time.LocalDateTime;
-import java.util.Collection;
-
-import static org.babyfish.jimmer.sql.ScalarProviderUtils.getSqlType;
-import static org.babyfish.jimmer.sql.ScalarProviderUtils.toSql;
-
 public class Variables {
 
     public static Object process(
             @Nullable Object value,
             @NotNull ImmutableProp prop,
-            @NotNull ReactiveJSqlClientImplementor sqlClient
-    ) {
+            @NotNull ReactiveJSqlClientImplementor sqlClient) {
         return process(value, prop, true, sqlClient);
     }
 
@@ -37,8 +36,7 @@ public class Variables {
             @Nullable Object value,
             @NotNull ImmutableProp prop,
             boolean applyScalarProvider,
-            @NotNull ReactiveJSqlClientImplementor sqlClient
-    ) {
+            @NotNull ReactiveJSqlClientImplementor sqlClient) {
         if (value instanceof DbLiteral) {
             return value;
         }
@@ -58,28 +56,24 @@ public class Variables {
                     value = toSql(value, scalarProvider, sqlClient.getDialect());
                 } catch (Exception ex) {
                     throw new ExecutionException(
-                            "Cannot convert property " + prop + " to SQL with " + scalarProvider, ex
-                    );
+                            "Cannot convert property " + prop + " to SQL with " + scalarProvider, ex);
                 }
             }
             if (value == null) {
                 return new DbLiteral.DbNull(
-                        scalarProvider != null ?
-                                getSqlType(scalarProvider, sqlClient.getDialect()) :
-                                prop.getReturnClass()
-                        );
+                        scalarProvider != null ? getSqlType(scalarProvider, sqlClient.getDialect()) : prop.getReturnClass());
             }
             if (scalarProvider != null) {
-                return scalarProvider.isJsonScalar() ?
-                        new DbLiteral.DbValue(prop, value, true) :
-                        handleArray(value, prop, sqlClient);
+                return scalarProvider.isJsonScalar() ? new DbLiteral.DbValue(prop, value, true)
+                        : handleArray(value, prop, sqlClient);
             }
         }
         if (value == null) {
             return new DbLiteral.DbNull(prop.getReturnClass());
         }
         if (value instanceof Collection<?> && prop.isScalar(TargetLevel.ENTITY)) {
-            Object[] arr = (Object[]) Array.newInstance(Classes.boxTypeOf(prop.getElementClass()), ((Collection<?>) value).size());
+            Object[] arr = (Object[]) Array.newInstance(Classes.boxTypeOf(prop.getElementClass()),
+                    ((Collection<?>) value).size());
             ((Collection<Object>) value).toArray(arr);
             value = arr;
         }
@@ -89,8 +83,7 @@ public class Variables {
     private static Object handleArray(
             Object value,
             ImmutableProp prop,
-            ReactiveJSqlClientImplementor sqlClient
-    ) {
+            ReactiveJSqlClientImplementor sqlClient) {
         if (value.getClass().isArray()) {
             Storage storage = prop.getStorage(sqlClient.getMetadataStrategy());
             if (storage instanceof SingleColumn) {
@@ -120,25 +113,20 @@ public class Variables {
     public static Object process(
             @Nullable Object value,
             @NotNull Class<?> type,
-            @NotNull ReactiveJSqlClientImplementor sqlClient
-    ) {
+            @NotNull ReactiveJSqlClientImplementor sqlClient) {
         ScalarProvider<?, ?> scalarProvider = sqlClient.getScalarProvider(type);
         if (value == null) {
             return new DbLiteral.DbNull(
-                    scalarProvider != null ?
-                            getSqlType(scalarProvider, sqlClient.getDialect()) :
-                            type
-            );
+                    scalarProvider != null ? getSqlType(scalarProvider, sqlClient.getDialect()) : type);
         }
         if (scalarProvider != null) {
             try {
                 Object sqlValue = toSql(value, (ScalarProvider<Object, Object>) scalarProvider, sqlClient.getDialect());
-                return sqlValue != null ? timestamp(sqlValue, sqlClient) :
-                        new DbLiteral.DbNull(getSqlType(scalarProvider, sqlClient.getDialect()));
+                return sqlValue != null ? timestamp(sqlValue, sqlClient)
+                        : new DbLiteral.DbNull(getSqlType(scalarProvider, sqlClient.getDialect()));
             } catch (Exception e) {
                 throw new ExecutionException(
-                        "Cannot convert " + type.getName() + " to SQL with " + scalarProvider, e
-                );
+                        "Cannot convert " + type.getName() + " to SQL with " + scalarProvider, e);
             }
         }
         return timestamp(value, sqlClient);

@@ -1,6 +1,12 @@
 // Jimmer Reactive: Retain MutableUpdate's assignment semantics for single-table reactive execution.
 package org.babyfish.jimmer.sql.ast.impl.mutation;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.Expression;
@@ -25,15 +31,10 @@ import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
 public final class UpdatePlan<T extends Table<?>> {
 
-    private record Assignment(ImmutableProp prop, Expression<?> value) {}
+    private record Assignment(ImmutableProp prop, Expression<?> value) {
+    }
 
     private final ReactiveJSqlClientImplementor client;
     private final MutableRootQueryImpl<T> template;
@@ -139,13 +140,13 @@ public final class UpdatePlan<T extends Table<?>> {
     }
 
     private List<Expression<?>> assignmentValues() {
-        return assignments.values().stream().<Expression<?>>map(Assignment::value).toList();
+        return assignments.values().stream().<Expression<?>> map(Assignment::value).toList();
     }
 
     private MutableRootQueryImpl<T> byIds(Collection<?> ids) {
-        MutableRootQueryImpl<T> query = table() instanceof TableProxy<?> proxy ?
-                new MutableRootQueryImpl<>(client, proxy, ExecutionPurpose.UPDATE, FilterLevel.IGNORE_ALL) :
-                new MutableRootQueryImpl<>(client, type(), ExecutionPurpose.UPDATE, FilterLevel.IGNORE_ALL);
+        MutableRootQueryImpl<T> query = table() instanceof TableProxy<?> proxy
+                ? new MutableRootQueryImpl<>(client, proxy, ExecutionPurpose.UPDATE, FilterLevel.IGNORE_ALL)
+                : new MutableRootQueryImpl<>(client, type(), ExecutionPurpose.UPDATE, FilterLevel.IGNORE_ALL);
         T table = query.getTable();
         query.where(table.getId().in(new ArrayList<>(ids)));
         return query;

@@ -1,15 +1,16 @@
 package org.babyfish.jimmer.sql.runtime;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.meta.TypedProp;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Objects;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 public final class MutationPath {
 
@@ -31,8 +32,7 @@ public final class MutationPath {
     private MutationPath(MutationPath parent, ImmutableProp prop, ImmutableProp backProp) {
         if (prop != null && backProp != null) {
             throw new IllegalArgumentException(
-                    "\"prop\" and \"backReferenceProp\" cannot be specified at the same time"
-            );
+                    "\"prop\" and \"backReferenceProp\" cannot be specified at the same time");
         }
         this.parent = parent;
         if (prop != null) {
@@ -45,8 +45,7 @@ public final class MutationPath {
                                 prop +
                                 "\" is not assignable from \"" +
                                 parent.type +
-                                "\""
-                );
+                                "\"");
             }
             this.type = prop.getTargetType();
             this.prop = prop;
@@ -56,8 +55,7 @@ public final class MutationPath {
                 throw new IllegalArgumentException(
                         "The back reference property \"" +
                                 backProp +
-                                "\" is not association property"
-                );
+                                "\" is not association property");
             }
             if (!backProp.getTargetType().isAssignableFrom(parent.type)) {
                 throw new IllegalArgumentException(
@@ -65,8 +63,7 @@ public final class MutationPath {
                                 backProp +
                                 "\" is not assignable from \"" +
                                 getType() +
-                                "\""
-                );
+                                "\"");
             }
             this.type = backProp.getDeclaringType();
             this.prop = backProp.getOpposite();
@@ -148,8 +145,10 @@ public final class MutationPath {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         MutationPath other = (MutationPath) o;
         return type == other.type &&
                 Objects.equals(prop, other.prop) &&
@@ -182,16 +181,12 @@ public final class MutationPath {
                 nodes.add(
                         new ExportedSavePath.Node(
                                 path.prop.getName(),
-                                path.prop.getTargetType().toString()
-                        )
-                );
+                                path.prop.getTargetType().toString()));
             } else {
                 nodes.add(
                         new ExportedSavePath.Node(
                                 "[←" + backProp.getName() + ']',
-                                backProp.getDeclaringType().toString()
-                        )
-                );
+                                backProp.getDeclaringType().toString()));
             }
         }
         return new ExportedSavePath(paths.get(0).type.toString(), nodes);
@@ -205,8 +200,7 @@ public final class MutationPath {
             throw new IllegalArgumentException(
                     "The root type \"" +
                             path.getRootTypeName() +
-                            "\" does not exist"
-            );
+                            "\" does not exist");
         }
         return of(path, rootType);
     }
@@ -219,8 +213,7 @@ public final class MutationPath {
             throw new IllegalArgumentException(
                     "The root type \"" +
                             path.getRootTypeName() +
-                            "\" does not exist"
-            );
+                            "\" does not exist");
         }
         return of(path, rootType);
     }

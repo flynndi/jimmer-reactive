@@ -1,8 +1,8 @@
 package org.babyfish.jimmer.sql.model.inheritance.joinedtable;
 
-import org.babyfish.jimmer.sql.*;
-
 import java.util.List;
+
+import org.babyfish.jimmer.sql.*;
 
 @Entity
 @Table(name = "JOINED_ORGANIZATION")

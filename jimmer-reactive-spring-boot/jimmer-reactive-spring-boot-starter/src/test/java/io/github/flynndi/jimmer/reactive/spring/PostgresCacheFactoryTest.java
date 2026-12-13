@@ -1,12 +1,12 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
-import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
-import io.github.flynndi.jimmer.reactive.testing.TestCache;
-import io.r2dbc.spi.Connection;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.SortedMap;
+import java.util.concurrent.CompletableFuture;
+
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
 import org.babyfish.jimmer.sql.cache.ParameterMaps;
@@ -20,21 +20,22 @@ import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
+import io.github.flynndi.jimmer.reactive.testing.TestCache;
+import io.r2dbc.spi.Connection;
 import reactor.core.publisher.Mono;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.SortedMap;
-import java.util.concurrent.CompletableFuture;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresCacheFactoryTest extends PostgresTestSupport {
 
     @Test
     void cacheHitsAndTransactionalReadsShareOneClientAndRespectTheSelectedFactory() {
         var cache = new SubscriptionIsolationTest.WarmCache();
-        var wrong = ReactiveConnectionManager.of(() -> CompletableFuture.<RecordingConnection>failedFuture(
+        var wrong = ReactiveConnectionManager.of(() -> CompletableFuture.<RecordingConnection> failedFuture(
                 new AssertionError("A custom manager escaped Spring")), c -> CompletableFuture.completedFuture(null));
         try (var ctx = SpringClientTestSupport.context(factory, c -> {
             c.registerBean(EntityManager.class, () -> new EntityManager(TreeNode.class));
@@ -57,15 +58,25 @@ class PostgresCacheFactoryTest extends PostgresTestSupport {
     }
 
     private record Tenant(String area) implements CacheableFilter<SysUserProps> {
-        @Override public void filter(FilterArgs<SysUserProps> args) {
+        @Override
+        public void filter(FilterArgs<SysUserProps> args) {
             args.where(args.getTable().area().eq(area));
         }
-        @Override public SortedMap<String, Object> getParameters() { return ParameterMaps.of("tenant", area); }
-        @Override public boolean isAffectedBy(EntityEvent<?> event) { return true; }
+
+        @Override
+        public SortedMap<String, Object> getParameters() {
+            return ParameterMaps.of("tenant", area);
+        }
+
+        @Override
+        public boolean isAffectedBy(EntityEvent<?> event) {
+            return true;
+        }
     }
 
     private record UserCache(TestCache cache) implements ReactiveCacheFactory {
-        @Override public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
+        @Override
+        public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
             return type.getJavaClass() == SysUser.class ? cache : null;
         }
     }
@@ -97,8 +108,8 @@ class PostgresCacheFactoryTest extends PostgresTestSupport {
             // Change the database behind the cache so the explicit read must see a different value.
             await(db.sql("update sys_user set account = 'current' where id = 1").then());
             var explicit = Mono.usingWhen(Mono.from(factory.create()),
-                    raw -> client.withConnection(new R2dbcReactiveConnection(raw), bound ->
-                            bound.filters(cfg -> cfg.enable(north)).findOneById(fields, 1L)),
+                    raw -> client.withConnection(new R2dbcReactiveConnection(raw),
+                            bound -> bound.filters(cfg -> cfg.enable(north)).findOneById(fields, 1L)),
                     Connection::close);
             assertEquals("current", await(explicit).account());
             assertNull(await(hidden));
@@ -111,7 +122,10 @@ class PostgresCacheFactoryTest extends PostgresTestSupport {
     @Test
     void springCallbackExplainsWhyTenantParametersCannotUseASimpleRegion() {
         var cache = new TestCache() {
-            @Override public boolean isParameterized() { return false; }
+            @Override
+            public boolean isParameterized() {
+                return false;
+            }
         };
         var reasons = new ArrayList<CacheAbandonedCallback.Reason>();
         try (var ctx = SpringClientTestSupport.context(factory, c -> {

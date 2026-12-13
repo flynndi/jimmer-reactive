@@ -20,8 +20,19 @@ public final class UniqueConstraintViolation extends ExecutionException {
         this.table = table;
     }
 
-    public String getSqlState() { return sqlState; }
-    public @Nullable String getConstraint() { return constraint; }
-    public @Nullable String getSchema() { return schema; }
-    public @Nullable String getTable() { return table; }
+    public String getSqlState() {
+        return sqlState;
+    }
+
+    public @Nullable String getConstraint() {
+        return constraint;
+    }
+
+    public @Nullable String getSchema() {
+        return schema;
+    }
+
+    public @Nullable String getTable() {
+        return table;
+    }
 }

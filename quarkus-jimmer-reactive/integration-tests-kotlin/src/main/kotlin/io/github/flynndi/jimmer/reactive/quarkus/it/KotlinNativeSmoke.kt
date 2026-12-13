@@ -15,10 +15,10 @@ import io.vertx.sqlclient.Pool
 import jakarta.enterprise.inject.Instance
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
+import java.time.Duration
 import org.babyfish.jimmer.sql.kt.ast.expression.eq
 import org.babyfish.jimmer.sql.kt.filter.KFilter
 import org.babyfish.jimmer.sql.kt.filter.KFilterArgs
-import java.time.Duration
 
 @Singleton
 @IfBuildProfile("prod")
@@ -40,11 +40,16 @@ class KotlinNativeSmoke : QuarkusApplication {
         val sql = clients.get()
         val timeout = Duration.ofSeconds(10)
         // The inventory pool has one session, so only its client can see the temporary table.
-        pool.query("""
+        pool
+            .query(
+                """
             create temporary table book (
                 id bigint primary key, name text not null, subtitle text, store_id bigint
             )
-        """).execute().await()
+        """
+            )
+            .execute()
+            .await()
         try {
             pool.query("insert into pg_temp.book(id, name) values (7, 'Stock'), (8, 'Hidden')").execute().await()
             val book = sql.findById(Book::class, 7L).await().atMost(timeout)

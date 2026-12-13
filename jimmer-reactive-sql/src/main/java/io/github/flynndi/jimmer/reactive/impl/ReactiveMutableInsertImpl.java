@@ -1,15 +1,16 @@
 // Jimmer Reactive: Adapt Jimmer insert-select commands to asynchronous execution.
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveMutableInsert;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import io.github.flynndi.jimmer.reactive.ReactiveMutableInsert;
 
 final class ReactiveMutableInsertImpl<S extends TableLike<?>>
         extends ReactiveAbstractInsertFromSelectImpl<S>
@@ -48,8 +49,7 @@ final class ReactiveMutableInsertImpl<S extends TableLike<?>>
         validateMutable();
         if (targetProps == null || targetProps.length == 0) {
             throw new IllegalArgumentException(
-                    "Explicit conflict properties cannot be empty; use onConflictDoNothing() for inference"
-            );
+                    "Explicit conflict properties cannot be empty; use onConflictDoNothing() for inference");
         }
         List<Target> targets = new ArrayList<>(targetProps.length);
         for (PropExpression<?> targetProp : targetProps) {
@@ -67,13 +67,11 @@ final class ReactiveMutableInsertImpl<S extends TableLike<?>>
     private void validateTargetForConflict(Target target) {
         if (!org.babyfish.jimmer.sql.ast.table.spi.AbstractTypedTable.__refEquals(getTable(), target.table)) {
             throw new IllegalArgumentException(
-                    "Conflict property \"" + target.prop + "\" does not belong to the mutation target"
-            );
+                    "Conflict property \"" + target.prop + "\" does not belong to the mutation target");
         }
         if (!target.prop.isColumnDefinition()) {
             throw new IllegalArgumentException(
-                    "Conflict property \"" + target.prop + "\" is not backed by physical columns"
-            );
+                    "Conflict property \"" + target.prop + "\" is not backed by physical columns");
         }
     }
 
@@ -82,9 +80,8 @@ final class ReactiveMutableInsertImpl<S extends TableLike<?>>
         if (!conflictIgnored) {
             return;
         }
-        resolvedConflictTargets = inferConflictTargets ?
-                inferConflictTargets() :
-                validateUniqueTargets(explicitConflictTargets, "conflict target");
+        resolvedConflictTargets = inferConflictTargets ? inferConflictTargets()
+                : validateUniqueTargets(explicitConflictTargets, "conflict target");
     }
 
     @Override

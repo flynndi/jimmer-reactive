@@ -1,14 +1,14 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
 import org.babyfish.jimmer.sql.model.TreeNodeTable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresFetcherConfigTest extends PostgresConfigTestSupport {
 
@@ -26,7 +26,7 @@ class PostgresFetcherConfigTest extends PostgresConfigTestSupport {
 
     @Test
     void separateBatchSizesControlParentAndChildSelects() {
-        try (var context = application(new Class<?>[]{TreeNode.class},
+        try (var context = application(new Class<?>[] { TreeNode.class },
                 "default-reference-fetch-type", "SELECT",
                 "default-batch-size", "2", "default-list-batch-size", "1")) {
             var client = context.getBean(ReactorJSqlClient.class);
@@ -47,7 +47,7 @@ class PostgresFetcherConfigTest extends PostgresConfigTestSupport {
 
     @Test
     void stopsAtTheConfiguredJoinDepthThenFetchesTheRemainingParent() {
-        try (var context = application(new Class<?>[]{TreeNode.class},
+        try (var context = application(new Class<?>[] { TreeNode.class },
                 "default-reference-fetch-type", "JOIN_ALWAYS", "max-join-fetch-depth", "1")) {
             var client = context.getBean(ReactorJSqlClient.class);
             var fields = TreeNodeFetcher.$.parent(TreeNodeFetcher.$.name().parent(TreeNodeFetcher.$.name()));

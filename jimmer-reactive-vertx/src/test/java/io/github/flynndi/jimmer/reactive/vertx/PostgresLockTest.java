@@ -1,22 +1,23 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
-import io.vertx.pgclient.PgException;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+
 import org.babyfish.jimmer.Page;
 import org.babyfish.jimmer.sql.ast.query.LockMode;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.util.List;
-import java.util.concurrent.ExecutionException;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
+import io.vertx.pgclient.PgException;
 
 class PostgresLockTest extends PostgresSaveSupport {
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
+    @ValueSource(booleans = { false, true })
     void lockStaysOnTheCallersConnectionUntilRollback(boolean paged) throws Exception {
         long id = await(observer.query("insert into store(name) values ('original') returning id")
                 .execute()).iterator().next().getLong(0);
@@ -35,8 +36,8 @@ class PostgresLockTest extends PostgresSaveSupport {
                 assertEquals(List.of(id), await(locked));
                 assertTrue(statements.getLast().endsWith(" for update"), statements::toString);
 
-                var skipped = client.withConnection(new VertxReactiveConnection(observer), bound ->
-                        bound.createQuery(store).where(store.id().eq(id)).select(store.id())
+                var skipped = client.withConnection(new VertxReactiveConnection(observer),
+                        bound -> bound.createQuery(store).where(store.id().eq(id)).select(store.id())
                                 .forUpdate(LockMode.UPDATE, LockWait.SKIP_LOCKED).execute());
                 assertEquals(List.of(), await(skipped));
                 assertTrue(statements.getLast().endsWith(" for update skip locked"), statements::toString);

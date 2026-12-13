@@ -1,18 +1,19 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Map;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.vertx.core.Future;
-import org.junit.jupiter.api.Test;
-
-import java.util.Map;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ExecutionException;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 @TestProfile(MutationTransactionTest.Strict.class)
@@ -33,8 +34,8 @@ class MutationTransactionTest extends BookTestSupport {
         assertEquals("original", await(client.findById(Book.class, 1L)).name());
 
         var rollback = new IllegalStateException("rollback requested by caller");
-        var transaction = pool.withTransaction(raw ->
-                Future.fromCompletionStage(client.withConnection(new VertxReactiveConnection(raw), this::rename))
+        var transaction = pool.withTransaction(
+                raw -> Future.fromCompletionStage(client.withConnection(new VertxReactiveConnection(raw), this::rename))
                         .compose(count -> {
                             assertEquals(1, count.intValue());
                             return Future.failedFuture(rollback);

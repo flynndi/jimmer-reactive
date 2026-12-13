@@ -4,7 +4,8 @@ import org.babyfish.jimmer.runtime.ImmutableSpi;
 
 public class Ids {
 
-    private Ids() {}
+    private Ids() {
+    }
 
     public static Object idOf(ImmutableSpi spi) {
         if (spi == null) {

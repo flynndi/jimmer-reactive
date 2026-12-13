@@ -1,5 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime;
 
+import static io.quarkus.reactive.transaction.runtime.TransactionalInterceptorBase.TRANSACTIONAL_METHOD_KEY;
+
 import io.quarkus.reactive.transaction.runtime.pool.TransactionalContextPool;
 import io.smallrye.common.vertx.ContextLocals;
 import io.smallrye.common.vertx.VertxContext;
@@ -8,8 +10,6 @@ import io.vertx.core.Future;
 import io.vertx.core.Vertx;
 import io.vertx.sqlclient.Pool;
 import io.vertx.sqlclient.SqlConnection;
-
-import static io.quarkus.reactive.transaction.runtime.TransactionalInterceptorBase.TRANSACTIONAL_METHOD_KEY;
 
 /** Route a Jimmer client to its named pool while Quarkus owns the connection and transaction. */
 final class JimmerTransactionalPool extends TransactionalContextPool {
@@ -53,5 +53,6 @@ final class JimmerTransactionalPool extends TransactionalContextPool {
         ContextLocals.remove(context, OWNER_KEY);
     }
 
-    private record Owner(String dataSource, Future<? extends SqlConnection> connection) {}
+    private record Owner(String dataSource, Future<? extends SqlConnection> connection) {
+    }
 }

@@ -1,6 +1,11 @@
 // Jimmer Reactive: Share CacheConfig's factory selection across query reads and transaction invalidation.
 package io.github.flynndi.jimmer.reactive.cache;
 
+import static java.util.concurrent.CompletableFuture.completedFuture;
+
+import java.util.*;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TargetLevel;
@@ -12,11 +17,6 @@ import org.babyfish.jimmer.sql.filter.impl.FilterManager;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.jspecify.annotations.Nullable;
 
-import java.util.*;
-import java.util.concurrent.CompletionStage;
-
-import static java.util.concurrent.CompletableFuture.completedFuture;
-
 /** The regions of one data source, shared by every view of the same SQL client. */
 public final class ReactiveCaches implements ReactiveCacheInvalidator {
 
@@ -26,10 +26,11 @@ public final class ReactiveCaches implements ReactiveCacheInvalidator {
     private final @Nullable CacheAbandonedCallback callback;
 
     public ReactiveCaches(String dataSource, EntityManager entities, String microServiceName, FilterManager filters,
-                          @Nullable ReactiveCacheFactory factory, Collection<CacheAbandonedCallback> callbacks) {
+            @Nullable ReactiveCacheFactory factory, Collection<CacheAbandonedCallback> callbacks) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
         callback = CompositeCacheAbandonedCallback.combine(callbacks);
-        if (factory == null) return;
+        if (factory == null)
+            return;
         var types = entities.getAllTypes(microServiceName);
         if (factory instanceof FilterStateAware aware) {
             var affected = filters.getAffectedTypes(types);
@@ -37,11 +38,14 @@ public final class ReactiveCaches implements ReactiveCacheInvalidator {
         }
         // Register even cold regions: another instance might have populated them already.
         for (var type : types) {
-            if (!type.isEntity()) continue;
+            if (!type.isEntity())
+                continue;
             var objectCache = factory.createObjectCache(type);
-            if (objectCache != null) objects.put(type, objectCache);
+            if (objectCache != null)
+                objects.put(type, objectCache);
             for (var prop : type.getProps().values()) {
-                if (prop.getSqlTemplate() != null || prop.isRemote() || properties.containsKey(prop)) continue;
+                if (prop.getSqlTemplate() != null || prop.isRemote() || properties.containsKey(prop))
+                    continue;
                 ReactiveCache<?, ?> cache;
                 if (prop.hasTransientResolver()) {
                     cache = factory.createResolverCache(prop);
@@ -52,7 +56,8 @@ public final class ReactiveCaches implements ReactiveCacheInvalidator {
                 } else {
                     continue;
                 }
-                if (cache != null) properties.put(prop, cache);
+                if (cache != null)
+                    properties.put(prop, cache);
             }
         }
     }
@@ -104,10 +109,10 @@ public final class ReactiveCaches implements ReactiveCacheInvalidator {
 
     @Override
     public CompletionStage<Void> invalidateKeys(
-            ImmutableType owner, @Nullable ImmutableProp property, Set<?> keys, @Nullable String reason
-    ) {
+            ImmutableType owner, @Nullable ImmutableProp property, Set<?> keys, @Nullable String reason) {
         ReactiveCache<Object, ?> region = property == null ? getObjectCache(owner) : getPropertyCache(property);
-        if (region == null || keys.isEmpty()) return completedFuture(null);
+        if (region == null || keys.isEmpty())
+            return completedFuture(null);
         return region.deleteAll(dataSource, new LinkedHashSet<>(keys), reason);
     }
 }

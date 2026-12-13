@@ -1,12 +1,5 @@
 package org.babyfish.jimmer.sql.runtime;
 
-import org.babyfish.jimmer.sql.collection.TypedList;
-import org.babyfish.jimmer.sql.dialect.Dialect;
-import org.babyfish.jimmer.sql.dialect.H2Dialect;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
-import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Test;
-
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -16,28 +9,31 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import org.babyfish.jimmer.sql.collection.TypedList;
+import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.babyfish.jimmer.sql.dialect.H2Dialect;
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+
 public class PrettySqlAppenderTest {
 
-    private static final String SQL =
-            "select * from BOOK " +
-                    "where (name, edition) in (" +
-                    "(?, ?)," +
-                    "(?, ?)," +
-                    "(?, ?)" +
-                    ")";
+    private static final String SQL = "select * from BOOK " +
+            "where (name, edition) in (" +
+            "(?, ?)," +
+            "(?, ?)," +
+            "(?, ?)" +
+            ")";
 
-    private static final List<Object> VARIABLES =
-            Arrays.asList(
-                    "Learning GraphQL", 3,
-                    "GraphQL in Action", 3,
-                    "Effective TypeScript", 3
-            );
+    private static final List<Object> VARIABLES = Arrays.asList(
+            "Learning GraphQL", 3,
+            "GraphQL in Action", 3,
+            "Effective TypeScript", 3);
 
-    private static final List<Integer> VARIABLE_POSITIONS =
-            IntStream.range(0, SQL.length())
-                    .filter(it -> SQL.charAt(it) == '?')
-                    .mapToObj(it -> it + 1)
-                    .collect(Collectors.toList());
+    private static final List<Integer> VARIABLE_POSITIONS = IntStream.range(0, SQL.length())
+            .filter(it -> SQL.charAt(it) == '?')
+            .mapToObj(it -> it + 1)
+            .collect(Collectors.toList());
 
     @Test
     public void testComment() {
@@ -49,8 +45,7 @@ public class PrettySqlAppenderTest {
                         "(? /* GraphQL in Action */, ? /* 3 */)," +
                         "(? /* Effective TypeScript */, ? /* 3 */)" +
                         ")",
-                builder.toString()
-        );
+                builder.toString());
     }
 
     @Test
@@ -63,8 +58,7 @@ public class PrettySqlAppenderTest {
                         "('GraphQL in Action', 3)," +
                         "('Effective TypeScript', 3)" +
                         ")",
-                builder.toString()
-        );
+                builder.toString());
     }
 
     @Test
@@ -73,10 +67,10 @@ public class PrettySqlAppenderTest {
         List<Object> values = new ArrayList<>();
         List<Integer> positions = new ArrayList<>();
         builder.append("select * from X where id = ?::varbinary");
-        values.add(new byte[] {1, 2});
+        values.add(new byte[] { 1, 2 });
         positions.add(builder.length());
         builder.append(" and deleted_uuid = ?::varbinary");
-        values.add(new byte[] {3, 4});
+        values.add(new byte[] { 3, 4 });
         positions.add(builder.length());
         String sql = builder.toString();
         builder = new StringBuilder();
@@ -84,8 +78,7 @@ public class PrettySqlAppenderTest {
         Assertions.assertEquals(
                 "select * from X " +
                         "where id = 0x0102 and deleted_uuid = 0x0304",
-                builder.toString()
-        );
+                builder.toString());
     }
 
     @Test
@@ -126,14 +119,15 @@ public class PrettySqlAppenderTest {
 
     @Test
     public void testPostgresArraySlice() {
-        List<Long> slice = new TypedList<>("bigint", new Long[] {1L, 2L, 3L}).subList(1, 2);
+        List<Long> slice = new TypedList<>("bigint", new Long[] { 1L, 2L, 3L }).subList(1, 2);
         Assertions.assertEquals("select ARRAY[2]::bigint[]", format(SqlFormatter.INLINE_PRETTY, new PostgresDialect(), slice));
     }
 
     @Test
     public void testDialectContextIsPerCall() {
-        TypedList<Long> values = new TypedList<>("bigint", new Long[] {1L, 2L});
-        Assertions.assertEquals("select ARRAY[1, 2]::bigint[]", format(SqlFormatter.INLINE_PRETTY, new PostgresDialect(), values));
+        TypedList<Long> values = new TypedList<>("bigint", new Long[] { 1L, 2L });
+        Assertions.assertEquals("select ARRAY[1, 2]::bigint[]",
+                format(SqlFormatter.INLINE_PRETTY, new PostgresDialect(), values));
         Assertions.assertEquals("select '[1, 2]'", format(SqlFormatter.INLINE_PRETTY, new H2Dialect(), values));
         Assertions.assertEquals("select '[1, 2]'", format(SqlFormatter.INLINE_PRETTY, null, values));
         Assertions.assertEquals("select ? /* [1, 2] */", format(SqlFormatter.PRETTY, new PostgresDialect(), values));
@@ -147,8 +141,7 @@ public class PrettySqlAppenderTest {
         Assertions.assertEquals(
                 "select * from BOOK where (name, edition) in (" +
                         "('Learning GraphQL', 3),('GraphQL in Action', 3),('Effective TypeScript', 3))",
-                builder.toString()
-        );
+                builder.toString());
         Assertions.assertEquals("select 'O''Reilly'", format(SqlFormatter.INLINE_PRETTY, new PostgresDialect(), "O'Reilly"));
     }
 
@@ -157,7 +150,8 @@ public class PrettySqlAppenderTest {
         DbLiteral nullLiteral = new DbLiteral.DbNull(String.class);
         Assertions.assertEquals("select null", format(SqlFormatter.INLINE_PRETTY, new PostgresDialect(), nullLiteral));
         Assertions.assertEquals("select null", format(SqlFormatter.INLINE_PRETTY, null, nullLiteral));
-        Assertions.assertEquals("select ? /* <null: String> */", format(SqlFormatter.PRETTY, new PostgresDialect(), nullLiteral));
+        Assertions.assertEquals("select ? /* <null: String> */",
+                format(SqlFormatter.PRETTY, new PostgresDialect(), nullLiteral));
     }
 
     @Test
@@ -175,8 +169,7 @@ public class PrettySqlAppenderTest {
     private static void assertArray(String expected, String type, Object... values) {
         Assertions.assertEquals(
                 "select " + expected,
-                format(SqlFormatter.INLINE_PRETTY, new PostgresDialect(), new TypedList<>(type, values))
-        );
+                format(SqlFormatter.INLINE_PRETTY, new PostgresDialect(), new TypedList<>(type, values)));
     }
 
     private static String format(SqlFormatter formatter, Dialect dialect, Object value) {

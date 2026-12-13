@@ -1,13 +1,13 @@
 package org.babyfish.jimmer.sql.exception;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 
 public class DatabaseValidationException extends ExecutionException {
 
@@ -16,8 +16,7 @@ public class DatabaseValidationException extends ExecutionException {
     public DatabaseValidationException(List<Item> items) {
         super(message(items));
         this.items = Collections.unmodifiableList(
-                new ArrayList<>(items)
-        );
+                new ArrayList<>(items));
     }
 
     @NotNull

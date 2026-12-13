@@ -13,7 +13,8 @@ import org.babyfish.jimmer.sql.kt.ast.mutation.impl.KSimpleSaveResultImpl;
 /** Reuse Jimmer's Kotlin result views, including KClass and KProperty affected-row lookups. */
 public final class KotlinMutationResults {
 
-    private KotlinMutationResults() {}
+    private KotlinMutationResults() {
+    }
 
     public static KDeleteResult wrap(DeleteResult result) {
         return new KDeleteResultImpl(result);

@@ -28,12 +28,13 @@ public interface ComparableExpression<T extends Comparable<?>> extends Expressio
 
     /**
      * Create `less than` predicate when certain conditions are met.
+     *
      * @param condition If this argument is true and the {@code other} is
-     *                  neither null nor empty string, creates predicate;
-     *                  otherwise, returns null
+     *        neither null nor empty string, creates predicate;
+     *        otherwise, returns null
      * @param other The right operand which can be null. If it is null or empty string,
-     *               returns null directly; otherwise, check if {@code condition}
-     *               is true to decide whether to create predicate
+     *        returns null directly; otherwise, check if {@code condition}
+     *        is true to decide whether to create predicate
      * @return `less than` predicate or null
      */
     @Nullable
@@ -43,8 +44,9 @@ public interface ComparableExpression<T extends Comparable<?>> extends Expressio
 
     /**
      * Create `less than` predicate when certain conditions are met.
+     *
      * @param other The right operand which can be null. If it is null or empty,
-     *               returns null directly; otherwise, creates predicate
+     *        returns null directly; otherwise, creates predicate
      * @return `less than` predicate or null
      */
     @Nullable
@@ -74,12 +76,13 @@ public interface ComparableExpression<T extends Comparable<?>> extends Expressio
 
     /**
      * Create `less than or equal to` predicate when certain conditions are met.
+     *
      * @param condition If this argument is true and the {@code other} is
-     *                  neither null nor empty string, creates predicate;
-     *                  otherwise, returns null
+     *        neither null nor empty string, creates predicate;
+     *        otherwise, returns null
      * @param other The right operand which can be null. If it is null or empty string,
-     *               returns null directly; otherwise, check if {@code condition}
-     *               is true to decide whether to create predicate
+     *        returns null directly; otherwise, check if {@code condition}
+     *        is true to decide whether to create predicate
      * @return `less than or equal to` predicate or null
      */
     @Nullable
@@ -89,8 +92,9 @@ public interface ComparableExpression<T extends Comparable<?>> extends Expressio
 
     /**
      * Create `less than or equal to` predicate when certain conditions are met.
+     *
      * @param other The right operand which can be null. If it is null or empty,
-     *               returns null directly; otherwise, creates predicate
+     *        returns null directly; otherwise, creates predicate
      * @return `less than or equal to` predicate or null
      */
     @Nullable
@@ -120,12 +124,13 @@ public interface ComparableExpression<T extends Comparable<?>> extends Expressio
 
     /**
      * Create `greater than` predicate when certain conditions are met.
+     *
      * @param condition If this argument is true and the {@code other} is
-     *                  neither null nor empty string, creates predicate;
-     *                  otherwise, returns null
+     *        neither null nor empty string, creates predicate;
+     *        otherwise, returns null
      * @param other The right operand which can be null. If it is null or empty string,
-     *               returns null directly; otherwise, check if {@code condition}
-     *               is true to decide whether to create predicate
+     *        returns null directly; otherwise, check if {@code condition}
+     *        is true to decide whether to create predicate
      * @return `greater than` predicate or null
      */
     @Nullable
@@ -135,8 +140,9 @@ public interface ComparableExpression<T extends Comparable<?>> extends Expressio
 
     /**
      * Create `greater than` predicate when certain conditions are met.
+     *
      * @param other The right operand which can be null. If it is null or empty,
-     *               returns null directly; otherwise, creates predicate
+     *        returns null directly; otherwise, creates predicate
      * @return `greater than` predicate or null
      */
     @Nullable
@@ -166,12 +172,13 @@ public interface ComparableExpression<T extends Comparable<?>> extends Expressio
 
     /**
      * Create `greater than or equal to` predicate when certain conditions are met.
+     *
      * @param condition If this argument is true and the {@code other} is
-     *                  neither null nor empty string, creates predicate;
-     *                  otherwise, returns null
+     *        neither null nor empty string, creates predicate;
+     *        otherwise, returns null
      * @param other The right operand which can be null. If it is null or empty string,
-     *               returns null directly; otherwise, check if {@code condition}
-     *               is true to decide whether to create predicate
+     *        returns null directly; otherwise, check if {@code condition}
+     *        is true to decide whether to create predicate
      * @return `greater than or equal to` predicate or null
      */
     @Nullable
@@ -181,8 +188,9 @@ public interface ComparableExpression<T extends Comparable<?>> extends Expressio
 
     /**
      * Create `greater than or equal to` predicate when certain conditions are met.
+     *
      * @param other The right operand which can be null. If it is null or empty,
-     *               returns null directly; otherwise, creates predicate
+     *        returns null directly; otherwise, creates predicate
      * @return `greater than or equal to` predicate or null
      */
     @Nullable
@@ -218,12 +226,15 @@ public interface ComparableExpression<T extends Comparable<?>> extends Expressio
      * Create `between`, `less than or equal to` or `greater than or equal to` predicate when certain conditions are met.
      *
      * <ul>
-     *     <li>If {@code condition} is false, returns null directly</li>
-     *     <li>If {@code condition} is true and both {@code min} and {@code max} are null or empty string, returns null directly</li>
-     *     <li>If {@code condition} is true and only {@code min} is null or empty string, returns {@code le(max)}</li>
-     *     <li>If {@code condition} is true and only {@code max} is null or empty string, returns {@code ge(min)}</li>
-     *     <li>If {@code condition} is true and none of {@code min} and {@code max} is null or empty string, creates `between` predicate</li>
+     * <li>If {@code condition} is false, returns null directly</li>
+     * <li>If {@code condition} is true and both {@code min} and {@code max} are null or empty string, returns null
+     * directly</li>
+     * <li>If {@code condition} is true and only {@code min} is null or empty string, returns {@code le(max)}</li>
+     * <li>If {@code condition} is true and only {@code max} is null or empty string, returns {@code ge(min)}</li>
+     * <li>If {@code condition} is true and none of {@code min} and {@code max} is null or empty string, creates `between`
+     * predicate</li>
      * </ul>
+     *
      * @param min The min bound which can be null
      * @param max The max bound which can be null
      * @return null, `between`, `less than or equal to` or `greater than or equal to` predicate
@@ -251,11 +262,12 @@ public interface ComparableExpression<T extends Comparable<?>> extends Expressio
      * Create `between`, `less than or equal to` or `greater than or equal to` predicate when certain conditions are met.
      *
      * <ul>
-     *     <li>If both {@code min} and {@code max} are null or empty string, returns null directly</li>
-     *     <li>If only {@code min} is null or empty string, returns {@code le(max)}</li>
-     *     <li>If only {@code max} is null or empty string, returns {@code ge(min)}</li>
-     *     <li>If none of {@code min} and {@code max} is null or empty string, create `between` predicate</li>
+     * <li>If both {@code min} and {@code max} are null or empty string, returns null directly</li>
+     * <li>If only {@code min} is null or empty string, returns {@code le(max)}</li>
+     * <li>If only {@code max} is null or empty string, returns {@code ge(min)}</li>
+     * <li>If none of {@code min} and {@code max} is null or empty string, create `between` predicate</li>
      * </ul>
+     *
      * @param min The min bound which can be null
      * @param max The max bound which can be null
      * @return null, `between`, `less than or equal to` or `greater than or equal to` predicate
@@ -293,12 +305,15 @@ public interface ComparableExpression<T extends Comparable<?>> extends Expressio
      * Create `not between`, `greater than` or `less than` predicate when certain conditions are met.
      *
      * <ul>
-     *     <li>If {@code condition} is false, returns null directly</li>
-     *     <li>If {@code condition} is true and both {@code min} and {@code max} are null or empty string, returns null directly</li>
-     *     <li>If {@code condition} is true and only {@code min} is null or empty string, returns {@code gt(max)}</li>
-     *     <li>If {@code condition} is true and only {@code max} is null or empty string, returns {@code lt(min)}</li>
-     *     <li>If {@code condition} is true and none of {@code min} and {@code max} is null or empty string, creates `not between` predicate</li>
+     * <li>If {@code condition} is false, returns null directly</li>
+     * <li>If {@code condition} is true and both {@code min} and {@code max} are null or empty string, returns null
+     * directly</li>
+     * <li>If {@code condition} is true and only {@code min} is null or empty string, returns {@code gt(max)}</li>
+     * <li>If {@code condition} is true and only {@code max} is null or empty string, returns {@code lt(min)}</li>
+     * <li>If {@code condition} is true and none of {@code min} and {@code max} is null or empty string, creates `not between`
+     * predicate</li>
      * </ul>
+     *
      * @param min The min bound which can be null
      * @param max The max bound which can be null
      * @return null, `between`, `greater than` or `less than` predicate
@@ -326,11 +341,12 @@ public interface ComparableExpression<T extends Comparable<?>> extends Expressio
      * Create `not between`, `greater than` or `less than` predicate when certain conditions are met.
      *
      * <ul>
-     *     <li>If both {@code min} and {@code max} are null or empty string, returns null directly</li>
-     *     <li>If only {@code min} is null or empty string, returns {@code gt(max)}</li>
-     *     <li>If only {@code max} is null or empty string, returns {@code lt(min)}</li>
-     *     <li>If none of {@code min} and {@code max} is null or empty string, creates `not between` predicate</li>
+     * <li>If both {@code min} and {@code max} are null or empty string, returns null directly</li>
+     * <li>If only {@code min} is null or empty string, returns {@code gt(max)}</li>
+     * <li>If only {@code max} is null or empty string, returns {@code lt(min)}</li>
+     * <li>If none of {@code min} and {@code max} is null or empty string, creates `not between` predicate</li>
      * </ul>
+     *
      * @param min The min bound which can be null
      * @param max The max bound which can be null
      * @return null, `between`, `greater than` or `less than` predicate

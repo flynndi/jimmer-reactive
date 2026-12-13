@@ -1,6 +1,8 @@
 // Jimmer Reactive: Decode BinLog nodes with the configured readers, scalar providers and JSON codec.
 package org.babyfish.jimmer.sql.event.binlog.impl;
 
+import java.util.List;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.jackson.codec.Node;
@@ -11,11 +13,10 @@ import org.babyfish.jimmer.runtime.DraftSpi;
 import org.babyfish.jimmer.runtime.Internal;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 
-import java.util.List;
-
 final class ValueParser {
 
-    private ValueParser() {}
+    private ValueParser() {
+    }
 
     static void addEntityProp(DraftSpi draft, List<ImmutableProp> chain, Node node, BinLogParser parser) {
         var first = chain.getFirst();
@@ -29,7 +30,8 @@ final class ValueParser {
                     draft = (DraftSpi) draft.__get(id);
                 } else {
                     Object value = parseSingleValue(parser, node, prop);
-                    if (value != null || prop.isNullable()) draft.__set(id, value);
+                    if (value != null || prop.isNullable())
+                        draft.__set(id, value);
                 }
             }
         } else if (first.isAssociation(TargetLevel.PERSISTENT)) {
@@ -42,11 +44,14 @@ final class ValueParser {
     }
 
     static Object parseSingleValue(BinLogParser parser, Node node, ImmutableProp prop) {
-        if (node.isNull()) return null;
+        if (node.isNull())
+            return null;
         var reader = parser.reader(prop);
-        if (reader != null) return reader.read(prop, node);
+        if (reader != null)
+            return reader.read(prop, node);
         var provider = parser.sqlClient().getScalarProvider(prop);
-        if (provider == null) return valueOrError(parser.codec(), node, prop.getReturnClass());
+        if (provider == null)
+            return valueOrError(parser.codec(), node, prop.getReturnClass());
         Object value;
         if (provider.isJsonScalar()) {
             // CDC can supply the JSON value itself or the serialized database text.
@@ -63,7 +68,8 @@ final class ValueParser {
     }
 
     static Object valueOrError(JsonCodec<?> codec, Node node, Class<?> type) {
-        if (node.isNull()) return null;
+        if (node.isNull())
+            return null;
         try {
             // Node.castTo can silently coerce malformed numeric IDs to zero.
             return node.convertTo(type, codec.converter());

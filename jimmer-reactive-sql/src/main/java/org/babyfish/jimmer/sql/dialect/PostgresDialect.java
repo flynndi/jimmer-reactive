@@ -1,6 +1,12 @@
 // Jimmer Reactive: Keep PostgreSQL SQL rendering independent of JDBC driver types.
 package org.babyfish.jimmer.sql.dialect;
 
+import java.math.BigDecimal;
+import java.sql.*;
+import java.time.*;
+import java.util.UUID;
+import java.util.function.IntSupplier;
+
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
@@ -10,12 +16,6 @@ import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
 import org.babyfish.jimmer.sql.collection.TypedList;
 import org.jetbrains.annotations.Nullable;
-
-import java.math.BigDecimal;
-import java.sql.*;
-import java.time.*;
-import java.util.UUID;
-import java.util.function.IntSupplier;
 
 public class PostgresDialect extends DefaultDialect {
 
@@ -129,8 +129,7 @@ public class PostgresDialect extends DefaultDialect {
 
     private static UnsupportedOperationException unsupportedJson() {
         return new UnsupportedOperationException(
-                "PostgreSQL JSON requires a driver-specific dialect. Configure VertxPostgresDialect or R2dbcPostgresDialect."
-        );
+                "PostgreSQL JSON requires a driver-specific dialect. Configure VertxPostgresDialect or R2dbcPostgresDialect.");
     }
 
     @Override
@@ -411,16 +410,14 @@ public class PostgresDialect extends DefaultDialect {
             int currentPrecedence,
             Ast subStrAst,
             Ast expressionAst,
-            @Nullable Ast startAst
-    ) {
+            @Nullable Ast startAst) {
         if (startAst == null) {
             super.renderPosition(
                     builder,
                     currentPrecedence,
                     subStrAst,
                     expressionAst,
-                    null
-            );
+                    null);
             return;
         }
 
@@ -450,8 +447,7 @@ public class PostgresDialect extends DefaultDialect {
             int currentPrecedence,
             Ast expressionAst,
             Ast valueAst,
-            SqlTimeUnit timeUnit
-    ) {
+            SqlTimeUnit timeUnit) {
         builder.ast(expressionAst, ExpressionPrecedences.PLUS);
         builder.sql(" + ");
         builder.ast(valueAst, ExpressionPrecedences.TIMES);
@@ -502,8 +498,7 @@ public class PostgresDialect extends DefaultDialect {
                                 timeUnit +
                                 "\" is not supported by \"" +
                                 this.getClass().getName() +
-                                "\""
-                );
+                                "\"");
         }
     }
 
@@ -513,8 +508,7 @@ public class PostgresDialect extends DefaultDialect {
             int currentPrecedence,
             Ast expressionAst,
             Ast otherAst,
-            SqlTimeUnit timeUnit
-    ) {
+            SqlTimeUnit timeUnit) {
         String op;
         switch (timeUnit) {
             case NANOSECONDS:
@@ -562,8 +556,7 @@ public class PostgresDialect extends DefaultDialect {
                                 timeUnit +
                                 "\" is not supported by \"" +
                                 this.getClass().getName() +
-                                "\""
-                );
+                                "\"");
         }
         builder.sql("extract(epoch from ");
         builder.ast(expressionAst, 0);
@@ -599,8 +592,7 @@ public class PostgresDialect extends DefaultDialect {
                     "Postgres does not support " +
                             wait +
                             ", please use LockWait.NO_WAIT, LockWait.SKIP_LOCKED " +
-                            "or configure the \"lock_timeout\" parameter of the database session"
-            );
+                            "or configure the \"lock_timeout\" parameter of the database session");
         }
     }
 }

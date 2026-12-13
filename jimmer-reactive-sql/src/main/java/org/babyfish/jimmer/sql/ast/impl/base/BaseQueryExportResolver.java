@@ -18,8 +18,7 @@ final class BaseQueryExportResolver {
 
     BaseSelectionAliasRender baseSelectionRender(
             BaseTableSymbol baseTable,
-            Map<BaseTableSymbol, BaseTableSymbol> canonicalBaseTableMap
-    ) {
+            Map<BaseTableSymbol, BaseTableSymbol> canonicalBaseTableMap) {
         return new BaseSelectionAliasRenderer(exportMap, canonicalBaseTableMap, baseTable);
     }
 

@@ -1,13 +1,13 @@
 package org.babyfish.jimmer.sql.fetcher.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.fetcher.*;
 import org.babyfish.jimmer.sql.meta.FormulaTemplate;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Objects;
 
 class FieldImpl implements Field {
 
@@ -53,8 +53,7 @@ class FieldImpl implements Field {
             ReferenceFetchType fetchType,
             FetcherImpl<?> childFetcher,
             boolean implicit,
-            boolean rawId
-    ) {
+            boolean rawId) {
         this.entityType = entityType;
         this.prop = prop;
         this.filter = filter;
@@ -71,9 +70,7 @@ class FieldImpl implements Field {
 
     FieldImpl(
             FieldImpl base,
-            @Nullable
-            FetcherImpl<?> childFetcher
-    ) {
+            @Nullable FetcherImpl<?> childFetcher) {
         this.entityType = base.entityType;
         this.prop = base.prop;
         this.filter = base.filter;
@@ -190,20 +187,31 @@ class FieldImpl implements Field {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
 
         FieldImpl field = (FieldImpl) o;
 
-        if (batchSize != field.batchSize) return false;
-        if (limit != field.limit) return false;
-        if (offset != field.offset) return false;
-        if (isSimpleField != field.isSimpleField) return false;
-        if (implicit != field.implicit) return false;
-        if (rawId != field.rawId) return false;
-        if (!entityType.equals(field.entityType)) return false;
-        if (!prop.equals(field.prop)) return false;
-        if (!Objects.equals(filter, field.filter)) return false;
+        if (batchSize != field.batchSize)
+            return false;
+        if (limit != field.limit)
+            return false;
+        if (offset != field.offset)
+            return false;
+        if (isSimpleField != field.isSimpleField)
+            return false;
+        if (implicit != field.implicit)
+            return false;
+        if (rawId != field.rawId)
+            return false;
+        if (!entityType.equals(field.entityType))
+            return false;
+        if (!prop.equals(field.prop))
+            return false;
+        if (!Objects.equals(filter, field.filter))
+            return false;
         if (!Objects.equals(recursionStrategy, field.recursionStrategy))
             return false;
         return Objects.equals(childFetcher, field.childFetcher);
@@ -225,11 +233,9 @@ class FieldImpl implements Field {
 
     private boolean determineIsSimpleField() {
         if (prop.isColumnDefinition()) {
-            return childFetcher == null || (
-                    childFetcher.getFieldMap().size() == 1 &&
-                            childFetcher.__getTypeBranchFetcherMap().isEmpty() &&
-                            childFetcher.getFieldMap().values().iterator().next().getProp().isId()
-            );
+            return childFetcher == null || (childFetcher.getFieldMap().size() == 1 &&
+                    childFetcher.__getTypeBranchFetcherMap().isEmpty() &&
+                    childFetcher.getFieldMap().values().iterator().next().getProp().isId());
         }
         if (prop.getSqlTemplate() instanceof FormulaTemplate) {
             return true;

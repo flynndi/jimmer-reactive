@@ -1,6 +1,12 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.time.*;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.model.*;
@@ -12,12 +18,7 @@ import org.babyfish.jimmer.sql.model.time.TimeRowTable;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.junit.jupiter.api.Test;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.time.*;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 
 class PostgresScalarTypeTest extends PostgresTestSupport {
 
@@ -31,9 +32,9 @@ class PostgresScalarTypeTest extends PostgresTestSupport {
         await(db.update("insert into pg_temp.document_storage values (1, decode('0080ff', 'hex'))", List.of()));
         var table = DocumentStorageTable.$;
         var bytes = await(clientBuilder(DocumentStorage.class).build()
-                .createQuery(table).where(table.fileContent().in(List.of(new byte[]{0, -128, -1}, new byte[]{1})))
+                .createQuery(table).where(table.fileContent().in(List.of(new byte[] { 0, -128, -1 }, new byte[] { 1 })))
                 .select(table.fileContent()).fetchOne());
-        assertArrayEquals(new byte[] {0, -128, -1}, bytes);
+        assertArrayEquals(new byte[] { 0, -128, -1 }, bytes);
     }
 
     @Test
@@ -54,8 +55,15 @@ class PostgresScalarTypeTest extends PostgresTestSupport {
         await(db.update("create temporary table author(first_name text, last_name text, gender text)", List.of()));
         await(db.update("insert into pg_temp.author values ('db/Ada', 'Lovelace', 'F')", List.of()));
         var client = libraryClientBuilder().setScalarProvider(AuthorProps.FIRST_NAME, new ScalarProvider<String, String>() {
-            @Override public String toSql(String value) { return "db/" + value; }
-            @Override public String toScalar(String value) { return value.substring(3); }
+            @Override
+            public String toSql(String value) {
+                return "db/" + value;
+            }
+
+            @Override
+            public String toScalar(String value) {
+                return value.substring(3);
+            }
         }).build();
         var author = AuthorTable.$;
         var row = await(client.createQuery(author)
@@ -75,8 +83,7 @@ class PostgresScalarTypeTest extends PostgresTestSupport {
                 Expression.any().sql(Short.class, "1234::smallint"),
                 Expression.any().sql(Float.class, "1.125::real"),
                 Expression.any().sql(Double.class, "0.25::float8"),
-                Expression.any().sql(Double.class, "null::float8")
-        ).fetchOne());
+                Expression.any().sql(Double.class, "null::float8")).fetchOne());
         assertEquals((byte) -120, row.get_1());
         assertEquals((short) 1234, row.get_2());
         assertEquals(1.125F, row.get_3());
@@ -86,9 +93,11 @@ class PostgresScalarTypeTest extends PostgresTestSupport {
 
     @Test
     void mapsLegacyTimePropertiesThroughNativeParameters() throws Exception {
-        await(db.update("""
-                create temporary table time_row(id bigint primary key, value1 timestamp, value2 date, value3 time, value4 timestamp)
-                """, List.of()));
+        await(db.update(
+                """
+                        create temporary table time_row(id bigint primary key, value1 timestamp, value2 date, value3 time, value4 timestamp)
+                        """,
+                List.of()));
         var date = java.sql.Date.valueOf("2025-02-03");
         var time = java.sql.Time.valueOf("10:20:30");
         var timestamp = java.sql.Timestamp.valueOf("2025-02-03 10:20:30.123456");

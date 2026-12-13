@@ -1,6 +1,10 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.function.Consumer;
+
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.jackson.v2.ImmutableModuleV2;
 import org.babyfish.jimmer.jackson.v3.ImmutableModuleV3;
@@ -11,13 +15,11 @@ import org.babyfish.jimmer.sql.model.json.MedicineDraft;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.json.JsonMapper;
-
-import java.util.List;
-import java.util.function.Consumer;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresJsonConfigTest extends PostgresTestSupport {
 
@@ -34,7 +36,9 @@ class PostgresJsonConfigTest extends PostgresTestSupport {
         var mapper = JsonMapper.builder().propertyNamingStrategy(PropertyNamingStrategies.UPPER_SNAKE_CASE).build();
         roundTrip(ctx -> {
             ctx.registerBean(JsonMapper.class, () -> mapper);
-            ctx.registerBean(ObjectMapper.class, () -> { throw new AssertionError(); }, bd -> bd.setLazyInit(true));
+            ctx.registerBean(ObjectMapper.class, () -> {
+                throw new AssertionError();
+            }, bd -> bd.setLazyInit(true));
         }, "NAME");
         assertTrue(mapper.registeredModules().stream()
                 .noneMatch(m -> ImmutableModuleV3.MODULE_ID.equals(m.getRegistrationId())));
@@ -45,13 +49,16 @@ class PostgresJsonConfigTest extends PostgresTestSupport {
         roundTrip(ctx -> {
             var mapper = JsonMapper.builder().propertyNamingStrategy(PropertyNamingStrategies.UPPER_CAMEL_CASE).build();
             ctx.registerBean(JsonCodec.class, () -> new JsonCodecV3(mapper));
-            ctx.registerBean(JsonMapper.class, () -> { throw new AssertionError(); }, bd -> bd.setLazyInit(true));
+            ctx.registerBean(JsonMapper.class, () -> {
+                throw new AssertionError();
+            }, bd -> bd.setLazyInit(true));
         }, "Name");
     }
 
     @Test
     void leavesCodecDetectionToTheCoreWhenNoMapperIsRegistered() {
-        roundTrip(ctx -> {}, "name");
+        roundTrip(ctx -> {
+        }, "name");
     }
 
     private void roundTrip(Consumer<AnnotationConfigApplicationContext> beans, String key) {

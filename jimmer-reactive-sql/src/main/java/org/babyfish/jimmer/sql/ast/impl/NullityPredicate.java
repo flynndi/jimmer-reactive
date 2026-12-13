@@ -1,22 +1,20 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
-import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.table.IsNullUtils;
 import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
 import org.babyfish.jimmer.sql.ast.impl.table.TableProxies;
-import org.babyfish.jimmer.sql.ast.impl.value.PropertyGetter;
 import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
 import org.babyfish.jimmer.sql.meta.EmbeddedColumns;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Objects;
 
 class NullityPredicate extends AbstractPredicate {
 
@@ -41,15 +39,13 @@ class NullityPredicate extends AbstractPredicate {
     @Override
     public void renderTo(@NotNull AbstractSqlBuilder<?> builder) {
         if (expression instanceof PropExpression<?>) {
-            PropExpressionImplementor<?> propExpr = (PropExpressionImplementor<?>)expression;
+            PropExpressionImplementor<?> propExpr = (PropExpressionImplementor<?>) expression;
             EmbeddedColumns.Partial partial = propExpr.getPartial(
-                    builder.sqlClient().getMetadataStrategy()
-            );
+                    builder.sqlClient().getMetadataStrategy());
             if (partial != null) {
                 TableImplementor<?> tableImplementor = TableProxies.resolve(
                         propExpr.getTable(),
-                        builder.getAstContext()
-                );
+                        builder.getAstContext());
                 ImmutableProp prop = propExpr.getProp();
                 builder.enter(SqlBuilder.ScopeType.AND);
                 for (String column : partial) {
@@ -58,8 +54,7 @@ class NullityPredicate extends AbstractPredicate {
                             prop,
                             propExpr.isRawId(),
                             builder,
-                            new SingleColumn(column, false, null, null)
-                    );
+                            new SingleColumn(column, false, null, null));
                     if (negative) {
                         builder.sql(" is not null");
                     } else {
@@ -101,8 +96,10 @@ class NullityPredicate extends AbstractPredicate {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof NullityPredicate)) return false;
+        if (this == o)
+            return true;
+        if (!(o instanceof NullityPredicate))
+            return false;
         NullityPredicate that = (NullityPredicate) o;
         return negative == that.negative && expression.equals(that.expression);
     }

@@ -1,8 +1,11 @@
 package io.github.flynndi.jimmer.reactive.spring.cache;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
-import io.github.flynndi.jimmer.reactive.spring.transaction.SpringConnectionManager;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -10,15 +13,13 @@ import org.springframework.r2dbc.connection.R2dbcTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.reactive.TransactionalOperator;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.spring.transaction.SpringConnectionManager;
 import reactor.core.Disposable;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
-
-import java.time.Duration;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.TimeUnit;
-import java.util.function.Function;
 
 /** One independent Spring transaction per batch, including manual flushes. */
 public final class ReactorCacheFlusher implements SmartInitializingSingleton, DisposableBean {
@@ -32,8 +33,7 @@ public final class ReactorCacheFlusher implements SmartInitializingSingleton, Di
     private boolean closed;
 
     public ReactorCacheFlusher(
-            R2dbcTransactionManager manager, ReactiveTransactionCacheOperator operator, Duration interval
-    ) {
+            R2dbcTransactionManager manager, ReactiveTransactionCacheOperator operator, Duration interval) {
         this.operator = operator;
         this.interval = interval;
         this.connections = SpringConnectionManager.forFactory(manager.getConnectionFactory());
@@ -56,7 +56,8 @@ public final class ReactorCacheFlusher implements SmartInitializingSingleton, Di
     public Mono<Integer> flush() {
         return Mono.defer(() -> {
             synchronized (this) {
-                if (closed) return Mono.error(new IllegalStateException("Cache flusher has stopped"));
+                if (closed)
+                    return Mono.error(new IllegalStateException("Cache flusher has stopped"));
                 if (pending == null || pending.isDone()) {
                     // The batch outlives its subscribers. Never suspend a caller's transaction in their shared context.
                     pending = inTransaction(operator::flush).toFuture();
@@ -67,15 +68,15 @@ public final class ReactorCacheFlusher implements SmartInitializingSingleton, Di
     }
 
     private synchronized void schedule() {
-        if (closed) return;
+        if (closed)
+            return;
         timer = Schedulers.parallel().schedule(() -> flush().subscribe(
                 count -> schedule(),
                 failure -> {
                     LoggerFactory.getLogger(ReactorCacheFlusher.class)
                             .warn("Failed to flush Jimmer cache invalidations, will retry", failure);
                     schedule();
-                }
-        ), interval.toMillis(), TimeUnit.MILLISECONDS);
+                }), interval.toMillis(), TimeUnit.MILLISECONDS);
     }
 
     @Override
@@ -83,10 +84,12 @@ public final class ReactorCacheFlusher implements SmartInitializingSingleton, Di
         CompletableFuture<Integer> batch;
         synchronized (this) {
             closed = true;
-            if (timer != null) timer.dispose();
+            if (timer != null)
+                timer.dispose();
             batch = pending;
         }
         // Wait only on the lifecycle thread, outside the lock needed by the completion callback.
-        if (batch != null) batch.handle((count, failure) -> null).join();
+        if (batch != null)
+            batch.handle((count, failure) -> null).join();
     }
 }

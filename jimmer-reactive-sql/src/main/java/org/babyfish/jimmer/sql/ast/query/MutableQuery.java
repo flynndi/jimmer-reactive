@@ -1,12 +1,11 @@
 package org.babyfish.jimmer.sql.ast.query;
 
+import java.util.List;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.lang.OldChain;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
-import org.babyfish.jimmer.sql.ast.table.Table;
-
-import java.util.List;
-import java.util.function.Supplier;
 
 public interface MutableQuery extends Sortable {
 
@@ -59,8 +58,8 @@ public interface MutableQuery extends Sortable {
     }
 
     @OldChain
-    MutableQuery groupBy(Expression<?> ... expressions);
+    MutableQuery groupBy(Expression<?>... expressions);
 
     @OldChain
-    MutableQuery having(Predicate ... predicates);
+    MutableQuery having(Predicate... predicates);
 }

@@ -1,25 +1,25 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand;
-import org.babyfish.jimmer.sql.model.SysUser;
-import org.babyfish.jimmer.sql.model.SysUserFetcher;
-import org.junit.jupiter.api.Test;
-import reactor.core.publisher.Mono;
-import reactor.test.StepVerifier;
-import reactor.util.context.Context;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.model.SysUser;
+import org.babyfish.jimmer.sql.model.SysUserFetcher;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+import reactor.util.context.Context;
 
 class ReactorConnectionScopeTest {
 
     private final RecordingConnection first = new RecordingConnection();
     private final RecordingConnection second = new RecordingConnection();
     private final ReactorJSqlClient sql = ReactorJSqlClient.create(
-            new JimmerReactiveAutoConfigurationTest.Factory(), first.builder(SysUser.class).build()
-    );
+            new JimmerReactiveAutoConfigurationTest.Factory(), first.builder(SysUser.class).build());
 
     @Test
     void nestedCallbackUsesItsOwnConnectionThenRestoresTheOuterScope() {
@@ -42,7 +42,7 @@ class ReactorConnectionScopeTest {
     void coldEmptyAndFailedCallbacksExpireTheirCommands() {
         var leaked = new AtomicReference<ReactiveSimpleEntitySaveCommand<SysUser>>();
         var entity = PostgresTestSupport.user(1L);
-        var work = sql.withConnection(first, bound -> bound.<Void>execute(client -> {
+        var work = sql.withConnection(first, bound -> bound.<Void> execute(client -> {
             leaked.set(client.saveCommand(entity));
             return java.util.concurrent.CompletableFuture.completedFuture(null);
         }).then(Mono.deferContextual(ctx -> ctx.get("outcome"))));
@@ -70,7 +70,7 @@ class ReactorConnectionScopeTest {
         StepVerifier.create(client.withConnection(first, bound -> bound.save(PostgresTestSupport.user(1L))))
                 .expectError(IllegalStateException.class).verify();
         StepVerifier.create(sql.withConnection(first, bound -> bound.saveCommand(PostgresTestSupport.user(2L))
-                        .setTransactionRequired(true).execute()))
+                .setTransactionRequired(true).execute()))
                 .expectError(IllegalStateException.class).verify();
         assertEquals(1, first.statements.size());
     }

@@ -1,26 +1,28 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
-import io.vertx.core.Future;
-import org.babyfish.jimmer.sql.DraftInterceptor;
-import org.babyfish.jimmer.sql.exception.SaveException;
-import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
-import org.junit.jupiter.api.Test;
-
-import java.util.Collection;
-import java.util.List;
-import java.util.concurrent.ExecutionException;
-
 import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
 import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.MERGE;
 import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
 import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+
+import org.babyfish.jimmer.sql.DraftInterceptor;
+import org.babyfish.jimmer.sql.exception.SaveException;
+import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import io.vertx.core.Future;
+
 class PostgresCascadeInterceptorTest extends PostgresSaveSupport {
 
     private final DraftInterceptor<Store, StoreDraft> storeAudit = new DraftInterceptor<>() {
-        @Override public void beforeSave(StoreDraft draft, Store original) {
+        @Override
+        public void beforeSave(StoreDraft draft, Store original) {
             assertNull(original);
             draft.setWebsite("audited");
         }
@@ -40,7 +42,8 @@ class PostgresCascadeInterceptorTest extends PostgresSaveSupport {
     @Test
     void suppliesTheGeneratedParentIdToEachNewChild() throws Exception {
         var client = clientBuilder(false).addDraftInterceptor(new DraftInterceptor<StoreBook, StoreBookDraft>() {
-            @Override public void beforeSaveAll(Collection<Item<StoreBook, StoreBookDraft>> items) {
+            @Override
+            public void beforeSaveAll(Collection<Item<StoreBook, StoreBookDraft>> items) {
                 assertEquals(2, items.size());
                 for (var item : items) {
                     assertNull(item.getOriginal());
@@ -62,7 +65,8 @@ class PostgresCascadeInterceptorTest extends PostgresSaveSupport {
         await(observer.query("insert into store(name) values ('owner'),('other')").execute());
         await(observer.query("insert into store_book(name, store_id) values ('old',101)").execute());
         var client = clientBuilder(false).addDraftInterceptor(new DraftInterceptor<StoreBook, StoreBookDraft>() {
-            @Override public void beforeSave(StoreBookDraft draft, StoreBook original) {
+            @Override
+            public void beforeSave(StoreBookDraft draft, StoreBook original) {
                 assertNotNull(original);
                 assertEquals(101L, draft.store().id());
                 if (draft.name().equals("move")) {
@@ -90,7 +94,8 @@ class PostgresCascadeInterceptorTest extends PostgresSaveSupport {
     void checksTheForeignKeySuppliedByTheCallback() throws Exception {
         var client = clientBuilder(false).setIdOnlyTargetCheckingLevel(IdOnlyTargetCheckingLevel.ALL)
                 .addDraftInterceptor(new DraftInterceptor<StoreBook, StoreBookDraft>() {
-                    @Override public void beforeSave(StoreBookDraft draft, StoreBook original) {
+                    @Override
+                    public void beforeSave(StoreBookDraft draft, StoreBook original) {
                         draft.setStore(StoreDraft.$.produce(d -> d.setId(404L)));
                     }
                 }).build();
@@ -105,7 +110,8 @@ class PostgresCascadeInterceptorTest extends PostgresSaveSupport {
         var rejected = new IllegalStateException("invalid child");
         var client = clientBuilder(true).setConstraintViolationTranslatable(false)
                 .addDraftInterceptor(new DraftInterceptor<StoreBook, StoreBookDraft>() {
-                    @Override public void beforeSave(StoreBookDraft draft, StoreBook original) {
+                    @Override
+                    public void beforeSave(StoreBookDraft draft, StoreBook original) {
                         assertEquals(101L, draft.store().id());
                         throw rejected;
                     }

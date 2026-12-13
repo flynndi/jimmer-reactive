@@ -1,16 +1,16 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.runtime;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.ZoneId;
+
 import org.babyfish.jimmer.runtime.DraftContext;
 import org.babyfish.jimmer.runtime.DraftSpi;
 import org.babyfish.jimmer.sql.ast.tuple.*;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.time.ZoneId;
 
 public interface Reader<T> {
 
@@ -80,8 +80,7 @@ public interface Reader<T> {
             public Tuple2<T1, T2> read(ResultSet rs, Context ctx) throws SQLException {
                 return new Tuple2<>(
                         reader1.read(rs, ctx),
-                        reader2.read(rs, ctx)
-                );
+                        reader2.read(rs, ctx));
             }
         };
     }
@@ -89,8 +88,7 @@ public interface Reader<T> {
     static <T1, T2, T3> Reader<Tuple3<T1, T2, T3>> tuple(
             Reader<T1> reader1,
             Reader<T2> reader2,
-            Reader<T3> reader3
-    ) {
+            Reader<T3> reader3) {
         return new Reader<Tuple3<T1, T2, T3>>() {
             @Override
             public void skip(Context ctx) {
@@ -104,8 +102,7 @@ public interface Reader<T> {
                 return new Tuple3<>(
                         reader1.read(rs, ctx),
                         reader2.read(rs, ctx),
-                        reader3.read(rs, ctx)
-                );
+                        reader3.read(rs, ctx));
             }
         };
     }
@@ -114,8 +111,7 @@ public interface Reader<T> {
             Reader<T1> reader1,
             Reader<T2> reader2,
             Reader<T3> reader3,
-            Reader<T4> reader4
-    ) {
+            Reader<T4> reader4) {
         return new Reader<Tuple4<T1, T2, T3, T4>>() {
             @Override
             public void skip(Context ctx) {
@@ -131,8 +127,7 @@ public interface Reader<T> {
                         reader1.read(rs, ctx),
                         reader2.read(rs, ctx),
                         reader3.read(rs, ctx),
-                        reader4.read(rs, ctx)
-                );
+                        reader4.read(rs, ctx));
             }
         };
     }
@@ -142,8 +137,7 @@ public interface Reader<T> {
             Reader<T2> reader2,
             Reader<T3> reader3,
             Reader<T4> reader4,
-            Reader<T5> reader5
-    ) {
+            Reader<T5> reader5) {
         return new Reader<Tuple5<T1, T2, T3, T4, T5>>() {
             @Override
             public void skip(Context ctx) {
@@ -161,8 +155,7 @@ public interface Reader<T> {
                         reader2.read(rs, ctx),
                         reader3.read(rs, ctx),
                         reader4.read(rs, ctx),
-                        reader5.read(rs, ctx)
-                );
+                        reader5.read(rs, ctx));
             }
         };
     }
@@ -173,8 +166,7 @@ public interface Reader<T> {
             Reader<T3> reader3,
             Reader<T4> reader4,
             Reader<T5> reader5,
-            Reader<T6> reader6
-    ) {
+            Reader<T6> reader6) {
         return new Reader<Tuple6<T1, T2, T3, T4, T5, T6>>() {
             @Override
             public void skip(Context ctx) {
@@ -194,8 +186,7 @@ public interface Reader<T> {
                         reader3.read(rs, ctx),
                         reader4.read(rs, ctx),
                         reader5.read(rs, ctx),
-                        reader6.read(rs, ctx)
-                );
+                        reader6.read(rs, ctx));
             }
         };
     }
@@ -207,8 +198,7 @@ public interface Reader<T> {
             Reader<T4> reader4,
             Reader<T5> reader5,
             Reader<T6> reader6,
-            Reader<T7> reader7
-    ) {
+            Reader<T7> reader7) {
         return new Reader<Tuple7<T1, T2, T3, T4, T5, T6, T7>>() {
             @Override
             public void skip(Context ctx) {
@@ -230,8 +220,7 @@ public interface Reader<T> {
                         reader4.read(rs, ctx),
                         reader5.read(rs, ctx),
                         reader6.read(rs, ctx),
-                        reader7.read(rs, ctx)
-                );
+                        reader7.read(rs, ctx));
             }
         };
     }
@@ -244,8 +233,7 @@ public interface Reader<T> {
             Reader<T5> reader5,
             Reader<T6> reader6,
             Reader<T7> reader7,
-            Reader<T8> reader8
-    ) {
+            Reader<T8> reader8) {
         return new Reader<Tuple8<T1, T2, T3, T4, T5, T6, T7, T8>>() {
             @Override
             public void skip(Context ctx) {
@@ -269,8 +257,7 @@ public interface Reader<T> {
                         reader5.read(rs, ctx),
                         reader6.read(rs, ctx),
                         reader7.read(rs, ctx),
-                        reader8.read(rs, ctx)
-                );
+                        reader8.read(rs, ctx));
             }
         };
     }
@@ -284,8 +271,7 @@ public interface Reader<T> {
             Reader<T6> reader6,
             Reader<T7> reader7,
             Reader<T8> reader8,
-            Reader<T9> reader9
-    ) {
+            Reader<T9> reader9) {
         return new Reader<Tuple9<T1, T2, T3, T4, T5, T6, T7, T8, T9>>() {
             @Override
             public void skip(Context ctx) {
@@ -311,8 +297,7 @@ public interface Reader<T> {
                         reader6.read(rs, ctx),
                         reader7.read(rs, ctx),
                         reader8.read(rs, ctx),
-                        reader9.read(rs, ctx)
-                );
+                        reader9.read(rs, ctx));
             }
         };
     }

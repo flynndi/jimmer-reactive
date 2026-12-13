@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.ast.impl.base;
 
-import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
-import org.babyfish.jimmer.sql.meta.FormulaTemplate;
-
 import java.util.List;
 import java.util.Objects;
+
+import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
+import org.babyfish.jimmer.sql.meta.FormulaTemplate;
 
 public final class BaseQueryExportColumn {
 
@@ -25,8 +25,7 @@ public final class BaseQueryExportColumn {
             String name,
             boolean foreignKeyInBaseQuery,
             BaseQueryExportColumnRole role,
-            int index
-    ) {
+            int index) {
         this.tableKeys = tableKeys;
         this.name = name;
         this.formula = null;
@@ -38,8 +37,7 @@ public final class BaseQueryExportColumn {
     BaseQueryExportColumn(
             List<RealTable.Key> tableKeys,
             FormulaTemplate formula,
-            int index
-    ) {
+            int index) {
         this.tableKeys = tableKeys;
         this.name = null;
         this.formula = formula;
@@ -90,8 +88,7 @@ public final class BaseQueryExportColumn {
                 List<RealTable.Key> tableKeys,
                 String name,
                 FormulaTemplate formula,
-                boolean foreignKeyInBaseQuery
-        ) {
+                boolean foreignKeyInBaseQuery) {
             this.tableKeys = tableKeys;
             this.name = name;
             this.formula = formula;

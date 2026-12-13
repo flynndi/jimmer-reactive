@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.ast.table.spi;
 
+import java.util.function.Function;
+
 import org.babyfish.jimmer.View;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -15,8 +17,6 @@ import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.TableEx;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.Function;
 
 public class UntypedJoinDisabledTableProxy<E> implements TableProxy<E> {
 
@@ -117,7 +117,8 @@ public class UntypedJoinDisabledTableProxy<E> implements TableProxy<E> {
     }
 
     @Override
-    public <XT extends Table<?>> XT inverseJoin(Class<XT> targetTableType, Function<XT, ? extends Table<?>> backPropBlock, JoinType joinType) {
+    public <XT extends Table<?>> XT inverseJoin(Class<XT> targetTableType, Function<XT, ? extends Table<?>> backPropBlock,
+            JoinType joinType) {
         throw new IllegalStateException(joinDisabledReason);
     }
 
@@ -244,8 +245,10 @@ public class UntypedJoinDisabledTableProxy<E> implements TableProxy<E> {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof Table<?>)) return false;
+        if (this == o)
+            return true;
+        if (!(o instanceof Table<?>))
+            return false;
         return table.equals(o);
     }
 }

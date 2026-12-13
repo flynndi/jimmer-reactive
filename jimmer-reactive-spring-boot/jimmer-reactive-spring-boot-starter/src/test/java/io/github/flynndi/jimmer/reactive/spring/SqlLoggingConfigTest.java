@@ -1,10 +1,12 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.r2dbc.spi.Parameter;
+import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.application;
+import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.runtime;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.model.SysUserTable;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
@@ -14,12 +16,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.application;
-import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.runtime;
-import static org.junit.jupiter.api.Assertions.*;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.r2dbc.spi.Parameter;
 
 class SqlLoggingConfigTest {
 
@@ -33,7 +34,7 @@ class SqlLoggingConfigTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
+    @ValueSource(booleans = { false, true })
     void logsTheCallerWithoutChangingParameters(boolean logging) {
         var logger = (Logger) LoggerFactory.getLogger(ReactiveExecutor.class);
         var events = new ListAppender<ILoggingEvent>();

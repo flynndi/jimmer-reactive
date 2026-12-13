@@ -1,7 +1,6 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.reflect.Proxy;
 import java.sql.SQLException;
@@ -13,13 +12,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 
 class MemoryResultSetTest {
 
     @Test
     void distinguishesNullFromZeroAndUsesOneBasedIndices() throws SQLException {
-        Object[] values = {0, null, 0L, "Jimmer", false, true};
+        Object[] values = { 0, null, 0L, "Jimmer", false, true };
         var result = new ReactiveResultSet(List.of(index -> values[index]));
         try (var rows = MemoryResultSet.open(result, ZoneOffset.UTC)) {
             assertTrue(rows.next());
@@ -48,7 +49,7 @@ class MemoryResultSetTest {
     @Test
     void readsObjectsByIndexAndTypeFromTheCurrentRow() throws SQLException {
         UUID id = UUID.randomUUID();
-        var values = new Object[] {id, null};
+        var values = new Object[] { id, null };
         var result = new ReactiveResultSet(List.of(index -> values[index]));
         try (var rows = MemoryResultSet.open(result, ZoneOffset.UTC)) {
             assertFalse(Proxy.isProxyClass(rows.getClass()));
@@ -70,7 +71,7 @@ class MemoryResultSetTest {
         var local = LocalDateTime.parse("2026-11-20T15:00:00.123456");
         var offset = OffsetDateTime.of(local, ZoneOffset.ofHours(-4));
         var zone = ZoneId.of("Asia/Tokyo");
-        var values = new Object[] {local, offset, null};
+        var values = new Object[] { local, offset, null };
         try (var rows = MemoryResultSet.open(new ReactiveResultSet(List.of(index -> values[index])), zone)) {
             assertTrue(rows.next());
             assertEquals(local.atZone(zone).toInstant(), rows.getTimestamp(1).toInstant());

@@ -1,6 +1,12 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.Specification;
 import org.babyfish.jimmer.lang.OldChain;
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -16,8 +22,8 @@ import org.babyfish.jimmer.sql.ast.query.Order;
 import org.babyfish.jimmer.sql.ast.query.specification.JSpecification;
 import org.babyfish.jimmer.sql.ast.query.specification.PredicateApplier;
 import org.babyfish.jimmer.sql.ast.table.BaseTable;
-import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.ast.table.TableEx;
+import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.ast.tuple.*;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
@@ -25,12 +31,6 @@ import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.TupleCreator;
 import org.babyfish.jimmer.sql.runtime.TupleMapper;
-
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Supplier;
 
 public class MutableRootQueryImpl<T extends TableLike<?>>
         extends AbstractMutableQueryImpl
@@ -57,8 +57,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
     private boolean manualTypeMatchPredicateApplied;
 
     public static <T extends TableProxy<?>> MutableRootQueryImpl<T> forTable(
-            ReactiveJSqlClientImplementor client, T table
-    ) {
+            ReactiveJSqlClientImplementor client, T table) {
         if (table instanceof TableEx<?> && table.__baseTableOwner() == null) {
             throw new IllegalArgumentException("Top-level query does not support TableEx");
         }
@@ -69,8 +68,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
             ReactiveJSqlClientImplementor sqlClient,
             ImmutableType immutableType,
             ExecutionPurpose purpose,
-            FilterLevel filterLevel
-    ) {
+            FilterLevel filterLevel) {
         this(sqlClient, immutableType, purpose, filterLevel, false);
     }
 
@@ -79,8 +77,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
             ImmutableType immutableType,
             ExecutionPurpose purpose,
             FilterLevel filterLevel,
-            boolean rootUserFiltersIgnored
-    ) {
+            boolean rootUserFiltersIgnored) {
         super(sqlClient, immutableType);
         ctx = new StatementContext(purpose, filterLevel, rootUserFiltersIgnored);
         getTableLikeImplementor();
@@ -90,8 +87,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
             ReactiveJSqlClientImplementor sqlClient,
             TableProxy<?> table,
             ExecutionPurpose purpose,
-            FilterLevel filterLevel
-    ) {
+            FilterLevel filterLevel) {
         this(sqlClient, table, purpose, filterLevel, false);
     }
 
@@ -100,8 +96,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
             TableProxy<?> table,
             ExecutionPurpose purpose,
             FilterLevel filterLevel,
-            boolean rootUserFiltersIgnored
-    ) {
+            boolean rootUserFiltersIgnored) {
         super(sqlClient, table);
         ctx = new StatementContext(purpose, filterLevel, rootUserFiltersIgnored);
     }
@@ -110,8 +105,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
             ReactiveJSqlClientImplementor sqlClient,
             BaseTable table,
             ExecutionPurpose purpose,
-            FilterLevel filterLevel
-    ) {
+            FilterLevel filterLevel) {
         this(sqlClient, table, purpose, filterLevel, false);
     }
 
@@ -120,8 +114,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
             BaseTable table,
             ExecutionPurpose purpose,
             FilterLevel filterLevel,
-            boolean rootUserFiltersIgnored
-    ) {
+            boolean rootUserFiltersIgnored) {
         super(sqlClient, table);
         ctx = new StatementContext(purpose, filterLevel, rootUserFiltersIgnored);
     }
@@ -129,8 +122,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
     public MutableRootQueryImpl(
             StatementContext ctx,
             ReactiveJSqlClientImplementor sqlClient,
-            ImmutableType immutableType
-    ) {
+            ImmutableType immutableType) {
         super(sqlClient, immutableType);
         this.ctx = ctx;
     }
@@ -138,8 +130,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
     public MutableRootQueryImpl(
             StatementContext ctx,
             ReactiveJSqlClientImplementor sqlClient,
-            TableProxy<?> table
-    ) {
+            TableProxy<?> table) {
         super(sqlClient, table);
         this.ctx = ctx;
     }
@@ -158,51 +149,46 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
     public <R> ConfigurableRootQuery<T, R> select(Selection<R> selection) {
         return new ConfigurableRootQueryImpl<>(
                 typedData(Collections.singletonList(selection), null),
-                this
-        );
+                this);
     }
 
     @Override
     public <T1, T2> ConfigurableRootQuery<T, Tuple2<T1, T2>> select(Selection<T1> selection1, Selection<T2> selection2) {
         return new ConfigurableRootQueryImpl<>(
                 typedData(Arrays.asList(selection1, selection2), null),
-                this
-        );
+                this);
     }
 
     @Override
-    public <T1, T2, T3> ConfigurableRootQuery<T, Tuple3<T1, T2, T3>> select(Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3) {
+    public <T1, T2, T3> ConfigurableRootQuery<T, Tuple3<T1, T2, T3>> select(Selection<T1> selection1, Selection<T2> selection2,
+            Selection<T3> selection3) {
         return new ConfigurableRootQueryImpl<>(
                 typedData(
                         Arrays.asList(
                                 selection1,
                                 selection2,
-                                selection3
-                        ),
-                        null
-                ),
-                this
-        );
+                                selection3),
+                        null),
+                this);
     }
 
     @Override
-    public <T1, T2, T3, T4> ConfigurableRootQuery<T, Tuple4<T1, T2, T3, T4>> select(Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4) {
+    public <T1, T2, T3, T4> ConfigurableRootQuery<T, Tuple4<T1, T2, T3, T4>> select(Selection<T1> selection1,
+            Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4) {
         return new ConfigurableRootQueryImpl<>(
                 typedData(
                         Arrays.asList(
                                 selection1,
                                 selection2,
                                 selection3,
-                                selection4
-                        ),
-                        null
-                ),
-                this
-        );
+                                selection4),
+                        null),
+                this);
     }
 
     @Override
-    public <T1, T2, T3, T4, T5> ConfigurableRootQuery<T, Tuple5<T1, T2, T3, T4, T5>> select(Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4, Selection<T5> selection5) {
+    public <T1, T2, T3, T4, T5> ConfigurableRootQuery<T, Tuple5<T1, T2, T3, T4, T5>> select(Selection<T1> selection1,
+            Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4, Selection<T5> selection5) {
         return new ConfigurableRootQueryImpl<>(
                 typedData(
                         Arrays.asList(
@@ -210,16 +196,15 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
                                 selection2,
                                 selection3,
                                 selection4,
-                                selection5
-                        ),
-                        null
-                ),
-                this
-        );
+                                selection5),
+                        null),
+                this);
     }
 
     @Override
-    public <T1, T2, T3, T4, T5, T6> ConfigurableRootQuery<T, Tuple6<T1, T2, T3, T4, T5, T6>> select(Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4, Selection<T5> selection5, Selection<T6> selection6) {
+    public <T1, T2, T3, T4, T5, T6> ConfigurableRootQuery<T, Tuple6<T1, T2, T3, T4, T5, T6>> select(Selection<T1> selection1,
+            Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4, Selection<T5> selection5,
+            Selection<T6> selection6) {
         return new ConfigurableRootQueryImpl<>(
                 typedData(
                         Arrays.asList(
@@ -228,16 +213,15 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
                                 selection3,
                                 selection4,
                                 selection5,
-                                selection6
-                        ),
-                        null
-                ),
-                this
-        );
+                                selection6),
+                        null),
+                this);
     }
 
     @Override
-    public <T1, T2, T3, T4, T5, T6, T7> ConfigurableRootQuery<T, Tuple7<T1, T2, T3, T4, T5, T6, T7>> select(Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4, Selection<T5> selection5, Selection<T6> selection6, Selection<T7> selection7) {
+    public <T1, T2, T3, T4, T5, T6, T7> ConfigurableRootQuery<T, Tuple7<T1, T2, T3, T4, T5, T6, T7>> select(
+            Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4,
+            Selection<T5> selection5, Selection<T6> selection6, Selection<T7> selection7) {
         return new ConfigurableRootQueryImpl<>(
                 typedData(
                         Arrays.asList(
@@ -247,16 +231,15 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
                                 selection4,
                                 selection5,
                                 selection6,
-                                selection7
-                        ),
-                        null
-                ),
-                this
-        );
+                                selection7),
+                        null),
+                this);
     }
 
     @Override
-    public <T1, T2, T3, T4, T5, T6, T7, T8> ConfigurableRootQuery<T, Tuple8<T1, T2, T3, T4, T5, T6, T7, T8>> select(Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4, Selection<T5> selection5, Selection<T6> selection6, Selection<T7> selection7, Selection<T8> selection8) {
+    public <T1, T2, T3, T4, T5, T6, T7, T8> ConfigurableRootQuery<T, Tuple8<T1, T2, T3, T4, T5, T6, T7, T8>> select(
+            Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4,
+            Selection<T5> selection5, Selection<T6> selection6, Selection<T7> selection7, Selection<T8> selection8) {
         return new ConfigurableRootQueryImpl<>(
                 typedData(
                         Arrays.asList(
@@ -267,16 +250,16 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
                                 selection5,
                                 selection6,
                                 selection7,
-                                selection8
-                        ),
-                        null
-                ),
-                this
-        );
+                                selection8),
+                        null),
+                this);
     }
 
     @Override
-    public <T1, T2, T3, T4, T5, T6, T7, T8, T9> ConfigurableRootQuery<T, Tuple9<T1, T2, T3, T4, T5, T6, T7, T8, T9>> select(Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4, Selection<T5> selection5, Selection<T6> selection6, Selection<T7> selection7, Selection<T8> selection8, Selection<T9> selection9) {
+    public <T1, T2, T3, T4, T5, T6, T7, T8, T9> ConfigurableRootQuery<T, Tuple9<T1, T2, T3, T4, T5, T6, T7, T8, T9>> select(
+            Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4,
+            Selection<T5> selection5, Selection<T6> selection6, Selection<T7> selection7, Selection<T8> selection8,
+            Selection<T9> selection9) {
         return new ConfigurableRootQueryImpl<>(
                 typedData(
                         Arrays.asList(
@@ -288,12 +271,9 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
                                 selection6,
                                 selection7,
                                 selection8,
-                                selection9
-                        ),
-                        null
-                ),
-                this
-        );
+                                selection9),
+                        null),
+                this);
     }
 
     @Override
@@ -301,10 +281,8 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
         return new ConfigurableRootQueryImpl<>(
                 typedData(
                         mapper.getSelections(),
-                        mapper
-                ),
-                this
-        );
+                        mapper),
+                this);
     }
 
     private TypedQueryData typedData(List<Selection<?>> selections, TupleCreator<?> tupleCreator) {
@@ -317,7 +295,6 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
         typeMatchMode = mode != null ? mode : TypeMatchMode.POLYMORPHIC;
         return this;
     }
-
 
     @Override
     protected void onFrozen(AstContext astContext) {
@@ -354,8 +331,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
                             type +
                             "\" exactly because it is abstract. Query an instantiable type or use " +
                             TypeMatchMode.POLYMORPHIC +
-                            " type match mode."
-            );
+                            " type match mode.");
         }
         Object value = inheritanceInfo.getDiscriminatorValue(type);
         PropExpression<Object> expr = table.get(inheritanceInfo.getDiscriminatorProp(type), false);
@@ -385,8 +361,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
             throw new IllegalArgumentException(
                     "The specification must be instance of \"" +
                             JSpecification.class.getName() +
-                            "\""
-            );
+                            "\"");
         }
         return where((JSpecification<?, ?>) specification);
     }
@@ -404,45 +379,60 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
      * This method is deprecated, using {@code Dynamic Predicates}
      * is a more convenient approach.
      *
-     * <p>Please look at this example:</p>
+     * <p>
+     * Please look at this example:
+     * </p>
+     *
      * <pre>{@code
      * whereIf(name != null, table.name().eq(name))
      * }</pre>
+     *
      * When {@code name} is null, this code works because
      * {@code eq(null)} is automatically translated by Jimmer
      * to {@code isNull()}, which doesn't cause an exception.
      *
-     * <p>Let's look at another example:</p>
+     * <p>
+     * Let's look at another example:
+     * </p>
+     *
      * <pre>{@code
      * whereIf(minPrice != null, table.price().ge(minPrice))
      * }</pre>
+     *
      * Except RUST marco, almost all programming languages
      * calculate all parameters first and then call the function.
      * Therefore, before {@code whereIf} is executed, {@code ge(null)}
      * already causes an exception.
      *
-     * <p>For this reason, {@code whereIf} provides an overloaded form with a lambda parameter:</p>
+     * <p>
+     * For this reason, {@code whereIf} provides an overloaded form with a lambda parameter:
+     * </p>
+     *
      * <pre>{@code
      * whereIf(minPrice != null, () -> table.price().ge(minPrice))
      * }</pre>
+     *
      * Although this overloaded form can solve this problem,
      * it ultimately adds a mental burden during development.
      *
-     * <p>Therefore, Jimmer provides {@code Dynamic Predicates}</p>
+     * <p>
+     * Therefore, Jimmer provides {@code Dynamic Predicates}
+     * </p>
      *
      * <ul>
-     *     <li>
-     *         <b>Java</b>:
-     *         eqIf, neIf, ltIf, leIf, gtIf, geIf, likeIf, ilikeIf, betweenIf
-     *     </li>
-     *     <li>
-     *         <b>Kotlin</b>:
-     *         eq?, ne?, lt?, le?, gt?, ge?, like?, ilike?, betweenIf?
-     *     </li>
+     * <li>
+     * <b>Java</b>:
+     * eqIf, neIf, ltIf, leIf, gtIf, geIf, likeIf, ilikeIf, betweenIf
+     * </li>
+     * <li>
+     * <b>Kotlin</b>:
+     * eq?, ne?, lt?, le?, gt?, ge?, like?, ilike?, betweenIf?
+     * </li>
      * </ul>
      *
      * Taking Java's {@code geIf} as an example, this functionality
      * is ultimately implemented like this.
+     *
      * <pre>{@code
      * where(table.price().geIf(minPrice))
      * }</pre>
@@ -480,7 +470,7 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
 
     @SuppressWarnings("unchecked")
     @Override
-    public MutableRootQueryImpl<T> orderBy(Expression<?> ... expressions) {
+    public MutableRootQueryImpl<T> orderBy(Expression<?>... expressions) {
         return (MutableRootQueryImpl<T>) super.orderBy(expressions);
     }
 
@@ -499,25 +489,25 @@ public class MutableRootQueryImpl<T extends TableLike<?>>
     @SuppressWarnings("unchecked")
     @Override
     public MutableRootQueryImpl<T> orderByIf(boolean condition, Order... orders) {
-        return (MutableRootQueryImpl<T>)super.orderByIf(condition, orders);
+        return (MutableRootQueryImpl<T>) super.orderByIf(condition, orders);
     }
 
     @SuppressWarnings("unchecked")
     @Override
     public MutableRootQueryImpl<T> orderBy(List<Order> orders) {
-        return (MutableRootQueryImpl<T>)super.orderBy(orders);
+        return (MutableRootQueryImpl<T>) super.orderBy(orders);
     }
 
     @SuppressWarnings("unchecked")
     @Override
     public MutableRootQueryImpl<T> orderByIf(boolean condition, List<Order> orders) {
-        return (MutableRootQueryImpl<T>)super.orderByIf(condition, orders);
+        return (MutableRootQueryImpl<T>) super.orderByIf(condition, orders);
     }
 
     @SuppressWarnings("unchecked")
     @Override
     public MutableRootQueryImpl<T> orderByIf(boolean condition, Supplier<List<Order>> block) {
-        return (MutableRootQueryImpl<T>)super.orderByIf(condition, block);
+        return (MutableRootQueryImpl<T>) super.orderByIf(condition, block);
     }
 
     @Override

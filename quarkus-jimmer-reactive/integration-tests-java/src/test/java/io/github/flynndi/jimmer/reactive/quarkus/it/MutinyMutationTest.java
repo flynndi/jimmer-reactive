@@ -1,28 +1,31 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
-import io.quarkus.test.junit.QuarkusTest;
-import io.vertx.core.Future;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+
 import jakarta.inject.Inject;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
 import org.babyfish.jimmer.sql.event.EntityEvent;
 import org.babyfish.jimmer.sql.event.EntityListener;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.ExecutionException;
-
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
+import io.quarkus.test.junit.QuarkusTest;
+import io.vertx.core.Future;
 
 @QuarkusTest
 class MutinyMutationTest extends BookTestSupport {
 
-    @Inject MutinyJSqlClient mutiny;
+    @Inject
+    MutinyJSqlClient mutiny;
 
     @Test
     void optionsApplyOnlyToTheDerivedSaveCommandAndFetcherShapesTheResult() throws Exception {
@@ -80,9 +83,10 @@ class MutinyMutationTest extends BookTestSupport {
         mutiny.getTriggers().addEntityListener(Book.class, listener);
         try {
             int count = await(pool.withTransaction(raw -> Future.fromCompletionStage(
-                    mutiny.withConnection(new VertxReactiveConnection(raw), bound ->
-                            bound.createUpdate(book).set(book.name(), book.name().upper())
-                                    .where(book.id().eq(1L)).execute()).subscribeAsCompletionStage()))
+                    mutiny.withConnection(new VertxReactiveConnection(raw),
+                            bound -> bound.createUpdate(book).set(book.name(), book.name().upper())
+                                    .where(book.id().eq(1L)).execute())
+                            .subscribeAsCompletionStage()))
                     .toCompletionStage());
             assertEquals(1, count);
             assertEquals(1, events.size());

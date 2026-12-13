@@ -1,12 +1,7 @@
 // Jimmer Reactive: Exercise shared model and metadata behavior independently of JDBC.
 package org.babyfish.jimmer.sql.ast.impl;
 
-import org.babyfish.jimmer.sql.ast.PropExpression;
-import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
-import org.babyfish.jimmer.sql.model.BookStoreTable;
-import org.babyfish.jimmer.sql.model.embedded.ProductTable;
-import org.babyfish.jimmer.sql.model.embedded.TransformTable;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -14,7 +9,12 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.ast.PropExpression;
+import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
+import org.babyfish.jimmer.sql.model.BookStoreTable;
+import org.babyfish.jimmer.sql.model.embedded.ProductTable;
+import org.babyfish.jimmer.sql.model.embedded.TransformTable;
+import org.junit.jupiter.api.Test;
 
 public class PropExpressionTest {
 
@@ -43,8 +43,7 @@ public class PropExpressionTest {
                 table.target().leftTop(),
                 new TransformTable().source().leftTop(),
                 table.source().leftTop().x(),
-                table.source().leftTop().y()
-        );
+                table.source().leftTop().y());
     }
 
     private static void assertEquivalent(PropExpression<?>... expressions) {

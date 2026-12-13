@@ -1,16 +1,16 @@
 package org.babyfish.jimmer.sql.ast.query;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.regex.Pattern;
+
 import org.babyfish.jimmer.lang.NewChain;
 import org.babyfish.jimmer.meta.*;
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.table.Props;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-import java.util.regex.Pattern;
 
 public class Order {
 
@@ -54,8 +54,10 @@ public class Order {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         Order order = (Order) o;
         return expression.equals(order.expression) && orderMode == order.orderMode && nullOrderMode == order.nullOrderMode;
     }
@@ -79,7 +81,8 @@ public class Order {
      *
      * For example:
      *
-     * <pre><code>
+     * <pre>
+     * <code>
      * q.makeOrders(
      *     Order.orders(
      *         table,
@@ -88,15 +91,14 @@ public class Order {
      *         "region.segment.size; region.segment.cost desc"
      *     )
      * )
-     * </code></pre>
+     * </code>
+     * </pre>
      */
-    public static List<Order> makeOrders(Props table, String ... codes) {
-        CustomOrderCreator<Order> creator = (path, orderMode, nullOrderMode) ->
-                new Order(
-                        orderedExpression(table, path),
-                        orderMode,
-                        nullOrderMode
-                );
+    public static List<Order> makeOrders(Props table, String... codes) {
+        CustomOrderCreator<Order> creator = (path, orderMode, nullOrderMode) -> new Order(
+                orderedExpression(table, path),
+                orderMode,
+                nullOrderMode);
         return makeCustomOrders(creator, codes);
     }
 
@@ -105,7 +107,8 @@ public class Order {
      *
      * For example: cast to list whose element type is `Sort.Order` of spring data
      *
-     * <pre><code>
+     * <pre>
+     * <code>
      * List&lt;Sort.Order&gt; orders =
      *     Order.makeCustomOrders(
      *         (path, orderMode, nullOrderMode) -> {
@@ -132,12 +135,12 @@ public class Order {
      *         "region.segment.size; region.segment.cost desc"
      *     )
      * );
-     * </code></pre>
+     * </code>
+     * </pre>
      */
     public static <O> List<O> makeCustomOrders(
             CustomOrderCreator<O> creator,
-            String... codes
-    ) {
+            String... codes) {
         List<O> orders = new ArrayList<>();
         for (String code : codes) {
             for (String part : SEPARATOR_PATTERN.split(code)) {
@@ -177,8 +180,7 @@ public class Order {
                         default:
                             throw new IllegalArgumentException(
                                     "Illegal order code \"" + code + "\"," +
-                                            "\"asc\", \"desc\" or \"nulls\" is expected after property path"
-                            );
+                                            "\"asc\", \"desc\" or \"nulls\" is expected after property path");
                     }
                     break;
                 case 1:
@@ -187,8 +189,7 @@ public class Order {
                     } else {
                         throw new IllegalArgumentException(
                                 "Illegal order code \"" + code + "\"" +
-                                        "\"nulls\" is expected but \"" + rest + "\" is found"
-                        );
+                                        "\"nulls\" is expected but \"" + rest + "\" is found");
                     }
                     break;
                 case 2:
@@ -204,22 +205,19 @@ public class Order {
                         default:
                             throw new IllegalArgumentException(
                                     "Illegal order code \"" + code + "\"," +
-                                            "\"asc\", \"desc\" or \"nulls\" is expected after property path"
-                            );
+                                            "\"asc\", \"desc\" or \"nulls\" is expected after property path");
                     }
                     break;
                 case 3:
                     throw new IllegalArgumentException(
                             "Illegal order code \"" + code + "\"," +
-                                    "unexpected token \"" + rest + "\""
-                    );
+                                    "unexpected token \"" + rest + "\"");
             }
         }
         if (channel == 2) {
             throw new IllegalArgumentException(
                     "Illegal order code \"" + code + "\", " +
-                            "\"first\" or \"last\" is expected after \"nulls\""
-            );
+                            "\"first\" or \"last\" is expected after \"nulls\"");
         }
         return creator.create(parts[0], orderMode, nullOrderMode);
     }
@@ -236,7 +234,7 @@ public class Order {
                 }
                 source = source.join(prop.getName(), joinType);
             } else if (expr != null) {
-                expr = ((PropExpression.Embedded<?>)expr).get(prop.getName());
+                expr = ((PropExpression.Embedded<?>) expr).get(prop.getName());
             } else {
                 expr = source.get(prop.getName());
             }
@@ -264,8 +262,7 @@ public class Order {
                                 propName +
                                 "\" in \"" +
                                 type +
-                                "\""
-                );
+                                "\"");
             }
             if (prop.isReferenceList(TargetLevel.OBJECT) || prop.isScalarList()) {
                 throw new IllegalArgumentException(
@@ -275,8 +272,7 @@ public class Order {
                                 type +
                                 "\", the property \"" +
                                 prop +
-                                "\" cannot be list"
-                );
+                                "\" cannot be list");
             }
             if (restPath.isEmpty() && !prop.isScalar(TargetLevel.OBJECT)) {
                 throw new IllegalArgumentException(
@@ -286,8 +282,7 @@ public class Order {
                                 type +
                                 "\", \"" +
                                 prop +
-                                "\" is the last property of the path but it is not scalar"
-                );
+                                "\" is the last property of the path but it is not scalar");
             }
             if (!restPath.isEmpty() && !prop.isReference(TargetLevel.PERSISTENT) && !prop.isEmbedded(EmbeddedLevel.BOTH)) {
                 throw new IllegalArgumentException(
@@ -297,8 +292,7 @@ public class Order {
                                 type +
                                 "\", \"" +
                                 prop +
-                                "\" is not the last property of path but it is neither reference nor embedded"
-                );
+                                "\" is not the last property of path but it is neither reference nor embedded");
             }
             props.add(prop);
             path = restPath;

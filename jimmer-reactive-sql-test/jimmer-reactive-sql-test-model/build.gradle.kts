@@ -20,7 +20,7 @@ tasks.compileJava {
     options.compilerArgs.addAll(
         listOf(
             "-Ajimmer.dto.fieldVisibility=protected",
-            "-Ajimmer.jackson3=true"
+            "-Ajimmer.jackson3=true",
         )
     )
     inputs.dir("src/main/dto")

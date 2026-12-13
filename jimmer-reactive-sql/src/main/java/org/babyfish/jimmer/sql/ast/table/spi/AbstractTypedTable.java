@@ -1,5 +1,9 @@
 package org.babyfish.jimmer.sql.ast.table.spi;
 
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.View;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -23,10 +27,6 @@ import org.babyfish.jimmer.sql.fetcher.DtoMetadata;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Objects;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Function;
 
 public abstract class AbstractTypedTable<E> implements TableProxy<E> {
 
@@ -199,7 +199,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
         if (idViewBaseProp != null && idViewBaseProp.isReference(TargetLevel.ENTITY)) {
             return getAssociatedId(idViewBaseProp);
         }
-        return (PropExpression<X>)PropExpressionImpl.of(this, prop, false);
+        return (PropExpression<X>) PropExpressionImpl.of(this, prop, false);
     }
 
     @Override
@@ -262,9 +262,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
                 new DelayJoin<>(
                         this,
                         immutableType.getProp(prop),
-                        JoinType.INNER
-                )
-        );
+                        JoinType.INNER));
     }
 
     @Override
@@ -277,9 +275,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
                 new DelayJoin<>(
                         this,
                         prop,
-                        JoinType.INNER
-                )
-        );
+                        JoinType.INNER));
     }
 
     @Override
@@ -292,9 +288,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
                 new DelayJoin<>(
                         this,
                         immutableType.getProp(prop),
-                        joinType
-                )
-        );
+                        joinType));
     }
 
     @Override
@@ -307,9 +301,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
                 new DelayJoin<>(
                         this,
                         prop,
-                        joinType
-                )
-        );
+                        joinType));
     }
 
     @SuppressWarnings("unchecked")
@@ -336,9 +328,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
                 new DelayInverseJoin<>(
                         this,
                         prop,
-                        JoinType.INNER
-                )
-        );
+                        JoinType.INNER));
     }
 
     @Override
@@ -371,8 +361,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
     @Override
     public <XT extends Table<?>> XT inverseJoin(
             Class<XT> targetTableType,
-            Function<XT, ? extends Table<?>> backPropBlock
-    ) {
+            Function<XT, ? extends Table<?>> backPropBlock) {
         if (raw != null) {
             __beforeJoin();
             return raw.inverseJoin(targetTableType, backPropBlock);
@@ -381,17 +370,14 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
                 new DelayInverseJoin<>(
                         this,
                         ImmutableProps.join(targetTableType, backPropBlock),
-                        JoinType.INNER
-                )
-        );
+                        JoinType.INNER));
     }
 
     @Override
     public <XT extends Table<?>> XT inverseJoin(
             Class<XT> targetTableType,
             Function<XT, ? extends Table<?>> backPropBlock,
-            JoinType joinType
-    ) {
+            JoinType joinType) {
         if (raw != null) {
             __beforeJoin();
             return raw.inverseJoin(targetTableType, backPropBlock, joinType);
@@ -400,9 +386,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
                 new DelayInverseJoin<>(
                         this,
                         ImmutableProps.join(targetTableType, backPropBlock),
-                        joinType
-                )
-        );
+                        joinType));
     }
 
     @Override
@@ -502,13 +486,13 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
             return raw.getJoinType();
         }
         if (delayedOperation instanceof DelayJoin<?>) {
-            return ((DelayJoin<?>)delayedOperation).joinType;
+            return ((DelayJoin<?>) delayedOperation).joinType;
         }
         if (delayedOperation instanceof DelayTreatAs<?>) {
-            return ((DelayTreatAs<?>)delayedOperation).joinType;
+            return ((DelayTreatAs<?>) delayedOperation).joinType;
         }
         if (delayedOperation instanceof DelayInverseJoin<?>) {
-            return ((DelayInverseJoin<?>)delayedOperation).joinType;
+            return ((DelayInverseJoin<?>) delayedOperation).joinType;
         }
         return JoinType.INNER;
     }
@@ -553,16 +537,14 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
 
     protected <X> DelayedOperation<X> joinOperation(
             Class<? extends WeakJoin<?, ?>> weakJoinType,
-            JoinType joinType
-    ) {
+            JoinType joinType) {
         return new DelayJoin<>(this, weakJoinType, joinType);
     }
 
     protected <X> DelayedOperation<X> joinOperation(
             Class<? extends Table<?>> targetTableType,
             JoinType joinType,
-            WeakJoin<?, ?> weakJoinLambda
-    ) {
+            WeakJoin<?, ?> weakJoinLambda) {
         return new DelayJoin<>(this, targetTableType, joinType, weakJoinLambda);
     }
 
@@ -575,15 +557,14 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
             return true;
         }
         if (a instanceof AbstractTypedTable<?> && b instanceof AbstractTypedTable<?>) {
-            AbstractTypedTable<?> ta = (AbstractTypedTable<?>)a;
-            AbstractTypedTable<?> tb = (AbstractTypedTable<?>)b;
+            AbstractTypedTable<?> ta = (AbstractTypedTable<?>) a;
+            AbstractTypedTable<?> tb = (AbstractTypedTable<?>) b;
             ta = (AbstractTypedTable<?>) ta.__baseTableOwner(null);
             tb = (AbstractTypedTable<?>) tb.__baseTableOwner(null);
             return ta.identifier == tb.identifier;
         }
         if (a instanceof TableImplementor<?> && b instanceof TableImplementor<?>) {
-            return ((TableImplementor<?>) a).baseTableOwner(null) ==
-                    ((TableImplementor<?>) b).baseTableOwner(null);
+            return ((TableImplementor<?>) a).baseTableOwner(null) == ((TableImplementor<?>) b).baseTableOwner(null);
         }
         return false;
     }
@@ -630,11 +611,11 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
         private final ImmutableProp prop;
         private final WeakJoinHandle weakJoinHandle;
         private final JoinType joinType;
+
         DelayJoin(
                 AbstractTypedTable<?> parent,
                 ImmutableProp prop,
-                JoinType joinType
-        ) {
+                JoinType joinType) {
             this.parent = parent;
             this.order = allocateThreadOrder();
             this.joinType = joinType;
@@ -644,8 +625,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
 
         private DelayJoin(
                 DelayJoin<E> base,
-                BaseTableOwner baseTableOwner
-        ) {
+                BaseTableOwner baseTableOwner) {
             this.parent = (AbstractTypedTable<?>) base.parent.__baseTableOwner(baseTableOwner);
             this.order = allocateThreadOrder();
             this.joinType = base.joinType;
@@ -656,8 +636,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
         DelayJoin(
                 AbstractTypedTable<?> parent,
                 Class<? extends WeakJoin<?, ?>> weakJoinType,
-                JoinType joinType
-        ) {
+                JoinType joinType) {
             this.parent = parent;
             this.order = allocateThreadOrder();
             this.joinType = joinType;
@@ -670,8 +649,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
                 AbstractTypedTable<?> parent,
                 @SuppressWarnings("unused") Class<? extends Table<?>> targetTableType,
                 JoinType joinType,
-                WeakJoin<?, ?> weakJoinLambda
-        ) {
+                WeakJoin<?, ?> weakJoinLambda) {
             this.parent = parent;
             this.order = allocateThreadOrder();
             this.joinType = joinType;
@@ -680,8 +658,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
                     JWeakJoinLambdaFactory.get(weakJoinLambda),
                     true,
                     true,
-                    (WeakJoin<TableLike<?>, TableLike<?>>) weakJoinLambda
-            );
+                    (WeakJoin<TableLike<?>, TableLike<?>>) weakJoinLambda);
         }
 
         @Override
@@ -704,7 +681,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
             if (prop != null) {
                 return prop.getTargetType();
             }
-            return ((WeakJoinHandle.EntityTableHandle)weakJoinHandle).getTargetType();
+            return ((WeakJoinHandle.EntityTableHandle) weakJoinHandle).getTargetType();
         }
 
         @Override
@@ -722,16 +699,18 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
         public DelayedOperation<E> baseTableOwner(BaseTableOwner baseTableOwner) {
             return new DelayJoin<>(
                     this,
-                    baseTableOwner
-            );
+                    baseTableOwner);
         }
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             DelayJoin<?> delayJoin = (DelayJoin<?>) o;
-            return parent.equals(delayJoin.parent) && prop.equals(delayJoin.prop) && Objects.equals(weakJoinHandle, delayJoin.weakJoinHandle) && joinType == delayJoin.joinType;
+            return parent.equals(delayJoin.parent) && prop.equals(delayJoin.prop)
+                    && Objects.equals(weakJoinHandle, delayJoin.weakJoinHandle) && joinType == delayJoin.joinType;
         }
 
         @Override
@@ -795,8 +774,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
 
         @Override
         public TableImplementor<E> resolve(RootTableResolver ctx) {
-            TableImplementor<E> tableImplementor =
-                    parent.__resolve(ctx).inverseJoinImplementor(prop, joinType, order);
+            TableImplementor<E> tableImplementor = parent.__resolve(ctx).inverseJoinImplementor(prop, joinType, order);
             return tableImplementor.baseTableOwner(parent.__baseTableOwner());
         }
 
@@ -807,8 +785,10 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             DelayInverseJoin<?> that = (DelayInverseJoin<?>) o;
             return parent.equals(that.parent) && prop.equals(that.prop) && joinType == that.joinType;
         }
@@ -870,8 +850,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
 
         @Override
         public TableImplementor<E> resolve(RootTableResolver ctx) {
-            TableImplementor<E> tableImplementor =
-                    parent.__resolve(ctx).treatAsImplementor(treatedAs, joinType);
+            TableImplementor<E> tableImplementor = parent.__resolve(ctx).treatAsImplementor(treatedAs, joinType);
             return tableImplementor.baseTableOwner(parent.__baseTableOwner());
         }
 
@@ -879,8 +858,7 @@ public abstract class AbstractTypedTable<E> implements TableProxy<E> {
         public DelayedOperation<E> baseTableOwner(BaseTableOwner baseTableOwner) {
             return new DelayTreatAs<>(
                     this,
-                    baseTableOwner
-            );
+                    baseTableOwner);
         }
 
         @Override

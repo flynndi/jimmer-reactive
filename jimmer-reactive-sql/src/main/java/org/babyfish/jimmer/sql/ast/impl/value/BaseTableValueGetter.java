@@ -1,5 +1,8 @@
 package org.babyfish.jimmer.sql.ast.impl.value;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.impl.base.BaseQueryRead;
@@ -10,9 +13,6 @@ import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
 import org.babyfish.jimmer.sql.ast.impl.table.TableProxies;
 import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
 
 class BaseTableValueGetter implements ValueGetter, GetterMetadata {
 
@@ -25,8 +25,7 @@ class BaseTableValueGetter implements ValueGetter, GetterMetadata {
     BaseTableValueGetter(
             BaseTableOwner owner,
             PropExpressionImplementor<?> expression,
-            ValueGetter raw
-    ) {
+            ValueGetter raw) {
         this.owner = owner;
         this.expression = expression;
         this.raw = raw;
@@ -103,8 +102,7 @@ class BaseTableValueGetter implements ValueGetter, GetterMetadata {
                     getValueProp(),
                     getColumnName(),
                     isForeignKey(),
-                    builder.sqlClient()
-            );
+                    builder.sqlClient());
             if (read != null) {
                 builder
                         .sql(builder.assertSimple().alias(read.getRealBaseTable()))
@@ -121,8 +119,7 @@ class BaseTableValueGetter implements ValueGetter, GetterMetadata {
     static List<ValueGetter> wrap(
             BaseTableOwner owner,
             PropExpressionImplementor<?> expression,
-            List<ValueGetter> rawGetters
-    ) {
+            List<ValueGetter> rawGetters) {
         List<ValueGetter> getters = new ArrayList<>(rawGetters.size());
         for (ValueGetter rawGetter : rawGetters) {
             getters.add(new BaseTableValueGetter(owner, expression, rawGetter));

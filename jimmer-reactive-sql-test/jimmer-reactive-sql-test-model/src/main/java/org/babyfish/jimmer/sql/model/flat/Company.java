@@ -1,7 +1,6 @@
 package org.babyfish.jimmer.sql.model.flat;
 
 import org.babyfish.jimmer.sql.*;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 @Entity

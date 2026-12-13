@@ -1,8 +1,7 @@
 package io.github.flynndi.jimmer.reactive.spring.autoconfigure;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveSqlClientConfig;
-import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcPostgresDialect;
+import java.time.ZoneId;
+
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.meta.DatabaseNamingStrategy;
 import org.babyfish.jimmer.sql.meta.DatabaseSchemaStrategy;
@@ -12,15 +11,19 @@ import org.babyfish.jimmer.sql.runtime.PropScalarProviderFactory;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.springframework.util.StringUtils;
 
-import java.time.ZoneId;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcPostgresDialect;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveSqlClientConfig;
 
 final class JimmerMetadataBeans {
 
-    private JimmerMetadataBeans() {}
+    private JimmerMetadataBeans() {
+    }
 
     static void configure(SqlClientBeans beans, ReactiveJSqlClient.Builder builder, JimmerReactiveProperties config) {
         var entities = beans.optional(EntityManager.class);
-        if (entities != null) builder.setEntityManager(entities);
+        if (entities != null)
+            builder.setEntityManager(entities);
         var schema = beans.optional(DatabaseSchemaStrategy.class);
         if (schema == null && StringUtils.hasText(config.defaultSchema())) {
             schema = new DefaultDatabaseSchemaStrategy(config.defaultSchema());

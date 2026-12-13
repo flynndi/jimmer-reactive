@@ -13,15 +13,10 @@ import org.babyfish.jimmer.sql.OnDissociate
 @Entity
 @KeyUniqueConstraint
 interface Book {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    val id: Long
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY) val id: Long
 
-    @Key
-    val name: String
+    @Key val name: String
     val subtitle: String?
 
-    @ManyToOne
-    @OnDissociate(DissociateAction.SET_NULL)
-    val store: BookStore?
+    @ManyToOne @OnDissociate(DissociateAction.SET_NULL) val store: BookStore?
 }

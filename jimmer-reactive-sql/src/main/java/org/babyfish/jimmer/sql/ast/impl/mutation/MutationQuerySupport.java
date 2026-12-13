@@ -1,6 +1,10 @@
 // Jimmer Reactive: Validate derived and joined mutation targets before preparing reactive SQL.
 package org.babyfish.jimmer.sql.ast.impl.mutation;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.function.BiConsumer;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.Expression;
@@ -22,14 +26,11 @@ import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jspecify.annotations.Nullable;
 
-import java.util.Collection;
-import java.util.List;
-import java.util.function.BiConsumer;
-
 /** Single-table mutation rendering with the same predicates, filters and bindings as a Jimmer query. */
 public final class MutationQuerySupport {
 
-    private MutationQuerySupport() {}
+    private MutationQuerySupport() {
+    }
 
     public static TableProxy<?> requireMutationTarget(TableProxy<?> table) {
         if (table.__baseTableOwner() != null || table.__parent() != null) {
@@ -39,8 +40,7 @@ public final class MutationQuerySupport {
     }
 
     public static <T extends TableProxy<?>> MutableRootQueryImpl<T> query(
-            ReactiveJSqlClientImplementor client, T table, ExecutionPurpose purpose
-    ) {
+            ReactiveJSqlClientImplementor client, T table, ExecutionPurpose purpose) {
         if (table.__baseTableOwner() != null || table.__parent() != null ||
                 table.getImmutableType().getInheritanceInfo() != null) {
             throw new UnsupportedOperationException("Direct mutations require a single root entity table");
@@ -49,8 +49,7 @@ public final class MutationQuerySupport {
     }
 
     public static MutableRootQueryImpl<Table<?>> query(
-            ReactiveJSqlClientImplementor client, ImmutableType type, ExecutionPurpose purpose
-    ) {
+            ReactiveJSqlClientImplementor client, ImmutableType type, ExecutionPurpose purpose) {
         if (!type.isEntity() || type.getInheritanceInfo() != null) {
             throw new UnsupportedOperationException("Direct mutations require a single root entity table");
         }
@@ -71,15 +70,13 @@ public final class MutationQuerySupport {
 
     public static Tuple3<String, List<Object>, List<Integer>> render(
             MutableRootQueryImpl<?> query, Collection<? extends Expression<?>> assignmentValues,
-            BiConsumer<SqlBuilder, String> renderTargetAndSet
-    ) {
+            BiConsumer<SqlBuilder, String> renderTargetAndSet) {
         return render(query, assignmentValues, null, renderTargetAndSet);
     }
 
     static Tuple3<String, List<Object>, List<Integer>> render(
             MutableRootQueryImpl<?> query, Collection<? extends Expression<?>> assignmentValues,
-            @Nullable Predicate lockedIds, BiConsumer<SqlBuilder, String> renderTargetAndSet
-    ) {
+            @Nullable Predicate lockedIds, BiConsumer<SqlBuilder, String> renderTargetAndSet) {
         var ctx = prepare(query, assignmentValues);
         ctx.pushStatement(query);
         try {

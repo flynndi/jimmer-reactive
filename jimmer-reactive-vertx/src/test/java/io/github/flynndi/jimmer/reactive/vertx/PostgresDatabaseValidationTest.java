@@ -1,10 +1,10 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.Book;
-import io.vertx.core.Future;
-import io.vertx.sqlclient.SqlConnection;
-import io.vertx.sqlclient.Transaction;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.exception.DatabaseValidationException;
@@ -22,10 +22,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.UUID;
-import java.util.concurrent.ExecutionException;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.model.Book;
+import io.vertx.core.Future;
+import io.vertx.sqlclient.SqlConnection;
+import io.vertx.sqlclient.Transaction;
 
 class PostgresDatabaseValidationTest extends PostgresTestSupport {
 
@@ -43,9 +44,11 @@ class PostgresDatabaseValidationTest extends PostgresTestSupport {
     @AfterEach
     void rollbackSchema() throws Exception {
         try {
-            if (transaction != null) await(transaction.rollback());
+            if (transaction != null)
+                await(transaction.rollback());
         } finally {
-            if (connection != null) await(connection.close());
+            if (connection != null)
+                await(connection.close());
         }
     }
 
@@ -67,8 +70,13 @@ class PostgresDatabaseValidationTest extends PostgresTestSupport {
         var explicit = builder(Book.class).setDatabaseSchemaStrategy(new DefaultDatabaseSchemaStrategy(schema)).build();
         await(ReactiveDatabaseValidators.validate(explicit, connection));
         var quoted = builder(Book.class).setDatabaseNamingStrategy(new DefaultDatabaseNamingStrategy(true) {
-            @Override public String tableName(ImmutableType type) { return "\"Case.Book\""; }
-            @Override public String columnName(ImmutableProp prop) {
+            @Override
+            public String tableName(ImmutableType type) {
+                return "\"Case.Book\"";
+            }
+
+            @Override
+            public String columnName(ImmutableProp prop) {
                 return prop.isId() ? "id" : "\"BookName\"";
             }
         }).build();

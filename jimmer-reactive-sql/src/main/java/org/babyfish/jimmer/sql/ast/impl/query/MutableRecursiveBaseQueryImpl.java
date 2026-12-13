@@ -1,6 +1,10 @@
 // Jimmer Reactive: Keep query construction and rendering independent of JDBC execution.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.List;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
@@ -16,10 +20,6 @@ import org.babyfish.jimmer.sql.ast.query.Order;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-
-import java.util.List;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 public class MutableRecursiveBaseQueryImpl<R extends TableLike<?>>
         extends MutableBaseQueryImpl implements MutableRecursiveBaseQuery<R> {
@@ -121,15 +121,13 @@ public class MutableRecursiveBaseQueryImpl<R extends TableLike<?>>
     void accept(
             AstVisitor visitor,
             List<Selection<?>> overriddenSelections,
-            boolean withoutSortingAndPaging
-    ) {
+            boolean withoutSortingAndPaging) {
         super.accept(visitor, overriddenSelections, withoutSortingAndPaging);
         AstContext astContext = visitor.getAstContext();
         BaseTableImplementor implementor = astContext.resolveBaseTable((BaseTableSymbol) BaseTableProxies.resolve(recursive));
         visitor.visitTableReference(
                 implementor.realTable(visitor.getAstContext().getJoinTypeMergeScope()),
                 null,
-                false
-        );
+                false);
     }
 }

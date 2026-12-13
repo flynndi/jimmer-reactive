@@ -1,18 +1,17 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
-import org.babyfish.jimmer.sql.ast.impl.AbstractMutableStatementImpl;
-import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
-
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+
+import org.babyfish.jimmer.sql.ast.impl.AbstractMutableStatementImpl;
+import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
 
 final class CteTableDependencies {
 
     static final CteTableDependencies EMPTY = new CteTableDependencies(
             Collections.emptyMap(),
-            Collections.emptyList()
-    );
+            Collections.emptyList());
 
     private final Map<AbstractMutableStatementImpl, List<CteTableDeclaration>> declarationMap;
 
@@ -20,8 +19,7 @@ final class CteTableDependencies {
 
     CteTableDependencies(
             Map<AbstractMutableStatementImpl, List<CteTableDeclaration>> declarationMap,
-            List<RealTable> aliasRootTables
-    ) {
+            List<RealTable> aliasRootTables) {
         this.declarationMap = declarationMap;
         this.aliasRootTables = aliasRootTables;
     }

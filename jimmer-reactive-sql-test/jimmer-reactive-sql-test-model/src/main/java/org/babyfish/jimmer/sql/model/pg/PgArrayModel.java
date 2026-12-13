@@ -1,8 +1,8 @@
 package org.babyfish.jimmer.sql.model.pg;
 
-import org.babyfish.jimmer.sql.*;
-
 import java.util.List;
+
+import org.babyfish.jimmer.sql.*;
 
 @DatabaseValidationIgnore
 @Entity

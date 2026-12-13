@@ -1,21 +1,24 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.quarkus.test.junit.QuarkusTest;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Collections;
+
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
+
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.junit.jupiter.api.Test;
 
-import java.util.Collections;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
 class ReactiveClientTest extends BookTestSupport {
 
-    @Inject Instance<ReactiveJSqlClient> clients;
+    @Inject
+    Instance<ReactiveJSqlClient> clients;
 
     @Test
     void usesJimmerDefaultsWhenNoClientPropertiesAreSet() {

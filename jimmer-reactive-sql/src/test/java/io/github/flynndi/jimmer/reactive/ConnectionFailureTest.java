@@ -1,6 +1,6 @@
 package io.github.flynndi.jimmer.reactive;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -9,7 +9,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 class ConnectionFailureTest {
 
@@ -28,8 +28,7 @@ class ConnectionFailureTest {
                 manager.execute(null, c -> failed),
                 manager.execute(connection, c -> failed),
                 manager.executeCancellable(null, (c, cancelled) -> failed),
-                manager.executeCancellable(connection, (c, cancelled) -> failed)
-        )) {
+                manager.executeCancellable(connection, (c, cancelled) -> failed))) {
             var observed = new AtomicReference<Throwable>();
             result.whenComplete((value, error) -> observed.set(error));
             assertSame(failure, observed.get());
@@ -48,7 +47,9 @@ class ConnectionFailureTest {
 
     @Test
     void acquisitionThrowsBeforeReturningAStage() {
-        assertAcquisitionFailure(() -> { throw failure; });
+        assertAcquisitionFailure(() -> {
+            throw failure;
+        });
     }
 
     @Test
@@ -84,7 +85,9 @@ class ConnectionFailureTest {
 
     @Test
     void workThrowsBeforeReturningAStage() {
-        var result = manager().execute(c -> { throw failure; });
+        var result = manager().execute(c -> {
+            throw failure;
+        });
         assertFailureAfterRelease(result);
     }
 

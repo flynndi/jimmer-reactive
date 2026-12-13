@@ -1,17 +1,17 @@
 // Jimmer Reactive: Use resolver metadata in the APT model fixture.
 package org.babyfish.jimmer.sql.model;
 
-import org.babyfish.jimmer.Formula;
-import org.babyfish.jimmer.sql.Key;
-import org.babyfish.jimmer.sql.meta.UUIDIdGenerator;
-
-import org.babyfish.jimmer.sql.*;
-import org.jspecify.annotations.Nullable;
-
-import javax.validation.constraints.Null;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+
+import javax.validation.constraints.Null;
+
+import org.babyfish.jimmer.Formula;
+import org.babyfish.jimmer.sql.*;
+import org.babyfish.jimmer.sql.Key;
+import org.babyfish.jimmer.sql.meta.UUIDIdGenerator;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The BookStore entity $:)$

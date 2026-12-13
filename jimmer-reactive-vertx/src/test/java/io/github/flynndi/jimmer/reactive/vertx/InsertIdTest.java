@@ -1,11 +1,12 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreDraft;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.junit.jupiter.api.Test;
 
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreDraft;
 
 class InsertIdTest {
 

@@ -1,6 +1,12 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.table;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.JoinType;
@@ -31,12 +37,6 @@ import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.Map;
-import java.util.Set;
-import java.util.function.Function;
 
 public class FetcherSelectionImpl<T> implements FetcherSelection<T>, Ast {
 
@@ -84,8 +84,7 @@ public class FetcherSelectionImpl<T> implements FetcherSelection<T>, Ast {
 
     public FetcherSelectionImpl(
             Table<?> table,
-            DtoMetadata<?, T> metadata
-    ) {
+            DtoMetadata<?, T> metadata) {
         this.path = null;
         this.table = table;
         this.fetcher = null;
@@ -106,8 +105,7 @@ public class FetcherSelectionImpl<T> implements FetcherSelection<T>, Ast {
     public FetcherSelectionImpl(
             PropExpression.Embedded<?> embeddedPropExpression,
             Fetcher<?> fetcher,
-            @Nullable Function<?, ?> converter
-    ) {
+            @Nullable Function<?, ?> converter) {
         this.path = null;
         this.table = ((PropExpressionImplementor<?>) embeddedPropExpression).getTable();
         this.fetcher = fetcher;
@@ -118,8 +116,7 @@ public class FetcherSelectionImpl<T> implements FetcherSelection<T>, Ast {
 
     public FetcherSelectionImpl(
             PropExpression.Embedded<?> embeddedPropExpression,
-            DtoMetadata<?, ?> metadata
-    ) {
+            DtoMetadata<?, ?> metadata) {
         this.path = null;
         this.table = ((PropExpressionImplementor<?>) embeddedPropExpression).getTable();
         this.fetcher = null;
@@ -186,8 +183,7 @@ public class FetcherSelectionImpl<T> implements FetcherSelection<T>, Ast {
             visitor.visitTableReference(
                     visitor.realTableForAnalysis(tableImplementor),
                     embeddedRawReferenceProp,
-                    true
-            );
+                    true);
             return;
         }
         TableImplementor<?> tableImplementor = TableProxies.resolve(table, visitor.getAstContext());
@@ -297,30 +293,25 @@ public class FetcherSelectionImpl<T> implements FetcherSelection<T>, Ast {
                 if (typeBranchDepth != 0 && prop.isId()) {
                     return;
                 }
-                if (prop.isDiscriminator() && (
-                        typeBranchDepth != 0 ||
-                                isRenderedByDiscriminatorSlot(table, prop)
-                )) {
+                if (prop.isDiscriminator() && (typeBranchDepth != 0 ||
+                        isRenderedByDiscriminatorSlot(table, prop))) {
                     return;
                 }
-                BaseQueryReadSupport readSupport =
-                        depth == 0 ?
-                                builder.getQueryRenderContext().getBaseQueryReadSupport() :
-                                null;
+                BaseQueryReadSupport readSupport = depth == 0 ? builder.getQueryRenderContext().getBaseQueryReadSupport()
+                        : null;
                 BaseTableOwner baseTableOwner = readSupport != null ? table.getBaseTableOwner() : null;
                 if (embeddedPropExpression != null) {
                     String path = ((PropExpressionImplementor<?>) embeddedPropExpression).getPath();
                     renderEmbedded(
                             embeddedRawReferenceProp,
-                            embeddedRawReferenceProp != null ?
-                                    embeddedRawReferenceProp.getTargetType().getIdProp().getStorage(strategy) :
-                                    ((PropExpressionImplementor<?>) embeddedPropExpression).getProp().getStorage(strategy),
+                            embeddedRawReferenceProp != null
+                                    ? embeddedRawReferenceProp.getTargetType().getIdProp().getStorage(strategy)
+                                    : ((PropExpressionImplementor<?>) embeddedPropExpression).getProp().getStorage(strategy),
                             field.getChildFetcher(),
                             path != null ? path + '.' + field.getProp().getName() : field.getProp().getName(),
                             readSupport,
                             baseTableOwner,
-                            builder
-                    );
+                            builder);
                 } else {
                     Storage storage = prop.getStorage(strategy);
                     SqlTemplate template = prop.getSqlTemplate();
@@ -332,16 +323,15 @@ public class FetcherSelectionImpl<T> implements FetcherSelection<T>, Ast {
                                 "",
                                 readSupport,
                                 baseTableOwner,
-                                builder
-                        );
+                                builder);
                     } else if (storage instanceof ColumnDefinition) {
                         builder.separator();
                         table.renderSelection(prop, field.isRawId(), builder, null, true, null, false);
                     } else if (template instanceof FormulaTemplate) {
                         builder.separator();
-                        BaseQueryRead read = readSupport != null ?
-                                readSupport.formula(baseTableOwner, table, (FormulaTemplate) template) :
-                                null;
+                        BaseQueryRead read = readSupport != null
+                                ? readSupport.formula(baseTableOwner, table, (FormulaTemplate) template)
+                                : null;
                         if (read != null) {
                             renderBaseQueryRead(builder, read, 0);
                         } else {
@@ -363,12 +353,10 @@ public class FetcherSelectionImpl<T> implements FetcherSelection<T>, Ast {
                 table.renderColumn(
                         builder,
                         ((SingleColumn) discriminatorProp.getStorage(
-                                builder.getAstContext().getSqlClient().getMetadataStrategy()
-                        )).getName(),
+                                builder.getAstContext().getSqlClient().getMetadataStrategy())).getName(),
                         false,
                         null,
-                        null
-                );
+                        null);
             }
 
             private boolean markDiscriminatorRendered(RealTable table) {
@@ -382,8 +370,8 @@ public class FetcherSelectionImpl<T> implements FetcherSelection<T>, Ast {
                 }
                 Set<RealTable> discriminatorRenderedTables = this.discriminatorRenderedTables;
                 if (discriminatorRenderedTables == null) {
-                    discriminatorRenderedTables = this.discriminatorRenderedTables =
-                            Collections.newSetFromMap(new IdentityHashMap<>());
+                    discriminatorRenderedTables = this.discriminatorRenderedTables = Collections
+                            .newSetFromMap(new IdentityHashMap<>());
                     discriminatorRenderedTables.add(discriminatorRenderedTable);
                 }
                 return discriminatorRenderedTables.add(table);
@@ -412,27 +400,25 @@ public class FetcherSelectionImpl<T> implements FetcherSelection<T>, Ast {
                     String path,
                     BaseQueryReadSupport readSupport,
                     BaseTableOwner baseTableOwner,
-                    SqlBuilder builder
-            ) {
+                    SqlBuilder builder) {
                 RealTable realTable;
                 if (embeddedRawReferenceProp != null) {
                     realTable = table.getParent();
                 } else {
                     realTable = table;
                 }
-                MultipleJoinColumns joinColumns =
-                        embeddedRawReferenceProp != null ?
-                                embeddedRawReferenceProp.getStorage(builder.sqlClient().getMetadataStrategy()) :
-                                null;
+                MultipleJoinColumns joinColumns = embeddedRawReferenceProp != null
+                        ? embeddedRawReferenceProp.getStorage(builder.sqlClient().getMetadataStrategy())
+                        : null;
                 if (childFetcher == null) {
                     for (String columnName : columns.partial(path)) {
                         if (joinColumns != null) {
                             columnName = joinColumns.name(joinColumns.referencedIndex(columnName));
                         }
                         builder.separator();
-                        BaseQueryRead read = readSupport != null ?
-                                readSupport.column(baseTableOwner, realTable, columnName, false) :
-                                null;
+                        BaseQueryRead read = readSupport != null
+                                ? readSupport.column(baseTableOwner, realTable, columnName, false)
+                                : null;
                         if (read != null) {
                             renderBaseQueryRead(builder, read, 0);
                         } else {
@@ -453,8 +439,7 @@ public class FetcherSelectionImpl<T> implements FetcherSelection<T>, Ast {
                                 path.isEmpty() ? propName : path + '.' + propName,
                                 readSupport,
                                 baseTableOwner,
-                                builder
-                        );
+                                builder);
                     }
                 }
             }

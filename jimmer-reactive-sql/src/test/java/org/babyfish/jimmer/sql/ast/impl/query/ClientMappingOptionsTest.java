@@ -1,6 +1,9 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.EnumType;
 import org.babyfish.jimmer.sql.common.SqlTestClients;
@@ -10,9 +13,7 @@ import org.babyfish.jimmer.sql.model.*;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 
 class ClientMappingOptionsTest {
 

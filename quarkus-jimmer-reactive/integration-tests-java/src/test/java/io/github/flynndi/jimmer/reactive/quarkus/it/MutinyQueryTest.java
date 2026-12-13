@@ -1,11 +1,12 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.ReactivePageSource;
-import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
-import io.quarkus.test.junit.QuarkusTest;
-import io.smallrye.mutiny.Uni;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+
 import jakarta.inject.Inject;
+
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.query.LockMode;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
@@ -15,15 +16,17 @@ import org.babyfish.jimmer.sql.exception.TooManyResultsException;
 import org.babyfish.jimmer.sql.runtime.TupleMapper;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-import java.util.concurrent.ExecutionException;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactivePageSource;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
+import io.quarkus.test.junit.QuarkusTest;
+import io.smallrye.mutiny.Uni;
 
 @QuarkusTest
 class MutinyQueryTest extends BookTestSupport {
 
-    @Inject MutinyJSqlClient sql;
+    @Inject
+    MutinyJSqlClient sql;
     private final BookTable book = BookTable.$;
 
     private static <T> T await(Uni<T> operation) throws Exception {
@@ -36,7 +39,8 @@ class MutinyQueryTest extends BookTestSupport {
         Uni<Tuple2<Long, String>> tuple = root.select(book.id(), book.name()).fetchOne();
         assertEquals(new Tuple2<>(1L, "original"), await(tuple));
 
-        record Summary(long id, String title) {}
+        record Summary(long id, String title) {
+        }
         var mapper = new TupleMapper<Summary>() {
             @Override
             public List<Selection<?>> getSelections() {
@@ -81,7 +85,8 @@ class MutinyQueryTest extends BookTestSupport {
         assertEquals(3L, await(sql.createQuery(book).selectCount().fetchOne()));
         assertEquals(2L, await(names.limit(1).fetchUnlimitedCount()));
 
-        record BookPage(List<String> names, long count, ReactivePageSource source) {}
+        record BookPage(List<String> names, long count, ReactivePageSource source) {
+        }
         assertEquals(new BookPage(List.of("second"), 2L, new ReactivePageSource(1, 1)),
                 await(names.fetchPage(1, 1, BookPage::new)));
         var slice = await(names.fetchSlice(1, 0));
@@ -96,8 +101,8 @@ class MutinyQueryTest extends BookTestSupport {
         try {
             var tx = await(raw.begin().toCompletionStage());
             try {
-                var locked = sql.withConnection(new VertxReactiveConnection(raw), bound ->
-                        bound.createQuery(book).where(book.id().eq(1L)).select(book.name())
+                var locked = sql.withConnection(new VertxReactiveConnection(raw),
+                        bound -> bound.createQuery(book).where(book.id().eq(1L)).select(book.name())
                                 .forUpdate(LockMode.UPDATE, LockWait.NO_WAIT).fetchOne());
                 assertEquals("original", await(locked));
                 // FOR UPDATE records the locking transaction ID in the tuple's xmax.

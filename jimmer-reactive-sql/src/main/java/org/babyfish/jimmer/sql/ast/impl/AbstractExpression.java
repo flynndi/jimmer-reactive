@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Collection;
+
 import org.babyfish.jimmer.sql.ast.impl.query.MutableStatementImplementor;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
-
-import java.util.Collection;
 
 public abstract class AbstractExpression<T> implements ExpressionImplementor<T>, Ast {
 
@@ -13,7 +13,7 @@ public abstract class AbstractExpression<T> implements ExpressionImplementor<T>,
 
     public static void renderChild(Ast ast, int precedence, AbstractSqlBuilder<?> builder) {
         if (ast instanceof ExpressionImplementor<?> &&
-                ((ExpressionImplementor<?>)ast).precedence() <= precedence) {
+                ((ExpressionImplementor<?>) ast).precedence() <= precedence) {
             ast.renderTo(builder);
         } else {
             builder.sql("(").space('\n');
@@ -23,9 +23,8 @@ public abstract class AbstractExpression<T> implements ExpressionImplementor<T>,
     }
 
     protected final void renderChild(Ast ast, AbstractSqlBuilder<?> builder) {
-        if (isLowestPrecedenceUsing || !(
-                ast instanceof ExpressionImplementor<?>) ||
-                ((ExpressionImplementor<?>)ast).precedence() <= precedence()) {
+        if (isLowestPrecedenceUsing || !(ast instanceof ExpressionImplementor<?>) ||
+                ((ExpressionImplementor<?>) ast).precedence() <= precedence()) {
             ast.renderTo(builder);
         } else {
             builder.sql("(").space('\n');

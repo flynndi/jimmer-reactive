@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.model.embedded;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.Entity;
 import org.babyfish.jimmer.sql.Id;
 import org.babyfish.jimmer.sql.ManyToMany;
 import org.babyfish.jimmer.sql.PropOverride;
-
-import java.util.List;
 
 @Entity
 public interface Product {

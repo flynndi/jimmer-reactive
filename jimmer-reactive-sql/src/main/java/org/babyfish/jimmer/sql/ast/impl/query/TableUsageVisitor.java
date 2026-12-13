@@ -41,9 +41,7 @@ public abstract class TableUsageVisitor extends AstVisitor {
                 if (tableImplementor.getImmutableType().getSelectableProps().size() > 1) {
                     use(table);
                 }
-            } else if (prop.isId() && (
-                    rawId || TableUtils.isRawIdAllowed(tableImplementor, getAstContext().getSqlClient()))
-            ) {
+            } else if (prop.isId() && (rawId || TableUtils.isRawIdAllowed(tableImplementor, getAstContext().getSqlClient()))) {
                 useTableId(table);
                 useColumnSource(table.getParent());
             } else {
@@ -88,8 +86,7 @@ public abstract class TableUsageVisitor extends AstVisitor {
             BaseTableOwner owner,
             RealTable table,
             @Nullable ImmutableProp prop,
-            boolean rawId
-    ) {
+            boolean rawId) {
     }
 
     protected final RealTable realTable(TableLikeImplementor<?> tableLikeImplementor) {
@@ -143,8 +140,8 @@ public abstract class TableUsageVisitor extends AstVisitor {
         @Override
         protected Object enter(Field field) {
             TableImplementor<?> oldTableImplementor = this.tableImplementor;
-            TableImplementor<?> newTableImplementor =
-                    oldTableImplementor.joinFetchImplementor(field.getProp(), oldTableImplementor.getBaseTableOwner());
+            TableImplementor<?> newTableImplementor = oldTableImplementor.joinFetchImplementor(field.getProp(),
+                    oldTableImplementor.getBaseTableOwner());
             RealTable realTable = newTableImplementor.realTable(ctx);
             if (isIdOnlyJoinFetch(field)) {
                 useTableId(realTable);
@@ -168,8 +165,7 @@ public abstract class TableUsageVisitor extends AstVisitor {
         @Override
         protected Object enterTypeBranch(ImmutableType branchType) {
             TableImplementor<?> oldTableImplementor = this.tableImplementor;
-            TableImplementor<?> newTableImplementor =
-                    oldTableImplementor.treatAsImplementor(branchType, JoinType.LEFT);
+            TableImplementor<?> newTableImplementor = oldTableImplementor.treatAsImplementor(branchType, JoinType.LEFT);
             useTable(newTableImplementor.realTable(ctx));
             this.tableImplementor = newTableImplementor;
             return oldTableImplementor;

@@ -1,8 +1,10 @@
 // Jimmer Reactive: Adapt TriggersImpl's entity, foreign-key and middle-table notifications.
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
-import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
@@ -13,13 +15,13 @@ import org.babyfish.jimmer.sql.event.EntityEvent;
 import org.babyfish.jimmer.sql.event.EntityListener;
 import org.jspecify.annotations.Nullable;
 
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.BiConsumer;
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
 
 final class ReactiveTriggersImpl implements ReactiveTriggers {
 
-    private record Registration<K, L>(K key, L listener) {}
+    private record Registration<K, L>(K key, L listener) {
+    }
 
     private final boolean transaction;
     private final @Nullable ReactiveConnectionManager manager;
@@ -41,7 +43,7 @@ final class ReactiveTriggersImpl implements ReactiveTriggers {
     }
 
     ReactiveTriggersImpl(ReactiveTriggersImpl source, @Nullable ReactiveConnectionManager manager,
-                         @Nullable BiConsumer<ImmutableProp, Object> cacheKeys) {
+            @Nullable BiConsumer<ImmutableProp, Object> cacheKeys) {
         transaction = source.transaction;
         this.manager = manager;
         entities = source.entities;
@@ -56,12 +58,14 @@ final class ReactiveTriggersImpl implements ReactiveTriggers {
 
     @Override
     public void addEntityListener(ImmutableType type, EntityListener<?> listener) {
-        if (listener != null) entities.add(new Registration<>(type, listener));
+        if (listener != null)
+            entities.add(new Registration<>(type, listener));
     }
 
     @Override
     public void removeEntityListener(ImmutableType type, EntityListener<?> listener) {
-        if (listener != null) entities.remove(new Registration<>(type, listener));
+        if (listener != null)
+            entities.remove(new Registration<>(type, listener));
     }
 
     @Override
@@ -76,12 +80,14 @@ final class ReactiveTriggersImpl implements ReactiveTriggers {
 
     @Override
     public void addAssociationListener(ImmutableProp prop, AssociationListener listener) {
-        if (listener != null) associations.add(new Registration<>(prop, listener));
+        if (listener != null)
+            associations.add(new Registration<>(prop, listener));
     }
 
     @Override
     public void removeAssociationListener(ImmutableProp prop, AssociationListener listener) {
-        if (listener != null) associations.remove(new Registration<>(prop, listener));
+        if (listener != null)
+            associations.remove(new Registration<>(prop, listener));
     }
 
     @Override
@@ -96,7 +102,8 @@ final class ReactiveTriggersImpl implements ReactiveTriggers {
 
     boolean hasEntityListeners(ImmutableType type) {
         for (var registration : entities) {
-            if (registration.key == null || registration.key.isAssignableFrom(type)) return true;
+            if (registration.key == null || registration.key.isAssignableFrom(type))
+                return true;
         }
         return !associations.isEmpty() && type.getSelectableReferenceProps().values().stream()
                 .anyMatch(this::hasAssociationListeners);
@@ -105,7 +112,8 @@ final class ReactiveTriggersImpl implements ReactiveTriggers {
     boolean hasAssociationListeners(ImmutableProp prop) {
         for (var registration : associations) {
             if (registration.key == null || registration.key.equals(prop) ||
-                    registration.key.equals(prop.getOpposite())) return true;
+                    registration.key.equals(prop.getOpposite()))
+                return true;
         }
         return false;
     }
@@ -113,11 +121,14 @@ final class ReactiveTriggersImpl implements ReactiveTriggers {
     @Override
     @SuppressWarnings("unchecked")
     public void fireEntityTableChange(Object oldRow, Object newRow, Object reason) {
-        if (oldRow == null && newRow == null) return;
+        if (oldRow == null && newRow == null)
+            return;
         var event = new EntityEvent<>((ImmutableSpi) oldRow, (ImmutableSpi) newRow, reason);
-        if (cacheKeys != null) cacheKeys.accept(event.getImmutableType().getIdProp(), event.getId());
+        if (cacheKeys != null)
+            cacheKeys.accept(event.getImmutableType().getIdProp(), event.getId());
         if (transaction && event.getType() == EntityEvent.Type.UPDATE &&
-                event.getImmutableType().getSelectableProps().values().stream().noneMatch(event::isChanged)) return;
+                event.getImmutableType().getSelectableProps().values().stream().noneMatch(event::isChanged))
+            return;
         var delivery = new Delivery();
         for (var registration : entities) {
             if (registration.key == null || event.getAffectedTypes().stream().anyMatch(registration.key::isAssignableFrom)) {
@@ -135,8 +146,10 @@ final class ReactiveTriggersImpl implements ReactiveTriggers {
                     delivery.association(prop, child, oldFk, newFk, reason);
                     var inverse = prop.getOpposite();
                     if (inverse != null) {
-                        if (oldFk != null) delivery.association(inverse, oldFk, child, null, reason);
-                        if (newFk != null) delivery.association(inverse, newFk, null, child, reason);
+                        if (oldFk != null)
+                            delivery.association(inverse, oldFk, child, null, reason);
+                        if (newFk != null)
+                            delivery.association(inverse, newFk, null, child, reason);
                     }
                 }
             }
@@ -172,11 +185,13 @@ final class ReactiveTriggersImpl implements ReactiveTriggers {
         private Throwable failure;
 
         void association(ImmutableProp prop, Object source, Object oldId, Object newId, Object reason) {
-            if (cacheKeys != null) cacheKeys.accept(prop, source);
+            if (cacheKeys != null)
+                cacheKeys.accept(prop, source);
             AssociationEvent event = null;
             for (var registration : associations) {
                 if (registration.key == null || registration.key.equals(prop)) {
-                    if (event == null) event = new AssociationEvent(prop, source, oldId, newId, reason);
+                    if (event == null)
+                        event = new AssociationEvent(prop, source, oldId, newId, reason);
                     notify(registration.listener, event, AssociationListener::onChange);
                 }
             }
@@ -190,13 +205,16 @@ final class ReactiveTriggersImpl implements ReactiveTriggers {
                     callback.accept(listener, event);
                 }
             } catch (RuntimeException | Error ex) {
-                if (failure == null) failure = ex;
+                if (failure == null)
+                    failure = ex;
             }
         }
 
         void finish() {
-            if (failure instanceof RuntimeException ex) throw ex;
-            if (failure instanceof Error ex) throw ex;
+            if (failure instanceof RuntimeException ex)
+                throw ex;
+            if (failure instanceof Error ex)
+                throw ex;
         }
     }
 }

@@ -1,6 +1,10 @@
 // Jimmer Reactive: Read database columns directly from Node, independent of the Jackson version.
 package org.babyfish.jimmer.sql.event.binlog.impl;
 
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+
 import org.babyfish.jimmer.impl.util.PropCache;
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.jackson.codec.Node;
@@ -17,10 +21,6 @@ import org.babyfish.jimmer.sql.meta.SingleColumn;
 import org.babyfish.jimmer.sql.meta.impl.DatabaseIdentifiers;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
-import java.util.Iterator;
-import java.util.List;
-import java.util.Map;
-
 final class BinLogParser {
 
     private final ReactiveJSqlClientImplementor sqlClient;
@@ -29,8 +29,7 @@ final class BinLogParser {
 
     BinLogParser(
             ReactiveJSqlClientImplementor sqlClient, JsonCodec<?> jsonCodec,
-            Map<ImmutableProp, BinLogPropReader> propReaders, Map<Class<?>, BinLogPropReader> typeReaders
-    ) {
+            Map<ImmutableProp, BinLogPropReader> propReaders, Map<Class<?>, BinLogPropReader> typeReaders) {
         this.sqlClient = sqlClient;
         this.jsonCodec = jsonCodec;
         var byProp = Map.copyOf(propReaders);
@@ -54,7 +53,8 @@ final class BinLogParser {
     }
 
     ImmutableSpi parseEntity(ImmutableType type, Node node) {
-        if (node == null) return null;
+        if (node == null)
+            return null;
         MetadataStrategy strategy = sqlClient.getMetadataStrategy();
         InheritanceInfo inheritanceInfo = type.getInheritanceInfo();
         if (inheritanceInfo != null && inheritanceInfo.getStrategy() != InheritanceType.SINGLE_TABLE) {
@@ -81,8 +81,7 @@ final class BinLogParser {
                     if (!EmbeddableObjects.isCompleted(((DraftSpi) draft).__get(prop.getId()))) {
                         if (!prop.isNullable()) {
                             throw new IllegalArgumentException(
-                                    "Illegal binlog data, the property \"" + prop + "\" is not nullable"
-                            );
+                                    "Illegal binlog data, the property \"" + prop + "\" is not nullable");
                         }
                         ((DraftSpi) draft).__set(prop.getId(), null);
                     }
@@ -108,8 +107,8 @@ final class BinLogParser {
         if (actualType == null) {
             throw new IllegalArgumentException(
                     "Cannot resolve the concrete type of \"" + type +
-                            "\" from binlog data because there is no type mapped by discriminator value \"" + discriminator + "\""
-            );
+                            "\" from binlog data because there is no type mapped by discriminator value \"" + discriminator
+                            + "\"");
         }
         return actualType;
     }
@@ -124,10 +123,12 @@ final class BinLogParser {
     }
 
     MiddleRow<Object, Object> parseMiddleRow(AssociationType type, Node data) {
-        if (data == null) return null;
+        if (data == null)
+            return null;
         var deletedInfo = type.getJoinTableDeletedInfo();
         var filterInfo = type.getJoinTableFilterInfo();
-        String deletedColumn = deletedInfo != null ? DatabaseIdentifiers.comparableIdentifier(deletedInfo.getColumnName()) : null;
+        String deletedColumn = deletedInfo != null ? DatabaseIdentifiers.comparableIdentifier(deletedInfo.getColumnName())
+                : null;
         String filterColumn = filterInfo != null ? DatabaseIdentifiers.comparableIdentifier(filterInfo.getColumnName()) : null;
         Object sourceId = null, targetId = null, filteredValue = null;
         Boolean deleted = null;
@@ -142,7 +143,8 @@ final class BinLogParser {
                 filteredValue = ValueParser.valueOrError(jsonCodec, value, filterInfo.getType());
             } else {
                 var chain = type.getPropChain(field.getKey(), sqlClient.getMetadataStrategy(), true);
-                if (chain == null) continue;
+                if (chain == null)
+                    continue;
                 if (chain.getFirst() == type.getSourceProp()) {
                     sourceId = readId(sourceId, chain, value);
                 } else if (chain.getFirst() == type.getTargetProp()) {
@@ -155,16 +157,17 @@ final class BinLogParser {
 
     private Object readId(Object base, List<ImmutableProp> chain, Node value) {
         var prop = chain.getFirst().getTargetType().getIdProp();
-        if (value.isNull()) throw new IllegalArgumentException("Null ID in binlog association: " + prop);
-        if (!prop.isEmbedded(EmbeddedLevel.SCALAR)) return ValueParser.parseSingleValue(this, value, prop);
-        return Internal.produce(prop.getTargetType(), base, true, draft ->
-                ValueParser.addEntityProp((DraftSpi) draft, chain.subList(2, chain.size()), value, this));
+        if (value.isNull())
+            throw new IllegalArgumentException("Null ID in binlog association: " + prop);
+        if (!prop.isEmbedded(EmbeddedLevel.SCALAR))
+            return ValueParser.parseSingleValue(this, value, prop);
+        return Internal.produce(prop.getTargetType(), base, true,
+                draft -> ValueParser.addEntityProp((DraftSpi) draft, chain.subList(2, chain.size()), value, this));
     }
 
     private static BinLogPropReader reader(
             ImmutableProp prop,
-            Map<ImmutableProp, BinLogPropReader> configuredReaderMap
-    ) {
+            Map<ImmutableProp, BinLogPropReader> configuredReaderMap) {
         BinLogPropReader reader = configuredReaderMap.get(prop);
         if (reader != null) {
             return reader;
@@ -179,8 +182,7 @@ final class BinLogParser {
                     throw new ModelException(
                             "Conflict super binlog reader for property \"" +
                                     prop +
-                                    "\""
-                    );
+                                    "\"");
                 }
             }
         }

@@ -1,34 +1,40 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
-import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.junit.TestProfile;
-import io.smallrye.mutiny.Uni;
-import io.vertx.core.Vertx;
-import io.vertx.sqlclient.Pool;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.onContext;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.safeContext;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+
 import jakarta.inject.Inject;
+
 import org.babyfish.jimmer.sql.association.meta.AssociationType;
 import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-import java.util.concurrent.ExecutionException;
-
-import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.onContext;
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.safeContext;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.TestProfile;
+import io.smallrye.mutiny.Uni;
+import io.vertx.core.Vertx;
+import io.vertx.sqlclient.Pool;
 
 @QuarkusTest
 @TestProfile(MutationTransactionTest.Strict.class)
 class MutinyAssociationTest {
 
-    @Inject MutinyJSqlClient client;
-    @Inject Pool pool;
-    @Inject Vertx vertx;
-    @Inject TransactionTestSupport.Boundary boundary;
+    @Inject
+    MutinyJSqlClient client;
+    @Inject
+    Pool pool;
+    @Inject
+    Vertx vertx;
+    @Inject
+    TransactionTestSupport.Boundary boundary;
 
     @BeforeEach
     void createTables() throws Exception {

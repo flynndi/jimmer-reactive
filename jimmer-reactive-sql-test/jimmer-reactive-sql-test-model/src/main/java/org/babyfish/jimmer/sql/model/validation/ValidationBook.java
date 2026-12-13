@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.model.validation;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.DatabaseValidationIgnore;
 import org.babyfish.jimmer.sql.Entity;
 import org.babyfish.jimmer.sql.ForeignKeyType;
@@ -9,8 +11,6 @@ import org.babyfish.jimmer.sql.JoinTable;
 import org.babyfish.jimmer.sql.ManyToMany;
 import org.babyfish.jimmer.sql.ManyToOne;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 @Entity(microServiceName = "database-validation")
 public interface ValidationBook {

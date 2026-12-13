@@ -1,6 +1,11 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+
 import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
 import org.babyfish.jimmer.sql.event.AssociationEvent;
 import org.babyfish.jimmer.sql.model.ld.Category;
@@ -10,11 +15,7 @@ import org.babyfish.jimmer.sql.model.ld.PostProps;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.ExecutionException;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 
 class PostgresMiddleTableTriggerTest extends PostgresSaveSupport {
 
@@ -56,20 +57,22 @@ class PostgresMiddleTableTriggerTest extends PostgresSaveSupport {
 
     @Test
     void onlyChangedPairsNotifyBothSidesAcrossConflictsReplacementAndDuplicateInputs() throws Exception {
-        var error = assertThrows(ExecutionException.class, () ->
-                await(client.getAssociations(PostProps.CATEGORIES).insert(1L, 8L)));
+        var error = assertThrows(ExecutionException.class,
+                () -> await(client.getAssociations(PostProps.CATEGORIES).insert(1L, 8L)));
         assertInstanceOf(IllegalStateException.class, error.getCause());
-        assertEquals(0, this.<Integer>transaction(client, sql -> sql.getAssociations(PostProps.CATEGORIES).insertIfAbsent(1L, 7L)));
+        assertEquals(0,
+                this.<Integer> transaction(client, sql -> sql.getAssociations(PostProps.CATEGORIES).insertIfAbsent(1L, 7L)));
         assertChanges();
-        assertEquals(1, this.<Integer>transaction(client, sql -> sql.getAssociations(CategoryProps.POSTS).insertIfAbsent(8L, 1L)));
+        assertEquals(1,
+                this.<Integer> transaction(client, sql -> sql.getAssociations(CategoryProps.POSTS).insertIfAbsent(8L, 1L)));
         assertChanges(8);
-        assertEquals(2, this.<Integer>transaction(client, sql -> sql.getAssociations(PostProps.CATEGORIES)
+        assertEquals(2, this.<Integer> transaction(client, sql -> sql.getAssociations(PostProps.CATEGORIES)
                 .replaceAll(List.of(1L), List.of(7L, 9L, 9L))));
         assertChanges(-8, 9);
-        assertEquals(1, this.<Integer>transaction(client, sql -> sql.getAssociations(PostProps.CATEGORIES)
+        assertEquals(1, this.<Integer> transaction(client, sql -> sql.getAssociations(PostProps.CATEGORIES)
                 .reverse().deleteAll(List.of(9L, 9L), List.of(1L))));
         assertChanges(-9);
-        assertEquals(0, this.<Integer>transaction(client, sql -> sql.getAssociations(PostProps.CATEGORIES).delete(1L, 9L)));
+        assertEquals(0, this.<Integer> transaction(client, sql -> sql.getAssociations(PostProps.CATEGORIES).delete(1L, 9L)));
         assertChanges();
     }
 
@@ -94,9 +97,11 @@ class PostgresMiddleTableTriggerTest extends PostgresSaveSupport {
     @Test
     void aListenerFailureRollsBackTheCallerTransactionAfterDetachingTheOldPair() throws Exception {
         var failure = new IllegalStateException("stop replacement");
-        client.getTriggers().addAssociationListener(PostProps.CATEGORIES, event -> { throw failure; });
-        var error = assertThrows(ExecutionException.class, () ->
-                transaction(client, sql -> sql.getAssociations(PostProps.CATEGORIES).replace(1L, 9L)));
+        client.getTriggers().addAssociationListener(PostProps.CATEGORIES, event -> {
+            throw failure;
+        });
+        var error = assertThrows(ExecutionException.class,
+                () -> transaction(client, sql -> sql.getAssociations(PostProps.CATEGORIES).replace(1L, 9L)));
         assertSame(failure, error.getCause());
         assertChanges(-7);
         var live = await(observer.query("""

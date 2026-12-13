@@ -1,17 +1,17 @@
 package org.babyfish.jimmer.sql.util;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutablePropCategory;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.sql.model.generic.GenericTreeNode;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class GenericMappedSuperclassTest {
 
@@ -39,8 +39,7 @@ public class GenericMappedSuperclassTest {
         assertEquals(GenericTreeNode.class, children.getElementClass());
         assertEquals(
                 "java.util.List<" + GenericTreeNode.class.getName() + ">",
-                children.getGenericType().getTypeName()
-        );
+                children.getGenericType().getTypeName());
         assertSame(type, children.getTargetType());
         assertEquals(ImmutablePropCategory.REFERENCE_LIST, children.getCategory());
         assertTrue(children.isReferenceList(TargetLevel.ENTITY));

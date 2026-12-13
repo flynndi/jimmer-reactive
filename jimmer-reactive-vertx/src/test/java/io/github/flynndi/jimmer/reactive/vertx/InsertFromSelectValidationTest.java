@@ -1,9 +1,11 @@
 // Jimmer Reactive: Check Jimmer's mutation validation before the connection is borrowed.
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.query.TypedBaseQuery;
 import org.babyfish.jimmer.sql.ast.query.TypedSubQuery;
@@ -18,10 +20,9 @@ import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
 
 class InsertFromSelectValidationTest {
 
@@ -69,8 +70,8 @@ class InsertFromSelectValidationTest {
         assertScopeFailure(b.createInsert(STORE, names).set(STORE.name(), names.get_1()).execute());
         var outside = a.createSubQuery(BOOK).select(BOOK.name());
         assertScopeFailure(b.createQuery(STORE).where(STORE.name().in(outside)).select(STORE.id()).execute());
-        assertThrows(IllegalArgumentException.class, () ->
-                TypedSubQuery.unionAll(outside, b.createSubQuery(BOOK).select(BOOK.name())));
+        assertThrows(IllegalArgumentException.class,
+                () -> TypedSubQuery.unionAll(outside, b.createSubQuery(BOOK).select(BOOK.name())));
     }
 
     @Test
@@ -91,8 +92,8 @@ class InsertFromSelectValidationTest {
         var tree = TypedBaseQuery.unionAllRecursively(
                 a.createBaseQuery(node).where(node.parentId().isNull()).addSelect(node.id()),
                 ref -> b.createBaseQuery(node, ref, (child, parent) -> child.parentId().eq(parent.get_1()))
-                        .addSelect(node.id())
-        ).asCteBaseTable();
+                        .addSelect(node.id()))
+                .asCteBaseTable();
         assertScopeFailure(a.createQuery(tree).select(tree.get_1()).execute());
     }
 

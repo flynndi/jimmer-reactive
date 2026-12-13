@@ -1,6 +1,10 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+
 import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
 import org.babyfish.jimmer.sql.model.embedded.*;
 import org.babyfish.jimmer.sql.model.fetcher.*;
@@ -13,10 +17,7 @@ import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-import java.util.concurrent.ExecutionException;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
 
 class PostgresEntityDeleteTest extends PostgresSaveSupport {
 
@@ -78,7 +79,8 @@ class PostgresEntityDeleteTest extends PostgresSaveSupport {
             assertEquals(0, await(client.deleteById(Department.class, 1L)).getTotalAffectedRowCount());
             assertEquals(0, await(client.createDelete(DepartmentTable.$).execute()));
         }
-        assertEquals(111L, await(observer.query("select deleted_millis from department").execute()).iterator().next().getLong(0));
+        assertEquals(111L,
+                await(observer.query("select deleted_millis from department").execute()).iterator().next().getLong(0));
         assertEquals(0L, await(observer.query("select deleted_millis from employee").execute()).iterator().next().getLong(0));
     }
 
@@ -90,8 +92,15 @@ class PostgresEntityDeleteTest extends PostgresSaveSupport {
                 """).execute());
         var client = clientBuilder(false, BoolKeyFile.class)
                 .setScalarProvider(BoolKeyFileProps.DELETED, new ScalarProvider<Boolean, Integer>() {
-                    @Override public Integer toSql(Boolean value) { return value ? 12 : 10; }
-                    @Override public Boolean toScalar(Integer value) { return value == 12; }
+                    @Override
+                    public Integer toSql(Boolean value) {
+                        return value ? 12 : 10;
+                    }
+
+                    @Override
+                    public Boolean toScalar(Integer value) {
+                        return value == 12;
+                    }
                 }).build();
         assertEquals(1, await(client.deleteById(BoolKeyFile.class, 1L)).getTotalAffectedRowCount());
         assertEquals(1, await(client.createDelete(BoolKeyFileTable.$).execute()));

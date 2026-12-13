@@ -1,6 +1,11 @@
 // Jimmer Reactive: Keep events independent of JDBC and compare materialized array columns by value.
 package org.babyfish.jimmer.sql.event;
 
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Objects;
+import java.util.Set;
+
 import org.babyfish.jimmer.Draft;
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.lang.Ref;
@@ -8,11 +13,6 @@ import org.babyfish.jimmer.meta.*;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Collections;
-import java.util.LinkedHashSet;
-import java.util.Objects;
-import java.util.Set;
 
 public class EntityEvent<E> implements DatabaseEvent {
 
@@ -48,15 +48,16 @@ public class EntityEvent<E> implements DatabaseEvent {
     /**
      * Create an evict event which does not support
      * <ul>
-     *     <li>{@link #getOldEntity()}</li>
-     *     <li>{@link #getNewEntity()}</li>
-     *     <li>{@link #getChangedRef(TypedProp.Single)}</li>
-     *     <li>{@link #getChangedRef(ImmutableProp)}</li>
-     *     <li>{@link #getUnchangedRef(TypedProp.Single)}</li>
-     *     <li>{@link #getUnchangedRef(ImmutableProp)}</li>
-     *     <li>{@link #getUnchangedValue(TypedProp.Single)}</li>
-     *     <li>{@link #getUnchangedRef(ImmutableProp)}</li>
+     * <li>{@link #getOldEntity()}</li>
+     * <li>{@link #getNewEntity()}</li>
+     * <li>{@link #getChangedRef(TypedProp.Single)}</li>
+     * <li>{@link #getChangedRef(ImmutableProp)}</li>
+     * <li>{@link #getUnchangedRef(TypedProp.Single)}</li>
+     * <li>{@link #getUnchangedRef(ImmutableProp)}</li>
+     * <li>{@link #getUnchangedValue(TypedProp.Single)}</li>
+     * <li>{@link #getUnchangedRef(ImmutableProp)}</li>
      * </ul>
+     *
      * @param immutableType
      * @param id
      * @param reason
@@ -130,7 +131,9 @@ public class EntityEvent<E> implements DatabaseEvent {
     /**
      * Get the old entity no matter it is logically deleted or not
      *
-     * <p>This method is not supported by evict event by throwing IllegalStateException</p>
+     * <p>
+     * This method is not supported by evict event by throwing IllegalStateException
+     * </p>
      *
      * @return The old entity
      * @exception IllegalStateException The current event is an evict event
@@ -144,7 +147,9 @@ public class EntityEvent<E> implements DatabaseEvent {
     /**
      * Get the new entity no matter it is logically deleted or not
      *
-     * <p>This method is not supported by evict event by throwing IllegalStateException</p>
+     * <p>
+     * This method is not supported by evict event by throwing IllegalStateException
+     * </p>
      *
      * @return The new entity
      * @exception IllegalStateException The current event is an evict event
@@ -222,15 +227,16 @@ public class EntityEvent<E> implements DatabaseEvent {
     /**
      * Is the current event an evict event which does not support
      * <ul>
-     *     <li>{@link #getOldEntity()}</li>
-     *     <li>{@link #getNewEntity()}</li>
-     *     <li>{@link #getChangedRef(TypedProp.Single)}</li>
-     *     <li>{@link #getChangedRef(ImmutableProp)}</li>
-     *     <li>{@link #getUnchangedRef(TypedProp.Single)}</li>
-     *     <li>{@link #getUnchangedRef(ImmutableProp)}</li>
-     *     <li>{@link #getUnchangedValue(TypedProp.Single)}</li>
-     *     <li>{@link #getUnchangedRef(ImmutableProp)}</li>
+     * <li>{@link #getOldEntity()}</li>
+     * <li>{@link #getNewEntity()}</li>
+     * <li>{@link #getChangedRef(TypedProp.Single)}</li>
+     * <li>{@link #getChangedRef(ImmutableProp)}</li>
+     * <li>{@link #getUnchangedRef(TypedProp.Single)}</li>
+     * <li>{@link #getUnchangedRef(ImmutableProp)}</li>
+     * <li>{@link #getUnchangedValue(TypedProp.Single)}</li>
+     * <li>{@link #getUnchangedRef(ImmutableProp)}</li>
      * </ul>
+     *
      * @return Is the current event an evict event
      */
     @Override
@@ -240,26 +246,31 @@ public class EntityEvent<E> implements DatabaseEvent {
 
     private void validateState() {
         if (oldEntity == null && newEntity == null) {
-            throw new IllegalStateException("Cannot get information except id and immutable type because the event type is `EVICT`");
+            throw new IllegalStateException(
+                    "Cannot get information except id and immutable type because the event type is `EVICT`");
         }
     }
 
     /**
      * Get the unchanged ref of specified property
      *
-     * <p>This method is not supported by evict event by throwing IllegalStateException</p>
+     * <p>
+     * This method is not supported by evict event by throwing IllegalStateException
+     * </p>
      *
-     * <p>If old/new entity is not null but is logically deleted, old/new entity will be considered as null</p>
+     * <p>
+     * If old/new entity is not null but is logically deleted, old/new entity will be considered as null
+     * </p>
      *
      * @param prop The specified property
      * @param <T> The return type of specified property
      * @return If the value of specified property is NOT changed,
-     * return a ref object which is the wrapper of unchanged value;
-     * otherwise, return null.
+     *         return a ref object which is the wrapper of unchanged value;
+     *         otherwise, return null.
      * @exception IllegalStateException The current event type is EVICT
      * @exception IllegalArgumentException The declaring type of
-     * specified property is not assignable from the entity type
-     * of current event object
+     *            specified property is not assignable from the entity type
+     *            of current event object
      */
     @SuppressWarnings("unchecked")
     @Nullable
@@ -270,8 +281,7 @@ public class EntityEvent<E> implements DatabaseEvent {
                     "Cannot get the unchanged the value of \"" +
                             prop +
                             "\" " +
-                            "because it is not a property mapped by database columns"
-            );
+                            "because it is not a property mapped by database columns");
         }
         PropId propId = prop.getId();
         ImmutableSpi oe = (ImmutableSpi) getOldEntity();
@@ -286,17 +296,16 @@ public class EntityEvent<E> implements DatabaseEvent {
                     "Cannot get the unchanged the value of \"" +
                             prop +
                             "\" " +
-                            "from neither oldEntity nor newEntity"
-            );
+                            "from neither oldEntity nor newEntity");
         }
         if (!oldLoaded) {
-            return Ref.of((T)ne.__get(propId));
+            return Ref.of((T) ne.__get(propId));
         }
         if (!newLoaded) {
-            return Ref.of((T)oe.__get(propId));
+            return Ref.of((T) oe.__get(propId));
         }
-        T oldValue = (T)oe.__get(propId);
-        T newValue = (T)ne.__get(propId);
+        T oldValue = (T) oe.__get(propId);
+        T newValue = (T) ne.__get(propId);
         if (valueEqual(prop, oldValue, newValue)) {
             return Ref.of(oldValue);
         }
@@ -306,19 +315,23 @@ public class EntityEvent<E> implements DatabaseEvent {
     /**
      * Get the unchanged ref of specified property
      *
-     * <p>This method is not supported by evict event by throwing IllegalStateException</p>
+     * <p>
+     * This method is not supported by evict event by throwing IllegalStateException
+     * </p>
      *
-     * <p>If old/new entity is not null but is logically deleted, old/new entity will be considered as null</p>
+     * <p>
+     * If old/new entity is not null but is logically deleted, old/new entity will be considered as null
+     * </p>
      *
      * @param prop The specified property
      * @param <T> The return type of specified property
      * @return If the value of specified property is NOT changed,
-     * return a ref object which is the wrapper of unchanged value;
-     * otherwise, return null.
+     *         return a ref object which is the wrapper of unchanged value;
+     *         otherwise, return null.
      * @exception IllegalStateException The current event type is EVICT
      * @exception IllegalArgumentException The declaring type of
-     * specified property is not assignable from the entity type
-     * of current event object
+     *            specified property is not assignable from the entity type
+     *            of current event object
      */
     @Nullable
     public <T> Ref<T> getUnchangedRef(TypedProp.Single<?, T> prop) {
@@ -328,20 +341,24 @@ public class EntityEvent<E> implements DatabaseEvent {
     /**
      * Get the changed ref of specified property
      *
-     * <p>This method is not supported by evict event by throwing IllegalStateException</p>
+     * <p>
+     * This method is not supported by evict event by throwing IllegalStateException
+     * </p>
      *
-     * <p>If old/new entity is not null but is logically deleted, old/new entity will be considered as null</p>
+     * <p>
+     * If old/new entity is not null but is logically deleted, old/new entity will be considered as null
+     * </p>
      *
      * @param prop The specified property
      * @param <T> The return type of specified property
      * @return If the value of specified property is NOT changed,
-     * return a changed ref object which is a wrapper of
-     * both old value and new value;
-     * otherwise, return null.
+     *         return a changed ref object which is a wrapper of
+     *         both old value and new value;
+     *         otherwise, return null.
      * @exception IllegalStateException The current event type is EVICT
      * @exception IllegalArgumentException The declaring type of
-     * specified property is not assignable from the entity type
-     * of current event object
+     *            specified property is not assignable from the entity type
+     *            of current event object
      */
     @SuppressWarnings("unchecked")
     @Nullable
@@ -352,8 +369,7 @@ public class EntityEvent<E> implements DatabaseEvent {
                     "Cannot get the unchanged the value of \"" +
                             prop +
                             "\" " +
-                            "because it is not a property mapped by database columns"
-            );
+                            "because it is not a property mapped by database columns");
         }
         PropId propId = prop.getId();
         ImmutableSpi oe = (ImmutableSpi) oldEntity;
@@ -371,7 +387,7 @@ public class EntityEvent<E> implements DatabaseEvent {
             if (!isLoaded(ne, prop)) {
                 return null;
             }
-            T newValue = (T)ne.__get(propId);
+            T newValue = (T) ne.__get(propId);
             if (newValue == null) {
                 return null;
             }
@@ -380,7 +396,7 @@ public class EntityEvent<E> implements DatabaseEvent {
             if (!isLoaded(oe, prop)) {
                 return null;
             }
-            T oldValue = (T)oe.__get(propId);
+            T oldValue = (T) oe.__get(propId);
             if (oldValue == null) {
                 return null;
             }
@@ -396,8 +412,8 @@ public class EntityEvent<E> implements DatabaseEvent {
             if (!oldLoaded && !newLoaded) {
                 return null;
             }
-            T oldValue = oldLoaded ? (T)oe.__get(propId) : null;
-            T newValue = newLoaded ? (T)ne.__get(propId) : null;
+            T oldValue = oldLoaded ? (T) oe.__get(propId) : null;
+            T newValue = newLoaded ? (T) ne.__get(propId) : null;
             if (valueEqual(prop, oldValue, newValue)) {
                 return null;
             }
@@ -408,20 +424,24 @@ public class EntityEvent<E> implements DatabaseEvent {
     /**
      * Get the changed ref of specified property
      *
-     * <p>This method is not supported by evict event by throwing IllegalStateException</p>
+     * <p>
+     * This method is not supported by evict event by throwing IllegalStateException
+     * </p>
      *
-     * <p>If old/new entity is not null but is logically deleted, old/new entity will be considered as null</p>
+     * <p>
+     * If old/new entity is not null but is logically deleted, old/new entity will be considered as null
+     * </p>
      *
      * @param prop The specified property
      * @param <T> The return type of specified property
      * @return If the value of specified property is NOT changed,
-     * return a changed ref object which is a wrapper of
-     * both old value and new value;
-     * otherwise, return null.
+     *         return a changed ref object which is a wrapper of
+     *         both old value and new value;
+     *         otherwise, return null.
      * @exception IllegalStateException The current event type is EVICT
      * @exception IllegalArgumentException The declaring type of
-     * specified property is not assignable from the entity type
-     * of current event object
+     *            specified property is not assignable from the entity type
+     *            of current event object
      */
     @Nullable
     public <T> ChangedRef<T> getChangedRef(TypedProp.Single<?, T> prop) {
@@ -431,21 +451,25 @@ public class EntityEvent<E> implements DatabaseEvent {
     /**
      * Get the value of specified property if it is not changed.
      *
-     * <p>This method is not supported by evict event by throwing IllegalStateException</p>
+     * <p>
+     * This method is not supported by evict event by throwing IllegalStateException
+     * </p>
      *
-     * <p>If old/new entity is not null but is logically deleted, old/new entity will be considered as null</p>
+     * <p>
+     * If old/new entity is not null but is logically deleted, old/new entity will be considered as null
+     * </p>
      *
      * @param prop The specified property
      * @param <T> The return type of returned property
      * @return The unchanged value of specified property
      * @exception IllegalStateException The current event type is EVICT
      * @exception IllegalArgumentException
-     * <ul>
-     *     <li>The declaring type of
-     *     specified property is not assignable from the entity type
-     *     of current event object</li>
-     *     <li>The value of specified property is changed</li>
-     * </ul>
+     *            <ul>
+     *            <li>The declaring type of
+     *            specified property is not assignable from the entity type
+     *            of current event object</li>
+     *            <li>The value of specified property is changed</li>
+     *            </ul>
      */
     public <T> T getUnchangedValue(ImmutableProp prop) {
         Ref<T> ref = getUnchangedRef(prop);
@@ -453,8 +477,7 @@ public class EntityEvent<E> implements DatabaseEvent {
             throw new IllegalArgumentException(
                     "Cannot get unchanged value of \"" +
                             prop +
-                            "\", because the value of it is changed"
-            );
+                            "\", because the value of it is changed");
         }
         return ref.getValue();
     }
@@ -462,21 +485,25 @@ public class EntityEvent<E> implements DatabaseEvent {
     /**
      * Get the value of specified property if it is not changed.
      *
-     * <p>This method is not supported by evict event by throwing IllegalStateException</p>
+     * <p>
+     * This method is not supported by evict event by throwing IllegalStateException
+     * </p>
      *
-     * <p>If old/new entity is not null but is logically deleted, old/new entity will be considered as null</p>
+     * <p>
+     * If old/new entity is not null but is logically deleted, old/new entity will be considered as null
+     * </p>
      *
      * @param prop The specified property
      * @param <T> The return type of returned property
      * @return The unchanged value of specified property
      * @exception IllegalStateException The current event type is EVICT
      * @exception IllegalArgumentException
-     * <ul>
-     *     <li>The declaring type of
-     *     specified property is not assignable from the entity type
-     *     of current event object</li>
-     *     <li>The value of specified property is changed</li>
-     * </ul>
+     *            <ul>
+     *            <li>The declaring type of
+     *            specified property is not assignable from the entity type
+     *            of current event object</li>
+     *            <li>The value of specified property is changed</li>
+     *            </ul>
      */
     public <T> T getUnchangedValue(TypedProp.Single<?, T> prop) {
         return getUnchangedValue(prop.unwrap());
@@ -492,8 +519,7 @@ public class EntityEvent<E> implements DatabaseEvent {
                             prop.getDeclaringType() +
                             "\" is not assignable from any current type \"" +
                             affectedTypes +
-                            "\""
-            );
+                            "\"");
         }
     }
 
@@ -543,8 +569,10 @@ public class EntityEvent<E> implements DatabaseEvent {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         EntityEvent<?> event = (EntityEvent<?>) o;
         return Objects.equals(oldEntity, event.oldEntity) &&
                 Objects.equals(newEntity, event.newEntity) &&

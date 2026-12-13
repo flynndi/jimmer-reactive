@@ -1,10 +1,11 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.jspecify.annotations.Nullable;
+
 import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
 import io.vertx.pgclient.PgException;
 import io.vertx.sqlclient.DatabaseException;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
-import org.jspecify.annotations.Nullable;
 
 /** Loaded only for a PostgreSQL driver failure. */
 final class PostgresErrors {

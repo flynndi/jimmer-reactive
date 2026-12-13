@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.model.inheritance.single.employee;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.Column;
 import org.babyfish.jimmer.sql.Discriminator;
 import org.babyfish.jimmer.sql.Entity;
@@ -12,8 +14,6 @@ import org.babyfish.jimmer.sql.ManyToOne;
 import org.babyfish.jimmer.sql.OneToMany;
 import org.babyfish.jimmer.sql.Table;
 import org.jspecify.annotations.Nullable;
-
-import java.util.List;
 
 /*
  * 员工(Employee)的 single-table-inheritance 抽象根。

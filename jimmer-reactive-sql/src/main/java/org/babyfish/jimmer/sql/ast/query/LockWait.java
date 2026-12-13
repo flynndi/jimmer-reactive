@@ -26,7 +26,8 @@ public abstract class LockWait {
         }
     };
 
-    LockWait() {}
+    LockWait() {
+    }
 
     public static LockWait seconds(int value) {
         if (value < 0) {

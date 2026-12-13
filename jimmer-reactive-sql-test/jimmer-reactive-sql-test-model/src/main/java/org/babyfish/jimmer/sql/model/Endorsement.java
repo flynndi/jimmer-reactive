@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.model;
 
+import java.util.UUID;
+
 import org.babyfish.jimmer.sql.*;
 import org.babyfish.jimmer.sql.meta.UUIDIdGenerator;
 import org.jspecify.annotations.Nullable;
-
-import java.util.UUID;
 
 /**
  * Minimal reproduction model for the trigger FK-key-unload bug:

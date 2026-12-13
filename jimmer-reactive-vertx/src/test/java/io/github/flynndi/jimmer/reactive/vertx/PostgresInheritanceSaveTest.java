@@ -1,6 +1,12 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+
 import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.runtime.DraftSpi;
 import org.babyfish.jimmer.sql.DraftInterceptor;
@@ -9,19 +15,13 @@ import org.babyfish.jimmer.sql.model.inheritance.singletable.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
-import java.util.concurrent.ExecutionException;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 
 class PostgresInheritanceSaveTest extends PostgresSaveSupport {
 
-    private final Organization organization = OrganizationDraft.$.produce(d ->
-            d.setId(100L).setName("Acme").setTaxCode("TAX"));
-    private final Person person = PersonDraft.$.produce(d ->
-            d.setId(100L).setName("Ann").setFirstName("Ann").setLastName("Smith"));
+    private final Organization organization = OrganizationDraft.$.produce(d -> d.setId(100L).setName("Acme").setTaxCode("TAX"));
+    private final Person person = PersonDraft.$
+            .produce(d -> d.setId(100L).setName("Ann").setFirstName("Ann").setLastName("Smith"));
 
     @BeforeEach
     void createClients() throws Exception {
@@ -58,10 +58,9 @@ class PostgresInheritanceSaveTest extends PostgresSaveSupport {
     void batchInsertDerivesDiscriminatorsAndRejectsAnInconsistentInputBeforeWriting() throws Exception {
         var client = builder().build();
         var other = PersonDraft.$.produce(person, d -> d.setId(101L));
-        var invalid = PersonDraft.$.produce(other, d ->
-                ((DraftSpi) d).__set(ClientProps.TYPE.unwrap().getId(), "ORG"));
-        var failure = assertThrows(ExecutionException.class, () ->
-                await(client.saveEntitiesCommand(List.of(person, invalid)).setMode(SaveMode.INSERT_ONLY).execute()));
+        var invalid = PersonDraft.$.produce(other, d -> ((DraftSpi) d).__set(ClientProps.TYPE.unwrap().getId(), "ORG"));
+        var failure = assertThrows(ExecutionException.class,
+                () -> await(client.saveEntitiesCommand(List.of(person, invalid)).setMode(SaveMode.INSERT_ONLY).execute()));
         assertInstanceOf(IllegalArgumentException.class, failure.getCause());
         var inserted = await(client.saveEntitiesCommand(List.of(person, other)).setMode(SaveMode.INSERT_ONLY).execute());
         assertEquals(2, inserted.getAffectedRowCount(Person.class));

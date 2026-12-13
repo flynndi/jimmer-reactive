@@ -16,27 +16,23 @@ public interface BaseTable2<S1 extends Selection<?>, S2 extends Selection<?>> ex
 
     default <TT extends BaseTable> TT weakJoin(
             TT targetBaseTable,
-            WeakJoin<BaseTable2<S1, S2>, TT> weakJoinLambda
-    ) {
+            WeakJoin<BaseTable2<S1, S2>, TT> weakJoinLambda) {
         return weakJoin(targetBaseTable, JoinType.INNER, weakJoinLambda);
     }
 
     <TT extends BaseTable> TT weakJoin(
             TT targetBaseTable,
             JoinType joinType,
-            WeakJoin<BaseTable2<S1, S2>, TT> weakJoinLambda
-    );
+            WeakJoin<BaseTable2<S1, S2>, TT> weakJoinLambda);
 
     default <TT extends BaseTable, WJ extends WeakJoin<BaseTable2<S1, S2>, TT>> TT weakJoin(
             TT targetBaseTable,
-            Class<WJ> weakJoinType
-    ) {
+            Class<WJ> weakJoinType) {
         return weakJoin(targetBaseTable, weakJoinType, JoinType.INNER);
     }
 
     <TT extends BaseTable, WJ extends WeakJoin<BaseTable2<S1, S2>, TT>> TT weakJoin(
             TT targetBaseTable,
             Class<WJ> weakJoinType,
-            JoinType joinType
-    );
+            JoinType joinType);
 }

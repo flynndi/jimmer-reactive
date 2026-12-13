@@ -1,5 +1,12 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime;
 
+import java.util.function.Consumer;
+
+import jakarta.enterprise.util.TypeLiteral;
+
+import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
+import org.babyfish.jimmer.sql.meta.DefaultDatabaseSchemaStrategy;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
@@ -19,18 +26,16 @@ import io.quarkus.arc.SyntheticCreationalContext;
 import io.quarkus.reactive.datasource.runtime.ReactiveDataSourceUtil;
 import io.smallrye.config.Config;
 import io.vertx.sqlclient.Pool;
-import jakarta.enterprise.util.TypeLiteral;
-import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
-import org.babyfish.jimmer.sql.meta.DefaultDatabaseSchemaStrategy;
-
-import java.util.function.Consumer;
 
 public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlClient> {
     public static final String DATA_SOURCE_NAME = "dataSourceName";
-    private static final TypeLiteral<InjectableInstance<Pool>> POOL_INSTANCE = new TypeLiteral<>() {};
+    private static final TypeLiteral<InjectableInstance<Pool>> POOL_INSTANCE = new TypeLiteral<>() {
+    };
 
-    private static final TypeLiteral<InjectableInstance<ReactiveCacheFlusher>> FLUSHER = new TypeLiteral<>() {};
-    private static final TypeLiteral<Consumer<ReactiveJSqlClient.Builder>> BUILDER = new TypeLiteral<>() {};
+    private static final TypeLiteral<InjectableInstance<ReactiveCacheFlusher>> FLUSHER = new TypeLiteral<>() {
+    };
+    private static final TypeLiteral<Consumer<ReactiveJSqlClient.Builder>> BUILDER = new TypeLiteral<>() {
+    };
 
     public static ActiveResult checkActive(String name) {
         var config = Config.get().getConfigMapping(JimmerReactiveConfig.class).dataSources().get(name);
@@ -56,9 +61,11 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
             builder.addInitializers(QuarkusEventDispatcher.initializer(beans));
             if (config.transactionCache().enabled()) {
                 var factory = beans.optional(ReactiveCacheFactory.class);
-                if (factory != null) builder.setCacheFactory(name, factory);
+                if (factory != null)
+                    builder.setCacheFactory(name, factory);
                 var callbacks = beans.matching(CacheAbandonedCallback.class);
-                if (callbacks.isEmpty()) callbacks.add(CacheAbandonedCallback.log());
+                if (callbacks.isEmpty())
+                    callbacks.add(CacheAbandonedCallback.log());
                 builder.addCacheAbandonedCallbacks(callbacks);
             }
             JimmerMetadataBeans.configure(beans, builder, config);
@@ -70,8 +77,9 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
                 block.accept(builder);
             }
             // Quarkus owns the transactional pool and cache even after application customizers run.
-            var operator = config.transactionCache().enabled() ?
-                    context.getInjectedReference(FLUSHER, ReactiveDataSourceUtil.qualifier(name)).get().operator() : null;
+            var operator = config.transactionCache().enabled()
+                    ? context.getInjectedReference(FLUSHER, ReactiveDataSourceUtil.qualifier(name)).get().operator()
+                    : null;
             builder.addCustomizers(b -> b
                     .setConnectionManager(VertxReactiveConnection.manager(new JimmerTransactionalPool(pool, name)))
                     // Even the first SELECT can enlist the transaction in this named pool.
@@ -95,7 +103,8 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
         config.defaultBatchSize().ifPresent(builder::setDefaultBatchSize);
         config.defaultListBatchSize().ifPresent(builder::setDefaultListBatchSize);
         config.offsetOptimizingThreshold().ifPresent(builder::setOffsetOptimizingThreshold);
-        config.defaultSchema().ifPresent(schema -> builder.setDatabaseSchemaStrategy(new DefaultDatabaseSchemaStrategy(schema)));
+        config.defaultSchema()
+                .ifPresent(schema -> builder.setDatabaseSchemaStrategy(new DefaultDatabaseSchemaStrategy(schema)));
         config.executorContextPrefixes().ifPresent(builder::setExecutorContextPrefixes);
     }
 }

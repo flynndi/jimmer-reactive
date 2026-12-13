@@ -6,9 +6,7 @@ import org.babyfish.jimmer.sql.ManyToMany
 
 @Entity
 interface ReadingList {
-    @Id
-    val id: Long
+    @Id val id: Long
 
-    @ManyToMany
-    val books: List<Book>
+    @ManyToMany val books: List<Book>
 }

@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.model.json;
 
+import java.util.List;
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.Entity;
 import org.babyfish.jimmer.sql.Id;
 import org.babyfish.jimmer.sql.Serialized;
-
-import java.util.List;
-import java.util.Objects;
 
 @Entity
 public interface Medicine {
@@ -22,7 +22,8 @@ public interface Medicine {
 
         private String description;
 
-        public Tag() {}
+        public Tag() {
+        }
 
         public Tag(String name, String description) {
             this.name = name;
@@ -47,12 +48,15 @@ public interface Medicine {
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
 
             Tag tag = (Tag) o;
 
-            if (!Objects.equals(name, tag.name)) return false;
+            if (!Objects.equals(name, tag.name))
+                return false;
             return Objects.equals(description, tag.description);
         }
 

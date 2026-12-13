@@ -1,15 +1,16 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.tuple.*;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Objects;
-
 public class Tuples {
 
-    private Tuples() {}
+    private Tuples() {
+    }
 
     public static class Expr2<T1, T2>
             extends AbstractExpression<Tuple2<T1, T2>>
@@ -21,8 +22,7 @@ public class Tuples {
 
         public Expr2(
                 Selection<T1> expr1,
-                Selection<T2> expr2
-        ) {
+                Selection<T2> expr2) {
             this.expr1 = Objects.requireNonNull(expr1, "expr1 cannot be null");
             this.expr2 = Objects.requireNonNull(expr2, "expr2 cannot be null");
         }
@@ -30,7 +30,7 @@ public class Tuples {
         @SuppressWarnings("unchecked")
         @Override
         public Class<Tuple2<T1, T2>> getType() {
-            return (Class<Tuple2<T1, T2>>)(Class<?>)Tuple2.class;
+            return (Class<Tuple2<T1, T2>>) (Class<?>) Tuple2.class;
         }
 
         @Override
@@ -72,8 +72,7 @@ public class Tuples {
         protected Ast onResolveVirtualPredicate(AstContext ctx) {
             return new Tuples.Expr2<>(
                     ctx.resolveVirtualPredicate(expr1),
-                    ctx.resolveVirtualPredicate(expr2)
-            );
+                    ctx.resolveVirtualPredicate(expr2));
         }
 
         @Override
@@ -84,18 +83,22 @@ public class Tuples {
         @Override
         public Selection<?> get(int index) {
             switch (index) {
-                case 0: return expr1;
-                case 1: return expr2;
-                default: throw new IllegalArgumentException(
-                        "Index must between 0 and " + (size() - 1)
-                );
+                case 0:
+                    return expr1;
+                case 1:
+                    return expr2;
+                default:
+                    throw new IllegalArgumentException(
+                            "Index must between 0 and " + (size() - 1));
             }
         }
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             Expr2<?, ?> expr21 = (Expr2<?, ?>) o;
             return expr1.equals(expr21.expr1) && expr2.equals(expr21.expr2);
         }
@@ -119,8 +122,7 @@ public class Tuples {
         public Expr3(
                 Selection<T1> expr1,
                 Selection<T2> expr2,
-                Selection<T3> expr3
-        ) {
+                Selection<T3> expr3) {
             this.expr1 = Objects.requireNonNull(expr1, "expr1 cannot be null");
             this.expr2 = Objects.requireNonNull(expr2, "expr2 cannot be null");
             this.expr3 = Objects.requireNonNull(expr3, "expr3 cannot be null");
@@ -129,7 +131,7 @@ public class Tuples {
         @SuppressWarnings("unchecked")
         @Override
         public Class<Tuple3<T1, T2, T3>> getType() {
-            return (Class<Tuple3<T1, T2, T3>>)(Class<?>)Tuple3.class;
+            return (Class<Tuple3<T1, T2, T3>>) (Class<?>) Tuple3.class;
         }
 
         @Override
@@ -176,8 +178,7 @@ public class Tuples {
             return new Tuples.Expr3<>(
                     ctx.resolveVirtualPredicate(expr1),
                     ctx.resolveVirtualPredicate(expr2),
-                    ctx.resolveVirtualPredicate(expr3)
-            );
+                    ctx.resolveVirtualPredicate(expr3));
         }
 
         @Override
@@ -188,19 +189,24 @@ public class Tuples {
         @Override
         public Selection<?> get(int index) {
             switch (index) {
-                case 0: return expr1;
-                case 1: return expr2;
-                case 2: return expr3;
-                default: throw new IllegalArgumentException(
-                        "Index must between 0 and " + (size() - 1)
-                );
+                case 0:
+                    return expr1;
+                case 1:
+                    return expr2;
+                case 2:
+                    return expr3;
+                default:
+                    throw new IllegalArgumentException(
+                            "Index must between 0 and " + (size() - 1));
             }
         }
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             Expr3<?, ?, ?> expr31 = (Expr3<?, ?, ?>) o;
             return expr1.equals(expr31.expr1) &&
                     expr2.equals(expr31.expr2) &&
@@ -215,7 +221,7 @@ public class Tuples {
 
     public static class Expr4<T1, T2, T3, T4>
             extends AbstractExpression<Tuple4<T1, T2, T3, T4>>
-            implements TupleExpressionImplementor<Tuple4<T1, T2, T3, T4>>{
+            implements TupleExpressionImplementor<Tuple4<T1, T2, T3, T4>> {
 
         private final Selection<T1> expr1;
 
@@ -229,8 +235,7 @@ public class Tuples {
                 Selection<T1> expr1,
                 Selection<T2> expr2,
                 Selection<T3> expr3,
-                Selection<T4> expr4
-        ) {
+                Selection<T4> expr4) {
             this.expr1 = Objects.requireNonNull(expr1, "expr1 cannot be null");
             this.expr2 = Objects.requireNonNull(expr2, "expr2 cannot be null");
             this.expr3 = Objects.requireNonNull(expr3, "expr3 cannot be null");
@@ -240,7 +245,7 @@ public class Tuples {
         @SuppressWarnings("unchecked")
         @Override
         public Class<Tuple4<T1, T2, T3, T4>> getType() {
-            return (Class<Tuple4<T1, T2, T3, T4>>)(Class<?>)Tuple4.class;
+            return (Class<Tuple4<T1, T2, T3, T4>>) (Class<?>) Tuple4.class;
         }
 
         @Override
@@ -292,8 +297,7 @@ public class Tuples {
                     ctx.resolveVirtualPredicate(expr1),
                     ctx.resolveVirtualPredicate(expr2),
                     ctx.resolveVirtualPredicate(expr3),
-                    ctx.resolveVirtualPredicate(expr4)
-            );
+                    ctx.resolveVirtualPredicate(expr4));
         }
 
         @Override
@@ -304,20 +308,26 @@ public class Tuples {
         @Override
         public Selection<?> get(int index) {
             switch (index) {
-                case 0: return expr1;
-                case 1: return expr2;
-                case 2: return expr3;
-                case 3: return expr4;
-                default: throw new IllegalArgumentException(
-                        "Index must between 0 and " + (size() - 1)
-                );
+                case 0:
+                    return expr1;
+                case 1:
+                    return expr2;
+                case 2:
+                    return expr3;
+                case 3:
+                    return expr4;
+                default:
+                    throw new IllegalArgumentException(
+                            "Index must between 0 and " + (size() - 1));
             }
         }
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             Expr4<?, ?, ?, ?> expr41 = (Expr4<?, ?, ?, ?>) o;
             return expr1.equals(expr41.expr1) &&
                     expr2.equals(expr41.expr2) &&
@@ -350,8 +360,7 @@ public class Tuples {
                 Selection<T2> expr2,
                 Selection<T3> expr3,
                 Selection<T4> expr4,
-                Selection<T5> expr5
-        ) {
+                Selection<T5> expr5) {
             this.expr1 = Objects.requireNonNull(expr1, "expr1 cannot be null");
             this.expr2 = Objects.requireNonNull(expr2, "expr2 cannot be null");
             this.expr3 = Objects.requireNonNull(expr3, "expr3 cannot be null");
@@ -362,7 +371,7 @@ public class Tuples {
         @SuppressWarnings("unchecked")
         @Override
         public Class<Tuple5<T1, T2, T3, T4, T5>> getType() {
-            return (Class<Tuple5<T1, T2, T3, T4, T5>>)(Class<?>)Tuple5.class;
+            return (Class<Tuple5<T1, T2, T3, T4, T5>>) (Class<?>) Tuple5.class;
         }
 
         @Override
@@ -419,8 +428,7 @@ public class Tuples {
                     ctx.resolveVirtualPredicate(expr2),
                     ctx.resolveVirtualPredicate(expr3),
                     ctx.resolveVirtualPredicate(expr4),
-                    ctx.resolveVirtualPredicate(expr5)
-            );
+                    ctx.resolveVirtualPredicate(expr5));
         }
 
         @Override
@@ -431,21 +439,28 @@ public class Tuples {
         @Override
         public Selection<?> get(int index) {
             switch (index) {
-                case 0: return expr1;
-                case 1: return expr2;
-                case 2: return expr3;
-                case 3: return expr4;
-                case 4: return expr5;
-                default: throw new IllegalArgumentException(
-                        "Index must between 0 and " + (size() - 1)
-                );
+                case 0:
+                    return expr1;
+                case 1:
+                    return expr2;
+                case 2:
+                    return expr3;
+                case 3:
+                    return expr4;
+                case 4:
+                    return expr5;
+                default:
+                    throw new IllegalArgumentException(
+                            "Index must between 0 and " + (size() - 1));
             }
         }
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             Expr5<?, ?, ?, ?, ?> expr51 = (Expr5<?, ?, ?, ?, ?>) o;
             return expr1.equals(expr51.expr1) &&
                     expr2.equals(expr51.expr2) &&
@@ -482,8 +497,7 @@ public class Tuples {
                 Selection<T3> expr3,
                 Selection<T4> expr4,
                 Selection<T5> expr5,
-                Selection<T6> expr6
-        ) {
+                Selection<T6> expr6) {
             this.expr1 = Objects.requireNonNull(expr1, "expr1 cannot be null");
             this.expr2 = Objects.requireNonNull(expr2, "expr2 cannot be null");
             this.expr3 = Objects.requireNonNull(expr3, "expr3 cannot be null");
@@ -495,7 +509,7 @@ public class Tuples {
         @SuppressWarnings("unchecked")
         @Override
         public Class<Tuple6<T1, T2, T3, T4, T5, T6>> getType() {
-            return (Class<Tuple6<T1, T2, T3, T4, T5, T6>>)(Class<?>)Tuple6.class;
+            return (Class<Tuple6<T1, T2, T3, T4, T5, T6>>) (Class<?>) Tuple6.class;
         }
 
         @Override
@@ -557,8 +571,7 @@ public class Tuples {
                     ctx.resolveVirtualPredicate(expr3),
                     ctx.resolveVirtualPredicate(expr4),
                     ctx.resolveVirtualPredicate(expr5),
-                    ctx.resolveVirtualPredicate(expr6)
-            );
+                    ctx.resolveVirtualPredicate(expr6));
         }
 
         @Override
@@ -569,22 +582,30 @@ public class Tuples {
         @Override
         public Selection<?> get(int index) {
             switch (index) {
-                case 0: return expr1;
-                case 1: return expr2;
-                case 2: return expr3;
-                case 3: return expr4;
-                case 4: return expr5;
-                case 5: return expr6;
-                default: throw new IllegalArgumentException(
-                        "Index must between 0 and " + (size() - 1)
-                );
+                case 0:
+                    return expr1;
+                case 1:
+                    return expr2;
+                case 2:
+                    return expr3;
+                case 3:
+                    return expr4;
+                case 4:
+                    return expr5;
+                case 5:
+                    return expr6;
+                default:
+                    throw new IllegalArgumentException(
+                            "Index must between 0 and " + (size() - 1));
             }
         }
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             Expr6<?, ?, ?, ?, ?, ?> expr61 = (Expr6<?, ?, ?, ?, ?, ?>) o;
             return expr1.equals(expr61.expr1) &&
                     expr2.equals(expr61.expr2) &&
@@ -625,8 +646,7 @@ public class Tuples {
                 Selection<T4> expr4,
                 Selection<T5> expr5,
                 Selection<T6> expr6,
-                Selection<T7> expr7
-        ) {
+                Selection<T7> expr7) {
             this.expr1 = Objects.requireNonNull(expr1, "expr1 cannot be null");
             this.expr2 = Objects.requireNonNull(expr2, "expr2 cannot be null");
             this.expr3 = Objects.requireNonNull(expr3, "expr3 cannot be null");
@@ -639,7 +659,7 @@ public class Tuples {
         @SuppressWarnings("unchecked")
         @Override
         public Class<Tuple7<T1, T2, T3, T4, T5, T6, T7>> getType() {
-            return (Class<Tuple7<T1, T2, T3, T4, T5, T6, T7>>)(Class<?>)Tuple7.class;
+            return (Class<Tuple7<T1, T2, T3, T4, T5, T6, T7>>) (Class<?>) Tuple7.class;
         }
 
         @Override
@@ -706,8 +726,7 @@ public class Tuples {
                     ctx.resolveVirtualPredicate(expr4),
                     ctx.resolveVirtualPredicate(expr5),
                     ctx.resolveVirtualPredicate(expr6),
-                    ctx.resolveVirtualPredicate(expr7)
-            );
+                    ctx.resolveVirtualPredicate(expr7));
         }
 
         @Override
@@ -718,23 +737,32 @@ public class Tuples {
         @Override
         public Selection<?> get(int index) {
             switch (index) {
-                case 0: return expr1;
-                case 1: return expr2;
-                case 2: return expr3;
-                case 3: return expr4;
-                case 4: return expr5;
-                case 5: return expr6;
-                case 6: return expr7;
-                default: throw new IllegalArgumentException(
-                        "Index must between 0 and " + (size() - 1)
-                );
+                case 0:
+                    return expr1;
+                case 1:
+                    return expr2;
+                case 2:
+                    return expr3;
+                case 3:
+                    return expr4;
+                case 4:
+                    return expr5;
+                case 5:
+                    return expr6;
+                case 6:
+                    return expr7;
+                default:
+                    throw new IllegalArgumentException(
+                            "Index must between 0 and " + (size() - 1));
             }
         }
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             Expr7<?, ?, ?, ?, ?, ?, ?> expr71 = (Expr7<?, ?, ?, ?, ?, ?, ?>) o;
             return expr1.equals(expr71.expr1) &&
                     expr2.equals(expr71.expr2) &&
@@ -779,8 +807,7 @@ public class Tuples {
                 Selection<T5> expr5,
                 Selection<T6> expr6,
                 Selection<T7> expr7,
-                Selection<T8> expr8
-        ) {
+                Selection<T8> expr8) {
             this.expr1 = Objects.requireNonNull(expr1, "expr1 cannot be null");
             this.expr2 = Objects.requireNonNull(expr2, "expr2 cannot be null");
             this.expr3 = Objects.requireNonNull(expr3, "expr3 cannot be null");
@@ -794,7 +821,7 @@ public class Tuples {
         @SuppressWarnings("unchecked")
         @Override
         public Class<Tuple8<T1, T2, T3, T4, T5, T6, T7, T8>> getType() {
-            return (Class<Tuple8<T1, T2, T3, T4, T5, T6, T7, T8>>)(Class<?>)Tuple8.class;
+            return (Class<Tuple8<T1, T2, T3, T4, T5, T6, T7, T8>>) (Class<?>) Tuple8.class;
         }
 
         @Override
@@ -866,8 +893,7 @@ public class Tuples {
                     ctx.resolveVirtualPredicate(expr5),
                     ctx.resolveVirtualPredicate(expr6),
                     ctx.resolveVirtualPredicate(expr7),
-                    ctx.resolveVirtualPredicate(expr8)
-            );
+                    ctx.resolveVirtualPredicate(expr8));
         }
 
         @Override
@@ -878,24 +904,34 @@ public class Tuples {
         @Override
         public Selection<?> get(int index) {
             switch (index) {
-                case 0: return expr1;
-                case 1: return expr2;
-                case 2: return expr3;
-                case 3: return expr4;
-                case 4: return expr5;
-                case 5: return expr6;
-                case 6: return expr7;
-                case 7: return expr8;
-                default: throw new IllegalArgumentException(
-                        "Index must between 0 and " + (size() - 1)
-                );
+                case 0:
+                    return expr1;
+                case 1:
+                    return expr2;
+                case 2:
+                    return expr3;
+                case 3:
+                    return expr4;
+                case 4:
+                    return expr5;
+                case 5:
+                    return expr6;
+                case 6:
+                    return expr7;
+                case 7:
+                    return expr8;
+                default:
+                    throw new IllegalArgumentException(
+                            "Index must between 0 and " + (size() - 1));
             }
         }
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             Expr8<?, ?, ?, ?, ?, ?, ?, ?> expr81 = (Expr8<?, ?, ?, ?, ?, ?, ?, ?>) o;
             return expr1.equals(expr81.expr1) &&
                     expr2.equals(expr81.expr2) &&
@@ -944,8 +980,7 @@ public class Tuples {
                 Selection<T6> expr6,
                 Selection<T7> expr7,
                 Selection<T8> expr8,
-                Selection<T9> expr9
-        ) {
+                Selection<T9> expr9) {
             this.expr1 = Objects.requireNonNull(expr1, "expr1 cannot be null");
             this.expr2 = Objects.requireNonNull(expr2, "expr2 cannot be null");
             this.expr3 = Objects.requireNonNull(expr3, "expr3 cannot be null");
@@ -960,7 +995,7 @@ public class Tuples {
         @SuppressWarnings("unchecked")
         @Override
         public Class<Tuple9<T1, T2, T3, T4, T5, T6, T7, T8, T9>> getType() {
-            return (Class<Tuple9<T1, T2, T3, T4, T5, T6, T7, T8, T9>>)(Class<?>)Tuple9.class;
+            return (Class<Tuple9<T1, T2, T3, T4, T5, T6, T7, T8, T9>>) (Class<?>) Tuple9.class;
         }
 
         @Override
@@ -1037,8 +1072,7 @@ public class Tuples {
                     ctx.resolveVirtualPredicate(expr6),
                     ctx.resolveVirtualPredicate(expr7),
                     ctx.resolveVirtualPredicate(expr8),
-                    ctx.resolveVirtualPredicate(expr9)
-            );
+                    ctx.resolveVirtualPredicate(expr9));
         }
 
         @Override
@@ -1049,25 +1083,36 @@ public class Tuples {
         @Override
         public Selection<?> get(int index) {
             switch (index) {
-                case 0: return expr1;
-                case 1: return expr2;
-                case 2: return expr3;
-                case 3: return expr4;
-                case 4: return expr5;
-                case 5: return expr6;
-                case 6: return expr7;
-                case 7: return expr8;
-                case 8: return expr9;
-                default: throw new IllegalArgumentException(
-                        "Index must between 0 and " + (size() - 1)
-                );
+                case 0:
+                    return expr1;
+                case 1:
+                    return expr2;
+                case 2:
+                    return expr3;
+                case 3:
+                    return expr4;
+                case 4:
+                    return expr5;
+                case 5:
+                    return expr6;
+                case 6:
+                    return expr7;
+                case 7:
+                    return expr8;
+                case 8:
+                    return expr9;
+                default:
+                    throw new IllegalArgumentException(
+                            "Index must between 0 and " + (size() - 1));
             }
         }
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             Expr9<?, ?, ?, ?, ?, ?, ?, ?, ?> expr91 = (Expr9<?, ?, ?, ?, ?, ?, ?, ?, ?>) o;
             return expr1.equals(expr91.expr1) &&
                     expr2.equals(expr91.expr2) &&

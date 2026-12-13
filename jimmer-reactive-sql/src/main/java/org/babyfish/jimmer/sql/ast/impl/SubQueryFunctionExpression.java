@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.query.TypedSubQuery;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Objects;
 
 public abstract class SubQueryFunctionExpression<R> extends AbstractExpression<R> {
 
@@ -40,8 +40,10 @@ public abstract class SubQueryFunctionExpression<R> extends AbstractExpression<R
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         SubQueryFunctionExpression<?> that = (SubQueryFunctionExpression<?>) o;
         return subQuery.equals(that.subQuery);
     }

@@ -1,11 +1,12 @@
 package org.babyfish.jimmer.sql.model.filter;
 
-import org.babyfish.jimmer.sql.*;
-import org.jspecify.annotations.Nullable;
-import testpkg.annotations.Serializable;
-
 import java.time.LocalDateTime;
 import java.util.List;
+
+import org.babyfish.jimmer.sql.*;
+import org.jspecify.annotations.Nullable;
+
+import testpkg.annotations.Serializable;
 
 @Entity
 @Table(name = "file_user")

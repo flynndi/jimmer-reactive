@@ -16,18 +16,22 @@ class KotlinConfigurableQueryTest {
     fun constructionUsesTheOfficialKotlinReceiverAndDefersExecution() = runBlocking {
         val first = QueryTestConnection()
         val second = QueryTestConnection()
-        val query = first.client.createQuery(Book::class) {
-            byName("Jimmer")
-            select(table.name)
-        }
+        val query =
+            first.client.createQuery(Book::class) {
+                byName("Jimmer")
+                select(table.name)
+            }
         val limited = query.limit(5)
         assertNull(first.sql)
         first.completeWith("Jimmer")
         second.completeWith("Jimmer")
-        assertEquals(limited.execute(), second.client.executeQuery(Book::class, limit = 5) {
-            byName("Jimmer")
-            select(table.name)
-        })
+        assertEquals(
+            limited.execute(),
+            second.client.executeQuery(Book::class, limit = 5) {
+                byName("Jimmer")
+                select(table.name)
+            },
+        )
         assertEquals(first.sql, second.sql)
         assertEquals(first.variables, second.variables)
         assertEquals(listOf("%jimmer%", 5), first.variables)
@@ -47,17 +51,25 @@ class KotlinConfigurableQueryTest {
     fun typedAndWildSubQueriesCaptureTheParentAndKeepArgumentOrder() = runBlocking {
         val db = QueryTestConnection()
         db.completeWith(7L)
-        val ids = db.client.executeQuery(BookStore::class) {
-            where += exists(subQuery(Book::class) {
-                where(table.storeId eq parentTable.id, table.name eq "A")
+        val ids =
+            db.client.executeQuery(BookStore::class) {
+                where +=
+                    exists(
+                        subQuery(Book::class) {
+                            where(table.storeId eq parentTable.id, table.name eq "A")
+                            select(table.id)
+                        }
+                    )
+                where {
+                    exists(
+                        wildSubQuery(Book::class) {
+                            where += table.storeId eq parentTable.id
+                            where(table.name eq "B")
+                        }
+                    )
+                }
                 select(table.id)
-            })
-            where { exists(wildSubQuery(Book::class) {
-                where += table.storeId eq parentTable.id
-                where(table.name eq "B")
-            }) }
-            select(table.id)
-        }
+            }
         assertEquals(listOf(7L), ids)
         assertEquals(listOf("A", "B"), db.variables)
         assertEquals(2, db.sql!!.split("STORE_ID = tb_1_.ID").size - 1)
@@ -66,10 +78,11 @@ class KotlinConfigurableQueryTest {
     @Test
     fun existenceProbesOmitSortingAndDrainPendingIoOnCancellation() = runBlocking {
         val db = QueryTestConnection()
-        val query = db.client.createQuery(Book::class) {
-            byName("Jimmer")
-            select(table.name)
-        }
+        val query =
+            db.client.createQuery(Book::class) {
+                byName("Jimmer")
+                select(table.name)
+            }
         val job = launch(start = CoroutineStart.UNDISPATCHED) { query.exists() }
         assertTrue(db.sql!!.startsWith("select 1 from BOOK"))
         assertFalse(db.sql!!.contains("order by"))

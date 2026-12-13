@@ -1,16 +1,17 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import org.babyfish.jimmer.sql.model.SysUser;
+import org.babyfish.jimmer.sql.model.SysUserDraft;
+import org.babyfish.jimmer.sql.model.TreeNode;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
+
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcPostgresDialect;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
 import io.r2dbc.spi.ConnectionFactory;
-import org.babyfish.jimmer.sql.model.SysUser;
-import org.babyfish.jimmer.sql.model.SysUserDraft;
-import org.babyfish.jimmer.sql.model.TreeNode;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.BeforeEach;
 
 abstract class PostgresTestSupport extends SpringPostgresTestSupport {
 

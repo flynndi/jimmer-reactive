@@ -1,14 +1,6 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
-import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
-import io.smallrye.mutiny.Context;
-import io.smallrye.mutiny.Uni;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +8,16 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.smallrye.mutiny.Context;
+import io.smallrye.mutiny.Uni;
 
 class MutinyConnectionScopeTest {
     private final List<CompletableFuture<ReactiveResultSet>> reads = new ArrayList<>();
@@ -34,8 +35,12 @@ class MutinyConnectionScopeTest {
     private final MutinyJSqlClient client = new MutinyJSqlClient(ReactiveJSqlClient.newBuilder()
             .setEntityManager(new EntityManager(Book.class))
             .setConnectionManager(ReactiveConnectionManager.of(
-                    () -> { throw new AssertionError("Borrowed a connection"); },
-                    c -> { throw new AssertionError("Released the caller's connection"); }))
+                    () -> {
+                        throw new AssertionError("Borrowed a connection");
+                    },
+                    c -> {
+                        throw new AssertionError("Released the caller's connection");
+                    }))
             .build());
 
     @Test
@@ -44,8 +49,8 @@ class MutinyConnectionScopeTest {
         var clients = new ArrayList<MutinyJSqlClient>();
         var operation = client.withConnection(connection, bound -> {
             clients.add(bound);
-            return bound.findById(Book.class, 1L).chain(() ->
-                    Uni.createFrom().context(context -> Uni.createFrom().item(context.<String>get(subscriberName))));
+            return bound.findById(Book.class, 1L).chain(
+                    () -> Uni.createFrom().context(context -> Uni.createFrom().item(context.<String> get(subscriberName))));
         });
         assertTrue(clients.isEmpty());
         var first = operation.subscribeAsCompletionStage(Context.of(subscriberName, "first"));

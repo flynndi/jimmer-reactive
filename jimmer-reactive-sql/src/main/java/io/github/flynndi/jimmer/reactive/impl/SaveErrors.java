@@ -1,17 +1,18 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
-import org.babyfish.jimmer.runtime.ImmutableSpi;
-import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
-import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import org.jspecify.annotations.Nullable;
-
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 import java.util.function.Supplier;
+
+import org.babyfish.jimmer.runtime.ImmutableSpi;
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.jspecify.annotations.Nullable;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
 
 final class SaveErrors {
 
@@ -21,18 +22,18 @@ final class SaveErrors {
             return work.get();
         }
         var connection = statements.connection();
-        CompletionStage<ReactiveConnection.Savepoint> point = connection.isTransactionActive() ?
-                connection.createSavepoint() : CompletableFuture.completedFuture(null);
+        CompletionStage<ReactiveConnection.Savepoint> point = connection.isTransactionActive() ? connection.createSavepoint()
+                : CompletableFuture.completedFuture(null);
         return point.thenCompose(savepoint -> invoke(work).handle((result, error) -> {
             if (error == null) {
-                return savepoint == null ? CompletableFuture.completedFuture(result) :
-                        savepoint.release().thenApply(ignored -> result);
+                return savepoint == null ? CompletableFuture.completedFuture(result)
+                        : savepoint.release().thenApply(ignored -> result);
             }
             var original = unwrap(error);
             var conflict = translate(connection, original);
             Throwable reported = conflict != null ? conflict : original;
             if (savepoint == null) {
-                return CompletableFuture.<R>failedFuture(reported);
+                return CompletableFuture.<R> failedFuture(reported);
             }
             // Cleanup must run even when the caller cancelled. A failed rollback forbids investigation.
             CompletionStage<Throwable> recovery = invoke(savepoint::rollback).thenCompose(ignored -> {
@@ -52,7 +53,7 @@ final class SaveErrors {
                         if (cleanupError != null) {
                             suppress(reported, unwrap(cleanupError));
                         }
-                        return CompletableFuture.<R>failedFuture(cleanupError == null ? diagnosis : reported);
+                        return CompletableFuture.<R> failedFuture(cleanupError == null ? diagnosis : reported);
                     }).thenCompose(Function.identity());
         }).thenCompose(Function.identity()));
     }

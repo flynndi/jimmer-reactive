@@ -1,5 +1,14 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CompletionStage;
+
+import org.babyfish.jimmer.impl.util.Classes;
+import org.babyfish.jimmer.sql.runtime.DbLiteral;
+import org.jspecify.annotations.Nullable;
+
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
@@ -7,14 +16,6 @@ import io.github.flynndi.jimmer.reactive.runtime.PostgresJsonDialect.Jsonb;
 import io.github.flynndi.jimmer.reactive.runtime.PostgresParameters;
 import io.r2dbc.postgresql.codec.Json;
 import io.r2dbc.spi.Parameters;
-import org.babyfish.jimmer.impl.util.Classes;
-import org.babyfish.jimmer.sql.runtime.DbLiteral;
-import org.jspecify.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-import java.util.concurrent.CompletionStage;
 
 /** Preserve SQL NULL types before the delegate unwraps Jimmer literals. */
 public final class R2dbcReactiveExecutor implements ReactiveExecutor {
@@ -39,8 +40,7 @@ public final class R2dbcReactiveExecutor implements ReactiveExecutor {
 
     @Override
     public CompletionStage<List<ReactiveResultSet>> selectBatch(
-            ReactiveConnection connection, String sql, List<List<@Nullable Object>> rows
-    ) {
+            ReactiveConnection connection, String sql, List<List<@Nullable Object>> rows) {
         return delegate.selectBatch(connection, sql, rows.stream().map(R2dbcReactiveExecutor::typed).toList());
     }
 

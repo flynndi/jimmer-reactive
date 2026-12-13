@@ -28,5 +28,5 @@ include(
     "quarkus-jimmer-reactive:deployment",
     "quarkus-jimmer-reactive:runtime",
     "quarkus-jimmer-reactive:integration-tests-java",
-    "quarkus-jimmer-reactive:integration-tests-kotlin"
+    "quarkus-jimmer-reactive:integration-tests-kotlin",
 )

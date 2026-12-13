@@ -1,20 +1,21 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.application;
+import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.runtime;
+import static org.junit.jupiter.api.Assertions.*;
+
 import org.babyfish.jimmer.sql.event.TriggerType;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.meta.ForeignKeyStrategy;
 import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
 import org.junit.jupiter.api.Test;
 
-import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.application;
-import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.runtime;
-import static org.junit.jupiter.api.Assertions.*;
-
 class SqlClientSettingsTest {
 
     @Test
     void usesCoreDefaults() {
-        try (var ctx = application(c -> {})) {
+        try (var ctx = application(c -> {
+        })) {
             var client = runtime(ctx);
             assertEquals(ForeignKeyStrategy.REAL, client.getMetadataStrategy().getForeignKeyStrategy());
             assertEquals(ReferenceFetchType.SELECT, client.getDefaultReferenceFetchType());
@@ -42,7 +43,8 @@ class SqlClientSettingsTest {
 
     @Test
     void forwardsOverridesToTheBuiltClient() {
-        try (var ctx = application(c -> {},
+        try (var ctx = application(c -> {
+        },
                 "is-foreign-key-enabled-by-default", "false", "default-reference-fetch-type", "join-if-no-cache",
                 "default-batch-size", "5", "default-list-batch-size", "6", "max-join-fetch-depth", "0",
                 "in-list-padding-enabled", "true", "expanded-in-list-padding-enabled", "true",

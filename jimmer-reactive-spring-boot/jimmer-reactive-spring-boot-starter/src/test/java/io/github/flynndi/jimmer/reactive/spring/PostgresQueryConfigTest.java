@@ -1,20 +1,20 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserFetcher;
 import org.babyfish.jimmer.sql.model.SysUserTable;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresQueryConfigTest extends PostgresConfigTestSupport {
 
     @Test
     void usesArrayMembershipAndOptimizesOnlyEligiblePages() {
         await(db.sql("insert into sys_user(id, account) select i, 'u' || i from generate_series(1, 8) i").then());
-        try (var context = application(new Class<?>[]{SysUser.class},
+        try (var context = application(new Class<?>[] { SysUser.class },
                 "in-list-padding-enabled", "true",
                 "offset-optimizing-threshold", "4", "reverse-sort-optimization-enabled", "true")) {
             var client = context.getBean(ReactorJSqlClient.class);

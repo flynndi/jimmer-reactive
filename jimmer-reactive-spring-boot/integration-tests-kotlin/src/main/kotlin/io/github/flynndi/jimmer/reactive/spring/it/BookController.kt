@@ -18,21 +18,24 @@ open class BookController(private val sql: ReactorKSqlClient) {
     @GetMapping
     open suspend fun find(@PathVariable("id") id: Long): Book =
         sql.createQuery(Book::class) {
-            where(table.id eq id)
-            select(table.fetchBy { name() })
-        }.fetchOneOrNull().awaitSingleOrNull() ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
+                where(table.id eq id)
+                select(table.fetchBy { name() })
+            }
+            .fetchOneOrNull()
+            .awaitSingleOrNull() ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
 
     @Transactional
     @PostMapping
     open suspend fun save(
         @PathVariable("id") id: Long,
         @RequestParam("name") name: String,
-        @RequestParam("rollback", defaultValue = "false") rollback: Boolean
+        @RequestParam("rollback", defaultValue = "false") rollback: Boolean,
     ): Book {
-        val book = new(Book::class).by {
-            this.id = id
-            this.name = name
-        }
+        val book =
+            new(Book::class).by {
+                this.id = id
+                this.name = name
+            }
         val saved = sql.save(book, SaveMode.INSERT_ONLY).awaitSingle()
         if (rollback) throw ResponseStatusException(HttpStatus.CONFLICT)
         return saved.modifiedEntity

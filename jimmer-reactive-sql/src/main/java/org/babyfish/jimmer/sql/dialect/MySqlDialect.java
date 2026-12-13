@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.dialect;
 
+import java.util.function.IntSupplier;
+
 import org.babyfish.jimmer.sql.ast.impl.query.ForUpdate;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
-
-import java.util.function.IntSupplier;
 
 /**
  * MySQL 8.x
@@ -83,7 +83,7 @@ public class MySqlDialect extends MySql5Dialect {
                 if (ctx.hasUpdateCondition()) {
                     ctx.separator().appendConditionalUpdatingAssignments("values(", ")", "values(", ")");
                 } else {
-                ctx.separator().appendUpdatingAssignments("", "", "values(", ")");
+                    ctx.separator().appendUpdatingAssignments("", "", "values(", ")");
                 }
             } else if (ctx.isFakeUpdateRequired() && !idAssignmentAppended) {
                 ctx.separator().appendFakeUpdateAssignment("", "");
@@ -106,8 +106,7 @@ public class MySqlDialect extends MySql5Dialect {
                 throw new IllegalArgumentException(
                         "MySQL8 does not support the lock mode \"" +
                                 forUpdate.getLockMode() +
-                                "\""
-                );
+                                "\"");
         }
         LockWait wait = forUpdate.getLockWait();
         if (wait == LockWait.NO_WAIT) {
@@ -115,14 +114,12 @@ public class MySqlDialect extends MySql5Dialect {
         } else if (wait == LockWait.SKIP_LOCKED) {
             if (forUpdate.getLockMode().isShared()) {
                 throw new IllegalArgumentException(
-                        "MySQL8 does not support LockMode.SHARE and LockWait.SKIP_LOCKED"
-                );
+                        "MySQL8 does not support LockMode.SHARE and LockWait.SKIP_LOCKED");
             }
             builder.sql(" skip locked");
         } else if (wait instanceof IntSupplier) {
             throw new IllegalArgumentException(
-                    "MySQL8 does not support " + wait
-            );
+                    "MySQL8 does not support " + wait);
         }
     }
 }

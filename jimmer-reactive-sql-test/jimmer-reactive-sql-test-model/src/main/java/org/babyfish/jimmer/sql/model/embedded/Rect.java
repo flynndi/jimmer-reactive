@@ -3,7 +3,6 @@ package org.babyfish.jimmer.sql.model.embedded;
 import org.babyfish.jimmer.Formula;
 import org.babyfish.jimmer.sql.Embeddable;
 import org.babyfish.jimmer.sql.PropOverride;
-import org.jspecify.annotations.Nullable;
 
 @Embeddable
 public interface Rect {
@@ -16,7 +15,7 @@ public interface Rect {
     @PropOverride(prop = "y", columnName = "BOTTOM")
     Point rightBottom();
 
-    @Formula(dependencies = {"leftTop.x", "leftTop.y", "rightBottom.x", "rightBottom.y"})
+    @Formula(dependencies = { "leftTop.x", "leftTop.y", "rightBottom.x", "rightBottom.y" })
     default double area() {
         return (rightBottom().x() - leftTop().x()) * (rightBottom().y() - leftTop().y());
     }

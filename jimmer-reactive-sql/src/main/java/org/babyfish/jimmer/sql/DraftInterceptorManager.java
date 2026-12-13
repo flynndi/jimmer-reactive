@@ -1,6 +1,9 @@
 // Jimmer Reactive: Expose the manager to the reactive client and inspect callback types through AopProxyProvider.
 package org.babyfish.jimmer.sql;
 
+import java.lang.reflect.Type;
+import java.util.*;
+
 import org.babyfish.jimmer.Draft;
 import org.babyfish.jimmer.impl.util.TypeCache;
 import org.babyfish.jimmer.lang.Generics;
@@ -13,39 +16,33 @@ import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.reflect.Type;
-import java.util.*;
-
 public final class DraftInterceptorManager {
 
     private final Map<ImmutableType, List<DraftInterceptor<?, ?>>> interceptorMap;
 
-    private final TypeCache<DraftInterceptor<?, ?>> cache =
-            new TypeCache<>(this::create, true);
+    private final TypeCache<DraftInterceptor<?, ?>> cache = new TypeCache<>(this::create, true);
 
     public DraftInterceptorManager(Collection<DraftInterceptor<?, ?>> interceptors, AopProxyProvider aopProxyProvider) {
         Map<ImmutableType, List<DraftInterceptor<?, ?>>> interceptorMap = new HashMap<>();
         for (DraftInterceptor<?, ?> interceptor : interceptors) {
             if (interceptor != null) {
-                Class<?> targetClass = Objects.requireNonNullElse(aopProxyProvider.getTargetClass(interceptor), interceptor.getClass());
+                Class<?> targetClass = Objects.requireNonNullElse(aopProxyProvider.getTargetClass(interceptor),
+                        interceptor.getClass());
                 Type[] argTypes = Generics.getTypeArguments(targetClass, DraftInterceptor.class);
                 if (argTypes.length == 0) {
                     throw new IllegalArgumentException(
                             "Illegal draft interceptor type \"" +
                                     targetClass.getName() +
                                     "\", it extends \"" +
-                                   DraftInterceptor.class.getName() +
-                                    "\" but the generic type arguments are not specified"
-                    );
+                                    DraftInterceptor.class.getName() +
+                                    "\" but the generic type arguments are not specified");
                 }
                 Type entityType = argTypes[0];
                 Type draftType = argTypes[1];
                 if (!(entityType instanceof Class<?>) ||
-                        !((Class<?>) entityType).isInterface() || (
-                                ((Class<?>) entityType).getAnnotation(Entity.class) == null &&
-                                        ((Class<?>) entityType).getAnnotation(MappedSuperclass.class) == null
-                        )
-                ) {
+                        !((Class<?>) entityType).isInterface()
+                        || (((Class<?>) entityType).getAnnotation(Entity.class) == null &&
+                                ((Class<?>) entityType).getAnnotation(MappedSuperclass.class) == null)) {
                     throw new IllegalArgumentException(
                             "Illegal draft interceptor type \"" +
                                     targetClass.getName() +
@@ -57,13 +54,12 @@ public final class DraftInterceptorManager {
                                     Entity.class.getName() +
                                     "\" or \"@" +
                                     MappedSuperclass.class.getName() +
-                                    "\""
-                    );
+                                    "\"");
                 }
                 if (!(draftType instanceof Class<?>) ||
                         !((Class<?>) draftType).isInterface() ||
                         !Draft.class.isAssignableFrom((Class<?>) draftType) ||
-                        !((Class<?>)entityType).isAssignableFrom((Class<?>) draftType)) {
+                        !((Class<?>) entityType).isAssignableFrom((Class<?>) draftType)) {
                     throw new IllegalArgumentException(
                             "Illegal draft interceptor type \"" +
                                     targetClass.getName() +
@@ -72,9 +68,8 @@ public final class DraftInterceptorManager {
                                     "\" but its draft type \"" +
                                     draftType +
                                     "\" is not interface type which is draft interface of the entity type \"" +
-                                    ((Class<?>)entityType).getName() +
-                                    "\""
-                    );
+                                    ((Class<?>) entityType).getName() +
+                                    "\"");
                 }
                 ImmutableType immutableType = ImmutableType.get((Class<?>) draftType);
                 interceptorMap
@@ -116,8 +111,7 @@ public final class DraftInterceptorManager {
                                         interceptor.getClass().getName() +
                                         "\", its \"dependencies\" contains the property \"" +
                                         prop +
-                                        "\" which is not column definition"
-                        );
+                                        "\" which is not column definition");
                     }
                     if (!allTypes.contains(prop.getDeclaringType())) {
                         throw new IllegalArgumentException(
@@ -127,8 +121,7 @@ public final class DraftInterceptorManager {
                                         prop +
                                         "\" which is not belong to the type \"" +
                                         type +
-                                        "\""
-                        );
+                                        "\"");
                     }
                     if (!prop.isId()) {
                         dependencies.add(typedProp);
@@ -143,14 +136,14 @@ public final class DraftInterceptorManager {
             @Override
             public void beforeSave(@NotNull Draft draft, @Nullable ImmutableSpi original) {
                 for (DraftInterceptor<?, ?> interceptor : interceptors) {
-                    ((DraftInterceptor<ImmutableSpi, Draft>)interceptor).beforeSave(draft, original);
+                    ((DraftInterceptor<ImmutableSpi, Draft>) interceptor).beforeSave(draft, original);
                 }
             }
 
             @Override
             public void beforeSaveAll(@NotNull Collection<Item<ImmutableSpi, Draft>> items) {
                 for (DraftInterceptor<?, ?> interceptor : interceptors) {
-                    ((DraftInterceptor<ImmutableSpi, Draft>)interceptor).beforeSaveAll(items);
+                    ((DraftInterceptor<ImmutableSpi, Draft>) interceptor).beforeSaveAll(items);
                 }
             }
 

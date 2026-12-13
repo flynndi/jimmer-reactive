@@ -1,5 +1,12 @@
 package org.babyfish.jimmer.sql.ast.impl.mutation;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Set;
+import java.util.UUID;
+
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
@@ -10,26 +17,19 @@ import org.babyfish.jimmer.sql.meta.impl.IdentityIdGenerator;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.OffsetDateTime;
-import java.util.ArrayList;
-import java.util.Set;
-import java.util.UUID;
-
 /** Loaded, single-column values for an identity insert, in Jimmer's column order. */
 record InsertColumns(Shape shape, int pendingIndex) {
 
     private static final Set<Class<?>> SCALARS = Set.of(
-            String.class, Long.class, Integer.class, UUID.class, LocalDateTime.class, OffsetDateTime.class, Instant.class
-    );
+            String.class, Long.class, Integer.class, UUID.class, LocalDateTime.class, OffsetDateTime.class, Instant.class);
 
-    static InsertColumns of(ReactiveJSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending, boolean allowAssignedId) {
+    static InsertColumns of(ReactiveJSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending,
+            boolean allowAssignedId) {
         return of(client, Shape.fullOf(client, entity.__type().getJavaClass()), entity, pending, allowAssignedId);
     }
 
     static InsertColumns of(ReactiveJSqlClientImplementor client, Shape full, ImmutableSpi entity,
-                            @Nullable ImmutableProp pending, boolean allowAssignedId) {
+            @Nullable ImmutableProp pending, boolean allowAssignedId) {
         var type = full.getType();
         var id = type.getIdProp();
         if (!(client.getDialect() instanceof PostgresDialect) ||
@@ -37,7 +37,8 @@ record InsertColumns(Shape shape, int pendingIndex) {
                 (entity.__isLoaded(id.getId()) && !allowAssignedId) || type.getVersionProp() != null ||
                 type.getLogicalDeletedInfo() != null ||
                 !type.getMappedIds().isEmpty() ||
-                (!entity.__isLoaded(id.getId()) && !(client.getGeneratorContext().getIdGenerator(type) instanceof IdentityIdGenerator))) {
+                (!entity.__isLoaded(id.getId())
+                        && !(client.getGeneratorContext().getIdGenerator(type) instanceof IdentityIdGenerator))) {
             throw new UnsupportedOperationException("Expected a PostgreSQL single-column ID insert for " + type);
         }
         // Shape.of(entity) omits a reference whose target has no ID yet. Reserve that column

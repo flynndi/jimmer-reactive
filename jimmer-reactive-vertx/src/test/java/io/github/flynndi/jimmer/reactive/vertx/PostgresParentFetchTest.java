@@ -1,8 +1,10 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.vertx.pgclient.spi.PgDriver;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
@@ -14,15 +16,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.vertx.pgclient.spi.PgDriver;
 
 class PostgresParentFetchTest extends PostgresTestSupport {
 
-    private static final String CREATE =
-            "create temporary table tree_node(node_id bigint primary key, name text not null, parent_id bigint)";
+    private static final String CREATE = "create temporary table tree_node(node_id bigint primary key, name text not null, parent_id bigint)";
     private static final String INSERT = """
             insert into pg_temp.tree_node values (2, 'visible', null), (9, 'hidden', null),
             (11, 'A', 2), (12, 'B', null), (13, 'C', 2), (14, 'D', 9)
@@ -99,7 +99,7 @@ class PostgresParentFetchTest extends PostgresTestSupport {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {0, 1, 2})
+    @ValueSource(ints = { 0, 1, 2 })
     void finishesToOneChainsBeyondTheJoinDepth(int maxDepth) throws Exception {
         var client = client(maxDepth);
         await(pool.query("insert into pg_temp.tree_node values " +

@@ -12,8 +12,7 @@ public interface WeakJoinHandle {
     Predicate createPredicate(
             TableLike<?> source,
             TableLike<?> target,
-            AbstractMutableStatementImpl statement
-    );
+            AbstractMutableStatementImpl statement);
 
     Class<? extends WeakJoin<?, ?>> getWeakJoinType();
 
@@ -25,8 +24,7 @@ public interface WeakJoinHandle {
             WeakJoinLambda lambda,
             boolean hasSourceWrapper,
             boolean hasTargetWrapper,
-            WeakJoin<TableLike<?>, TableLike<?>> weakJoin
-    ) {
+            WeakJoin<TableLike<?>, TableLike<?>> weakJoin) {
         if (BaseTable.class.isAssignableFrom(lambda.getTargetType())) {
             return new WeakJoinHandleImpl.BaseTableHandleImpl(lambda, weakJoin);
         }
@@ -38,8 +36,7 @@ public interface WeakJoinHandle {
                 lambda,
                 hasSourceWrapper,
                 hasTargetWrapper,
-                weakJoin
-        );
+                weakJoin);
     }
 
     interface EntityTableHandle extends WeakJoinHandle {

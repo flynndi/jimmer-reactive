@@ -19,7 +19,6 @@ public interface StrategyProvider<T> {
         throw new IllegalArgumentException(
                 "Illegal type \"" +
                         type.getName() +
-                        "\", it is not manged by IOC framework but does not support default constructor"
-        );
+                        "\", it is not manged by IOC framework but does not support default constructor");
     }
 }

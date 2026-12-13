@@ -1,17 +1,18 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
-import io.vertx.sqlclient.Tuple;
-import org.babyfish.jimmer.ImmutableObjects;
-import org.babyfish.jimmer.sql.event.EntityListener;
-import org.junit.jupiter.api.Test;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.concurrent.CompletionException;
 
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.ImmutableObjects;
+import org.babyfish.jimmer.sql.event.EntityListener;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import io.vertx.sqlclient.Tuple;
 
 class PostgresSaveTest extends PostgresSaveSupport {
 

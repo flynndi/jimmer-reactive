@@ -1,17 +1,21 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.vertx.sqlclient.Pool;
-import jakarta.inject.Inject;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 
+import jakarta.inject.Inject;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.vertx.sqlclient.Pool;
+
 abstract class BookTestSupport {
-    @Inject ReactiveJSqlClient client;
-    @Inject Pool pool;
+    @Inject
+    ReactiveJSqlClient client;
+    @Inject
+    Pool pool;
 
     @BeforeEach
     void createBook() throws Exception {

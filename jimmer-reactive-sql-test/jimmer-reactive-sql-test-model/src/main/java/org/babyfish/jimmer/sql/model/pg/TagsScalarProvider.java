@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.model.pg;
 
-import org.babyfish.jimmer.sql.runtime.ScalarProvider;
-import org.jspecify.annotations.NonNull;
+import static org.babyfish.jimmer.jackson.codec.JsonCodec.jsonCodec;
 
 import java.util.List;
 
-import static org.babyfish.jimmer.jackson.codec.JsonCodec.jsonCodec;
+import org.babyfish.jimmer.sql.runtime.ScalarProvider;
+import org.jspecify.annotations.NonNull;
 
 public class TagsScalarProvider implements ScalarProvider<List<String>, String> {
     @Override

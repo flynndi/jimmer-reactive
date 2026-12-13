@@ -13,10 +13,11 @@ class KotlinSaveResultTest {
     @Test
     fun propertyReferencesResolveMiddleTableCountsSeparatelyFromEntityCounts() {
         val type = ImmutableType.get(ReadingList::class.java)
-        val counts = mapOf(
-            AffectedTable.of(type) to 1,
-            AffectedTable.of(type.getProp("books")) to 2
-        )
+        val counts =
+            mapOf(
+                AffectedTable.of(type) to 1,
+                AffectedTable.of(type.getProp("books")) to 2,
+            )
         val batch = KotlinMutationResults.wrap(BatchSaveResult<ReadingList>(counts, emptyList()))
         assertEquals(1, batch.affectedRowCount(ReadingList::class))
         assertEquals(2, batch.affectedRowCount(ReadingList::books))

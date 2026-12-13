@@ -1,12 +1,12 @@
 package org.babyfish.jimmer.sql.model.ld.validate;
 
+import java.time.Instant;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.LogicalDeletedInfo;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-
-import java.time.Instant;
 
 public class ValidationTest {
 
@@ -17,16 +17,13 @@ public class ValidationTest {
         LogicalDeletedInfo info = type.getLogicalDeletedInfo();
         Assertions.assertEquals(
                 false,
-                prop.getDefaultValueRef().getValue()
-        );
+                prop.getDefaultValueRef().getValue());
         Assertions.assertEquals(
                 false,
-                info.allocateInitializedValue()
-        );
+                info.allocateInitializedValue());
         Assertions.assertEquals(
                 true,
-                info.generateValue()
-        );
+                info.generateValue());
     }
 
     @Test
@@ -36,16 +33,13 @@ public class ValidationTest {
         LogicalDeletedInfo info = type.getLogicalDeletedInfo();
         Assertions.assertEquals(
                 true,
-                prop.getDefaultValueRef().getValue()
-        );
+                prop.getDefaultValueRef().getValue());
         Assertions.assertEquals(
                 true,
-                info.allocateInitializedValue()
-        );
+                info.allocateInitializedValue());
         Assertions.assertEquals(
                 false,
-                info.generateValue()
-        );
+                info.generateValue());
     }
 
     @Test
@@ -55,16 +49,13 @@ public class ValidationTest {
         LogicalDeletedInfo info = type.getLogicalDeletedInfo();
         Assertions.assertEquals(
                 0,
-                prop.getDefaultValueRef().getValue()
-        );
+                prop.getDefaultValueRef().getValue());
         Assertions.assertEquals(
                 0,
-                info.allocateInitializedValue()
-        );
+                info.allocateInitializedValue());
         Assertions.assertEquals(
                 2,
-                info.generateValue()
-        );
+                info.generateValue());
     }
 
     @Test
@@ -74,16 +65,13 @@ public class ValidationTest {
         LogicalDeletedInfo info = type.getLogicalDeletedInfo();
         Assertions.assertEquals(
                 1,
-                prop.getDefaultValueRef().getValue()
-        );
+                prop.getDefaultValueRef().getValue());
         Assertions.assertEquals(
                 1,
-                info.allocateInitializedValue()
-        );
+                info.allocateInitializedValue());
         Assertions.assertEquals(
                 2,
-                info.generateValue()
-        );
+                info.generateValue());
     }
 
     @Test
@@ -93,16 +81,13 @@ public class ValidationTest {
         LogicalDeletedInfo info = type.getLogicalDeletedInfo();
         Assertions.assertEquals(
                 State.NEW,
-                prop.getDefaultValueRef().getValue()
-        );
+                prop.getDefaultValueRef().getValue());
         Assertions.assertEquals(
                 State.NEW,
-                info.allocateInitializedValue()
-        );
+                info.allocateInitializedValue());
         Assertions.assertEquals(
                 State.DELETED,
-                info.generateValue()
-        );
+                info.generateValue());
     }
 
     @Test
@@ -122,9 +107,8 @@ public class ValidationTest {
         Instant generatedValue = (Instant) info.generateValue();
         Instant now = Instant.now();
         Assertions.assertTrue(
-            Math.abs(generatedValue.toEpochMilli() - now.toEpochMilli()) < 1000,
-            "Generated Instant should be close to current time"
-        );
+                Math.abs(generatedValue.toEpochMilli() - now.toEpochMilli()) < 1000,
+                "Generated Instant should be close to current time");
     }
 
     @Test

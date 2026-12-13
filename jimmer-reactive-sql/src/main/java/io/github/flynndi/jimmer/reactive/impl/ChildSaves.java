@@ -1,5 +1,11 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -21,21 +27,14 @@ import org.babyfish.jimmer.sql.runtime.MutationPath;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
-import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.function.BiFunction;
-import java.util.function.Consumer;
-
 /** One loaded inverse FK collection. Intercepted child shapes depend on the saved parent ID. */
 record ChildSaves<E>(
         E original, E root, ImmutableProp list, List<Child> children, Set<Long> retained,
-        AssociatedSaveMode mode, ReactiveChildTableOperator table
-) {
+        AssociatedSaveMode mode, ReactiveChildTableOperator table) {
     private record Child(
             ImmutableSpi entity, @Nullable InsertPlan insert,
-            @Nullable BiFunction<StatementExecution, Object, CompletionStage<SimpleSaveResult<ImmutableSpi>>> update
-    ) {}
+            @Nullable BiFunction<StatementExecution, Object, CompletionStage<SimpleSaveResult<ImmutableSpi>>> update) {
+    }
 
     static <E> @Nullable ChildSaves<E> prepare(QueryExecution execution, E original, ReactiveSaveOptions options) {
         var client = execution.client();
@@ -74,14 +73,16 @@ record ChildSaves<E>(
                 !(fk.getStorage(client.getMetadataStrategy()) instanceof SingleColumn) ||
                 Classes.boxTypeOf(type.getIdProp().getReturnClass()) != Long.class ||
                 Classes.boxTypeOf(owner.__type().getIdProp().getReturnClass()) != Long.class ||
-                client.getScalarProvider(type.getIdProp()) != null || client.getScalarProvider(owner.__type().getIdProp()) != null) {
+                client.getScalarProvider(type.getIdProp()) != null
+                || client.getScalarProvider(owner.__type().getIdProp()) != null) {
             throw new UnsupportedOperationException("Expected single bigint parent and child keys for " + list);
         }
 
         var retained = new LinkedHashSet<Long>();
         var children = new ArrayList<Child>();
         boolean intercepted = client.getDraftInterceptor(type) != null;
-        var placeholder = Internal.produce(owner.__type(), null, true, draft -> {});
+        var placeholder = Internal.produce(owner.__type(), null, true, draft -> {
+        });
         for (Object item : (List<?>) owner.__get(list.getId())) {
             var child = (ImmutableSpi) item;
             if (child.__type() != type) {
@@ -99,7 +100,8 @@ record ChildSaves<E>(
                 if (ImmutableObjects.isIdOnly(child)) {
                     children.add(new Child(child, null, null));
                 } else if (mode == AssociatedSaveMode.MERGE) {
-                    var command = new ReactiveSimpleEntitySaveCommandImpl<>(execution, child, options.withMode(SaveMode.UPDATE_ONLY));
+                    var command = new ReactiveSimpleEntitySaveCommandImpl<>(execution, child,
+                            options.withMode(SaveMode.UPDATE_ONLY));
                     if (intercepted) {
                         // Saver.setBackReference runs after the parent ID is known, before child interception.
                         children.add(new Child(child, null, (statements, parent) -> {
@@ -144,7 +146,8 @@ record ChildSaves<E>(
 
     CompletionStage<SimpleSaveResult<E>> finish(StatementExecution statements, SimpleSaveResult<E> saved) {
         if (!saved.isAccepted()) {
-            return CompletableFuture.completedFuture(new SimpleSaveResult<>(saved.getAffectedRowCountMap(), original, original, false));
+            return CompletableFuture
+                    .completedFuture(new SimpleSaveResult<>(saved.getAffectedRowCountMap(), original, original, false));
         }
         var parent = (ImmutableSpi) saved.getModifiedEntity();
         long parentId = (Long) parent.__get(parent.__type().getIdProp().getId());
@@ -158,8 +161,8 @@ record ChildSaves<E>(
             }
             var moved = new LinkedHashSet<>(retained);
             moved.removeAll(old);
-            return table.transfer(statements, parentId, path, moved).thenCompose(transferred ->
-                    writeChildren(statements, saved, parentId, old, transferred, stale));
+            return table.transfer(statements, parentId, path, moved)
+                    .thenCompose(transferred -> writeChildren(statements, saved, parentId, old, transferred, stale));
         });
     }
 
@@ -192,7 +195,8 @@ record ChildSaves<E>(
                     var plan = InsertPlan.prepare(table.client(), input);
                     return statements.insert(plan).thenAccept(id -> {
                         var inserted = edit(input, draft -> draft.__set(plan.idProp().getId(), id));
-                        if (table.trigger()) ReactiveMutationTrigger.fire(statements, table.client(), null, inserted);
+                        if (table.trigger())
+                            ReactiveMutationTrigger.fire(statements, table.client(), null, inserted);
                         modified.add(inserted);
                     });
                 });
@@ -209,7 +213,8 @@ record ChildSaves<E>(
                             throw new IllegalStateException("Child update rejected for " + list + " with ID " + id);
                         }
                         result.getAffectedRowCountMap().forEach((target, count) -> counts.merge(target, count, Integer::sum));
-                        modified.add(edit(result.getModifiedEntity(), draft -> draft.__set(list.getMappedBy().getId(), backReference)));
+                        modified.add(edit(result.getModifiedEntity(),
+                                draft -> draft.__set(list.getMappedBy().getId(), backReference)));
                     }));
                     continue;
                 }
@@ -230,7 +235,8 @@ record ChildSaves<E>(
     private List<ImmutableSpi> interceptedChildren(Object backReference) {
         var client = table.client();
         var type = list.getTargetType();
-        if (client.getDraftInterceptor(type) == null) return List.of();
+        if (client.getDraftInterceptor(type) == null)
+            return List.of();
         var fk = list.getMappedBy().getId();
         var inputs = new ArrayList<ImmutableSpi>();
         for (var child : children) {
@@ -251,7 +257,8 @@ record ChildSaves<E>(
         }
     }
 
-    private CompletionStage<ImmutableSpi> saveChild(StatementExecution statements, Child child, long parentId, Object backReference) {
+    private CompletionStage<ImmutableSpi> saveChild(StatementExecution statements, Child child, long parentId,
+            Object backReference) {
         if (child.insert() == null) {
             return CompletableFuture.completedFuture(child.entity());
         }
@@ -260,7 +267,8 @@ record ChildSaves<E>(
                 d.__set(list.getTargetType().getIdProp().getId(), id);
                 d.__set(list.getMappedBy().getId(), backReference);
             });
-            if (table.trigger()) ReactiveMutationTrigger.fire(statements, table.client(), null, inserted);
+            if (table.trigger())
+                ReactiveMutationTrigger.fire(statements, table.client(), null, inserted);
             return inserted;
         });
     }

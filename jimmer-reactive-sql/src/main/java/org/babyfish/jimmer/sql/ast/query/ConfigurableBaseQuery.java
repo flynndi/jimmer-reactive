@@ -1,5 +1,8 @@
 package org.babyfish.jimmer.sql.ast.query;
 
+import java.time.temporal.Temporal;
+import java.util.Date;
+
 import org.babyfish.jimmer.lang.NewChain;
 import org.babyfish.jimmer.sql.ast.*;
 import org.babyfish.jimmer.sql.ast.embedded.AbstractTypedEmbeddedPropExpression;
@@ -8,9 +11,6 @@ import org.babyfish.jimmer.sql.ast.table.base.*;
 import org.babyfish.jimmer.sql.ast.table.spi.TableExProxy;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.jetbrains.annotations.Nullable;
-
-import java.time.temporal.Temporal;
-import java.util.Date;
 
 public interface ConfigurableBaseQuery<T extends TableLike<?>> extends TypedBaseQuery<T> {
 
@@ -104,12 +104,8 @@ public interface ConfigurableBaseQuery<T extends TableLike<?>> extends TypedBase
         <V extends Temporal & Comparable<?>> Query4<S1, S2, S3, TemporalExpression<V>> addSelect(TemporalExpression<V> expr);
     }
 
-    interface Query4<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>
-            > extends ConfigurableBaseQuery<BaseTable4<S1, S2, S3, S4>> {
+    interface Query4<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>>
+            extends ConfigurableBaseQuery<BaseTable4<S1, S2, S3, S4>> {
 
         <T extends Table<?>> Query5<S1, S2, S3, S4, T> addSelect(T table);
 
@@ -130,16 +126,12 @@ public interface ConfigurableBaseQuery<T extends TableLike<?>> extends TypedBase
 
         <V extends Date> Query5<S1, S2, S3, S4, DateExpression<V>> addSelect(DateExpression<V> expr);
 
-        <V extends Temporal & Comparable<?>> Query5<S1, S2, S3, S4, TemporalExpression<V>> addSelect(TemporalExpression<V> expr);
+        <V extends Temporal & Comparable<?>> Query5<S1, S2, S3, S4, TemporalExpression<V>> addSelect(
+                TemporalExpression<V> expr);
     }
 
-    interface Query5<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>,
-            S5 extends Selection<?>
-            > extends ConfigurableBaseQuery<BaseTable5<S1, S2, S3, S4, S5>> {
+    interface Query5<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>, S5 extends Selection<?>>
+            extends ConfigurableBaseQuery<BaseTable5<S1, S2, S3, S4, S5>> {
 
         <T extends Table<?>> Query6<S1, S2, S3, S4, S5, T> addSelect(T table);
 
@@ -154,23 +146,19 @@ public interface ConfigurableBaseQuery<T extends TableLike<?>> extends TypedBase
 
         Query6<S1, S2, S3, S4, S5, StringExpression> addSelect(StringExpression expr);
 
-        <V extends Number & Comparable<V>> Query6<S1, S2, S3, S4, S5, NumericExpression<V>> addSelect(NumericExpression<V> expr);
+        <V extends Number & Comparable<V>> Query6<S1, S2, S3, S4, S5, NumericExpression<V>> addSelect(
+                NumericExpression<V> expr);
 
         <V extends Comparable<?>> Query6<S1, S2, S3, S4, S5, ComparableExpression<V>> addSelect(ComparableExpression<V> expr);
 
         <V extends Date> Query6<S1, S2, S3, S4, S5, DateExpression<V>> addSelect(DateExpression<V> expr);
 
-        <V extends Temporal & Comparable<?>> Query6<S1, S2, S3, S4, S5, TemporalExpression<V>> addSelect(TemporalExpression<V> expr);
+        <V extends Temporal & Comparable<?>> Query6<S1, S2, S3, S4, S5, TemporalExpression<V>> addSelect(
+                TemporalExpression<V> expr);
     }
 
-    interface Query6<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>,
-            S5 extends Selection<?>,
-            S6 extends Selection<?>
-            > extends ConfigurableBaseQuery<BaseTable6<S1, S2, S3, S4, S5, S6>> {
+    interface Query6<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>, S5 extends Selection<?>, S6 extends Selection<?>>
+            extends ConfigurableBaseQuery<BaseTable6<S1, S2, S3, S4, S5, S6>> {
 
         <T extends Table<?>> Query7<S1, S2, S3, S4, S5, S6, T> addSelect(T table);
 
@@ -185,29 +173,26 @@ public interface ConfigurableBaseQuery<T extends TableLike<?>> extends TypedBase
 
         Query7<S1, S2, S3, S4, S5, S6, StringExpression> addSelect(StringExpression expr);
 
-        <V extends Number & Comparable<V>> Query7<S1, S2, S3, S4, S5, S6, NumericExpression<V>> addSelect(NumericExpression<V> expr);
+        <V extends Number & Comparable<V>> Query7<S1, S2, S3, S4, S5, S6, NumericExpression<V>> addSelect(
+                NumericExpression<V> expr);
 
-        <V extends Comparable<?>> Query7<S1, S2, S3, S4, S5, S6, ComparableExpression<V>> addSelect(ComparableExpression<V> expr);
+        <V extends Comparable<?>> Query7<S1, S2, S3, S4, S5, S6, ComparableExpression<V>> addSelect(
+                ComparableExpression<V> expr);
 
         <V extends Date> Query7<S1, S2, S3, S4, S5, S6, DateExpression<V>> addSelect(DateExpression<V> expr);
 
-        <V extends Temporal & Comparable<?>> Query7<S1, S2, S3, S4, S5, S6, TemporalExpression<V>> addSelect(TemporalExpression<V> expr);
+        <V extends Temporal & Comparable<?>> Query7<S1, S2, S3, S4, S5, S6, TemporalExpression<V>> addSelect(
+                TemporalExpression<V> expr);
     }
 
-    interface Query7<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>,
-            S5 extends Selection<?>,
-            S6 extends Selection<?>,
-            S7 extends Selection<?>
-            > extends ConfigurableBaseQuery<BaseTable7<S1, S2, S3, S4, S5, S6, S7>> {
+    interface Query7<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>, S5 extends Selection<?>, S6 extends Selection<?>, S7 extends Selection<?>>
+            extends ConfigurableBaseQuery<BaseTable7<S1, S2, S3, S4, S5, S6, S7>> {
 
         <T extends Table<?>> Query8<S1, S2, S3, S4, S5, S6, S7, T> addSelect(T table);
 
         @SuppressWarnings("unchecked")
-        default <T extends Table<?>, TEX extends TableExProxy<?, T>> Query8<S1, S2, S3, S4, S5, S6, S7, T> addSelect(TEX table) {
+        default <T extends Table<?>, TEX extends TableExProxy<?, T>> Query8<S1, S2, S3, S4, S5, S6, S7, T> addSelect(
+                TEX table) {
             return addSelect((T) table);
         }
 
@@ -217,30 +202,26 @@ public interface ConfigurableBaseQuery<T extends TableLike<?>> extends TypedBase
 
         Query8<S1, S2, S3, S4, S5, S6, S7, StringExpression> addSelect(StringExpression expr);
 
-        <V extends Number & Comparable<V>> Query8<S1, S2, S3, S4, S5, S6, S7, NumericExpression<V>> addSelect(NumericExpression<V> expr);
+        <V extends Number & Comparable<V>> Query8<S1, S2, S3, S4, S5, S6, S7, NumericExpression<V>> addSelect(
+                NumericExpression<V> expr);
 
-        <V extends Comparable<?>> Query8<S1, S2, S3, S4, S5, S6, S7, ComparableExpression<V>> addSelect(ComparableExpression<V> expr);
+        <V extends Comparable<?>> Query8<S1, S2, S3, S4, S5, S6, S7, ComparableExpression<V>> addSelect(
+                ComparableExpression<V> expr);
 
         <V extends Date> Query8<S1, S2, S3, S4, S5, S6, S7, DateExpression<V>> addSelect(DateExpression<V> expr);
 
-        <V extends Temporal & Comparable<?>> Query8<S1, S2, S3, S4, S5, S6, S7, TemporalExpression<V>> addSelect(TemporalExpression<V> expr);
+        <V extends Temporal & Comparable<?>> Query8<S1, S2, S3, S4, S5, S6, S7, TemporalExpression<V>> addSelect(
+                TemporalExpression<V> expr);
     }
 
-    interface Query8<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>,
-            S5 extends Selection<?>,
-            S6 extends Selection<?>,
-            S7 extends Selection<?>,
-            S8 extends Selection<?>
-            > extends ConfigurableBaseQuery<BaseTable8<S1, S2, S3, S4, S5, S6, S7, S8>> {
+    interface Query8<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>, S5 extends Selection<?>, S6 extends Selection<?>, S7 extends Selection<?>, S8 extends Selection<?>>
+            extends ConfigurableBaseQuery<BaseTable8<S1, S2, S3, S4, S5, S6, S7, S8>> {
 
         <T extends Table<?>> Query9<S1, S2, S3, S4, S5, S6, S7, S8, T> addSelect(T table);
 
         @SuppressWarnings("unchecked")
-        default <T extends Table<?>, TEX extends TableExProxy<?, T>> Query9<S1, S2, S3, S4, S5, S6, S7, S8, T> addSelect(TEX table) {
+        default <T extends Table<?>, TEX extends TableExProxy<?, T>> Query9<S1, S2, S3, S4, S5, S6, S7, S8, T> addSelect(
+                TEX table) {
             return addSelect((T) table);
         }
 
@@ -250,26 +231,20 @@ public interface ConfigurableBaseQuery<T extends TableLike<?>> extends TypedBase
 
         Query9<S1, S2, S3, S4, S5, S6, S7, S8, StringExpression> addSelect(StringExpression expr);
 
-        <V extends Number & Comparable<V>> Query9<S1, S2, S3, S4, S5, S6, S7, S8, NumericExpression<V>> addSelect(NumericExpression<V> expr);
+        <V extends Number & Comparable<V>> Query9<S1, S2, S3, S4, S5, S6, S7, S8, NumericExpression<V>> addSelect(
+                NumericExpression<V> expr);
 
-        <V extends Comparable<?>> Query9<S1, S2, S3, S4, S5, S6, S7, S8, ComparableExpression<V>> addSelect(ComparableExpression<V> expr);
+        <V extends Comparable<?>> Query9<S1, S2, S3, S4, S5, S6, S7, S8, ComparableExpression<V>> addSelect(
+                ComparableExpression<V> expr);
 
         <V extends Date> Query9<S1, S2, S3, S4, S5, S6, S7, S8, DateExpression<V>> addSelect(DateExpression<V> expr);
 
-        <V extends Temporal & Comparable<?>> Query9<S1, S2, S3, S4, S5, S6, S7, S8, TemporalExpression<V>> addSelect(TemporalExpression<V> expr);
+        <V extends Temporal & Comparable<?>> Query9<S1, S2, S3, S4, S5, S6, S7, S8, TemporalExpression<V>> addSelect(
+                TemporalExpression<V> expr);
     }
 
-    interface Query9<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>,
-            S5 extends Selection<?>,
-            S6 extends Selection<?>,
-            S7 extends Selection<?>,
-            S8 extends Selection<?>,
-            S9 extends Selection<?>
-            > extends ConfigurableBaseQuery<BaseTable9<S1, S2, S3, S4, S5, S6, S7, S8, S9>> {
+    interface Query9<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>, S5 extends Selection<?>, S6 extends Selection<?>, S7 extends Selection<?>, S8 extends Selection<?>, S9 extends Selection<?>>
+            extends ConfigurableBaseQuery<BaseTable9<S1, S2, S3, S4, S5, S6, S7, S8, S9>> {
 
     }
 }

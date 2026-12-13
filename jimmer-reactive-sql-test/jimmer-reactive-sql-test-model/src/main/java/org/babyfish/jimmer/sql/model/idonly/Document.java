@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.model.idonly;
 
+import java.util.List;
+import java.util.UUID;
+
 import org.babyfish.jimmer.sql.*;
 import org.babyfish.jimmer.sql.meta.UUIDIdGenerator;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
-import java.util.UUID;
 
 @Entity
 @Table(name = "ID_ONLY_DOCUMENT")

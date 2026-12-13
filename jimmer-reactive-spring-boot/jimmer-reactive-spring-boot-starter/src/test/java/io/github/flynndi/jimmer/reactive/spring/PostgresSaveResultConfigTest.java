@@ -1,13 +1,13 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserDraft;
 import org.babyfish.jimmer.sql.model.SysUserFetcher;
 import org.babyfish.jimmer.sql.model.inheritance.singletable.*;
 import org.junit.jupiter.api.Test;
-
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresSaveResultConfigTest extends PostgresConfigTestSupport {
 
@@ -19,7 +19,7 @@ class PostgresSaveResultConfigTest extends PostgresConfigTestSupport {
                 begin new.account := upper(new.account); return new; end $$;
                 create trigger normalize_account before update on sys_user for each row execute function normalize_account()
                 """).then());
-        try (var context = application(new Class<?>[]{SysUser.class},
+        try (var context = application(new Class<?>[] { SysUser.class },
                 "default-save-returning-enabled", "false", "default-save-result-reads-all-properties", "true")) {
             var client = context.getBean(ReactorJSqlClient.class);
             var patch = SysUserDraft.$.produce(d -> d.setId(1L).setAccount("after"));
@@ -48,7 +48,7 @@ class PostgresSaveResultConfigTest extends PostgresConfigTestSupport {
                 create table client(id bigint generated always as identity primary key,
                     client_type text not null, name text not null, tax_code text, first_name text, last_name text)
                 """).then());
-        try (var context = application(new Class<?>[]{Client.class, Organization.class, Person.class},
+        try (var context = application(new Class<?>[] { Client.class, Organization.class, Person.class },
                 "default-type-change-allowed", "true")) {
             var client = context.getBean(ReactorJSqlClient.class);
             var org = OrganizationDraft.$.produce(d -> d.setId(1L).setName("Acme").setTaxCode("TAX"));

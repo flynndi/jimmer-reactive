@@ -1,8 +1,8 @@
 package io.github.flynndi.jimmer.reactive;
 
-import org.jspecify.annotations.Nullable;
-
 import java.util.List;
+
+import org.jspecify.annotations.Nullable;
 
 /** Materialized rows in driver order. */
 public record ReactiveResultSet(List<Row> rows) {
@@ -15,6 +15,7 @@ public record ReactiveResultSet(List<Row> rows) {
     public interface Row {
 
         /** Returns the zero-based column value, or null for SQL NULL. */
-        @Nullable Object get(int index);
+        @Nullable
+        Object get(int index);
     }
 }

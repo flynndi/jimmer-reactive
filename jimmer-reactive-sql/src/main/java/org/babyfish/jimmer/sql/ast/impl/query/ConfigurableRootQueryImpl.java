@@ -1,6 +1,10 @@
 // Jimmer Reactive: Share SQL preparation between JDBC execution and connection-free query plans.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.List;
+import java.util.Objects;
+import java.util.function.BiFunction;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
@@ -11,18 +15,13 @@ import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-import java.util.Objects;
-import java.util.function.BiFunction;
-
 public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
         extends AbstractConfigurableTypedQueryImpl
         implements ConfigurableRootQuery<T, R>, TypedRootQueryImplementor<R> {
 
     ConfigurableRootQueryImpl(
             TypedQueryData data,
-            MutableRootQueryImpl<T> baseQuery
-    ) {
+            MutableRootQueryImpl<T> baseQuery) {
         super(data, baseQuery);
     }
 
@@ -34,8 +33,7 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
 
     @Override
     public <X> ConfigurableRootQuery<T, X> reselect(
-            BiFunction<MutableRootQuery<T>, T, ConfigurableRootQuery<T, X>> block
-    ) {
+            BiFunction<MutableRootQuery<T>, T, ConfigurableRootQuery<T, X>> block) {
         if (getData().oldSelections != null) {
             throw new IllegalStateException("The current query has been reselected, it cannot be reselect again");
         }
@@ -56,13 +54,11 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
         }
         ConfigurableRootQuery<T, X> reselected = block.apply(
                 baseQuery,
-                baseQuery.getTable()
-        );
+                baseQuery.getTable());
         List<Selection<?>> selections = ((ConfigurableRootQueryImpl<T, X>) reselected).getData().selections;
         return new ConfigurableRootQueryImpl<>(
                 getData().reselect(selections, null),
-                baseQuery
-        );
+                baseQuery);
     }
 
     @Override
@@ -73,8 +69,7 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
         }
         return new ConfigurableRootQueryImpl<>(
                 data.distinct(),
-                getMutableQuery()
-        );
+                getMutableQuery());
     }
 
     @Override
@@ -111,8 +106,7 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
         }
         return new ConfigurableRootQueryImpl<>(
                 data.limit(limit, offset),
-                getMutableQuery()
-        );
+                getMutableQuery());
     }
 
     @Override
@@ -123,8 +117,7 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
         }
         return new ConfigurableRootQueryImpl<>(
                 data.withoutSortingAndPaging(),
-                getMutableQuery()
-        );
+                getMutableQuery());
     }
 
     @Override
@@ -134,10 +127,9 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
         if (data.reverseSorting) {
             return this;
         }
-        boolean reversereverseSortOptimizationEnabled =
-                data.reverseSortOptimizationEnabled != null ?
-                        data.reverseSortOptimizationEnabled :
-                        getSqlClient().isReverseSortOptimizationEnabled();
+        boolean reversereverseSortOptimizationEnabled = data.reverseSortOptimizationEnabled != null
+                ? data.reverseSortOptimizationEnabled
+                : getSqlClient().isReverseSortOptimizationEnabled();
         if (!reversereverseSortOptimizationEnabled) {
             return this;
         }
@@ -146,8 +138,7 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
         }
         return new ConfigurableRootQueryImpl<>(
                 data.reverseSorting(),
-                getMutableQuery()
-        );
+                getMutableQuery());
     }
 
     @Override
@@ -158,8 +149,7 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
         }
         return new ConfigurableRootQueryImpl<>(
                 data.reverseSortOptimizationEnabled(enabled),
-                getMutableQuery()
-        );
+                getMutableQuery());
     }
 
     @Override
@@ -173,8 +163,7 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
         }
         return new ConfigurableRootQueryImpl<>(
                 data.forUpdate(null),
-                getMutableQuery()
-        );
+                getMutableQuery());
     }
 
     @Override
@@ -186,8 +175,7 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
         }
         return new ConfigurableRootQueryImpl<>(
                 data.forUpdate(forUpdate),
-                getMutableQuery()
-        );
+                getMutableQuery());
     }
 
     @Override
@@ -195,8 +183,7 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
         TypedQueryData data = getData();
         return new ConfigurableRootQueryImpl<>(
                 data.hint(hint),
-                getMutableQuery()
-        );
+                getMutableQuery());
     }
 
     void renderPreparedSql(SqlBuilder builder) {
@@ -213,8 +200,7 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
                     astContext,
                     getMutableQuery().getContext().getFilterLevel(),
                     getData().selections,
-                    analyzer.analyzeJoinRequirements()
-            );
+                    analyzer.analyzeJoinRequirements());
         }
         return analyzer;
     }
@@ -246,8 +232,7 @@ public class ConfigurableRootQueryImpl<T extends TableLike<?>, R>
         @Override
         public void visitAggregation(String functionName, Expression<?> expression, String prefix) {
             throw new IllegalStateException(
-                    "The current query uses aggregation function in select clause, it cannot be reselected"
-            );
+                    "The current query uses aggregation function in select clause, it cannot be reselected");
         }
     }
 }

@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.impl.AstVisitor;
 import org.babyfish.jimmer.sql.ast.impl.base.BaseTableSymbol;
@@ -9,8 +11,6 @@ import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.ast.table.spi.BaseTableFactory;
 import org.babyfish.jimmer.sql.ast.table.spi.BaseTableSelectionLayout;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
-
-import java.util.List;
 
 public interface TypedBaseQueryImplementor<T extends TableLike<?>>
         extends TypedBaseQuery<T>, TypedQueryImplementor {

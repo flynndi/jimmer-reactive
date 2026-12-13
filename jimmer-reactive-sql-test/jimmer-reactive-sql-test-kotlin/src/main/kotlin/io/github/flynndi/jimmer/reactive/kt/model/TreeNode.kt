@@ -9,14 +9,10 @@ import org.babyfish.jimmer.sql.OrderedProp
 
 @Entity
 interface TreeNode {
-    @Id
-    @Column(name = "NODE_ID")
-    val id: Long
+    @Id @Column(name = "NODE_ID") val id: Long
     val name: String
 
-    @ManyToOne
-    val parent: TreeNode?
+    @ManyToOne val parent: TreeNode?
 
-    @OneToMany(mappedBy = "parent", orderedProps = [OrderedProp("id")])
-    val childNodes: List<TreeNode>
+    @OneToMany(mappedBy = "parent", orderedProps = [OrderedProp("id")]) val childNodes: List<TreeNode>
 }

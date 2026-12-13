@@ -1,20 +1,24 @@
 package io.github.flynndi.jimmer.reactive.spring.autoconfigure;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.runtime.JacksonCodecs;
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.jspecify.annotations.Nullable;
 import org.springframework.util.ClassUtils;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.runtime.JacksonCodecs;
 import tools.jackson.databind.json.JsonMapper;
 
 final class JimmerJsonBeans {
 
-    private JimmerJsonBeans() {}
+    private JimmerJsonBeans() {
+    }
 
     static void configure(SqlClientBeans beans, ReactiveJSqlClient.Builder builder) {
         var codec = codec(beans);
-        if (codec != null) builder.setJsonCodec(codec);
+        if (codec != null)
+            builder.setJsonCodec(codec);
     }
 
     static @Nullable JsonCodec<?> codec(SqlClientBeans beans) {

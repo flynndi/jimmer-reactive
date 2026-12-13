@@ -1,13 +1,13 @@
 package org.babyfish.jimmer.sql.dialect;
 
-import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
-import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 
 public class InsertFromSelectRendererTest {
 
@@ -41,8 +41,7 @@ public class InsertFromSelectRendererTest {
         assertSupported(
                 false,
                 new MySqlDialect(),
-                ctx(InsertFromSelectMode.UPSERT).simple(true).unambiguous(true).conflictPredicate()
-        );
+                ctx(InsertFromSelectMode.UPSERT).simple(true).unambiguous(true).conflictPredicate());
         assertSupported(false, new MySqlDialect(), ctx(InsertFromSelectMode.UPSERT).simple(false).unambiguous(true));
         assertSupported(false, new MySqlDialect(), ctx(InsertFromSelectMode.UPSERT).simple(true).unambiguous(false));
     }
@@ -52,26 +51,22 @@ public class InsertFromSelectRendererTest {
         assertSupported(
                 false,
                 new H2Dialect(),
-                ctx(InsertFromSelectMode.UPSERT).nullableConflictTargetSupported(false)
-        );
+                ctx(InsertFromSelectMode.UPSERT).nullableConflictTargetSupported(false));
         assertSupported(
                 false,
                 new PostgresDialect(),
-                ctx(InsertFromSelectMode.UPSERT).nullableConflictTargetSupported(false)
-        );
+                ctx(InsertFromSelectMode.UPSERT).nullableConflictTargetSupported(false));
         assertSupported(
                 false,
                 new SQLiteDialect(),
-                ctx(InsertFromSelectMode.INSERT_IF_ABSENT).nullableConflictTargetSupported(false)
-        );
+                ctx(InsertFromSelectMode.INSERT_IF_ABSENT).nullableConflictTargetSupported(false));
         assertSupported(
                 false,
                 new MySqlDialect(),
                 ctx(InsertFromSelectMode.UPSERT)
                         .simple(true)
                         .unambiguous(true)
-                        .nullableConflictTargetSupported(false)
-        );
+                        .nullableConflictTargetSupported(false));
     }
 
     @Test
@@ -89,8 +84,7 @@ public class InsertFromSelectRendererTest {
                         "then update set <comma>[update-assignments target=true,prefix=null,suffix=null]</comma> " +
                         "when not matched then insert([insert-columns])" +
                         "<values>([insert-values])</values>)",
-                ctx.toString()
-        );
+                ctx.toString());
     }
 
     @Test
@@ -102,8 +96,7 @@ public class InsertFromSelectRendererTest {
                         "<and>[conflict-condition]</and> " +
                         "when matched then update set <comma>|[fake left=true,right=true]</comma> " +
                         "when not matched then insert([insert-columns])<values>([insert-values])</values>",
-                ctx.toString()
-        );
+                ctx.toString());
     }
 
     @Test
@@ -113,8 +106,7 @@ public class InsertFromSelectRendererTest {
         assertEquals(
                 "insert into [table] as [target]([insert-columns]) [source-select] " +
                         "on conflict([conflict-columns]) do nothing returning [returning]",
-                postgres.toString()
-        );
+                postgres.toString());
 
         RecordingContext sqlite = ctx(InsertFromSelectMode.UPSERT)
                 .updateAssignments()
@@ -126,8 +118,7 @@ public class InsertFromSelectRendererTest {
                         "on conflict([conflict-columns]) do update set " +
                         "<comma>[update-assignments target=false,prefix=excluded.,suffix=]</comma> " +
                         "where <and>[update-predicates prefix=excluded.,suffix=]</and>",
-                sqlite.toString()
-        );
+                sqlite.toString());
     }
 
     @Test
@@ -142,8 +133,7 @@ public class InsertFromSelectRendererTest {
                         "when matched then update set " +
                         "<comma>[update-assignments target=true,prefix=null,suffix=null]</comma> " +
                         "when not matched then insert([insert-columns])<values>([insert-values])</values>",
-                h2.toString()
-        );
+                h2.toString());
 
         RecordingContext postgres = ctx(InsertFromSelectMode.UPSERT)
                 .conflictPredicate()
@@ -153,8 +143,7 @@ public class InsertFromSelectRendererTest {
                 "insert into [table] as [target]([insert-columns]) [source-select] " +
                         "on conflict([conflict-columns]) where [conflict-predicate target=false] " +
                         "do update set <comma>[update-assignments target=false,prefix=excluded.,suffix=]</comma>",
-                postgres.toString()
-        );
+                postgres.toString());
 
         RecordingContext sqlite = ctx(InsertFromSelectMode.INSERT_IF_ABSENT)
                 .conflictPredicate();
@@ -163,8 +152,7 @@ public class InsertFromSelectRendererTest {
                 "insert into [table] as [target]([insert-columns]) " +
                         "select * from <SUB_QUERY>[source-select]</SUB_QUERY> where true " +
                         "on conflict([conflict-columns]) where [conflict-predicate target=false] do nothing",
-                sqlite.toString()
-        );
+                sqlite.toString());
     }
 
     @Test
@@ -174,15 +162,13 @@ public class InsertFromSelectRendererTest {
         assertEquals(
                 "insert into [table]([insert-columns]) [source-select] on duplicate key update " +
                         "<comma>[update-assignments target=false,prefix=values(,suffix=)]</comma>",
-                mysql.toString()
-        );
+                mysql.toString());
 
         RecordingContext strictInsert = ctx(InsertFromSelectMode.INSERT);
         DefaultDialect.INSTANCE.getInsertFromSelectRenderer().render(strictInsert);
         assertEquals(
                 "insert into [table]([insert-columns]) [source-select]",
-                strictInsert.toString()
-        );
+                strictInsert.toString());
     }
 
     private static RecordingContext ctx(InsertFromSelectMode mode) {
@@ -192,13 +178,11 @@ public class InsertFromSelectRendererTest {
     private static void assertSupported(
             boolean expected,
             Dialect dialect,
-            RecordingContext ctx
-    ) {
+            RecordingContext ctx) {
         assertEquals(
                 expected,
                 dialect.getInsertFromSelectRenderer().isSupported(ctx),
-                dialect.getClass().getSimpleName() + ": " + ctx.mode
-        );
+                dialect.getClass().getSimpleName() + ": " + ctx.mode);
     }
 
     private static final class RecordingContext implements InsertFromSelectContext {
@@ -398,32 +382,27 @@ public class InsertFromSelectRendererTest {
         public InsertFromSelectContext appendUpdateAssignments(
                 boolean targetAlias,
                 @Nullable String insertedValuePrefix,
-                @Nullable String insertedValueSuffix
-        ) {
+                @Nullable String insertedValueSuffix) {
             return marker(
                     "update-assignments target=" + targetAlias +
                             ",prefix=" + insertedValuePrefix +
-                            ",suffix=" + insertedValueSuffix
-            );
+                            ",suffix=" + insertedValueSuffix);
         }
 
         @Override
         public InsertFromSelectContext appendFakeUpdateAssignment(
                 boolean leftTargetAlias,
-                boolean rightTargetAlias
-        ) {
+                boolean rightTargetAlias) {
             return marker("fake left=" + leftTargetAlias + ",right=" + rightTargetAlias);
         }
 
         @Override
         public InsertFromSelectContext appendUpdatePredicates(
                 @Nullable String insertedValuePrefix,
-                @Nullable String insertedValueSuffix
-        ) {
+                @Nullable String insertedValueSuffix) {
             return marker(
                     "update-predicates prefix=" + insertedValuePrefix +
-                            ",suffix=" + insertedValueSuffix
-            );
+                            ",suffix=" + insertedValueSuffix);
         }
 
         @Override

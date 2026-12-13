@@ -1,18 +1,19 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.vertx.model.*;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.sql.ast.query.MutableQuery;
 import org.babyfish.jimmer.sql.exception.EmptyResultException;
 import org.babyfish.jimmer.sql.exception.TooManyResultsException;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-import java.util.concurrent.CompletionStage;
-
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.*;
 
 class ReactiveQueryTest implements ReactiveConnection {
 
@@ -20,7 +21,10 @@ class ReactiveQueryTest implements ReactiveConnection {
     private final BookTable book = BookTable.$;
     private final ReactiveJSqlClient client = ReactiveJSqlClient.newBuilder()
             .setConnectionManager(ReactiveConnectionManager.of(
-                    () -> { acquired++; return completedFuture(this); }, c -> completedFuture(null)))
+                    () -> {
+                        acquired++;
+                        return completedFuture(this);
+                    }, c -> completedFuture(null)))
             .setEntityManager(new EntityManager(Book.class))
             .build();
 
@@ -35,7 +39,10 @@ class ReactiveQueryTest implements ReactiveConnection {
         return completedFuture(new ReactiveResultSet(rows));
     }
 
-    @Override public boolean isTransactionActive() { return false; }
+    @Override
+    public boolean isTransactionActive() {
+        return false;
+    }
 
     @Test
     void executesTypedQuery() {

@@ -22,28 +22,22 @@ class MutinyKEntities internal constructor(private val client: MutinyJSqlClient,
     fun forUpdate(): MutinyKEntities = MutinyKEntities(client, delegate.forUpdate())
 }
 
-abstract class MutinyKEntityOperations internal constructor(private val client: MutinyJSqlClient, private val delegate: MutinyEntities) {
+abstract class MutinyKEntityOperations
+internal constructor(private val client: MutinyJSqlClient, private val delegate: MutinyEntities) {
 
-    fun <E : Any> findById(type: KClass<E>, id: Any): Uni<E?> =
-        delegate.findById(type.java, id)
+    fun <E : Any> findById(type: KClass<E>, id: Any): Uni<E?> = delegate.findById(type.java, id)
 
-    fun <E : Any> findById(fetcher: Fetcher<E>, id: Any): Uni<E?> =
-        delegate.findById(fetcher, id)
+    fun <E : Any> findById(fetcher: Fetcher<E>, id: Any): Uni<E?> = delegate.findById(fetcher, id)
 
-    fun <E : Any> findOneById(type: KClass<E>, id: Any): Uni<E> =
-        delegate.findOneById(type.java, id)
+    fun <E : Any> findOneById(type: KClass<E>, id: Any): Uni<E> = delegate.findOneById(type.java, id)
 
-    fun <E : Any> findOneById(fetcher: Fetcher<E>, id: Any): Uni<E> =
-        delegate.findOneById(fetcher, id)
+    fun <E : Any> findOneById(fetcher: Fetcher<E>, id: Any): Uni<E> = delegate.findOneById(fetcher, id)
 
-    fun <E : Any> findByIds(type: KClass<E>, ids: Iterable<*>): Uni<List<E>> =
-        delegate.findByIds(type.java, ids)
+    fun <E : Any> findByIds(type: KClass<E>, ids: Iterable<*>): Uni<List<E>> = delegate.findByIds(type.java, ids)
 
-    fun <E : Any> findByIds(fetcher: Fetcher<E>, ids: Iterable<*>): Uni<List<E>> =
-        delegate.findByIds(fetcher, ids)
+    fun <E : Any> findByIds(fetcher: Fetcher<E>, ids: Iterable<*>): Uni<List<E>> = delegate.findByIds(fetcher, ids)
 
-    fun <ID, E : Any> findMapByIds(type: KClass<E>, ids: Iterable<ID>): Uni<Map<ID, E>> =
-        delegate.findMapByIds(type.java, ids)
+    fun <ID, E : Any> findMapByIds(type: KClass<E>, ids: Iterable<ID>): Uni<Map<ID, E>> = delegate.findMapByIds(type.java, ids)
 
     fun <ID, E : Any> findMapByIds(fetcher: Fetcher<E>, ids: Iterable<ID>): Uni<Map<ID, E>> =
         delegate.findMapByIds(fetcher, ids)
@@ -54,114 +48,124 @@ abstract class MutinyKEntityOperations internal constructor(private val client: 
         saveCommand(entity, block).execute()
 
     fun <E : Any> save(
-        entity: E, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): Uni<KSimpleSaveResult<E>> =
-        saveCommand(entity, mode, associatedMode, block).execute()
+        entity: E,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): Uni<KSimpleSaveResult<E>> = saveCommand(entity, mode, associatedMode, block).execute()
 
     fun <E : Any> saveCommand(
         entity: E,
-        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null
-    ): MutinyKSimpleEntitySaveCommand<E> =
-        MutinyKSimpleEntitySaveCommand(client) { it.entities.saveKCommand(entity, block) }
+        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null,
+    ): MutinyKSimpleEntitySaveCommand<E> = MutinyKSimpleEntitySaveCommand(client) { it.entities.saveKCommand(entity, block) }
 
     fun <E : Any> saveCommand(
-        entity: E, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): MutinyKSimpleEntitySaveCommand<E> =
-        saveCommand(entity, saveOptions(mode, associatedMode, block))
+        entity: E,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): MutinyKSimpleEntitySaveCommand<E> = saveCommand(entity, saveOptions(mode, associatedMode, block))
 
     fun <E : Any> save(
         input: Input<E>,
-        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null
-    ): Uni<KSimpleSaveResult<E>> =
-        saveCommand(input, block).execute()
+        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null,
+    ): Uni<KSimpleSaveResult<E>> = saveCommand(input, block).execute()
 
     fun <E : Any> save(
-        input: Input<E>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): Uni<KSimpleSaveResult<E>> =
-        saveCommand(input, mode, associatedMode, block).execute()
+        input: Input<E>,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): Uni<KSimpleSaveResult<E>> = saveCommand(input, mode, associatedMode, block).execute()
 
     fun <E : Any> saveCommand(
         input: Input<E>,
-        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null
+        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null,
     ): MutinyKSimpleEntitySaveCommand<E> =
         MutinyKSimpleEntitySaveCommand(client) { it.entities.saveKCommand(input.toEntity(), block) }
 
     fun <E : Any> saveCommand(
-        input: Input<E>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): MutinyKSimpleEntitySaveCommand<E> =
-        saveCommand(input, saveOptions(mode, associatedMode, block))
+        input: Input<E>,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): MutinyKSimpleEntitySaveCommand<E> = saveCommand(input, saveOptions(mode, associatedMode, block))
 
     fun <E : Any> saveEntities(
         entities: Iterable<E>,
-        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null
-    ): Uni<KBatchSaveResult<E>> =
-        saveEntitiesCommand(entities, block).execute()
+        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null,
+    ): Uni<KBatchSaveResult<E>> = saveEntitiesCommand(entities, block).execute()
 
     fun <E : Any> saveEntities(
-        entities: Iterable<E>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): Uni<KBatchSaveResult<E>> =
-        saveEntitiesCommand(entities, mode, associatedMode, block).execute()
+        entities: Iterable<E>,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): Uni<KBatchSaveResult<E>> = saveEntitiesCommand(entities, mode, associatedMode, block).execute()
 
     fun <E : Any> saveEntitiesCommand(
         entities: Iterable<E>,
-        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null
+        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null,
     ): MutinyKBatchEntitySaveCommand<E> =
         MutinyKBatchEntitySaveCommand(client) { it.entities.saveEntitiesKCommand(entities, block) }
 
     fun <E : Any> saveEntitiesCommand(
-        entities: Iterable<E>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): MutinyKBatchEntitySaveCommand<E> =
-        saveEntitiesCommand(entities, saveOptions(mode, associatedMode, block))
+        entities: Iterable<E>,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): MutinyKBatchEntitySaveCommand<E> = saveEntitiesCommand(entities, saveOptions(mode, associatedMode, block))
 
     fun <E : Any> saveInputs(
         inputs: Iterable<Input<E>>,
-        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null
-    ): Uni<KBatchSaveResult<E>> =
-        saveInputsCommand(inputs, block).execute()
+        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null,
+    ): Uni<KBatchSaveResult<E>> = saveInputsCommand(inputs, block).execute()
 
     fun <E : Any> saveInputs(
-        inputs: Iterable<Input<E>>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): Uni<KBatchSaveResult<E>> =
-        saveInputsCommand(inputs, mode, associatedMode, block).execute()
+        inputs: Iterable<Input<E>>,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.MERGE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): Uni<KBatchSaveResult<E>> = saveInputsCommand(inputs, mode, associatedMode, block).execute()
 
     fun <E : Any> saveInputsCommand(
         input: Iterable<Input<E>>,
-        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null
+        block: (ReactiveKSaveCommandDsl.() -> Unit)? = null,
     ): MutinyKBatchEntitySaveCommand<E> =
         MutinyKBatchEntitySaveCommand(client) { it.entities.saveEntitiesKCommand(input.map { it.toEntity() }, block) }
 
     fun <E : Any> saveInputsCommand(
-        inputs: Iterable<Input<E>>, mode: SaveMode, associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
-        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null
-    ): MutinyKBatchEntitySaveCommand<E> =
-        saveInputsCommand(inputs, saveOptions(mode, associatedMode, block))
+        inputs: Iterable<Input<E>>,
+        mode: SaveMode,
+        associatedMode: AssociatedSaveMode = AssociatedSaveMode.REPLACE,
+        block: (ReactiveKSaveCommandPartialDsl.() -> Unit)? = null,
+    ): MutinyKBatchEntitySaveCommand<E> = saveInputsCommand(inputs, saveOptions(mode, associatedMode, block))
 }
 
-class MutinyKSimpleEntitySaveCommand<E : Any> internal constructor(
+class MutinyKSimpleEntitySaveCommand<E : Any>
+internal constructor(
     private val client: MutinyJSqlClient,
-    private val build: (io.github.flynndi.jimmer.reactive.ReactiveJSqlClient) -> ReactiveSimpleEntitySaveCommand<E>
+    private val build: (io.github.flynndi.jimmer.reactive.ReactiveJSqlClient) -> ReactiveSimpleEntitySaveCommand<E>,
 ) {
     fun execute(fetcher: Fetcher<E>? = null): Uni<KSimpleSaveResult<E>> =
-        client.execute {
-            val command = build(it)
-            if (fetcher == null) command.execute() else command.execute(fetcher)
-        }.map { KotlinMutationResults.wrap(it) }
+        client
+            .execute {
+                val command = build(it)
+                if (fetcher == null) command.execute() else command.execute(fetcher)
+            }
+            .map { KotlinMutationResults.wrap(it) }
 }
 
-class MutinyKBatchEntitySaveCommand<E : Any> internal constructor(
+class MutinyKBatchEntitySaveCommand<E : Any>
+internal constructor(
     private val client: MutinyJSqlClient,
-    private val build: (io.github.flynndi.jimmer.reactive.ReactiveJSqlClient) -> ReactiveBatchEntitySaveCommand<E>
+    private val build: (io.github.flynndi.jimmer.reactive.ReactiveJSqlClient) -> ReactiveBatchEntitySaveCommand<E>,
 ) {
     fun execute(fetcher: Fetcher<E>? = null): Uni<KBatchSaveResult<E>> =
-        client.execute {
-            val command = build(it)
-            if (fetcher == null) command.execute() else command.execute(fetcher)
-        }.map { KotlinMutationResults.wrap(it) }
+        client
+            .execute {
+                val command = build(it)
+                if (fetcher == null) command.execute() else command.execute(fetcher)
+            }
+            .map { KotlinMutationResults.wrap(it) }
 }

@@ -1,14 +1,14 @@
 package org.babyfish.jimmer.sql.filter;
 
+import java.util.Arrays;
+import java.util.Collection;
+
 import org.babyfish.jimmer.lang.OldChain;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.filter.impl.FilterManager;
 import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
-
-import java.util.Arrays;
-import java.util.Collection;
 
 public class FilterConfig {
 

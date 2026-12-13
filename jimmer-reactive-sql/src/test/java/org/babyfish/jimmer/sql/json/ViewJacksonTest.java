@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.json;
 
+import static org.babyfish.jimmer.jackson.codec.JsonCodec.jsonCodec;
+
 import org.babyfish.jimmer.sql.model.Book;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-
-import static org.babyfish.jimmer.jackson.codec.JsonCodec.jsonCodec;
 
 public class ViewJacksonTest {
 
@@ -20,8 +20,7 @@ public class ViewJacksonTest {
         Book book2 = jsonCodec().readerFor(Book.class).read(json);
         Assertions.assertEquals(
                 json,
-                book2.toString()
-        );
+                book2.toString());
     }
 
     @Test
@@ -36,7 +35,6 @@ public class ViewJacksonTest {
         Book book = jsonCodec().readerFor(Book.class).read(json);
         Assertions.assertEquals(
                 json,
-                book.toString()
-        );
+                book.toString());
     }
 }

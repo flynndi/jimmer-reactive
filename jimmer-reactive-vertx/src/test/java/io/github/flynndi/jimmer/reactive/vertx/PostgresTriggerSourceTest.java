@@ -1,15 +1,16 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.event.AssociationEvent;
 import org.babyfish.jimmer.sql.event.AssociationListener;
 import org.babyfish.jimmer.sql.event.TriggerType;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
 
 @SuppressWarnings("deprecation")
 class PostgresTriggerSourceTest extends PostgresSaveSupport {
@@ -56,8 +57,7 @@ class PostgresTriggerSourceTest extends PostgresSaveSupport {
         assertEquals(List.of(
                 new AssociationEvent(StoreBookProps.STORE.unwrap(), 501L, 101L, 102L, null),
                 new AssociationEvent(StoreProps.BOOKS.unwrap(), 101L, 501L, null, null),
-                new AssociationEvent(StoreProps.BOOKS.unwrap(), 102L, null, 501L, null)
-        ), changes);
+                new AssociationEvent(StoreProps.BOOKS.unwrap(), 102L, null, 501L, null)), changes);
         client.getTriggers().removeAssociationListener(StoreBookProps.STORE, listener);
         client.getTriggers().removeAssociationListener(StoreProps.BOOKS, listener);
         statements.clear();

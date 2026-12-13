@@ -1,17 +1,18 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
-import org.babyfish.jimmer.sql.exception.ExecutionException;
-import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
-import org.babyfish.jimmer.sql.runtime.ExecutorContext;
-import org.jspecify.annotations.Nullable;
-
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
+
+import org.babyfish.jimmer.sql.exception.ExecutionException;
+import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
+import org.babyfish.jimmer.sql.runtime.ExecutorContext;
+import org.jspecify.annotations.Nullable;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 
 /** One operation's statements are sequential. Only translate after savepoint recovery and diagnosis. */
 final class FailureTranslation {
@@ -21,7 +22,7 @@ final class FailureTranslation {
     private ReactiveExceptionTranslator.@Nullable Args args;
 
     FailureTranslation(ReactiveJSqlClient client, ReactiveExceptionTranslator<Exception> translator,
-                       @Nullable ExecutorContext context) {
+            @Nullable ExecutorContext context) {
         this.client = client;
         this.translator = translator;
         this.context = context;
@@ -62,7 +63,7 @@ final class FailureTranslation {
         if (translated.getCause() != error) {
             translated.addSuppressed(error);
         }
-        return translated instanceof RuntimeException ? translated :
-                new ExecutionException("Translated SQL exception", translated);
+        return translated instanceof RuntimeException ? translated
+                : new ExecutionException("Translated SQL exception", translated);
     }
 }

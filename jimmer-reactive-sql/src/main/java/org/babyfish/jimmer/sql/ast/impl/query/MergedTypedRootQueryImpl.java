@@ -1,6 +1,11 @@
 // Jimmer Reactive: Prepare merged branches and record bind positions without acquiring a connection.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.TreeMap;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
@@ -14,11 +19,6 @@ import org.babyfish.jimmer.sql.ast.tuple.Tuple3;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
 import org.babyfish.jimmer.sql.runtime.*;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.TreeMap;
 
 public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>, TypedQueryImplementor {
 
@@ -39,18 +39,16 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
                 return queries[0];
             default:
                 return new MergedTypedRootQueryImpl<>(
-                        ((TypedQueryImplementor)queries[0]).getSqlClient(),
+                        ((TypedQueryImplementor) queries[0]).getSqlClient(),
                         operator,
-                        queries
-                );
+                        queries);
         }
     }
 
     private MergedTypedRootQueryImpl(
             ReactiveJSqlClientImplementor sqlClient,
             String operator,
-            TypedRootQuery<R>[] queries
-    ) {
+            TypedRootQuery<R>[] queries) {
         this.sqlClient = sqlClient;
         this.operator = operator;
         if (queries.length < 2) {
@@ -64,8 +62,7 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
             queryArr[i] = (TypedRootQueryImplementor<?>) queries[i];
             selectionArr = mergedSelections(
                     queryArr[0].getSelections(),
-                    queryArr[i].getSelections()
-            );
+                    queryArr[i].getSelections());
             forUpdate = ForUpdate.combine(forUpdate, queryArr[i].getForUpdate());
         }
         this.queries = queryArr;
@@ -80,8 +77,7 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
             List<Selection<?>> selections,
             TupleCreator<?> tupleCreator,
             ForUpdate forUpdate,
-            TypedRootQueryImplementor<?>[] queries
-    ) {
+            TypedRootQueryImplementor<?>[] queries) {
         this.sqlClient = sqlClient;
         this.operator = operator;
         this.selections = selections;
@@ -92,19 +88,16 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
 
     private static List<Selection<?>> mergedSelections(
             List<Selection<?>> list1,
-            List<Selection<?>> list2
-    ) {
+            List<Selection<?>> list2) {
         if (list1.size() != list2.size()) {
             throw new IllegalArgumentException(
-                    "Cannot merged sub queries with different selections"
-            );
+                    "Cannot merged sub queries with different selections");
         }
         int size = list1.size();
         for (int index = 0; index < size; index++) {
             if (!isSameType(list1.get(index), list2.get(index))) {
                 throw new IllegalArgumentException(
-                        "Cannot merged sub queries with different selections"
-                );
+                        "Cannot merged sub queries with different selections");
             }
         }
         return list1;
@@ -118,8 +111,7 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
             return ((FetcherSelection<?>) a).getFetcher().equals(((FetcherSelection<?>) b).getFetcher());
         }
         if (a instanceof Expression<?> && b instanceof Expression<?>) {
-            return ((ExpressionImplementor<?>) a).getType() ==
-                   ((ExpressionImplementor<?>) b).getType();
+            return ((ExpressionImplementor<?>) a).getType() == ((ExpressionImplementor<?>) b).getType();
         }
         return false;
     }
@@ -149,8 +141,7 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
 
     private QueryPlan<R> preparePlan(
             QueryRenderMode mode, List<ConfigurableRootQueryImpl<?, ?>> branches,
-            List<MutableRootQueryImpl<?>> roots, int index
-    ) {
+            List<MutableRootQueryImpl<?>> roots, int index) {
         if (index < roots.size()) {
             synchronized (roots.get(index)) {
                 return preparePlan(mode, branches, roots, index + 1);
@@ -163,8 +154,7 @@ public class MergedTypedRootQueryImpl<R> implements TypedRootQueryImplementor<R>
         var result = preExecute(SqlBuilder.withVariablePositions(context));
         return new QueryPlan<>(
                 result.get_1(), result.get_2(), result.get_3(),
-                selections, tupleCreator, ExecutionPurpose.QUERY, forUpdate
-        );
+                selections, tupleCreator, ExecutionPurpose.QUERY, forUpdate);
     }
 
     private Tuple3<String, List<Object>, List<Integer>> preExecute(SqlBuilder builder) {

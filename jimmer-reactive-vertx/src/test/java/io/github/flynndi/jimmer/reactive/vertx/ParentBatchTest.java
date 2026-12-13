@@ -1,15 +1,15 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import org.babyfish.jimmer.sql.model.TreeNode;
-import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
-import org.babyfish.jimmer.sql.model.TreeNodeTable;
-import org.junit.jupiter.api.Test;
+import static io.github.flynndi.jimmer.reactive.vertx.PendingTreeConnection.row;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-import static io.github.flynndi.jimmer.reactive.vertx.PendingTreeConnection.row;
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.model.TreeNode;
+import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
+import org.babyfish.jimmer.sql.model.TreeNodeTable;
+import org.junit.jupiter.api.Test;
 
 class ParentBatchTest {
 

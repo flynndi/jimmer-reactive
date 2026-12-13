@@ -1,6 +1,11 @@
 // Jimmer Reactive: Exercise shared model and metadata behavior independently of JDBC.
 package org.babyfish.jimmer.sql.cache;
 
+import static org.babyfish.jimmer.sql.common.Constants.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.*;
+
 import org.babyfish.jimmer.Draft;
 import org.babyfish.jimmer.jackson.codec.ImmutableModuleCustomization;
 import org.babyfish.jimmer.jackson.codec.JacksonVersion;
@@ -15,16 +20,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import java.util.*;
-
-import static org.babyfish.jimmer.sql.common.Constants.*;
-import static org.junit.jupiter.api.Assertions.*;
-
 public class DraftIsolationTest {
 
     @Test
     public void testUnresolvedForeignDraftIsStillRejected() {
-        BookStore foreignDraft = Internal.requiresNewDraftContext(ctx -> BookStoreDraft.$.produce(draft -> draft.setId(manningId)));
+        BookStore foreignDraft = Internal
+                .requiresNewDraftContext(ctx -> BookStoreDraft.$.produce(draft -> draft.setId(manningId)));
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> BookDraft.$.produce(draft -> draft.setId(graphQLInActionId1).setStore(foreignDraft)));
         assertEquals("Cannot resolve the draft object because it belong to another draft context", ex.getMessage());
@@ -33,7 +34,8 @@ public class DraftIsolationTest {
     @ParameterizedTest
     @EnumSource(JacksonVersion.class)
     public void testDeserializedIdViewSurvivesDraftContext(JacksonVersion version) throws Exception {
-        JsonCodec<?> codec = (version == JacksonVersion.V2 ? new JsonCodecProviderV2().create() : new JsonCodecProviderV3().create())
+        JsonCodec<?> codec = (version == JacksonVersion.V2 ? new JsonCodecProviderV2().create()
+                : new JsonCodecProviderV3().create())
                 .withCustomizations(new ImmutableModuleCustomization());
         byte[] bytes = codec.writer().writeAsBytes(new BookDraft.Builder().id(graphQLInActionId1).name("GraphQL in Action")
                 .storeId(manningId).authorIds(Collections.singletonList(sammerId)).build());

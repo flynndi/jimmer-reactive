@@ -1,11 +1,13 @@
 package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 
-import io.quarkus.test.QuarkusExtensionTest;
+import static org.junit.jupiter.api.Assertions.fail;
+
 import jakarta.inject.Singleton;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
-import static org.junit.jupiter.api.Assertions.fail;
+import io.quarkus.test.QuarkusExtensionTest;
 
 class TransactionResourceOverrideTest {
 
@@ -20,5 +22,6 @@ class TransactionResourceOverrideTest {
     }
 
     @Singleton
-    static class OtherResource extends TransactionResourceTestApp {}
+    static class OtherResource extends TransactionResourceTestApp {
+    }
 }

@@ -1,9 +1,8 @@
 // Jimmer Reactive: Use the reactive SQL context for in-memory plan and metadata checks.
 package org.babyfish.jimmer.sql.runtime;
 
-import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import org.babyfish.jimmer.sql.common.SqlTestClients;
 import org.babyfish.jimmer.View;
+import org.babyfish.jimmer.sql.common.SqlTestClients;
 import org.babyfish.jimmer.sql.fetcher.DtoMetadata;
 import org.babyfish.jimmer.sql.model.Book;
 import org.babyfish.jimmer.sql.model.BookFetcher;
@@ -30,8 +29,7 @@ public class ReaderCacheTest {
     public void testGeneratedMetadataContainsDtoType() {
         Assertions.assertSame(
                 BookViewForTupleTest.class,
-                BookViewForTupleTest.METADATA.getDtoType()
-        );
+                BookViewForTupleTest.METADATA.getDtoType());
     }
 
     @Test
@@ -46,8 +44,8 @@ public class ReaderCacheTest {
 
     public static class LegacyBookView implements View<Book> {
 
-        public static final DtoMetadata<Book, LegacyBookView> METADATA =
-                new DtoMetadata<>(BookFetcher.$.name(), LegacyBookView::new);
+        public static final DtoMetadata<Book, LegacyBookView> METADATA = new DtoMetadata<>(BookFetcher.$.name(),
+                LegacyBookView::new);
 
         private final Book book;
 

@@ -1,14 +1,13 @@
 package org.babyfish.jimmer.sql.dialect;
 
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.UUID;
+
 import org.babyfish.jimmer.sql.ast.impl.query.ForUpdate;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.query.LockMode;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
-
-import java.lang.reflect.Method;
-import java.math.BigDecimal;
-import java.time.*;
-import java.util.UUID;
 
 public class DefaultDialect implements Dialect {
 
@@ -96,8 +95,7 @@ public class DefaultDialect implements Dialect {
         throw new UnsupportedOperationException(
                 "The upsert is not supported by \"" +
                         this.getClass().getName() +
-                        "\""
-        );
+                        "\"");
     }
 
     @Override

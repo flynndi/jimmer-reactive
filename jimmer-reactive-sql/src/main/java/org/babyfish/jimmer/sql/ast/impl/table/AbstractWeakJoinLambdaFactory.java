@@ -1,5 +1,11 @@
 package org.babyfish.jimmer.sql.ast.impl.table;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.invoke.SerializedLambda;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+
 import org.babyfish.jimmer.impl.org.objectweb.asm.ClassReader;
 import org.babyfish.jimmer.impl.org.objectweb.asm.ClassVisitor;
 import org.babyfish.jimmer.impl.org.objectweb.asm.MethodVisitor;
@@ -9,18 +15,11 @@ import org.babyfish.jimmer.impl.org.objectweb.asm.tree.MethodNode;
 import org.babyfish.jimmer.impl.util.ClassCache;
 import org.babyfish.jimmer.sql.ast.table.WeakJoin;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.lang.invoke.SerializedLambda;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-
 public abstract class AbstractWeakJoinLambdaFactory {
 
     private static final Object NIL = new Object();
 
-    private static final ClassCache<LambdaInfoSlot> CACHE =
-            new ClassCache<>(it -> new LambdaInfoSlot());
+    private static final ClassCache<LambdaInfoSlot> CACHE = new ClassCache<>(it -> new LambdaInfoSlot());
 
     protected final WeakJoinLambda getLambda(Object join) {
         LambdaInfo lambdaInfo = CACHE.get(join.getClass()).get(join);
@@ -46,8 +45,7 @@ public abstract class AbstractWeakJoinLambdaFactory {
         }
         ClassReader classReader = null;
         InputStream inputStream = Thread.currentThread().getContextClassLoader().getResourceAsStream(
-                serializedLambda.getImplClass() + ".class"
-        );
+                serializedLambda.getImplClass() + ".class");
         if (inputStream != null) {
             try {
                 try {
@@ -66,8 +64,7 @@ public abstract class AbstractWeakJoinLambdaFactory {
                             "\", is your application running as native code? " +
                             "Two choices: " +
                             "\n1. Use class implementation of " + WeakJoin.class.getName() +
-                            "\n2. Run application as JVM mode"
-            );
+                            "\n2. Run application as JVM mode");
         }
         ClassVisitorImpl cv = new ClassVisitorImpl(serializedLambda.getImplMethodName());
         classReader.accept(cv, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
@@ -75,8 +72,7 @@ public abstract class AbstractWeakJoinLambdaFactory {
         return new LambdaInfo(
                 cv.methodNode.instructions,
                 serializedLambda.getImplClass(),
-                serializedLambda.getImplMethodSignature()
-        );
+                serializedLambda.getImplMethodSignature());
     }
 
     protected abstract Class<?>[] getTypes(String implClass, String implMethodSignature);
@@ -134,8 +130,7 @@ public abstract class AbstractWeakJoinLambdaFactory {
         private LambdaInfo(
                 InsnList instructions,
                 String implClass,
-                String implMethodSignature
-        ) {
+                String implMethodSignature) {
             this.instructions = instructions;
             this.implClass = implClass;
             this.implMethodSignature = implMethodSignature;

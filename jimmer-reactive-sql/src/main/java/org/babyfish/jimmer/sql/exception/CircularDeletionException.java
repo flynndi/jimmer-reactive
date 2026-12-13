@@ -17,8 +17,7 @@ public class CircularDeletionException extends RuntimeException {
                         id +
                         ")\" at the path \"" +
                         path +
-                        "\""
-        );
+                        "\"");
         this.path = path;
         this.id = id;
     }

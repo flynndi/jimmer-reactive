@@ -1,8 +1,5 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
-import org.jspecify.annotations.Nullable;
-
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.ResultSet;
@@ -15,6 +12,10 @@ import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Iterator;
+
+import org.jspecify.annotations.Nullable;
+
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 
 /** A cursor over already materialized rows for Jimmer's index-based readers. */
 final class MemoryResultSet extends AbstractResultSet {

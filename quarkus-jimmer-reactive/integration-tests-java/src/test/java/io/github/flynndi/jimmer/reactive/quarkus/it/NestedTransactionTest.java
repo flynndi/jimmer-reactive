@@ -1,31 +1,34 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
-import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.junit.TestProfile;
-import io.smallrye.mutiny.Uni;
-import io.vertx.core.Context;
-import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.enterprise.inject.Alternative;
-import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
-import org.babyfish.jimmer.sql.ast.Expression;
-import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.concurrent.ExecutionException;
-
 import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
 import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.onContext;
 import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.safeContext;
 import static jakarta.transaction.Transactional.TxType.REQUIRED;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Alternative;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
+
+import org.babyfish.jimmer.sql.ast.Expression;
+import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.TestProfile;
+import io.smallrye.mutiny.Uni;
+import io.vertx.core.Context;
+
 @QuarkusTest
 @TestProfile(TransactionRowsTestSupport.Strict.class)
 class NestedTransactionTest extends TransactionRowsTestSupport {
-    @Inject OuterWriter outer;
+    @Inject
+    OuterWriter outer;
 
     @Test
     void nestedRequiredCommitsBothRowsOnOnePostgresConnection() throws Exception {
@@ -61,8 +64,10 @@ class NestedTransactionTest extends TransactionRowsTestSupport {
     @Alternative
     @ApplicationScoped
     public static class OuterWriter {
-        @Inject MutinyJSqlClient sql;
-        @Inject InnerWriter inner;
+        @Inject
+        MutinyJSqlClient sql;
+        @Inject
+        InnerWriter inner;
 
         @Transactional(REQUIRED)
         public Uni<Void> writePair(long first, long second) {
@@ -85,7 +90,8 @@ class NestedTransactionTest extends TransactionRowsTestSupport {
     @Alternative
     @ApplicationScoped
     public static class InnerWriter {
-        @Inject MutinyJSqlClient sql;
+        @Inject
+        MutinyJSqlClient sql;
 
         @Transactional(REQUIRED)
         public Uni<Tuple2<Integer, String>> write(long outerId, long innerId) {
@@ -98,7 +104,6 @@ class NestedTransactionTest extends TransactionRowsTestSupport {
         var entry = TxEntryTable.$;
         return sql.createQuery(entry).where(entry.id().eq(id)).select(
                 Expression.numeric().sql(Integer.class, "pg_backend_pid()"),
-                Expression.string().sql("pg_current_xact_id()::text")
-        ).fetchOne();
+                Expression.string().sql("pg_current_xact_id()::text")).fetchOne();
     }
 }

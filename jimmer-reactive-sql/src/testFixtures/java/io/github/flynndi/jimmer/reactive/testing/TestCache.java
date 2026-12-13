@@ -1,11 +1,11 @@
 package io.github.flynndi.jimmer.reactive.testing;
 
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
+import static java.util.concurrent.CompletableFuture.completedFuture;
 
 import java.util.*;
 import java.util.concurrent.CompletionStage;
 
-import static java.util.concurrent.CompletableFuture.completedFuture;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
 
 public class TestCache implements ReactiveCache<Object, Object> {
 
@@ -31,8 +31,7 @@ public class TestCache implements ReactiveCache<Object, Object> {
 
     @Override
     public synchronized CompletionStage<Boolean> putAllIfUnchanged(
-            Scope scope, Map<Object, Object> values, Object expected
-    ) {
+            Scope scope, Map<Object, Object> values, Object expected) {
         if (!expected.equals(version)) {
             return completedFuture(false);
         }

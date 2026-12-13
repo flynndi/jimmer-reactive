@@ -26,25 +26,33 @@ internal class ReactorKQueryTest : PostgresKotlinTestSupport() {
     @BeforeEach
     fun seedBooks() {
         await(db.sql("insert into book_store(id) values (10), (20)").then())
-        await(db.sql("""
+        await(
+            db.sql(
+                    """
             insert into book(id, name, subtitle, store_id) values
                 (1, 'Jimmer', null, 10), (2, 'Kotlin', 'DSL', 20)
-        """).then())
+        """
+                )
+                .then()
+        )
     }
 
     @Test
     fun implicitSubQueryUsesTheTransactionOfEachSubscription() {
         var builds = 0
-        val stores: Mono<List<Long>> = sql.executeQuery(BookStore::class, limit = 1) {
-            builds++
-            where(table.books { name eq "Jimmer" })
-            select(table.id)
-        }
+        val stores: Mono<List<Long>> =
+            sql.executeQuery(BookStore::class, limit = 1) {
+                builds++
+                where(table.books { name eq "Jimmer" })
+                select(table.id)
+            }
         assertEquals(0, builds)
-        val changed = tx.execute { status ->
-            status.setRollbackOnly()
-            db.sql("update book set store_id = 20 where id = 1").then().then(stores)
-        }.single()
+        val changed =
+            tx.execute { status ->
+                    status.setRollbackOnly()
+                    db.sql("update book set store_id = 20 where id = 1").then().then(stores)
+                }
+                .single()
         assertEquals(listOf(20L), await(changed))
         assertEquals(listOf(10L), await(stores))
         assertEquals(2, builds)
@@ -54,56 +62,73 @@ internal class ReactorKQueryTest : PostgresKotlinTestSupport() {
     fun generatedSpecificationAndSubQueryLinkToTheReactiveStatement() {
         // Exercise the binary contract internally. A10 keeps applier.query out of the public DSL.
         val ids = javaClient.execute { client ->
-            (client as ReactiveJSqlClientImplementor).createQuery(ImmutableType.get(Book::class.java)) { statement, root ->
-                val args = KSpecificationArgs<Book>(PredicateApplier(statement))
-                BookSpecification(name = "Jimmer").applyTo(args)
-                args.where(exists(args.subQueries.forEntity(BookStore::class) {
-                    where(table.id eq parentTable.storeId)
-                    select(table.id)
-                }))
-                root.select(args.table.id)
-            }.execute()
+            (client as ReactiveJSqlClientImplementor)
+                .createQuery(ImmutableType.get(Book::class.java)) { statement, root ->
+                    val args = KSpecificationArgs<Book>(PredicateApplier(statement))
+                    BookSpecification(name = "Jimmer").applyTo(args)
+                    args.where(
+                        exists(
+                            args.subQueries.forEntity(BookStore::class) {
+                                where(table.id eq parentTable.storeId)
+                                select(table.id)
+                            }
+                        )
+                    )
+                    root.select(args.table.id)
+                }
+                .execute()
         }
         assertEquals(listOf(1L), await(ids))
     }
 
     @Test
     fun subQueryCorrelatesWithItsParentTable() {
-        val stores = sql.executeQuery(BookStore::class) {
-            where(exists(subQueries.forEntity(Book::class) {
-                where(table.storeId eq parentTable.id, table.name eq "Kotlin")
+        val stores =
+            sql.executeQuery(BookStore::class) {
+                where(
+                    exists(
+                        subQueries.forEntity(Book::class) {
+                            where(table.storeId eq parentTable.id, table.name eq "Kotlin")
+                            select(table.id)
+                        }
+                    )
+                )
                 select(table.id)
-            }))
-            select(table.id)
-        }
+            }
         assertEquals(listOf(20L), await(stores))
     }
 
     @Test
     fun generatedViewsAndTuplesPreserveNestedAndNullableValues() {
-        val tuple: Mono<Tuple2<Long, String?>> = sql.createQuery(Book::class) {
-            where(table.id eq 1L)
-            select(table.id, table.subtitle)
-        }.fetchOne()
+        val tuple: Mono<Tuple2<Long, String?>> =
+            sql.createQuery(Book::class) {
+                    where(table.id eq 1L)
+                    select(table.id, table.subtitle)
+                }
+                .fetchOne()
         assertEquals(Tuple2(1L, null), await(tuple))
-        val summary: Mono<BookSummary> = sql.createQuery(Book::class) {
-            where(table.id eq 1L)
-            select(table.fetch(BookSummary::class))
-        }.fetchOneOrNull()
+        val summary: Mono<BookSummary> =
+            sql.createQuery(Book::class) {
+                    where(table.id eq 1L)
+                    select(table.fetch(BookSummary::class))
+                }
+                .fetchOneOrNull()
         assertEquals(10L, await(summary).store?.id)
-        val subtitles: Mono<List<String?>> = sql.executeQuery(Book::class) {
-            byName(null)
-            select(table.subtitle)
-        }
+        val subtitles: Mono<List<String?>> =
+            sql.executeQuery(Book::class) {
+                byName(null)
+                select(table.subtitle)
+            }
         assertEquals(listOf(null, "DSL"), await(subtitles))
     }
 
     @Test
     fun singleResultsCheckRowCountBeforeConvertingNullToEmpty() {
-        val subtitles = sql.createQuery(Book::class) {
-            byName(null)
-            select(table.subtitle)
-        }
+        val subtitles =
+            sql.createQuery(Book::class) {
+                byName(null)
+                select(table.subtitle)
+            }
         val missing = subtitles.offset(2)
         assertNull(await(subtitles.limit(1).fetchOne()))
         assertNull(await(subtitles.fetchFirst()))
@@ -114,17 +139,22 @@ internal class ReactorKQueryTest : PostgresKotlinTestSupport() {
 
     @Test
     fun pagesSlicesAndSetOperationsPreserveProjectionTypes() {
-        val books = sql.createQuery(Book::class) {
-            byName(null)
-            select(table.fetchBy { name() })
-        }
+        val books =
+            sql.createQuery(Book::class) {
+                byName(null)
+                select(table.fetchBy { name() })
+            }
         val page: Page<Book> = await(books.fetchPage(1, 1))
         assertEquals(2L, page.totalRowCount)
         assertEquals("Kotlin", page.rows.single().name)
         val slice: Slice<Book> = await(books.fetchSlice(1, 0))
         assertEquals("Jimmer", slice.rows.single().name)
         assertFalse(slice.isTail)
-        fun name(id: Long) = sql.createQuery(Book::class) { where(table.id eq id); select(table.name) }
+        fun name(id: Long) =
+            sql.createQuery(Book::class) {
+                where(table.id eq id)
+                select(table.name)
+            }
         assertEquals(listOf("Jimmer"), await((name(1L) union name(1L)).execute()))
         assertEquals(listOf("Kotlin", "Kotlin"), await((name(2L) unionAll name(2L)).execute()))
     }

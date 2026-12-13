@@ -1,13 +1,13 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.value;
 
+import java.util.List;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 class TransientValueGetter extends AbstractValueGetter {
 
@@ -92,7 +92,6 @@ class TransientValueGetter extends AbstractValueGetter {
     @Override
     public void renderTo(AbstractSqlBuilder<?> builder) {
         throw new IllegalStateException(
-                "TransientValueGetter cannot be rendered"
-        );
+                "TransientValueGetter cannot be rendered");
     }
 }

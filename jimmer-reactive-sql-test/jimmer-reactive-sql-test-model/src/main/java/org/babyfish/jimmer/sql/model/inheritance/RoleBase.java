@@ -1,9 +1,9 @@
 // Jimmer Reactive: Use resolver metadata in the APT model fixture.
 package org.babyfish.jimmer.sql.model.inheritance;
 
-import org.babyfish.jimmer.sql.*;
-
 import java.util.List;
+
+import org.babyfish.jimmer.sql.*;
 
 @MappedSuperclass
 public interface RoleBase extends NamedEntity {

@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.fetcher.impl;
 
-import org.babyfish.jimmer.sql.fetcher.Fetcher;
-import org.babyfish.jimmer.sql.fetcher.Field;
-
 import java.util.Map;
 import java.util.Objects;
+
+import org.babyfish.jimmer.sql.fetcher.Fetcher;
+import org.babyfish.jimmer.sql.fetcher.Field;
 
 class FetcherMergeContext {
 
@@ -43,9 +43,9 @@ class FetcherMergeContext {
                     conflictCfgName = "limit";
                 } else if (field1.getOffset() != field2.getOffset()) {
                     conflictCfgName = "offset";
-                } else if (!Objects.equals(field1.getFilter(),field1.getFilter())) {
+                } else if (!Objects.equals(field1.getFilter(), field1.getFilter())) {
                     conflictCfgName = "batchSize";
-                } else if (!Objects.equals(field1.getRecursionStrategy(),field1.getRecursionStrategy())) {
+                } else if (!Objects.equals(field1.getRecursionStrategy(), field1.getRecursionStrategy())) {
                     conflictCfgName = "batchSize";
                 }
                 if (conflictCfgName != null) {
@@ -57,8 +57,7 @@ class FetcherMergeContext {
                                     field1.getProp() +
                                     "\" and \"" +
                                     field2.getProp() +
-                                    "\" are fetched, so the recursion strategy cannot be specified"
-                    );
+                                    "\" are fetched, so the recursion strategy cannot be specified");
                 }
             }
             fetcher2 = new FetcherImpl<>(
@@ -67,10 +66,8 @@ class FetcherMergeContext {
                     (FetcherImpl<?>) subContext(field1.getProp().getName()).merge(
                             field2 != null ? field2.getChildFetcher() : null,
                             field1.getChildFetcher(),
-                            implicit
-                    ),
-                    (implicit || field1.isImplicit()) && (field2 == null || field2.isImplicit())
-            );
+                            implicit),
+                    (implicit || field1.isImplicit()) && (field2 == null || field2.isImplicit()));
         }
         return fetcher2;
     }

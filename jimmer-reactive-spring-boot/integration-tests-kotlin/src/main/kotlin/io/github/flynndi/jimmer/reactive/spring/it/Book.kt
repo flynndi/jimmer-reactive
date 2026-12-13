@@ -5,7 +5,6 @@ import org.babyfish.jimmer.sql.Id
 
 @Entity
 interface Book {
-    @Id
-    val id: Long
+    @Id val id: Long
     val name: String
 }

@@ -1,15 +1,16 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.LikeMode;
 import org.babyfish.jimmer.sql.ast.NumericExpression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.StringExpression;
 import org.jetbrains.annotations.NotNull;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Objects;
-import java.util.stream.Collectors;
 
 public interface StringExpressionImplementor extends StringExpression, ComparableExpressionImplementor<String> {
 
@@ -24,8 +25,7 @@ public interface StringExpressionImplementor extends StringExpression, Comparabl
                 this,
                 ParameterUtils.validate("like", "pattern", pattern),
                 false,
-                Objects.requireNonNull(likeMode, "`likeMode` cannot be null")
-        );
+                Objects.requireNonNull(likeMode, "`likeMode` cannot be null"));
     }
 
     @Override
@@ -34,8 +34,7 @@ public interface StringExpressionImplementor extends StringExpression, Comparabl
                 this,
                 ParameterUtils.validate("ilike", "pattern", pattern),
                 true,
-                Objects.requireNonNull(likeMode, "`likeMode` cannot be null")
-        );
+                Objects.requireNonNull(likeMode, "`likeMode` cannot be null"));
     }
 
     @Override
@@ -74,16 +73,14 @@ public interface StringExpressionImplementor extends StringExpression, Comparabl
                 Arrays.stream(others)
                         .filter(it -> it != null && !it.isEmpty())
                         .map(Literals::string)
-                        .toArray(StringExpression[]::new)
-        );
+                        .toArray(StringExpression[]::new));
     }
 
     @Override
     default @NotNull StringExpression concat(Expression<String>... others) {
-        List<Expression<String>> exprs =
-                Arrays.stream(others)
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toList());
+        List<Expression<String>> exprs = Arrays.stream(others)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
         if (exprs.isEmpty()) {
             return this;
         }
@@ -113,10 +110,9 @@ public interface StringExpressionImplementor extends StringExpression, Comparabl
     @Override
     default StringExpression replace(String target, String replacement) {
         return new ReplaceExpression(
-            this, 
-            Objects.requireNonNull(target, "target cannot be null"),
-            Objects.requireNonNull(replacement, "replacement cannot be null")
-        );
+                this,
+                Objects.requireNonNull(target, "target cannot be null"),
+                Objects.requireNonNull(replacement, "replacement cannot be null"));
     }
 
     @Override
@@ -128,52 +124,47 @@ public interface StringExpressionImplementor extends StringExpression, Comparabl
     default StringExpression lpad(int length, String padString) {
         return lpad(Literals.number(length), padString);
     }
-    
+
     @Override
     default StringExpression lpad(Expression<Integer> length, String padString) {
         return new LPadExpression(
-            this,
-            Objects.requireNonNull(length, "length cannot be null"),
-            Literals.string(Objects.requireNonNull(padString, "padString cannot be null"))
-        );
+                this,
+                Objects.requireNonNull(length, "length cannot be null"),
+                Literals.string(Objects.requireNonNull(padString, "padString cannot be null")));
     }
-    
+
     @Override
     default StringExpression rpad(int length, String padString) {
         return rpad(Literals.number(length), padString);
     }
-    
+
     @Override
     default StringExpression rpad(Expression<Integer> length, String padString) {
         return new RPadExpression(
-            this,
-            Objects.requireNonNull(length, "length cannot be null"),
-            Literals.string(Objects.requireNonNull(padString, "padString cannot be null"))
-        );
+                this,
+                Objects.requireNonNull(length, "length cannot be null"),
+                Literals.string(Objects.requireNonNull(padString, "padString cannot be null")));
     }
 
     @Override
     default NumericExpression<Integer> position(String substring, Expression<Integer> start) {
         return new PositionExpression(
-            Literals.string(Objects.requireNonNull(substring, "substring cannot be null")),
-            this,
-            start
-        );
+                Literals.string(Objects.requireNonNull(substring, "substring cannot be null")),
+                this,
+                start);
     }
 
     @Override
     default StringExpression left(Expression<Integer> length) {
         return new LeftExpression(
-            this,
-            Objects.requireNonNull(length, "length cannot be null")
-        );
+                this,
+                Objects.requireNonNull(length, "length cannot be null"));
     }
 
     @Override
     default StringExpression right(Expression<Integer> length) {
         return new RightExpression(
-            this,
-            Objects.requireNonNull(length, "length cannot be null")
-        );
+                this,
+                Objects.requireNonNull(length, "length cannot be null"));
     }
 }

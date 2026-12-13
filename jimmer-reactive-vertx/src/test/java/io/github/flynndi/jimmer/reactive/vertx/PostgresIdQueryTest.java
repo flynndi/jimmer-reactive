@@ -1,10 +1,13 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
-import io.github.flynndi.jimmer.reactive.testing.TestCache;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ExecutionException;
+
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
@@ -16,13 +19,11 @@ import org.babyfish.jimmer.sql.model.hr.dto.DepartmentCompositeView;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ExecutionException;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
+import io.github.flynndi.jimmer.reactive.testing.TestCache;
 
 class PostgresIdQueryTest extends PostgresTestSupport {
 
@@ -30,8 +31,7 @@ class PostgresIdQueryTest extends PostgresTestSupport {
             "create temporary table department(id bigint primary key, name text, deleted_millis bigint)",
             "create temporary table employee(id bigint primary key, name text, deleted_millis bigint, department_id bigint)",
             "insert into pg_temp.department values (1, 'sales', 0), (2, 'hidden', 0), (3, 'old', 1), (4, 'ops', 0)",
-            "insert into pg_temp.employee values (10, 'Amy', 0, 1), (11, 'hidden', 0, 1), (12, 'old', 1, 1)"
-    );
+            "insert into pg_temp.employee values (10, 'Amy', 0, 1), (11, 'hidden', 0, 1), (12, 'old', 1, 1)");
     private static final List<Long> IDS = Arrays.asList(1L, null, 2L, 1L, 3L, 4L, 99L);
     private static final DepartmentFetcher FETCH = DepartmentFetcher.$.name().employees(EmployeeFetcher.$.name());
     private static final Filter<DepartmentProps> DEPARTMENTS = new Filter<>() {
@@ -67,13 +67,15 @@ class PostgresIdQueryTest extends PostgresTestSupport {
 
     @Test
     void cachedRowsRespectImplicitCollectionVisibilityAndBypassCrossTableSqlFormulas() throws Exception {
-        for (String sql : SETUP) await(pool.query(sql).execute());
+        for (String sql : SETUP)
+            await(pool.query(sql).execute());
         var cache = new TestCache();
         var client = ReactiveJSqlClient.newBuilder().setDialect(new PostgresDialect())
                 .setEntityManager(new EntityManager(Department.class, Employee.class))
                 .setConnectionManager(VertxReactiveConnection.manager(pool))
                 .setCacheFactory(new ReactiveCacheFactory() {
-                    @Override public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
+                    @Override
+                    public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
                         return type.getJavaClass() == Department.class ? cache : null;
                     }
                 }).build();

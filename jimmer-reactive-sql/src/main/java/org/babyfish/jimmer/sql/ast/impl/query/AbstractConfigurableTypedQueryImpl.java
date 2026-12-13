@@ -1,6 +1,11 @@
 // Jimmer Reactive: Ignore root ordering consistently during join analysis and rendering.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
@@ -23,11 +28,6 @@ import org.babyfish.jimmer.sql.runtime.TupleCreator;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-
 abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplementor {
 
     private TypedQueryData data;
@@ -36,8 +36,7 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
 
     public AbstractConfigurableTypedQueryImpl(
             TypedQueryData data,
-            AbstractMutableQueryImpl mutableQuery
-    ) {
+            AbstractMutableQueryImpl mutableQuery) {
         this.data = data;
         this.mutableQuery = mutableQuery;
     }
@@ -144,8 +143,7 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
         } else {
             TableImplementor<?> tableImplementor = (TableImplementor<?>) tableLikeImplementor;
             if (tableImplementor.hasBaseTable()) {
-                Iterable<TableLikeImplementor<?>> children =
-                        (Iterable<TableLikeImplementor<?>>) tableImplementor;
+                Iterable<TableLikeImplementor<?>> children = (Iterable<TableLikeImplementor<?>>) tableImplementor;
                 for (TableLikeImplementor<?> child : children) {
                     visitBaseTable(child, visitor);
                 }
@@ -174,8 +172,7 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
 
     protected final void renderTo(
             @NotNull AbstractSqlBuilder<?> abstractBuilder,
-            @Nullable BaseSelectionAliasRender render
-    ) {
+            @Nullable BaseSelectionAliasRender render) {
         renderTo(abstractBuilder, render, true);
     }
 
@@ -224,8 +221,7 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
     private void renderTo(
             @NotNull AbstractSqlBuilder<?> abstractBuilder,
             @Nullable BaseSelectionAliasRender render,
-            boolean renderCte
-    ) {
+            boolean renderCte) {
         SqlBuilder builder = abstractBuilder.assertSimple();
         AstContext astContext = builder.getAstContext();
         astContext.pushStatement(getMutableQuery());
@@ -248,8 +244,7 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
                                 result.get_1(),
                                 result.get_2(),
                                 result.get_3(),
-                                false
-                        );
+                                false);
                         mutableQuery.getSqlClient().getDialect().paginate(ctx);
                         return ctx.build();
                     });
@@ -292,8 +287,7 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
             SqlBuilder builder,
             PropExpressionImplementor<?> idPropExpr,
             BaseSelectionAliasRender render,
-            boolean renderCte
-    ) {
+            boolean renderCte) {
         List<CteTableDeclaration> cteDeclarations = getCteTableDeclarations(builder.getQueryRenderContext());
         if (!renderCte || cteDeclarations.isEmpty()) {
             renderWithoutPagingImpl(builder, idPropExpr, render);
@@ -316,14 +310,12 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
         builder.enter(AbstractSqlBuilder.ScopeType.COMMA);
         QueryRenderContext renderContext = Objects.requireNonNull(
                 builder.getQueryRenderContext(),
-                "Query render context is required to render CTE declarations"
-        );
+                "Query render context is required to render CTE declarations");
         for (CteTableDeclaration declaration : cteDeclarations) {
             builder.separator();
             BaseSelectionAliasRender cteRender = Objects.requireNonNull(
                     renderContext.getBaseSelectionRender(declaration.getSymbol().getQuery()),
-                    "No base-selection render is available for CTE " + declaration.getSymbol()
-            );
+                    "No base-selection render is available for CTE " + declaration.getSymbol());
             RealTable cteTable = declaration.getTable();
             builder.sql(builder.alias(cteTable));
             cteRender.renderCteColumns(cteTable, builder);
@@ -337,9 +329,7 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
         if (!rendersCteDeclarations()) {
             return Collections.emptyList();
         }
-        return renderContext != null ?
-                renderContext.getCteTableDeclarations(getMutableQuery()) :
-                Collections.emptyList();
+        return renderContext != null ? renderContext.getCteTableDeclarations(getMutableQuery()) : Collections.emptyList();
     }
 
     protected boolean rendersCteDeclarations() {
@@ -360,8 +350,7 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
     private void renderWithoutPagingImpl(
             SqlBuilder builder,
             PropExpressionImplementor<?> idPropExpr,
-            BaseSelectionAliasRender render
-    ) {
+            BaseSelectionAliasRender render) {
         builder.enter(data.distinct ? SqlBuilder.ScopeType.SELECT_DISTINCT : SqlBuilder.ScopeType.SELECT);
         if (data.hint != null) {
             builder.sql(data.hint).sql(" ").resetScope();
@@ -376,16 +365,14 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
         } else if (idPropExpr != null) {
             TableImplementor<?> tableImplementor = TableProxies.resolve(
                     idPropExpr.getTable(),
-                    builder.getAstContext()
-            );
+                    builder.getAstContext());
             tableImplementor.renderSelection(
                     tableImplementor.getImmutableType().getIdProp(),
                     idPropExpr.isRawId(),
                     builder,
                     null,
                     true,
-                    OffsetOptimizationWriter::idAlias
-            );
+                    OffsetOptimizationWriter::idAlias);
         } else {
             renderSelections(builder);
         }
@@ -394,8 +381,7 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
                 builder,
                 data.withoutSortingAndPaging || builder.getAstContext().isQueryWithoutSortingAndPaging() ||
                         builder.getAstContext().isRootSortingIgnored(),
-                data.reverseSorting
-        );
+                data.reverseSorting);
     }
 
     private void renderSelections(SqlBuilder builder) {
@@ -407,8 +393,7 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
             } else if (selection instanceof Table<?>) {
                 TableSelection tableSelection = TableProxies.resolve(
                         (Table<?>) selection,
-                        builder.getAstContext()
-                );
+                        builder.getAstContext());
                 renderAllProps(tableSelection, builder);
             } else {
                 Ast ast = Ast.from(selection, builder.getAstContext());
@@ -453,24 +438,20 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
                         .renderColumn(
                                 builder,
                                 ((org.babyfish.jimmer.sql.meta.SingleColumn) discriminatorProp.getStorage(
-                                        builder.getAstContext().getSqlClient().getMetadataStrategy()
-                                )).getName(),
+                                        builder.getAstContext().getSqlClient().getMetadataStrategy())).getName(),
                                 false,
                                 null,
-                                null
-                        );
+                                null);
             }
         }
     }
 
     private void renderIdOnlyQuery(PropExpressionImplementor<?> idPropExpr, SqlBuilder builder) {
         MetadataStrategy strategy = builder.getAstContext().getSqlClient().getMetadataStrategy();
-        OffsetOptimizationWriter writer =
-                new OffsetOptimizationWriter(builder, strategy);
+        OffsetOptimizationWriter writer = new OffsetOptimizationWriter(builder, strategy);
         TableImplementor<?> tableImplementor = TableProxies.resolve(
                 idPropExpr.getTable(),
-                builder.getAstContext()
-        );
+                builder.getAstContext());
         builder.enter(SqlBuilder.ScopeType.SELECT);
         if (data.selections.get(0) instanceof FetcherSelection<?>) {
             for (Field field : ((FetcherSelection<?>) data.selections.get(0)).getFetcher().getFieldMap().values()) {
@@ -493,8 +474,7 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
                     result.get_1(),
                     result.get_2(),
                     result.get_3(),
-                    true
-            );
+                    true);
             mutableQuery.getSqlClient().getDialect().paginate(ctx);
             return ctx.build();
         });
@@ -510,10 +490,9 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
         writer.prop(
                 tableImplementor.getImmutableType().getIdProp(),
                 OffsetOptimizationWriter.ALIAS,
-                true
-        );
+                true);
         builder.sql(" = ");
-        int size = tableImplementor.getImmutableType().getIdProp().<ColumnDefinition>getStorage(strategy).size();
+        int size = tableImplementor.getImmutableType().getIdProp().<ColumnDefinition> getStorage(strategy).size();
         if (size == 1) {
             builder.sql(OffsetOptimizationWriter.CORE_ALIAS).sql(".");
             builder.sql(OffsetOptimizationWriter.idAlias(0));

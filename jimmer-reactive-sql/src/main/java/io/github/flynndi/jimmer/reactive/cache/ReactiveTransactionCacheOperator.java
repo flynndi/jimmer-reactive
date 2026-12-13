@@ -1,14 +1,5 @@
 package io.github.flynndi.jimmer.reactive.cache;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
-import io.github.flynndi.jimmer.reactive.impl.DeferredJsonCodec;
-import org.babyfish.jimmer.impl.util.Classes;
-import org.babyfish.jimmer.jackson.codec.JsonCodec;
-import org.babyfish.jimmer.meta.ImmutableProp;
-import org.babyfish.jimmer.meta.ImmutableType;
-import org.jspecify.annotations.Nullable;
-
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -16,6 +7,16 @@ import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+
+import org.babyfish.jimmer.impl.util.Classes;
+import org.babyfish.jimmer.jackson.codec.JsonCodec;
+import org.babyfish.jimmer.meta.ImmutableProp;
+import org.babyfish.jimmer.meta.ImmutableType;
+import org.jspecify.annotations.Nullable;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.impl.DeferredJsonCodec;
 
 /** PostgreSQL transaction log for asynchronous cache invalidation. Each connection and transaction belongs to the caller. */
 public final class ReactiveTransactionCacheOperator {
@@ -37,17 +38,17 @@ public final class ReactiveTransactionCacheOperator {
     }
 
     public ReactiveTransactionCacheOperator(@Nullable String schema, int batchSize, ReactiveCacheInvalidator invalidator,
-                                           @Nullable JsonCodec<?> jsonCodec) {
+            @Nullable JsonCodec<?> jsonCodec) {
         this(DEFAULT_DATA_SOURCE, schema, batchSize, invalidator, jsonCodec);
     }
 
     public ReactiveTransactionCacheOperator(String dataSource, @Nullable String schema, int batchSize,
-                                            ReactiveCacheInvalidator invalidator) {
+            ReactiveCacheInvalidator invalidator) {
         this(dataSource, schema, batchSize, invalidator, null);
     }
 
     public ReactiveTransactionCacheOperator(String dataSource, @Nullable String schema, int batchSize,
-                                            ReactiveCacheInvalidator invalidator, @Nullable JsonCodec<?> jsonCodec) {
+            ReactiveCacheInvalidator invalidator, @Nullable JsonCodec<?> jsonCodec) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
         if (batchSize < 1) {
             throw new IllegalArgumentException("batchSize must be positive");
@@ -67,20 +68,25 @@ public final class ReactiveTransactionCacheOperator {
 
     /** Run in a dedicated transaction at startup, then commit before the first writer or consumer. */
     public CompletionStage<Void> initialize(ReactiveConnection connection) {
-        if (!connection.isTransactionActive()) return noTransaction();
+        if (!connection.isTransactionActive())
+            return noTransaction();
         // Concurrent CREATE TABLE IF NOT EXISTS alone can race on PostgreSQL's catalog unique constraints.
-        return connection.select("select pg_advisory_xact_lock(hashtextextended('jimmer-reactive-cache-invalidation-ddl', 0))", List.of())
+        return connection
+                .select("select pg_advisory_xact_lock(hashtextextended('jimmer-reactive-cache-invalidation-ddl', 0))",
+                        List.of())
                 .thenCompose(ignored -> connection.update("create table if not exists " + table + " (" +
                         "data_source text not null, id bigint generated always as identity, primary key (data_source, id), " +
                         "entity_type text, property_name text, " +
                         "keys_json text, reason text, check ((entity_type is null and property_name is null and " +
-                        "keys_json is null and reason is null) or (entity_type is not null and keys_json is not null)))", List.of()))
+                        "keys_json is null and reason is null) or (entity_type is not null and keys_json is not null)))",
+                        List.of()))
                 .thenApply(ignored -> null);
     }
 
     /** Queue a conservative invalidation for a command that can affect objects and associations. */
     public CompletionStage<Void> recordAll(ReactiveConnection connection) {
-        if (!connection.isTransactionActive()) return noTransaction();
+        if (!connection.isTransactionActive())
+            return noTransaction();
         var sql = marked(connection, "insert into " + table, " (data_source) values (?)");
         return connection.update(sql, List.of(dataSource)).thenApply(ignored -> null);
     }
@@ -91,9 +97,9 @@ public final class ReactiveTransactionCacheOperator {
      */
     public CompletionStage<Integer> recordChanges(
             ReactiveConnection connection, BooleanSupplier cancelled,
-            Function<BiConsumer<ImmutableProp, Object>, CompletionStage<Integer>> work
-    ) {
-        if (!connection.isTransactionActive()) return noTransaction();
+            Function<BiConsumer<ImmutableProp, Object>, CompletionStage<Integer>> work) {
+        if (!connection.isTransactionActive())
+            return noTransaction();
         var sql = marked(connection, "insert into " + table,
                 " (data_source) values (?) returning id, pg_current_xact_id()::text");
         return connection.select(sql, List.of(dataSource)).thenCompose(result -> {
@@ -106,8 +112,8 @@ public final class ReactiveTransactionCacheOperator {
                         }
                         if (changes.isEmpty()) {
                             // An observed no-op, e.g. ON CONFLICT DO NOTHING, has no keys to invalidate.
-                            return count == 0 ? removeMarker(connection, marker).thenApply(ignored -> count) :
-                                    CompletableFuture.completedFuture(count);
+                            return count == 0 ? removeMarker(connection, marker).thenApply(ignored -> count)
+                                    : CompletableFuture.completedFuture(count);
                         }
                         return replaceMarker(connection, marker, changes, cancelled).thenApply(ignored -> count);
                     });
@@ -116,8 +122,7 @@ public final class ReactiveTransactionCacheOperator {
 
     private CompletionStage<Void> replaceMarker(
             ReactiveConnection connection, ReactiveResultSet.Row marker,
-            Map<ImmutableProp, Set<Object>> changes, BooleanSupplier cancelled
-    ) {
+            Map<ImmutableProp, Set<Object>> changes, BooleanSupplier cancelled) {
         var args = new ArrayList<Object>();
         try {
             for (var entry : changes.entrySet()) {
@@ -132,7 +137,8 @@ public final class ReactiveTransactionCacheOperator {
             // Optional JSON support or a custom ID codec may be absent. Keep the original marker.
             return CompletableFuture.completedFuture(null);
         }
-        if (cancelled.getAsBoolean() || !connection.isTransactionActive()) return CompletableFuture.completedFuture(null);
+        if (cancelled.getAsBoolean() || !connection.isTransactionActive())
+            return CompletableFuture.completedFuture(null);
         String insert = marked(connection, "insert into " + table,
                 " (data_source, entity_type, property_name, keys_json) values " +
                         String.join(", ", Collections.nCopies(changes.size(), "(?, ?, ?, ?)")));
@@ -147,24 +153,26 @@ public final class ReactiveTransactionCacheOperator {
     private CompletionStage<Void> removeMarker(ReactiveConnection connection, ReactiveResultSet.Row marker) {
         // Only this command owns the marker. A cancelled caller could already have ended the transaction.
         return connection.update(marked(connection, "delete from " + table,
-                        " where data_source = ? and id = ? and pg_current_xact_id()::text = ?"),
+                " where data_source = ? and id = ? and pg_current_xact_id()::text = ?"),
                 List.of(dataSource, marker.get(0), marker.get(1))).thenApply(count -> null);
     }
 
     public CompletionStage<Void> deleteAll(ReactiveConnection connection, ImmutableType type,
-                                           Collection<?> ids, @Nullable String reason) {
+            Collection<?> ids, @Nullable String reason) {
         return recordKeys(connection, type, null, ids, reason);
     }
 
     public CompletionStage<Void> deleteAll(ReactiveConnection connection, ImmutableProp prop,
-                                           Collection<?> ownerIds, @Nullable String reason) {
+            Collection<?> ownerIds, @Nullable String reason) {
         return recordKeys(connection, prop.getDeclaringType(), prop, ownerIds, reason);
     }
 
     private CompletionStage<Void> recordKeys(ReactiveConnection connection, ImmutableType type,
-                                             @Nullable ImmutableProp prop, Collection<?> ids, @Nullable String reason) {
-        if (ids.isEmpty()) return CompletableFuture.completedFuture(null);
-        if (!connection.isTransactionActive()) return noTransaction();
+            @Nullable ImmutableProp prop, Collection<?> ids, @Nullable String reason) {
+        if (ids.isEmpty())
+            return CompletableFuture.completedFuture(null);
+        if (!connection.isTransactionActive())
+            return noTransaction();
         try {
             String json = encodeKeys(type, new LinkedHashSet<>(ids));
             var sql = marked(connection, "insert into " + table,
@@ -181,13 +189,15 @@ public final class ReactiveTransactionCacheOperator {
      * on failure. If delivery succeeds but commit fails, the next worker repeats the same invalidation.
      */
     public CompletionStage<Integer> flush(ReactiveConnection connection) {
-        if (!connection.isTransactionActive()) return noTransaction();
+        if (!connection.isTransactionActive())
+            return noTransaction();
         String sql = marked(connection,
                 "select id, entity_type, property_name, keys_json, reason, pg_current_xact_id()::text from " + table,
                 " where data_source = ? order by id limit " + batchSize + " for update skip locked");
         return connection.select(sql, List.of(dataSource)).thenCompose(batch -> {
             var rows = batch.rows();
-            if (rows.isEmpty()) return CompletableFuture.completedFuture(0);
+            if (rows.isEmpty())
+                return CompletableFuture.completedFuture(0);
             Long[] ids = rows.stream().map(row -> (Long) row.get(0)).toArray(Long[]::new);
             String transaction = (String) rows.getFirst().get(5);
             // An external owner can cancel while the sink is in flight. Never acknowledge in a later transaction.
@@ -195,11 +205,11 @@ public final class ReactiveTransactionCacheOperator {
                     marked(connection, "delete from " + table,
                             " where data_source = ? and id = any(?::bigint[]) and pg_current_xact_id()::text = ?"),
                     List.of(dataSource, ids, transaction))).thenApply(count -> {
-                if (count != ids.length) {
-                    throw new IllegalStateException("The transaction locking this cache invalidation batch has ended");
-                }
-                return count;
-            });
+                        if (count != ids.length) {
+                            throw new IllegalStateException("The transaction locking this cache invalidation batch has ended");
+                        }
+                        return count;
+                    });
         });
     }
 
@@ -229,7 +239,8 @@ public final class ReactiveTransactionCacheOperator {
         return stage;
     }
 
-    private record Target(ImmutableType type, @Nullable ImmutableProp prop, @Nullable String reason) {}
+    private record Target(ImmutableType type, @Nullable ImmutableProp prop, @Nullable String reason) {
+    }
 
     private String encodeKeys(ImmutableType type, Set<?> keys) throws Exception {
         var keyType = Classes.boxTypeOf(type.getIdProp().getElementClass());
@@ -242,7 +253,8 @@ public final class ReactiveTransactionCacheOperator {
     private static String marked(ReactiveConnection connection, String prefix, String suffix) {
         var positions = new ArrayList<Integer>();
         for (int i = 0; i < suffix.length(); i++) {
-            if (suffix.charAt(i) == '?') positions.add(prefix.length() + i + 1);
+            if (suffix.charAt(i) == '?')
+                positions.add(prefix.length() + i + 1);
         }
         return connection.renderSql(prefix + suffix, positions, positions.size());
     }

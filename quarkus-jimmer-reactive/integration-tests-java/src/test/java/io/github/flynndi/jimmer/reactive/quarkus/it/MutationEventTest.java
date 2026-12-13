@@ -1,5 +1,26 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.onContext;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.safeContext;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+
+import jakarta.enterprise.event.Observes;
+import jakarta.enterprise.inject.Default;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+
+import org.babyfish.jimmer.jackson.codec.JsonCodec;
+import org.babyfish.jimmer.sql.event.AssociationEvent;
+import org.babyfish.jimmer.sql.event.EntityEvent;
+import org.babyfish.jimmer.sql.event.TriggerType;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.quarkus.arc.properties.IfBuildProperty;
@@ -9,25 +30,6 @@ import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.vertx.core.Vertx;
 import io.vertx.sqlclient.Pool;
-import jakarta.enterprise.event.Observes;
-import jakarta.enterprise.inject.Default;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import org.babyfish.jimmer.jackson.codec.JsonCodec;
-import org.babyfish.jimmer.sql.event.AssociationEvent;
-import org.babyfish.jimmer.sql.event.EntityEvent;
-import org.babyfish.jimmer.sql.event.TriggerType;
-import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ExecutionException;
-
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.onContext;
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.safeContext;
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 @TestProfile(MutationEventTest.Sources.class)
@@ -43,8 +45,7 @@ class MutationEventTest extends BookTestSupport {
                     "quarkus.datasource.\"audit\".reactive.url", "${quarkus.datasource.reactive.url}",
                     "quarkus.jimmer-reactive.\"audit\".trigger-type", "both",
                     "quarkus.jimmer-reactive.trigger-type", "binlog-only",
-                    "quarkus.jimmer-reactive.\"inventory\".trigger-type", "transaction-only"
-            );
+                    "quarkus.jimmer-reactive.\"inventory\".trigger-type", "transaction-only");
         }
     }
 
@@ -74,13 +75,24 @@ class MutationEventTest extends BookTestSupport {
         }
     }
 
-    @Inject Recorder events;
-    @Inject Vertx vertx;
-    @Inject TransactionTestSupport.Boundary boundary;
-    @Inject @ReactiveDataSource("audit") ReactiveJSqlClient audit;
-    @Inject @ReactiveDataSource("inventory") ReactiveJSqlClient inventory;
-    @Inject @ReactiveDataSource("inventory") MutinyJSqlClient mutiny;
-    @Inject @ReactiveDataSource("inventory") Pool stock;
+    @Inject
+    Recorder events;
+    @Inject
+    Vertx vertx;
+    @Inject
+    TransactionTestSupport.Boundary boundary;
+    @Inject
+    @ReactiveDataSource("audit")
+    ReactiveJSqlClient audit;
+    @Inject
+    @ReactiveDataSource("inventory")
+    ReactiveJSqlClient inventory;
+    @Inject
+    @ReactiveDataSource("inventory")
+    MutinyJSqlClient mutiny;
+    @Inject
+    @ReactiveDataSource("inventory")
+    Pool stock;
 
     @Test
     @SuppressWarnings("deprecation")
@@ -115,14 +127,16 @@ class MutationEventTest extends BookTestSupport {
         assertEquals(List.of("catalog"), events.catalog);
         assertTrue(events.inventory.isEmpty());
 
-        await(stock.query("""
-                create temporary table jimmer_book as select 1::bigint id, 'stock'::text name;
-                create temporary table jr_member_follow(member_id bigint, followed_id bigint, primary key(member_id, followed_id))
-                """).execute().toCompletionStage());
+        await(stock
+                .query("""
+                        create temporary table jimmer_book as select 1::bigint id, 'stock'::text name;
+                        create temporary table jr_member_follow(member_id bigint, followed_id bigint, primary key(member_id, followed_id))
+                        """)
+                .execute().toCompletionStage());
         try {
             var rollback = new IllegalStateException("after delivery");
-            var result = onContext(safeContext(vertx), () -> boundary.run(() ->
-                    mutiny.createUpdate(book).set(book.name(), "changed").execute()
+            var result = onContext(safeContext(vertx),
+                    () -> boundary.run(() -> mutiny.createUpdate(book).set(book.name(), "changed").execute()
                             .chain(count -> mutiny.getAssociations(ReadingMemberProps.FOLLOWING).insert(1L, 7L))
                             .invoke(count -> {
                                 assertEquals(List.of("changed"), events.inventory);

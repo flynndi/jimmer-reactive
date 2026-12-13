@@ -1,14 +1,15 @@
 package io.github.flynndi.jimmer.reactive.quarkus;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConfigurableRootQuery;
-import io.github.flynndi.jimmer.reactive.ReactivePageFactory;
-import io.smallrye.mutiny.Uni;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.Page;
 import org.babyfish.jimmer.Slice;
 import org.babyfish.jimmer.sql.ast.query.LockMode;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
 
-import java.util.function.Function;
+import io.github.flynndi.jimmer.reactive.ReactiveConfigurableRootQuery;
+import io.github.flynndi.jimmer.reactive.ReactivePageFactory;
+import io.smallrye.mutiny.Uni;
 
 public final class MutinyConfigurableRootQuery<R> extends MutinyTypedRootQuery<R> {
 
@@ -72,8 +73,7 @@ public final class MutinyConfigurableRootQuery<R> extends MutinyTypedRootQuery<R
     }
 
     public <X> MutinyConfigurableRootQuery<X> reselect(
-            Function<MutinyRootSelectable, MutinyConfigurableRootQuery<X>> block
-    ) {
+            Function<MutinyRootSelectable, MutinyConfigurableRootQuery<X>> block) {
         return new MutinyConfigurableRootQuery<>(query.reselect(view -> {
             var selected = block.apply(new MutinyRootSelectable(view));
             return selected == null ? null : selected.query;

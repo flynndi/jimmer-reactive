@@ -4,16 +4,16 @@ public enum LockMode {
 
     /**
      * <ul>
-     *     <li>SQLServer: WITH (UPDLOCK)</li>
-     *     <li>Other database: FOR UPDATE</li>
+     * <li>SQLServer: WITH (UPDLOCK)</li>
+     * <li>Other database: FOR UPDATE</li>
      * </ul>
      */
     UPDATE(false, false),
 
     /**
      * <ul>
-     *     <li>Postgres: FOR SHARE</li>
-     *     <li>MySQL: LOCK IN SHARE MODE</li>
+     * <li>Postgres: FOR SHARE</li>
+     * <li>MySQL: LOCK IN SHARE MODE</li>
      * </ul>
      */
     SHARE(true, false),

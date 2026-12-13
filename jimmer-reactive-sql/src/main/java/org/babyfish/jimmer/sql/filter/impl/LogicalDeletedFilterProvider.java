@@ -1,6 +1,11 @@
 // Jimmer Reactive: Share the logical deletion predicate between query filters and mutation guards.
 package org.babyfish.jimmer.sql.filter.impl;
 
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.SortedMap;
+
 import org.babyfish.jimmer.impl.util.PropCache;
 import org.babyfish.jimmer.impl.util.TypeCache;
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -16,18 +21,11 @@ import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.FilterArgs;
 import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
 
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.SortedMap;
-
 public class LogicalDeletedFilterProvider {
 
-    private final TypeCache<Filter<Props>> typeCache =
-            new TypeCache<>(this::createTypeProvider, true);
+    private final TypeCache<Filter<Props>> typeCache = new TypeCache<>(this::createTypeProvider, true);
 
-    private final PropCache<Filter<Props>> propCache =
-            new PropCache<>(this::createPropProvider, true);
+    private final PropCache<Filter<Props>> propCache = new PropCache<>(this::createPropProvider, true);
 
     private final LogicalDeletedBehavior defaultBehavior;
 
@@ -41,8 +39,7 @@ public class LogicalDeletedFilterProvider {
             LogicalDeletedBehavior behavior,
             Map<ImmutableType, LogicalDeletedBehavior> typeBehaviorMap,
             Map<ImmutableProp, LogicalDeletedBehavior> propBehaviorMap,
-            String microServiceName
-    ) {
+            String microServiceName) {
         this.defaultBehavior = behavior;
         this.typeBehaviorMap = typeBehaviorMap;
         this.propBehaviorMap = propBehaviorMap;
@@ -58,8 +55,7 @@ public class LogicalDeletedFilterProvider {
     }
 
     public LogicalDeletedFilterProvider toBehavior(
-            LogicalDeletedBehavior behavior
-    ) {
+            LogicalDeletedBehavior behavior) {
         if (defaultBehavior == behavior) {
             return this;
         }
@@ -67,16 +63,14 @@ public class LogicalDeletedFilterProvider {
                 behavior,
                 typeBehaviorMap,
                 propBehaviorMap,
-                microServiceName
-        );
+                microServiceName);
     }
 
     public LogicalDeletedFilterProvider toBehavior(
             ImmutableType type,
-            LogicalDeletedBehavior behavior
-    ) {
+            LogicalDeletedBehavior behavior) {
         if (type instanceof AssociationType) {
-            return toBehavior(((AssociationType)type).getBaseProp(), behavior);
+            return toBehavior(((AssociationType) type).getBaseProp(), behavior);
         }
         if (typeBehaviorMap.get(type) == behavior) {
             return this;
@@ -86,24 +80,20 @@ public class LogicalDeletedFilterProvider {
             throw new IllegalArgumentException(
                     "Cannot set the logical deleted behavior of \"" +
                             type +
-                            "\" it does not support logical deletion"
-            );
+                            "\" it does not support logical deletion");
         }
-        Map<ImmutableType, LogicalDeletedBehavior> map =
-                new HashMap<>(this.typeBehaviorMap);
+        Map<ImmutableType, LogicalDeletedBehavior> map = new HashMap<>(this.typeBehaviorMap);
         map.put(type, behavior);
         return new LogicalDeletedFilterProvider(
                 defaultBehavior,
                 map,
                 propBehaviorMap,
-                microServiceName
-        );
+                microServiceName);
     }
 
     public LogicalDeletedFilterProvider toBehavior(
             ImmutableProp prop,
-            LogicalDeletedBehavior behavior
-    ) {
+            LogicalDeletedBehavior behavior) {
         if (propBehaviorMap.get(prop) == behavior) {
             return this;
         }
@@ -117,11 +107,9 @@ public class LogicalDeletedFilterProvider {
             throw new IllegalArgumentException(
                     "Cannot set the logical deleted behavior of \"" +
                             prop +
-                            "\" it is based on middle table with logical deletion"
-            );
+                            "\" it is based on middle table with logical deletion");
         }
-        Map<ImmutableProp, LogicalDeletedBehavior> map =
-                new HashMap<>(this.propBehaviorMap);
+        Map<ImmutableProp, LogicalDeletedBehavior> map = new HashMap<>(this.propBehaviorMap);
         map.put(prop, behavior);
         ImmutableProp oppositeProp = prop.getOpposite();
         if (oppositeProp != null) {
@@ -131,8 +119,7 @@ public class LogicalDeletedFilterProvider {
                 defaultBehavior,
                 typeBehaviorMap,
                 map,
-                microServiceName
-        );
+                microServiceName);
     }
 
     public LogicalDeletedBehavior getBehavior(ImmutableType type) {
@@ -175,7 +162,8 @@ public class LogicalDeletedFilterProvider {
         }
     }
 
-    public interface Internal {}
+    public interface Internal {
+    }
 
     /** A mutation must never overwrite a historical marker, even when queries include deleted rows. */
     public static Predicate notDeleted(Props table, LogicalDeletedInfo info) {
@@ -184,10 +172,14 @@ public class LogicalDeletedFilterProvider {
 
     private static Predicate predicate(Props table, LogicalDeletedInfo info, LogicalDeletedInfo.Action action) {
         PropExpression<Object> expr = table.get(info.getProp().getName());
-        if (action instanceof LogicalDeletedInfo.Action.Eq eq) return expr.eq(eq.getValue());
-        if (action instanceof LogicalDeletedInfo.Action.Ne ne) return expr.ne(ne.getValue());
-        if (action instanceof LogicalDeletedInfo.Action.IsNull) return expr.isNull();
-        if (action instanceof LogicalDeletedInfo.Action.IsNotNull) return expr.isNotNull();
+        if (action instanceof LogicalDeletedInfo.Action.Eq eq)
+            return expr.eq(eq.getValue());
+        if (action instanceof LogicalDeletedInfo.Action.Ne ne)
+            return expr.ne(ne.getValue());
+        if (action instanceof LogicalDeletedInfo.Action.IsNull)
+            return expr.isNull();
+        if (action instanceof LogicalDeletedInfo.Action.IsNotNull)
+            return expr.isNotNull();
         throw new IllegalArgumentException("Unsupported logical deletion action: " + action);
     }
 
@@ -244,7 +236,8 @@ public class LogicalDeletedFilterProvider {
         }
 
         @Override
-        public void filter(FilterArgs<Props> args) {}
+        public void filter(FilterArgs<Props> args) {
+        }
     }
 
     private static class ReversedFilter implements Filter<Props>, FilterWrapper, Internal {

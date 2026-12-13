@@ -1,8 +1,11 @@
 // Jimmer Reactive: Exercise Jimmer's base and recursive query DSL on PostgreSQL.
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.NumericExpression;
 import org.babyfish.jimmer.sql.ast.Predicate;
@@ -15,10 +18,8 @@ import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeTable;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
 
 class PostgresBaseQueryTest extends PostgresSaveSupport {
 
@@ -38,8 +39,7 @@ class PostgresBaseQueryTest extends PostgresSaveSupport {
         var source = await(sql.withConnection(new VertxReactiveConnection(observer), bound -> {
             var names = TypedBaseQuery.unionAll(
                     bound.createBaseQuery(book).where(book.name().eq("a")).addSelect(book.name()),
-                    bound.createBaseQuery(book).where(book.name().eq("b")).addSelect(book.name())
-            ).asBaseTable();
+                    bound.createBaseQuery(book).where(book.name().eq("b")).addSelect(book.name())).asBaseTable();
             var subQuery = bound.createSubQuery(book).where(book.name().ne("a")).select(book.name());
             return bound.createQuery(names).where(names.get_1().in(subQuery)).select(names.get_1())
                     .execute().thenApply(rows -> {
@@ -104,7 +104,8 @@ class PostgresBaseQueryTest extends PostgresSaveSupport {
                 sql.indexOf("group by") < second && second < sql.indexOf("$1"), sql);
     }
 
-    public static final class ParentJoin implements WeakJoin<TreeNodeTable, BaseTable2<TreeNodeTable, NumericExpression<Integer>>> {
+    public static final class ParentJoin
+            implements WeakJoin<TreeNodeTable, BaseTable2<TreeNodeTable, NumericExpression<Integer>>> {
 
         @Override
         public Predicate on(TreeNodeTable child, BaseTable2<TreeNodeTable, NumericExpression<Integer>> parent) {
@@ -127,13 +128,12 @@ class PostgresBaseQueryTest extends PostgresSaveSupport {
                     client.createBaseQuery(node).where(node.parentId().isNull())
                             .addSelect(node).addSelect(Expression.constant(1)),
                     ref -> {
-                        var children = useClass ?
-                                client.createBaseQuery(node, ref, ParentJoin.class) :
-                                client.createBaseQuery(node, ref, (child, parent) -> child.parentId().eq(parent.get_1().id()));
+                        var children = useClass ? client.createBaseQuery(node, ref, ParentJoin.class)
+                                : client.createBaseQuery(node, ref,
+                                        (child, parent) -> child.parentId().eq(parent.get_1().id()));
                         var depth = children.recursive().get_2();
                         return children.where(depth.lt(3)).addSelect(node).addSelect(depth.plus(Expression.constant(1)));
-                    }
-            ).asCteBaseTable();
+                    }).asCteBaseTable();
             var result = await(client.createQuery(tree).orderBy(tree.get_2())
                     .select(tree.get_1().id(), tree.get_1().parentId(), tree.get_2()).execute());
             assertEquals(List.of(new Tuple3<>(1L, null, 1), new Tuple3<>(2L, 1L, 2), new Tuple3<>(3L, 2L, 3)), result);

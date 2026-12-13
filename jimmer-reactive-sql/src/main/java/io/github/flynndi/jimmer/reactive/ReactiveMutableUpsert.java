@@ -12,15 +12,18 @@ import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
  * Bulk upsert whose rows are supplied by a typed {@link BaseTable} source.
  * Source rows must be unique by the properties declared with {@link #key}.
  *
- * <p>Each physical target column can be assigned only once across all assignment
+ * <p>
+ * Each physical target column can be assigned only once across all assignment
  * methods. Insert expressions can read the source. Update expressions can read
  * both the source and the existing target row. Omitted insert columns retain
  * their database defaults or normal framework initialization.
  *
- * <p>Execution requires native support for a single statement. Per-row ID generation
+ * <p>
+ * Execution requires native support for a single statement. Per-row ID generation
  * and transaction listeners on the target are rejected before acquiring a connection.
  *
- * <p>Returning selections contain physical target values after insertion or an
+ * <p>
+ * Returning selections contain physical target values after insertion or an
  * accepted update, including an accepted self-assignment when no update assignment
  * is configured. Rejected updates are excluded. Return order is not guaranteed.
  * The affected-row count returned by {@code execute} follows database conventions and is not normalized across dialects.
@@ -36,7 +39,7 @@ public interface ReactiveMutableUpsert<S extends TableLike<?>>
      *
      * @param target a physical property of the mutation target
      * @param source the value to insert and use for conflict matching
-     * @param <T>    the value type
+     * @param <T> the value type
      * @return this command
      */
     @OldChain
@@ -48,7 +51,7 @@ public interface ReactiveMutableUpsert<S extends TableLike<?>>
      *
      * @param target a physical property of the mutation target
      * @param source the value to insert
-     * @param <T>    the value type
+     * @param <T> the value type
      * @return this command
      */
     @OldChain
@@ -61,14 +64,15 @@ public interface ReactiveMutableUpsert<S extends TableLike<?>>
      * In particular, an update-only version still receives its initial value on
      * insertion. This method adds no implicit optimistic-lock check or increment.
      *
-     * <p>The target must map to one column, including a scalar embedded member.
+     * <p>
+     * The target must map to one column, including a scalar embedded member.
      * Id, logical-delete, and discriminator properties cannot be update-only targets.
      * Use {@link #merge(PropExpression, Expression, Expression)} to also specify
      * an insert value for the same target.
      *
-     * @param target     a physical scalar property of the mutation target
+     * @param target a physical scalar property of the mutation target
      * @param expression the value to assign to an accepted conflicting row
-     * @param <T>        the value type
+     * @param <T> the value type
      * @return this command
      */
     @OldChain
@@ -80,7 +84,7 @@ public interface ReactiveMutableUpsert<S extends TableLike<?>>
      *
      * @param target a physical property of the mutation target
      * @param source the value to assign in either branch
-     * @param <T>    the value type
+     * @param <T> the value type
      * @return this command
      */
     @OldChain
@@ -91,25 +95,25 @@ public interface ReactiveMutableUpsert<S extends TableLike<?>>
      * The insert expression reads the source. The update expression can also read
      * the existing target row, for example to add a source amount to a stored total.
      *
-     * @param target           a physical property of the mutation target
-     * @param insertSource     the value to insert when no conflict exists
+     * @param target a physical property of the mutation target
+     * @param insertSource the value to insert when no conflict exists
      * @param updateExpression the value to assign to an accepted conflicting row
-     * @param <T>              the value type
+     * @param <T> the value type
      * @return this command
      */
     @OldChain
     <T> ReactiveMutableUpsert<S> merge(
             PropExpression<T> target,
             Expression<T> insertSource,
-            Expression<T> updateExpression
-    );
+            Expression<T> updateExpression);
 
     /**
      * Add conditions that restrict only the matched update branch.
      * Conditions can read both source values and the existing target row.
      * Non-null predicates from all calls are combined with {@code AND}.
      *
-     * <p>A conflicting row for which the condition is not true is left unchanged
+     * <p>
+     * A conflicting row for which the condition is not true is left unchanged
      * and excluded from returning. A source row without a conflict is still
      * inserted. The conditions also apply when the command has no update
      * assignments and performs a self-assignment to preserve upsert semantics.

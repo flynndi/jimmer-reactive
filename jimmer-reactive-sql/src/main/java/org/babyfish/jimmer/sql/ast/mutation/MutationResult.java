@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.ast.mutation;
 
+import java.util.Map;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TypedProp;
-
-import java.util.Map;
 
 public interface MutationResult {
 

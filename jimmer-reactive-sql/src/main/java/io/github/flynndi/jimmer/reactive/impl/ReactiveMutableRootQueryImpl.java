@@ -1,6 +1,8 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.*;
+import java.util.List;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.query.MutableRootQuery;
@@ -8,10 +10,10 @@ import org.babyfish.jimmer.sql.ast.query.Order;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.runtime.TupleMapper;
 
-import java.util.List;
-import java.util.concurrent.CompletionStage;
+import io.github.flynndi.jimmer.reactive.*;
 
-final class ReactiveMutableRootQueryImpl<T extends TableLike<?>> extends ReactiveRootSelectableImpl<T> implements ReactiveMutableRootQuery<T> {
+final class ReactiveMutableRootQueryImpl<T extends TableLike<?>> extends ReactiveRootSelectableImpl<T>
+        implements ReactiveMutableRootQuery<T> {
 
     ReactiveMutableRootQueryImpl(QueryExecution execution, MutableRootQuery<T> query) {
         super(execution, query);

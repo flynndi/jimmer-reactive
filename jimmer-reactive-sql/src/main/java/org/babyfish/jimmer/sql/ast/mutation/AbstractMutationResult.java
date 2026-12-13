@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.ast.mutation;
 
-import org.babyfish.jimmer.meta.ImmutableProp;
-import org.babyfish.jimmer.meta.TypedProp;
-
 import java.util.Collections;
 import java.util.Map;
+
+import org.babyfish.jimmer.meta.ImmutableProp;
+import org.babyfish.jimmer.meta.TypedProp;
 
 public class AbstractMutationResult implements MutationResult {
 

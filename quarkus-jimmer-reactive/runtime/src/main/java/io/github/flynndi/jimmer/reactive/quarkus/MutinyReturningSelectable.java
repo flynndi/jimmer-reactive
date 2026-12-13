@@ -1,14 +1,14 @@
 // Jimmer Reactive: Adapt Jimmer insert-select commands to asynchronous execution.
 package io.github.flynndi.jimmer.reactive.quarkus;
 
-import io.github.flynndi.jimmer.reactive.ReactiveReturningSelectable;
-import io.smallrye.mutiny.Uni;
+import java.util.List;
 
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.tuple.*;
 import org.babyfish.jimmer.sql.runtime.TupleMapper;
 
-import java.util.List;
+import io.github.flynndi.jimmer.reactive.ReactiveReturningSelectable;
+import io.smallrye.mutiny.Uni;
 
 public abstract class MutinyReturningSelectable {
 
@@ -25,8 +25,7 @@ public abstract class MutinyReturningSelectable {
 
     public <T1, T2> MutinyExecutable<List<Tuple2<T1, T2>>> returning(
             Selection<T1> selection1,
-            Selection<T2> selection2
-    ) {
+            Selection<T2> selection2) {
         var command = delegate.returning(selection1, selection2);
         return () -> Uni.createFrom().completionStage(command::execute);
     }
@@ -34,8 +33,7 @@ public abstract class MutinyReturningSelectable {
     public <T1, T2, T3> MutinyExecutable<List<Tuple3<T1, T2, T3>>> returning(
             Selection<T1> selection1,
             Selection<T2> selection2,
-            Selection<T3> selection3
-    ) {
+            Selection<T3> selection3) {
         var command = delegate.returning(selection1, selection2, selection3);
         return () -> Uni.createFrom().completionStage(command::execute);
     }
@@ -44,8 +42,7 @@ public abstract class MutinyReturningSelectable {
             Selection<T1> selection1,
             Selection<T2> selection2,
             Selection<T3> selection3,
-            Selection<T4> selection4
-    ) {
+            Selection<T4> selection4) {
         var command = delegate.returning(selection1, selection2, selection3, selection4);
         return () -> Uni.createFrom().completionStage(command::execute);
     }
@@ -55,8 +52,7 @@ public abstract class MutinyReturningSelectable {
             Selection<T2> selection2,
             Selection<T3> selection3,
             Selection<T4> selection4,
-            Selection<T5> selection5
-    ) {
+            Selection<T5> selection5) {
         var command = delegate.returning(selection1, selection2, selection3, selection4, selection5);
         return () -> Uni.createFrom().completionStage(command::execute);
     }
@@ -67,8 +63,7 @@ public abstract class MutinyReturningSelectable {
             Selection<T3> selection3,
             Selection<T4> selection4,
             Selection<T5> selection5,
-            Selection<T6> selection6
-    ) {
+            Selection<T6> selection6) {
         var command = delegate.returning(selection1, selection2, selection3, selection4, selection5, selection6);
         return () -> Uni.createFrom().completionStage(command::execute);
     }
@@ -80,8 +75,7 @@ public abstract class MutinyReturningSelectable {
             Selection<T4> selection4,
             Selection<T5> selection5,
             Selection<T6> selection6,
-            Selection<T7> selection7
-    ) {
+            Selection<T7> selection7) {
         var command = delegate.returning(selection1, selection2, selection3, selection4, selection5, selection6, selection7);
         return () -> Uni.createFrom().completionStage(command::execute);
     }
@@ -94,9 +88,9 @@ public abstract class MutinyReturningSelectable {
             Selection<T5> selection5,
             Selection<T6> selection6,
             Selection<T7> selection7,
-            Selection<T8> selection8
-    ) {
-        var command = delegate.returning(selection1, selection2, selection3, selection4, selection5, selection6, selection7, selection8);
+            Selection<T8> selection8) {
+        var command = delegate.returning(selection1, selection2, selection3, selection4, selection5, selection6, selection7,
+                selection8);
         return () -> Uni.createFrom().completionStage(command::execute);
     }
 
@@ -109,9 +103,9 @@ public abstract class MutinyReturningSelectable {
             Selection<T6> selection6,
             Selection<T7> selection7,
             Selection<T8> selection8,
-            Selection<T9> selection9
-    ) {
-        var command = delegate.returning(selection1, selection2, selection3, selection4, selection5, selection6, selection7, selection8, selection9);
+            Selection<T9> selection9) {
+        var command = delegate.returning(selection1, selection2, selection3, selection4, selection5, selection6, selection7,
+                selection8, selection9);
         return () -> Uni.createFrom().completionStage(command::execute);
     }
 

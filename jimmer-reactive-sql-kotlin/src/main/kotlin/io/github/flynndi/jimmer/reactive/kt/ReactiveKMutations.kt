@@ -13,14 +13,14 @@ import org.babyfish.jimmer.sql.kt.ast.table.KNonNullTableEx
 
 // Jimmer's ForEntityImpl wraps the metadata table in KNonNullTableExImpl.
 @Suppress("UNCHECKED_CAST")
-private fun <E : Any> filters(query: MutableRootQuery<*>) =
-    KotlinQueryDsl.receiver<E>(query) as KFilterable<KNonNullTableEx<E>>
+private fun <E : Any> filters(query: MutableRootQuery<*>) = KotlinQueryDsl.receiver<E>(query) as KFilterable<KNonNullTableEx<E>>
 
 @DslScope
 @Suppress("UNCHECKED_CAST")
-class ReactiveKMutableUpdate<E : Any> internal constructor(
+class ReactiveKMutableUpdate<E : Any>
+internal constructor(
     query: MutableRootQuery<*>,
-    private val update: ReactiveMutableUpdate<*>
+    private val update: ReactiveMutableUpdate<*>,
 ) : KFilterable<KNonNullTableEx<E>> by filters<E>(query) {
 
     fun <X : Any> set(path: KNonNullPropExpression<X>, value: KNonNullExpression<X>) {
@@ -41,9 +41,10 @@ class ReactiveKMutableUpdate<E : Any> internal constructor(
 }
 
 @DslScope
-class ReactiveKMutableDelete<E : Any> internal constructor(
+class ReactiveKMutableDelete<E : Any>
+internal constructor(
     query: MutableRootQuery<*>,
-    private val delete: ReactiveMutableDelete<*>
+    private val delete: ReactiveMutableDelete<*>,
 ) : KFilterable<KNonNullTableEx<E>> by filters<E>(query) {
 
     fun setMode(mode: DeleteMode) {

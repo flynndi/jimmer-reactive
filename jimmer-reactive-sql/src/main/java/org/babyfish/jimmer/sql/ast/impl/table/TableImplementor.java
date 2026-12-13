@@ -1,5 +1,9 @@
 package org.babyfish.jimmer.sql.ast.impl.table;
 
+import java.util.Collection;
+import java.util.Locale;
+import java.util.function.Predicate;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.InheritanceInfo;
@@ -21,10 +25,6 @@ import org.babyfish.jimmer.sql.ast.table.WeakJoin;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Collection;
-import java.util.Locale;
-import java.util.function.Predicate;
 
 public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, TableLikeImplementor<E> {
 
@@ -71,14 +71,12 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
 
     <X> TableImplementor<X> weakJoinImplementor(
             Class<? extends WeakJoin<?, ?>> weakJoinType,
-            JoinType joinType
-    );
+            JoinType joinType);
 
     <X> TableImplementor<X> weakJoinImplementor(
             Class<? extends Table<?>> targetTableType,
             JoinType joinType,
-            WeakJoin<?, ?> weakJoinLambda
-    );
+            WeakJoin<?, ?> weakJoinLambda);
 
     <X> TableImplementor<X> weakJoinImplementor(WeakJoinHandle handle, JoinType joinType, long order);
 
@@ -90,8 +88,7 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
     BaseTableOwner getBaseTableOwner();
 
     TableImplementor<E> baseTableOwner(
-            @Nullable BaseTableOwner baseTableOwner
-    );
+            @Nullable BaseTableOwner baseTableOwner);
 
     @Nullable
     default org.babyfish.jimmer.sql.ast.Predicate getDiscriminatorPredicate() {
@@ -108,14 +105,12 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
             throw new ExecutionException(
                     "Cannot query inheritance entity type \"" +
                             type +
-                            "\" because it is abstract and has no instantiable type"
-            );
+                            "\" because it is abstract and has no instantiable type");
         }
         return new DiscriminatorPredicate(
                 this,
                 inheritanceInfo.getDiscriminatorProp(),
-                DiscriminatorPredicate.values(inheritanceInfo, type)
-        );
+                DiscriminatorPredicate.values(inheritanceInfo, type));
     }
 
     default org.babyfish.jimmer.sql.ast.Predicate instanceOf(ImmutableType targetType) {
@@ -126,8 +121,7 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
                             targetType +
                             "\" is not a derived type of \"" +
                             type +
-                            "\""
-            );
+                            "\"");
         }
         return discriminatorPredicate(targetType);
     }
@@ -141,8 +135,7 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
                             targetType +
                             "\" is not a derived type of \"" +
                             type +
-                            "\""
-            );
+                            "\"");
         }
         if (!targetType.isInstantiable()) {
             throw new ExecutionException(
@@ -150,8 +143,7 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
                             this +
                             "\" is exact type \"" +
                             targetType +
-                            "\" because it is abstract"
-            );
+                            "\" because it is abstract");
         }
         Object value = inheritanceInfo.getDiscriminatorValue(targetType);
         if (value == null) {
@@ -160,14 +152,12 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
                             this +
                             "\" is exact type \"" +
                             targetType +
-                            "\" because it has no discriminator value"
-            );
+                            "\" because it has no discriminator value");
         }
         return new DiscriminatorPredicate(
                 this,
                 inheritanceInfo.getDiscriminatorProp(),
-                value
-        );
+                value);
     }
 
     default org.babyfish.jimmer.sql.ast.Predicate discriminatorPredicate(ImmutableType targetType) {
@@ -179,8 +169,7 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
                             targetType +
                             "\" is not a derived type of \"" +
                             type +
-                            "\""
-            );
+                            "\"");
         }
         Collection<ImmutableType> concreteTypes = inheritanceInfo.getConcreteTypes(targetType);
         if (concreteTypes.isEmpty()) {
@@ -189,14 +178,12 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
                             this +
                             "\" is instance of \"" +
                             targetType +
-                            "\" because it is abstract and has no instantiable type"
-            );
+                            "\" because it is abstract and has no instantiable type");
         }
         return new DiscriminatorPredicate(
                 this,
                 inheritanceInfo.getDiscriminatorProp(),
-                DiscriminatorPredicate.values(inheritanceInfo, targetType)
-        );
+                DiscriminatorPredicate.values(inheritanceInfo, targetType));
     }
 
     @Nullable
@@ -214,8 +201,7 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
             throw new ExecutionException(
                     "Cannot query inheritance entity type \"" +
                             type +
-                            "\" because it is abstract and has no instantiable type"
-            );
+                            "\" because it is abstract and has no instantiable type");
         }
         if (concreteTypes.size() == 1 && concreteTypes.iterator().next() == type) {
             return null;
@@ -254,9 +240,8 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
         }
         ImmutableType type = getImmutableType();
         InheritanceInfo inheritanceInfo = type.getInheritanceInfo();
-        ImmutableType stageType = prop.isId() || prop.toOriginal().isId() ?
-                mainType :
-                inheritanceInfo.getTableTypeForProp(prop, type);
+        ImmutableType stageType = prop.isId() || prop.toOriginal().isId() ? mainType
+                : inheritanceInfo.getTableTypeForProp(prop, type);
         return stageType;
     }
 
@@ -286,8 +271,7 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
     static String joinedTypeStageAlias(
             SqlBuilder builder,
             TableImplementor<?> table,
-            ImmutableType stageType
-    ) {
+            ImmutableType stageType) {
         ImmutableType type = table.getImmutableType();
         ImmutableType mainType = table.joinedTypeMainTableType();
         if (stageType == mainType) {
@@ -305,8 +289,7 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
     static boolean isJoinedTypeBranchTableRendered(
             AbstractSqlBuilder<?> builder,
             TableImplementor<?> table,
-            ImmutableType stageType
-    ) {
+            ImmutableType stageType) {
         QueryRenderContext queryRenderContext = builder.getQueryRenderContext();
         if (queryRenderContext != null) {
             return stageType == table.joinedTypeMainTableType() ||
@@ -323,13 +306,12 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
      * a join source foreign key does not live in the source table's main stage.
      *
      * @return the physical stage alias, or {@code null} when the main table alias
-     * should be used.
+     *         should be used.
      */
     @Nullable
     static String joinedTypeBranchForeignKeyAlias(
             AbstractSqlBuilder<?> builder,
-            TableImplementor<?> table
-    ) {
+            TableImplementor<?> table) {
         if (table.isInverse()) {
             return null;
         }
@@ -345,8 +327,7 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
     static String joinedTypeBranchForeignKeyAlias(
             AbstractSqlBuilder<?> builder,
             TableImplementor<?> parent,
-            ImmutableProp joinProp
-    ) {
+            ImmutableProp joinProp) {
         AstContext astContext = builder.getAstContext();
         if (astContext == null ||
                 parent == null ||
@@ -366,13 +347,11 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
 
     static TableImplementor<?> create(
             AbstractMutableStatementImpl statement,
-            ImmutableType immutableType
-    ) {
+            ImmutableType immutableType) {
         if (immutableType instanceof AssociationType) {
             return new AssociationTableImpl<>(
                     statement,
-                    (AssociationType) immutableType
-            );
+                    (AssociationType) immutableType);
         }
         return new TableImpl<>(
                 statement,
@@ -383,8 +362,7 @@ public interface TableImplementor<E> extends TableEx<E>, Ast, TableSelection, Ta
                 null,
                 null,
                 JoinType.INNER,
-                false
-        );
+                false);
     }
 
     enum RenderMode {

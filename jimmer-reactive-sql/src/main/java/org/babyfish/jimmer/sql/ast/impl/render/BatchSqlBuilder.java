@@ -1,6 +1,12 @@
 // Jimmer Reactive: Allow insert plans to record parameter ends even for compact SQL.
 package org.babyfish.jimmer.sql.ast.impl.render;
 
+import java.lang.reflect.Array;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.meta.*;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
@@ -12,12 +18,6 @@ import org.babyfish.jimmer.sql.collection.TypedList;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
-
-import java.lang.reflect.Array;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
-import java.util.function.Function;
 
 public class BatchSqlBuilder extends AbstractSqlBuilder<BatchSqlBuilder> {
 
@@ -35,8 +35,7 @@ public class BatchSqlBuilder extends AbstractSqlBuilder<BatchSqlBuilder> {
 
     public BatchSqlBuilder(
             ReactiveJSqlClientImplementor sqlClient,
-            boolean recordPosition
-    ) {
+            boolean recordPosition) {
         this(sqlClient, recordPosition && sqlClient.getSqlFormatter().isPretty() ? new ArrayList<>() : null);
     }
 
@@ -91,28 +90,24 @@ public class BatchSqlBuilder extends AbstractSqlBuilder<BatchSqlBuilder> {
             throw new IllegalArgumentException(
                     "The \"" +
                             BatchSqlBuilder.class.getName() +
-                            "\" does not accept null value"
-            );
+                            "\" does not accept null value");
         }
         if (value instanceof TupleImplementor) {
             throw new IllegalArgumentException(
                     "The \"" +
                             BatchSqlBuilder.class.getName() +
-                            "\" does not accept tuple value"
-            );
+                            "\" does not accept tuple value");
         }
         if (value instanceof ImmutableSpi) {
             throw new IllegalArgumentException(
                     "The \"" +
                             BatchSqlBuilder.class.getName() +
-                            "\" does not accept embeddable value"
-            );
+                            "\" does not accept embeddable value");
         }
 
         Class<?> type = value instanceof DbLiteral literal ? literal.getType() : value.getClass();
-        sql(value instanceof DbLiteral.DbNull ?
-                sqlClient.getDialect().jdbcNullParameter(type) :
-                sqlClient.getDialect().jdbcParameter(type));
+        sql(value instanceof DbLiteral.DbNull ? sqlClient.getDialect().jdbcNullParameter(type)
+                : sqlClient.getDialect().jdbcParameter(type));
         this.templateVariables.add(new LiteralVariable(value));
         if (variablePositions != null) {
             variablePositions.add(builder.length());
@@ -127,8 +122,7 @@ public class BatchSqlBuilder extends AbstractSqlBuilder<BatchSqlBuilder> {
                             BatchSqlBuilder.class.getName() +
                             "\" does not accept embeddable property \"" +
                             prop +
-                            "\""
-            );
+                            "\"");
         }
         return variable(PropertyGetter.propertyGetters(sqlClient, prop).get(0));
     }
@@ -140,8 +134,7 @@ public class BatchSqlBuilder extends AbstractSqlBuilder<BatchSqlBuilder> {
         return new Tuple3<>(
                 builder.toString(),
                 new VariableMapper(templateVariables),
-                variablePositions
-        );
+                variablePositions);
     }
 
     public static class VariableMapper {
@@ -189,8 +182,7 @@ public class BatchSqlBuilder extends AbstractSqlBuilder<BatchSqlBuilder> {
                     getter.metadata().getValueProp().isScalarList()) {
                 List<?> list = (List<?>) value;
                 Class<?> componentType = Classes.boxTypeOf(
-                        getter.metadata().getValueProp().getElementClass()
-                );
+                        getter.metadata().getValueProp().getElementClass());
                 Object[] arr = (Object[]) Array.newInstance(componentType, list.size());
                 return list.toArray(arr);
             }

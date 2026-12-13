@@ -1,25 +1,26 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
-import io.r2dbc.spi.Connection;
-import io.r2dbc.spi.ConnectionFactory;
-import io.r2dbc.spi.ConnectionFactoryMetadata;
-import io.r2dbc.spi.Result;
-import io.r2dbc.spi.Statement;
-import org.babyfish.jimmer.sql.model.TreeNode;
-import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
-import org.babyfish.jimmer.sql.model.TreeNodeTable;
-import org.junit.jupiter.api.Test;
-import reactor.core.publisher.Mono;
-import reactor.test.StepVerifier;
-import reactor.util.context.Context;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.model.TreeNode;
+import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
+import org.babyfish.jimmer.sql.model.TreeNodeTable;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
+import io.r2dbc.spi.Connection;
+import io.r2dbc.spi.ConnectionFactory;
+import io.r2dbc.spi.ConnectionFactoryMetadata;
+import io.r2dbc.spi.Result;
+import io.r2dbc.spi.Statement;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+import reactor.util.context.Context;
 
 class SpringConnectionManagerTest implements ConnectionFactory {
 
@@ -27,19 +28,19 @@ class SpringConnectionManagerTest implements ConnectionFactory {
     private final CompletableFuture<Connection> acquired = new CompletableFuture<>();
     private final IllegalArgumentException failure = new IllegalArgumentException("statement");
     private final Connection connection = (Connection) Proxy.newProxyInstance(
-            Connection.class.getClassLoader(), new Class<?>[]{Connection.class}, (proxy, method, args) ->
-                    switch (method.getName()) {
-                        case "close" -> Mono.deferContextual(ctx -> {
-                            events.add("close " + ctx.get("request"));
-                            return Mono.empty();
-                        });
-                        case "createStatement" -> statement();
-                        case "isAutoCommit" -> true;
-                        default -> throw new AssertionError(method);
-                    });
+            Connection.class.getClassLoader(), new Class<?>[] { Connection.class },
+            (proxy, method, args) -> switch (method.getName()) {
+                case "close" -> Mono.deferContextual(ctx -> {
+                    events.add("close " + ctx.get("request"));
+                    return Mono.empty();
+                });
+                case "createStatement" -> statement();
+                case "isAutoCommit" -> true;
+                default -> throw new AssertionError(method);
+            });
 
     private Statement statement() {
-        return (Statement) Proxy.newProxyInstance(Statement.class.getClassLoader(), new Class<?>[]{Statement.class},
+        return (Statement) Proxy.newProxyInstance(Statement.class.getClassLoader(), new Class<?>[] { Statement.class },
                 (proxy, method, args) -> switch (method.getName()) {
                     case "bind" -> proxy;
                     case "execute" -> Mono.deferContextual(ctx -> {
@@ -51,7 +52,7 @@ class SpringConnectionManagerTest implements ConnectionFactory {
     }
 
     private Result result() {
-        return (Result) Proxy.newProxyInstance(Result.class.getClassLoader(), new Class<?>[]{Result.class},
+        return (Result) Proxy.newProxyInstance(Result.class.getClassLoader(), new Class<?>[] { Result.class },
                 (proxy, method, args) -> Mono.deferContextual(ctx -> {
                     events.add(method.getName() + " " + ctx.get("request"));
                     return method.getName().equals("getRowsUpdated") ? Mono.just(1L) : Mono.error(failure);
@@ -112,8 +113,8 @@ class SpringConnectionManagerTest implements ConnectionFactory {
     @Test
     void explicitConnectionUsesTheInnerSubscriberWithoutAcquisitionOrRelease() {
         var client = ReactorJSqlClient.create(this, new RecordingConnection().builder(TreeNode.class).build());
-        var read = client.withConnection(new R2dbcReactiveConnection(connection), bound ->
-                bound.findById(TreeNode.class, 1L).contextWrite(Context.of("request", "inner")));
+        var read = client.withConnection(new R2dbcReactiveConnection(connection),
+                bound -> bound.findById(TreeNode.class, 1L).contextWrite(Context.of("request", "inner")));
         StepVerifier.create(read.contextWrite(Context.of("request", "outer")))
                 .expectErrorMatches(error -> error == failure).verify();
         assertEquals(List.of("execute inner", "map inner"), events);

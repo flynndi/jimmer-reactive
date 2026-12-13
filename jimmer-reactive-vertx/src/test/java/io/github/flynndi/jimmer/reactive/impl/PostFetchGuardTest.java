@@ -1,7 +1,9 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.model.TreeNode;
@@ -10,9 +12,8 @@ import org.babyfish.jimmer.sql.model.TreeNodeTable;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 
 class PostFetchGuardTest {
 
@@ -23,10 +24,10 @@ class PostFetchGuardTest {
 
     @Test
     void neverSilentlyIgnoresFieldPredicates() {
-        assertRejected(TreeNodeFetcher.$.parent(TreeNodeFetcher.$, cfg ->
-                cfg.filter(args -> args.where(args.getTable().id().eq(10L)))), "ID-only");
-        assertRejected(TreeNodeFetcher.$.childNodes(TreeNodeFetcher.$.name(), cfg ->
-                cfg.filter(args -> args.where(args.getTable().id().eq(10L)))), "orderBy");
+        assertRejected(TreeNodeFetcher.$.parent(TreeNodeFetcher.$,
+                cfg -> cfg.filter(args -> args.where(args.getTable().id().eq(10L)))), "ID-only");
+        assertRejected(TreeNodeFetcher.$.childNodes(TreeNodeFetcher.$.name(),
+                cfg -> cfg.filter(args -> args.where(args.getTable().id().eq(10L)))), "orderBy");
     }
 
     @Test
@@ -48,9 +49,11 @@ class PostFetchGuardTest {
     private void assertRejected(Fetcher<TreeNode> fetcher, String message) {
         var calls = new AtomicInteger();
         var manager = ReactiveConnectionManager.of(
-                () -> { calls.incrementAndGet(); throw new AssertionError("Unexpected acquisition"); },
-                c -> fail("Unexpected release")
-        );
+                () -> {
+                    calls.incrementAndGet();
+                    throw new AssertionError("Unexpected acquisition");
+                },
+                c -> fail("Unexpected release"));
         var client = ReactiveJSqlClient.newBuilder().setEntityManager(new EntityManager(TreeNode.class))
                 .setConnectionManager(manager).build();
         var node = TreeNodeTable.$;

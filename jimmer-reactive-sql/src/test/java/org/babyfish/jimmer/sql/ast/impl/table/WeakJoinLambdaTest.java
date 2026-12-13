@@ -1,5 +1,9 @@
 package org.babyfish.jimmer.sql.ast.impl.table;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.sql.ast.Predicate;
@@ -9,20 +13,13 @@ import org.babyfish.jimmer.sql.model.BookTableEx;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-
 public class WeakJoinLambdaTest {
 
     @Test
     public void testBySimpleLambda() {
-        WeakJoin<BookTableEx, AuthorTableEx> join1 =
-                (book, author) -> book.authors().eq(author);
-        WeakJoin<BookTableEx, AuthorTableEx> join2 =
-                (b, a) -> b.authors().eq(a);
-        WeakJoin<BookTableEx, AuthorTableEx> join3 =
-                (book, author) -> book.eq(author.books());
+        WeakJoin<BookTableEx, AuthorTableEx> join1 = (book, author) -> book.authors().eq(author);
+        WeakJoin<BookTableEx, AuthorTableEx> join2 = (b, a) -> b.authors().eq(a);
+        WeakJoin<BookTableEx, AuthorTableEx> join3 = (book, author) -> book.eq(author.books());
         WeakJoinLambda lambda1 = JWeakJoinLambdaFactory.get(join1);
         WeakJoinLambda lambda2 = JWeakJoinLambdaFactory.get(join2);
         WeakJoinLambda lambda3 = JWeakJoinLambdaFactory.get(join3);

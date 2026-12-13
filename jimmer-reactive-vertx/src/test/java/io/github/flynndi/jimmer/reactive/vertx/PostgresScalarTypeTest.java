@@ -1,17 +1,6 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.UuidNode;
-import io.github.flynndi.jimmer.reactive.vertx.model.UuidNodeFetcher;
-import io.vertx.sqlclient.Tuple;
-import org.babyfish.jimmer.sql.ast.Expression;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
-import org.babyfish.jimmer.sql.model.time.TimeRow;
-import org.babyfish.jimmer.sql.model.time.TimeRowTable;
-import org.babyfish.jimmer.sql.runtime.DbLiteral;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -21,7 +10,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.ast.Expression;
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.model.time.TimeRow;
+import org.babyfish.jimmer.sql.model.time.TimeRowTable;
+import org.babyfish.jimmer.sql.runtime.DbLiteral;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.model.UuidNode;
+import io.github.flynndi.jimmer.reactive.vertx.model.UuidNodeFetcher;
+import io.vertx.sqlclient.Tuple;
 
 class PostgresScalarTypeTest extends PostgresTestSupport {
 
@@ -69,7 +70,8 @@ class PostgresScalarTypeTest extends PostgresTestSupport {
     void looksUpNativeUuidAndLoadsANullableForeignKey() throws Exception {
         var parent = UUID.fromString("10000000-0000-0000-0000-000000000001");
         var child = UUID.fromString("10000000-0000-0000-0000-000000000002");
-        await(pool.query("create temporary table uuid_node(id uuid primary key, parent_id uuid references uuid_node)").execute());
+        await(pool.query("create temporary table uuid_node(id uuid primary key, parent_id uuid references uuid_node)")
+                .execute());
         var rows = await(pool.preparedQuery("insert into pg_temp.uuid_node values ($1, null), ($2, $1) returning id, parent_id")
                 .execute(Tuple.of(parent, child)));
         var fetcher = UuidNodeFetcher.$.parentId();
@@ -98,7 +100,8 @@ class PostgresScalarTypeTest extends PostgresTestSupport {
                     .where(table.value7().eq(local), table.value8().eq(offset))
                     .select(table.value7(), table.value8(), instant).fetchOne());
             assertEquals(local, row.get_1());
-            assertEquals(offset.atZoneSameInstant(zone != null ? zone : ZoneId.systemDefault()).toOffsetDateTime(), row.get_2());
+            assertEquals(offset.atZoneSameInstant(zone != null ? zone : ZoneId.systemDefault()).toOffsetDateTime(),
+                    row.get_2());
             assertEquals(offset.toInstant(), row.get_3());
         }
     }

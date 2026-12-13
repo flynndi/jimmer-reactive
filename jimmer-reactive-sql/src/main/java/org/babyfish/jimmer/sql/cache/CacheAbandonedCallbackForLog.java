@@ -19,8 +19,7 @@ class CacheAbandonedCallbackForLog implements CacheAbandonedCallback {
                             "\tProperty: " +
                             prop +
                             "\n\tReason: " +
-                            reason
-            );
+                            reason);
         }
     }
 }

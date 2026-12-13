@@ -1,6 +1,11 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
@@ -20,11 +25,7 @@ import org.babyfish.jimmer.sql.runtime.MutationPath;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
+import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
 
 /** Investigates loaded model keys on the write connection after savepoint recovery. */
 final class ReactiveEntityInvestigator {
@@ -39,8 +40,7 @@ final class ReactiveEntityInvestigator {
         }
         String qualifiedTable = conflict.getSchema() != null ? conflict.getSchema() + "." + table : table;
         if (!client.getEntityManager().getTypeMapByServiceAndTable(
-                type.getMicroServiceName(), qualifiedTable, strategy
-        ).containsValue(type)) {
+                type.getMicroServiceName(), qualifiedTable, strategy).containsValue(type)) {
             return CompletableFuture.completedFuture(conflict);
         }
 

@@ -1,23 +1,25 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.time.Duration;
+import java.util.List;
+
+import jakarta.inject.Inject;
+
+import org.babyfish.jimmer.sql.DissociateAction;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import io.vertx.sqlclient.Pool;
-import jakarta.inject.Inject;
-import org.babyfish.jimmer.sql.DissociateAction;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.time.Duration;
-import java.util.List;
-
-import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 @TestProfile(JavaFilterProfile.class)
@@ -26,11 +28,19 @@ class JavaFilterTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
     private static final FilterFolderFetcher TREE = FilterFolderFetcher.$.name().children(FilterFolderFetcher.$.name());
 
-    @Inject Pool pool;
-    @Inject ReactiveJSqlClient client;
-    @Inject @ReactiveDataSource("inventory") Pool inventoryPool;
-    @Inject @ReactiveDataSource("inventory") ReactiveJSqlClient inventory;
-    @Inject @ReactiveDataSource("inventory") MutinyJSqlClient inventoryMutiny;
+    @Inject
+    Pool pool;
+    @Inject
+    ReactiveJSqlClient client;
+    @Inject
+    @ReactiveDataSource("inventory")
+    Pool inventoryPool;
+    @Inject
+    @ReactiveDataSource("inventory")
+    ReactiveJSqlClient inventory;
+    @Inject
+    @ReactiveDataSource("inventory")
+    MutinyJSqlClient inventoryMutiny;
 
     @BeforeEach
     void createFolders() throws Exception {

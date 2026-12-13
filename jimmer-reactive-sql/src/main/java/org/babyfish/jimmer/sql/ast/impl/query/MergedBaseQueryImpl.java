@@ -1,6 +1,8 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.*;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
@@ -22,8 +24,6 @@ import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.*;
 
 public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQuery<T>, TypedBaseQueryImplementor<T> {
 
@@ -69,8 +69,7 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
                         ((TypedBaseQueryImplementor<?>) queries[0]).getSqlClient(),
                         operator,
                         queries,
-                        null
-                );
+                        null);
         }
     }
 
@@ -78,17 +77,15 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
     @SafeVarargs
     public static <T extends TableLike<?>> TypedBaseQuery<T> of(
             TypedBaseQuery<T> query,
-            RecursiveBaseQueryCreator<T>... recursiveBaseQueryCreators
-    ) {
+            RecursiveBaseQueryCreator<T>... recursiveBaseQueryCreators) {
         if (recursiveBaseQueryCreators.length == 0) {
             return query;
         }
         return new MergedBaseQueryImpl<>(
                 ((TypedBaseQueryImplementor<?>) query).getSqlClient(),
                 "union all",
-                (TypedBaseQuery<T>[]) new TypedBaseQuery<?>[]{query},
-                recursiveBaseQueryCreators
-        );
+                (TypedBaseQuery<T>[]) new TypedBaseQuery<?>[] { query },
+                recursiveBaseQueryCreators);
     }
 
     @SuppressWarnings("unchecked")
@@ -96,8 +93,7 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
             ReactiveJSqlClientImplementor sqlClient,
             String operator,
             TypedBaseQuery<T>[] queries,
-            RecursiveBaseQueryCreator<T>[] recursiveBaseQueryCreators
-    ) {
+            RecursiveBaseQueryCreator<T>[] recursiveBaseQueryCreators) {
         this.sqlClient = sqlClient;
         this.operator = operator;
 
@@ -119,13 +115,11 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
             AbstractMutableQueryImpl.requireSameClient(sqlClient, queryArr[i].getSqlClient());
             if (queryArr[i].getBaseTableFactory() != baseTableFactory) {
                 throw new IllegalArgumentException(
-                        "Cannot merge base queries with different base table factories"
-                );
+                        "Cannot merge base queries with different base table factories");
             }
             validateSelections(
                     queryArr[0].getSelections(),
-                    queryArr[i].getSelections()
-            );
+                    queryArr[i].getSelections());
         }
         // Validate all operands before assigning an owner to any of them.
         for (var branch : queryArr) {
@@ -153,13 +147,11 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
         System.arraycopy(queries, 0, newQueryArr, 0, size);
         for (RecursiveBaseQueryCreator<T> creator : recursiveBaseQueryCreators) {
             TypedBaseQueryImplementor<T> query = (TypedBaseQueryImplementor<T>) creator.create(
-                    BaseTableSymbols.recursive(baseTable)
-            );
+                    BaseTableSymbols.recursive(baseTable));
             AbstractMutableQueryImpl.requireSameClient(sqlClient, query.getSqlClient());
             validateSelections(
                     queries[0].getSelections(),
-                    query.getSelections()
-            );
+                    query.getSelections());
             newQueryArr[size++] = query;
         }
         this.recursiveBaseQueryCreators = null;
@@ -171,19 +163,16 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
 
     private static void validateSelections(
             List<Selection<?>> list1,
-            List<Selection<?>> list2
-    ) {
+            List<Selection<?>> list2) {
         if (list1.size() != list2.size()) {
             throw new IllegalArgumentException(
-                    "Cannot merged sub queries with different selections"
-            );
+                    "Cannot merged sub queries with different selections");
         }
         int size = list1.size();
         for (int index = 0; index < size; index++) {
             if (!isSameType(list1.get(index), list2.get(index))) {
                 throw new IllegalArgumentException(
-                        "Cannot merged sub queries with different selections"
-                );
+                        "Cannot merged sub queries with different selections");
             }
         }
     }
@@ -196,8 +185,7 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
             return ((FetcherSelection<?>) a).getFetcher().equals(((FetcherSelection<?>) b).getFetcher());
         }
         if (a instanceof Expression<?> && b instanceof Expression<?>) {
-            return ((ExpressionImplementor<?>) a).getType() ==
-                    ((ExpressionImplementor<?>) b).getType();
+            return ((ExpressionImplementor<?>) a).getType() == ((ExpressionImplementor<?>) b).getType();
         }
         return false;
     }
@@ -264,9 +252,7 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
     @Override
     public List<Selection<?>> getSelections() {
         BaseTableSymbol baseTableSymbol = this.baseTableSymbol;
-        return baseTableSymbol != null ?
-                baseTableSymbol.getSelections() :
-                queries[0].getSelections();
+        return baseTableSymbol != null ? baseTableSymbol.getSelections() : queries[0].getSelections();
     }
 
     @Override
@@ -336,9 +322,7 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
                         it,
                         it.getSelections(),
                         null,
-                        recursive ? BaseTableKind.RECURSIVE_CTE : cte ? BaseTableKind.CTE : BaseTableKind.DERIVED
-                )
-        );
+                        recursive ? BaseTableKind.RECURSIVE_CTE : cte ? BaseTableKind.CTE : BaseTableKind.DERIVED));
     }
 
     @Override
@@ -361,13 +345,11 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
     public void setMergedBy(MergedBaseQueryImpl<T> mergedBy) {
         if (this.baseTableSymbol != null) {
             throw new IllegalStateException(
-                    "The base query cannot be merged after its `asBaseTable` is called"
-            );
+                    "The base query cannot be merged after its `asBaseTable` is called");
         }
         if (this.mergedBy != null && this.mergedBy != mergedBy) {
             throw new IllegalArgumentException(
-                    "This current base-query has been merged by another merged base query"
-            );
+                    "This current base-query has been merged by another merged base query");
         }
         this.mergedBy = mergedBy;
     }
@@ -387,17 +369,14 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
     public T asBaseTable(BaseTableSelectionLayout selectionLayout, boolean cte) {
         if (!cte && recursive) {
             throw new IllegalArgumentException(
-                    "Recursive base query only be treated as cteBaseTable, not general baseTable"
-            );
+                    "Recursive base query only be treated as cteBaseTable, not general baseTable");
         }
         T baseTable = this.baseTable;
         if (baseTable != null) {
             return AbstractBaseTableSymbol.validateCte(baseTable, cte);
         }
         BaseTableSymbol symbol = asBaseTableSymbol(selectionLayout, cte);
-        TableLike<?> wrapped = baseTableFactory != null ?
-                baseTableFactory.createNonNull(symbol) :
-                symbol;
+        TableLike<?> wrapped = baseTableFactory != null ? baseTableFactory.createNonNull(symbol) : symbol;
         this.baseTable = baseTable = (T) wrapped;
         return baseTable;
     }
@@ -411,27 +390,20 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
     public BaseTableSymbol asBaseTableSymbol(BaseTableSelectionLayout selectionLayout, boolean cte) {
         if (!cte && recursive) {
             throw new IllegalArgumentException(
-                    "Recursive base query only be treated as cteBaseTable, not general baseTable"
-            );
+                    "Recursive base query only be treated as cteBaseTable, not general baseTable");
         }
         BaseTableSymbol symbol = baseTableSymbol;
         if (symbol != null) {
             AbstractBaseTableSymbol.validateCte(symbol, cte);
             return symbol;
         }
-        baseTableSymbol = symbol =
-                mergedBy != null ?
-                        mergedBy.asBaseTableSymbol(selectionLayout, cte) :
-                        BaseTableSymbols.of(
-                                this,
-                                expandedQueries[0].getSelections(),
-                                selectionLayout,
-                                recursive ?
-                                        BaseTableKind.RECURSIVE_CTE :
-                                        cte ? BaseTableKind.CTE :
-                                                BaseTableKind.DERIVED,
-                                baseTableFactory
-                        );
+        baseTableSymbol = symbol = mergedBy != null ? mergedBy.asBaseTableSymbol(selectionLayout, cte)
+                : BaseTableSymbols.of(
+                        this,
+                        expandedQueries[0].getSelections(),
+                        selectionLayout,
+                        recursive ? BaseTableKind.RECURSIVE_CTE : cte ? BaseTableKind.CTE : BaseTableKind.DERIVED,
+                        baseTableFactory);
         return symbol;
     }
 
@@ -441,8 +413,7 @@ public class MergedBaseQueryImpl<T extends TableLike<?>> implements TypedBaseQue
 
     private static MergedBaseQueryImpl<?> from0(
             TypedBaseQueryImplementor<?> query,
-            MergedBaseQueryImpl<?> prevMergedBy
-    ) {
+            MergedBaseQueryImpl<?> prevMergedBy) {
         MergedBaseQueryImpl<?> mergedBy = query.getMergedBy();
         if (mergedBy == null) {
             return prevMergedBy;

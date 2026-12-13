@@ -1,17 +1,18 @@
 package org.babyfish.jimmer.sql.model;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import javax.validation.constraints.NotEmpty;
+import javax.validation.constraints.Positive;
+
 import org.babyfish.jimmer.Formula;
 import org.babyfish.jimmer.client.TNullable;
 import org.babyfish.jimmer.sql.*;
 import org.babyfish.jimmer.sql.meta.UUIDIdGenerator;
 import org.jspecify.annotations.Nullable;
-
-import javax.validation.constraints.NotEmpty;
-import javax.validation.constraints.Positive;
-import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
 
 /**
  * The Book Entity $:)$
@@ -49,7 +50,9 @@ public interface Book {
     /**
      * Store $:)$
      *
-     * <p>Note: This property can be null</p>
+     * <p>
+     * Note: This property can be null
+     * </p>
      */
     @TNullable // issue #1023
     @ManyToOne
@@ -59,18 +62,15 @@ public interface Book {
      * Authors $:)$
      */
     @ManyToMany
-    @JoinTable(
-            name = "BOOK_AUTHOR_MAPPING",
-            joinColumnName = "BOOK_ID",
-            inverseJoinColumnName = "AUTHOR_ID",
-            deletedWhenEndpointIsLogicallyDeleted = true
-    )
+    @JoinTable(name = "BOOK_AUTHOR_MAPPING", joinColumnName = "BOOK_ID", inverseJoinColumnName = "AUTHOR_ID", deletedWhenEndpointIsLogicallyDeleted = true)
     List<Author> authors();
 
     /**
      * StoreId $:)$
      *
-     * <p>Note: This property can be null</p>
+     * <p>
+     * Note: This property can be null
+     * </p>
      */
     @IdView
     @Nullable
@@ -92,7 +92,7 @@ public interface Book {
         return authors().size();
     }
 
-    @Formula(dependencies = {"authors.firstName", "authors.lastName"})
+    @Formula(dependencies = { "authors.firstName", "authors.lastName" })
     default List<String> authorFullNames() {
         List<String> fullNames = new ArrayList<>(authors().size());
         for (Author author : authors()) {

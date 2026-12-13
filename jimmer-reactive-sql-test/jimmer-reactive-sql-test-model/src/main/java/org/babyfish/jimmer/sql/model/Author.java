@@ -1,14 +1,13 @@
 package org.babyfish.jimmer.sql.model;
 
-import org.babyfish.jimmer.Formula;
-import org.babyfish.jimmer.sql.Key;
-import org.babyfish.jimmer.sql.meta.UUIDIdGenerator;
-
-import org.babyfish.jimmer.sql.*;
-import org.jspecify.annotations.Nullable;
-
 import java.util.List;
 import java.util.UUID;
+
+import org.babyfish.jimmer.Formula;
+import org.babyfish.jimmer.sql.*;
+import org.babyfish.jimmer.sql.Key;
+import org.babyfish.jimmer.sql.meta.UUIDIdGenerator;
+import org.jspecify.annotations.Nullable;
 
 @Entity
 @KeyUniqueConstraint
@@ -24,7 +23,7 @@ public interface Author {
     @Key
     String lastName();
 
-    @Formula(dependencies = {"firstName", "lastName"})
+    @Formula(dependencies = { "firstName", "lastName" })
     default String fullName() {
         return firstName() + ' ' + lastName();
     }
@@ -42,12 +41,7 @@ public interface Author {
 
     @ManyToOne
     @Nullable
-    @JoinTable(
-            name = "AUTHOR_COUNTRY_MAPPING",
-            joinColumnName = "AUTHOR_ID",
-            inverseJoinColumnName = "COUNTRY_CODE",
-            deletedWhenEndpointIsLogicallyDeleted = true
-    )
+    @JoinTable(name = "AUTHOR_COUNTRY_MAPPING", joinColumnName = "AUTHOR_ID", inverseJoinColumnName = "COUNTRY_CODE", deletedWhenEndpointIsLogicallyDeleted = true)
     Country country();
 
     @Transient

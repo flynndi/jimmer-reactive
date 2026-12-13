@@ -1,5 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime.cache;
 
+import org.jboss.logging.Logger;
+
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import io.github.flynndi.jimmer.reactive.cache.TransactionCacheTargets;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
@@ -10,7 +12,6 @@ import io.smallrye.mutiny.Uni;
 import io.vertx.core.Future;
 import io.vertx.core.Vertx;
 import io.vertx.sqlclient.Pool;
-import org.jboss.logging.Logger;
 
 /** Drains committed invalidations using this data source's pool outside the business transaction. */
 public final class ReactiveCacheFlusherImpl implements ReactiveCacheFlusher {
@@ -24,7 +25,8 @@ public final class ReactiveCacheFlusherImpl implements ReactiveCacheFlusher {
     private long timer;
     private boolean stopped;
 
-    ReactiveCacheFlusherImpl(String name, Vertx vertx, Pool pool, JimmerDataSourceRuntimeConfig config, TransactionCacheTargets targets) {
+    ReactiveCacheFlusherImpl(String name, Vertx vertx, Pool pool, JimmerDataSourceRuntimeConfig config,
+            TransactionCacheTargets targets) {
         this.name = name;
         this.vertx = vertx;
         this.pool = pool;

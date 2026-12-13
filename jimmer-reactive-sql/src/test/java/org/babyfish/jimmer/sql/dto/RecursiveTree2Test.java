@@ -1,14 +1,14 @@
 // Jimmer Reactive: Exercise shared model and metadata behavior independently of JDBC.
 package org.babyfish.jimmer.sql.dto;
 
+import java.util.Arrays;
+import java.util.Collections;
+
 import org.babyfish.jimmer.sql.common.Tests;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeDraft;
 import org.babyfish.jimmer.sql.model.mydto.RecursiveTree2;
 import org.junit.jupiter.api.Test;
-
-import java.util.Arrays;
-import java.util.Collections;
 
 public class RecursiveTree2Test extends Tests {
 
@@ -19,9 +19,7 @@ public class RecursiveTree2Test extends Tests {
                 tree(
                         "drinks",
                         deepTree("cocacola"),
-                        deepTree("fenta")
-                )
-        );
+                        deepTree("fenta")));
         assertContentEquals(
                 "{" +
                         "--->\"name\":\"food\"," +
@@ -40,22 +38,21 @@ public class RecursiveTree2Test extends Tests {
                         "--->--->}" +
                         "--->]" +
                         "}",
-                tree.toEntity().toString()
-        );
+                tree.toEntity().toString());
     }
 
     @Test
     public void testEntityToDto() {
         TreeNode treeNode = TreeNodeDraft.$.produce(food -> {
-           food.setName("food").addIntoChildNodes(drinks -> {
-               drinks.setName("drinks");
-               drinks.addIntoChildNodes(cocacola -> {
-                   cocacola.setName("Cococla");
-               });
-               drinks.addIntoChildNodes(fenta -> {
-                   fenta.setName("Fenta");
-               });
-           });
+            food.setName("food").addIntoChildNodes(drinks -> {
+                drinks.setName("drinks");
+                drinks.addIntoChildNodes(cocacola -> {
+                    cocacola.setName("Cococla");
+                });
+                drinks.addIntoChildNodes(fenta -> {
+                    fenta.setName("Fenta");
+                });
+            });
         });
         assertContentEquals(
                 "RecursiveTree2(" +
@@ -76,8 +73,7 @@ public class RecursiveTree2Test extends Tests {
                         "--->--->)" +
                         "--->]" +
                         ")",
-                new RecursiveTree2(treeNode)
-        );
+                new RecursiveTree2(treeNode));
     }
 
     @Test
@@ -114,11 +110,10 @@ public class RecursiveTree2Test extends Tests {
                         "--->--->)" +
                         "--->]" +
                         ")",
-                new RecursiveTree2(treeNode)
-        );
+                new RecursiveTree2(treeNode));
     }
 
-    private static RecursiveTree2 root(String name, RecursiveTree2.TargetOf_childNodes ...childNodes) {
+    private static RecursiveTree2 root(String name, RecursiveTree2.TargetOf_childNodes... childNodes) {
         RecursiveTree2 tree = new RecursiveTree2();
         tree.setName(name);
         if (childNodes.length > 0) {
@@ -127,7 +122,8 @@ public class RecursiveTree2Test extends Tests {
         return tree;
     }
 
-    private static RecursiveTree2.TargetOf_childNodes tree(String name, RecursiveTree2.TargetOf_childNodes.TargetOf_childNodes_2 ...childNodes) {
+    private static RecursiveTree2.TargetOf_childNodes tree(String name,
+            RecursiveTree2.TargetOf_childNodes.TargetOf_childNodes_2... childNodes) {
         RecursiveTree2.TargetOf_childNodes tree = new RecursiveTree2.TargetOf_childNodes();
         tree.setName(name);
         if (childNodes.length > 0) {
@@ -136,7 +132,8 @@ public class RecursiveTree2Test extends Tests {
         return tree;
     }
 
-    private static RecursiveTree2.TargetOf_childNodes.TargetOf_childNodes_2 deepTree(String name, RecursiveTree2.TargetOf_childNodes.TargetOf_childNodes_2 ...childNodes) {
+    private static RecursiveTree2.TargetOf_childNodes.TargetOf_childNodes_2 deepTree(String name,
+            RecursiveTree2.TargetOf_childNodes.TargetOf_childNodes_2... childNodes) {
         RecursiveTree2.TargetOf_childNodes.TargetOf_childNodes_2 tree = new RecursiveTree2.TargetOf_childNodes.TargetOf_childNodes_2();
         tree.setName(name);
         if (childNodes.length > 0) {

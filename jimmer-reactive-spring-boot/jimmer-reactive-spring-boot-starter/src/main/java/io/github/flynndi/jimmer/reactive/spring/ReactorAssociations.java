@@ -1,10 +1,11 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveAssociations;
-import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
-import reactor.core.publisher.Mono;
-
 import java.util.Collection;
+
+import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
+
+import io.github.flynndi.jimmer.reactive.ReactiveAssociations;
+import reactor.core.publisher.Mono;
 
 /** Association commands and shortcuts use the same options as the underlying reactive client. */
 public final class ReactorAssociations {

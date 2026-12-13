@@ -1,5 +1,10 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.Set;
+
 import org.babyfish.jimmer.sql.DissociateAction;
 import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
 import org.babyfish.jimmer.sql.ast.query.Example;
@@ -10,11 +15,6 @@ import org.babyfish.jimmer.sql.model.hr.*;
 import org.babyfish.jimmer.sql.model.hr.dto.DepartmentCompositeView;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.Set;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresReactorEntitiesTest extends PostgresTestSupport {
 
@@ -30,11 +30,13 @@ class PostgresReactorEntitiesTest extends PostgresTestSupport {
                 """).then());
         client = ReactorJSqlClient.create(factory, clientBuilder(Department.class, Employee.class)
                 .addFilters(new Filter<DepartmentProps>() {
-                    @Override public void filter(FilterArgs<DepartmentProps> args) {
+                    @Override
+                    public void filter(FilterArgs<DepartmentProps> args) {
                         args.where(args.getTable().name().ne("hidden"));
                     }
                 }, new Filter<EmployeeProps>() {
-                    @Override public void filter(FilterArgs<EmployeeProps> args) {
+                    @Override
+                    public void filter(FilterArgs<EmployeeProps> args) {
                         args.where(args.getTable().name().ne("hidden"));
                     }
                 }).build());

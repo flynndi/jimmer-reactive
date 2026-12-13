@@ -1,14 +1,14 @@
 package io.github.flynndi.jimmer.reactive;
 
+import java.util.concurrent.CompletionStage;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.query.Filterable;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.jspecify.annotations.Nullable;
-
-import java.util.concurrent.CompletionStage;
-import java.util.function.Supplier;
 
 /** A single-table update. Without a user predicate it updates every row allowed by the filters. */
 public interface ReactiveMutableUpdate<T extends Table<?>> extends Filterable {

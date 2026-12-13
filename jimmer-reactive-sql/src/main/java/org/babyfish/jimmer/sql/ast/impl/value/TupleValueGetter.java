@@ -1,7 +1,6 @@
 package org.babyfish.jimmer.sql.ast.impl.value;
 
 import org.babyfish.jimmer.sql.ast.impl.TupleImplementor;
-import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
 
 class TupleValueGetter implements ValueGetter {
 

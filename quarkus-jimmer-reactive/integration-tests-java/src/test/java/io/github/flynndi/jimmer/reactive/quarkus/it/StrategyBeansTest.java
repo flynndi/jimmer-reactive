@@ -1,33 +1,46 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+
+import jakarta.enterprise.inject.AmbiguousResolutionException;
+import jakarta.enterprise.inject.CreationException;
+import jakarta.enterprise.inject.Instance;
+import jakarta.inject.Inject;
+
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import io.vertx.sqlclient.Pool;
-import jakarta.enterprise.inject.AmbiguousResolutionException;
-import jakarta.enterprise.inject.CreationException;
-import jakarta.enterprise.inject.Instance;
-import jakarta.inject.Inject;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 @TestProfile(StrategyProfile.class)
 class StrategyBeansTest {
-    @Inject ReactiveJSqlClient catalog;
-    @Inject Pool pool;
-    @Inject @ReactiveDataSource("inventory") ReactiveJSqlClient inventory;
-    @Inject @ReactiveDataSource("inventory") Pool stock;
-    @Inject @ReactiveDataSource("ambiguous") Instance<ReactiveJSqlClient> ambiguous;
-    @Inject @ReactiveDataSource("duplicate") Instance<ReactiveJSqlClient> duplicate;
-    @Inject StrategyProfile.Visibility visibility;
+    @Inject
+    ReactiveJSqlClient catalog;
+    @Inject
+    Pool pool;
+    @Inject
+    @ReactiveDataSource("inventory")
+    ReactiveJSqlClient inventory;
+    @Inject
+    @ReactiveDataSource("inventory")
+    Pool stock;
+    @Inject
+    @ReactiveDataSource("ambiguous")
+    Instance<ReactiveJSqlClient> ambiguous;
+    @Inject
+    @ReactiveDataSource("duplicate")
+    Instance<ReactiveJSqlClient> duplicate;
+    @Inject
+    StrategyProfile.Visibility visibility;
 
     @Test
     void writesAndBindsUsingTheSameLocalProviderAndInvokesTheFilterThroughCdi() throws Exception {

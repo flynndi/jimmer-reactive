@@ -1,9 +1,10 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.Map;
+
 import org.babyfish.jimmer.jackson.v2.JsonCodecV2;
 import org.babyfish.jimmer.sql.common.SqlTestClients;
 import org.babyfish.jimmer.sql.model.arrays.ArrayModel;
@@ -22,10 +23,11 @@ import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-import java.util.Map;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 
 class ClientMetadataStrategiesTest {
 
@@ -65,7 +67,8 @@ class ClientMetadataStrategiesTest {
                 .setEntityManager(new EntityManager(ArrayModel.class))
                 .addPropScalarProviderFactory(p -> prop.equals(p) ? ScalarProvider.uuidByString() : null)
                 .addPropScalarProviderFactory(p -> prop.equals(p) ? ScalarProvider.uuidByByteArray() : null);
-        var failure = assertThrows(IllegalStateException.class, () -> SqlTestClients.forPlanning(builder).getScalarProvider(prop));
+        var failure = assertThrows(IllegalStateException.class,
+                () -> SqlTestClients.forPlanning(builder).getScalarProvider(prop));
         assertTrue(failure.getMessage().contains("Conflict PropScalarProviderFactories"));
         assertTrue(failure.getMessage().contains(prop.toString()));
     }

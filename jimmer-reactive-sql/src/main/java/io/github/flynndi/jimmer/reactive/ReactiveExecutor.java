@@ -1,20 +1,19 @@
 package io.github.flynndi.jimmer.reactive;
 
-import org.babyfish.jimmer.sql.runtime.DbLiteral;
-import org.jspecify.annotations.Nullable;
-
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+
+import org.babyfish.jimmer.sql.runtime.DbLiteral;
+import org.jspecify.annotations.Nullable;
 
 /** Executes on the supplied connection. Decorators can observe the SQL and its completion. */
 @FunctionalInterface
 public interface ReactiveExecutor {
 
     CompletionStage<ReactiveResultSet> select(
-            ReactiveConnection connection, String sql, List<@Nullable Object> args
-    );
+            ReactiveConnection connection, String sql, List<@Nullable Object> args);
 
     default CompletionStage<Integer> update(ReactiveConnection connection, String sql, List<@Nullable Object> args) {
         try {
@@ -30,8 +29,7 @@ public interface ReactiveExecutor {
 
     /** Separate driver results allow callers to correlate generated IDs with individual inputs. */
     default CompletionStage<List<ReactiveResultSet>> selectBatch(
-            ReactiveConnection connection, String sql, List<List<Object>> rows
-    ) {
+            ReactiveConnection connection, String sql, List<List<Object>> rows) {
         try {
             var batch = rows.stream().map(ReactiveExecutor::bindings).toList();
             return Objects.requireNonNull(connection.selectBatch(sql, batch), "selectBatch returned no stage");

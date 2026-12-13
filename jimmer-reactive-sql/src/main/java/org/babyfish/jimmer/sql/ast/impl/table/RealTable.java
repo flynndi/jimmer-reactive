@@ -1,5 +1,8 @@
 package org.babyfish.jimmer.sql.ast.impl.table;
 
+import java.util.Objects;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
@@ -11,9 +14,6 @@ import org.babyfish.jimmer.sql.meta.ColumnDefinition;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Objects;
-import java.util.function.Function;
 
 public interface RealTable extends Iterable<RealTable> {
 
@@ -43,16 +43,14 @@ public interface RealTable extends Iterable<RealTable> {
             String columnName,
             boolean foreignKeyInBaseQuery,
             BaseQueryReadSupport readSupport,
-            BaseTableOwner baseTableOwner
-    );
+            BaseTableOwner baseTableOwner);
 
     void renderDefinition(
             AbstractSqlBuilder<?> builder,
             ColumnDefinition definition,
             boolean foreignKeyInBaseQuery,
             BaseQueryReadSupport readSupport,
-            BaseTableOwner baseTableOwner
-    );
+            BaseTableOwner baseTableOwner);
 
     void renderSelection(
             ImmutableProp prop,
@@ -61,8 +59,7 @@ public interface RealTable extends Iterable<RealTable> {
             ColumnDefinition optionalDefinition,
             boolean withPrefix,
             Function<Integer, String> asBlock,
-            boolean idViewAllowed
-    );
+            boolean idViewAllowed);
 
     void renderJoinAsFrom(SqlBuilder builder, TableImplementor.RenderMode mode);
 
@@ -80,8 +77,7 @@ public interface RealTable extends Iterable<RealTable> {
                 JoinTypeMergeScope scope,
                 boolean inverse,
                 ImmutableProp joinProp,
-                WeakJoinHandle weakJoinHandle
-        ) {
+                WeakJoinHandle weakJoinHandle) {
             this(scope, inverse, joinProp, weakJoinHandle, null);
         }
 
@@ -90,8 +86,7 @@ public interface RealTable extends Iterable<RealTable> {
                 boolean inverse,
                 ImmutableProp joinProp,
                 WeakJoinHandle weakJoinHandle,
-                ImmutableType treatedType
-        ) {
+                ImmutableType treatedType) {
             this.scope = scope;
             this.weakJoinHandle = weakJoinHandle;
             this.treatedType = treatedType;

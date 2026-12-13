@@ -1,14 +1,14 @@
 // Jimmer Reactive: Exercise shared model and metadata behavior independently of JDBC.
 package org.babyfish.jimmer.sql.event;
 
+import static org.babyfish.jimmer.sql.common.Constants.*;
+
 import org.babyfish.jimmer.sql.model.Book;
 import org.babyfish.jimmer.sql.model.BookDraft;
 import org.babyfish.jimmer.sql.model.BookProps;
 import org.babyfish.jimmer.sql.model.BookStore;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-
-import static org.babyfish.jimmer.sql.common.Constants.*;
 
 public class EntityEventTest {
 
@@ -21,14 +21,12 @@ public class EntityEventTest {
                             .setName("InsertBookName");
                 }),
                 null,
-                null
-        );
+                null);
         Assertions.assertEquals(
                 "InsertBookName",
-                event.getUnchangedRef(BookProps.NAME).getValue()
-        );
+                event.getUnchangedRef(BookProps.NAME).getValue());
     }
-    
+
     @Test
     public void testInsertScalar() {
         EntityEvent<Book> event = new EntityEvent<>(
@@ -38,12 +36,10 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .setName("InsertBookName");
                 }),
-                null
-        );
+                null);
         Assertions.assertEquals(
                 "InsertBookName",
-                event.getUnchangedRef(BookProps.NAME).getValue()
-        );
+                event.getUnchangedRef(BookProps.NAME).getValue());
     }
 
     @Test
@@ -55,11 +51,9 @@ public class EntityEventTest {
                             .setStore((BookStore) null);
                 }),
                 null,
-                null
-        );
+                null);
         Assertions.assertNull(
-                event.getUnchangedRef(BookProps.STORE).getValue()
-        );
+                event.getUnchangedRef(BookProps.STORE).getValue());
     }
 
     @Test
@@ -71,12 +65,10 @@ public class EntityEventTest {
                             .applyStore(store -> store.setId(manningId));
                 }),
                 null,
-                null
-        );
+                null);
         Assertions.assertEquals(
                 manningId,
-                event.<BookStore>getUnchangedRef(BookProps.STORE).getValue().id()
-        );
+                event.<BookStore> getUnchangedRef(BookProps.STORE).getValue().id());
     }
 
     @Test
@@ -88,11 +80,9 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .setStore((BookStore) null);
                 }),
-                null
-        );
+                null);
         Assertions.assertNull(
-                event.getUnchangedRef(BookProps.STORE).getValue()
-        );
+                event.getUnchangedRef(BookProps.STORE).getValue());
     }
 
     @Test
@@ -104,12 +94,10 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .applyStore(store -> store.setId(manningId));
                 }),
-                null
-        );
+                null);
         Assertions.assertEquals(
                 manningId,
-                event.getUnchangedRef(BookProps.STORE).getValue().id()
-        );
+                event.getUnchangedRef(BookProps.STORE).getValue().id());
     }
 
     @Test
@@ -125,12 +113,10 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .applyStore(store -> store.setId(manningId));
                 }),
-                null
-        );
+                null);
         Assertions.assertEquals(
                 manningId,
-                event.<BookStore>getUnchangedRef(BookProps.STORE).getValue().id()
-        );
+                event.<BookStore> getUnchangedRef(BookProps.STORE).getValue().id());
     }
 
     @Test
@@ -146,12 +132,10 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .setStore((BookStore) null);
                 }),
-                null
-        );
+                null);
         Assertions.assertEquals(
                 null,
-                event.<BookStore>getUnchangedRef(BookProps.STORE).getValue()
-        );
+                event.<BookStore> getUnchangedRef(BookProps.STORE).getValue());
     }
 
     @Test
@@ -167,11 +151,9 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .applyStore(store -> store.setId(oreillyId));
                 }),
-                null
-        );
+                null);
         Assertions.assertNull(
-                event.<BookStore>getUnchangedRef(BookProps.STORE)
-        );
+                event.<BookStore> getUnchangedRef(BookProps.STORE));
     }
 
     @Test
@@ -187,11 +169,9 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .setStore((BookStore) null);
                 }),
-                null
-        );
+                null);
         Assertions.assertNull(
-                event.<BookStore>getUnchangedRef(BookProps.STORE)
-        );
+                event.<BookStore> getUnchangedRef(BookProps.STORE));
     }
 
     @Test
@@ -207,10 +187,8 @@ public class EntityEventTest {
                             .setId(graphQLInActionId3)
                             .applyStore(store -> store.setId(oreillyId));
                 }),
-                null
-        );
+                null);
         Assertions.assertNull(
-                event.<BookStore>getUnchangedRef(BookProps.STORE)
-        );
+                event.<BookStore> getUnchangedRef(BookProps.STORE));
     }
 }

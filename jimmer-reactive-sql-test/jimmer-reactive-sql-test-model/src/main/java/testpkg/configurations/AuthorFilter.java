@@ -14,12 +14,9 @@ public class AuthorFilter implements FieldFilter<AuthorTable> {
                 .where(
                         Predicate.and(
                                 table.firstName().ne("Alex"),
-                                table.lastName().ne("Banks")
-                        )
-                )
+                                table.lastName().ne("Banks")))
                 .orderBy(
                         table.firstName().asc(),
-                        table.lastName().asc()
-                );
+                        table.lastName().asc());
     }
 }

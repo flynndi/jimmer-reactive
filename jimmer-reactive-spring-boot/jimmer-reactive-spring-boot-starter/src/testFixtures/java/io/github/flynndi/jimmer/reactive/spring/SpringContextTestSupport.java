@@ -1,18 +1,18 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.spring.autoconfigure.JimmerReactiveAutoConfiguration;
-import io.r2dbc.spi.ConnectionFactory;
+import java.util.LinkedHashMap;
+import java.util.function.Consumer;
+
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
 
-import java.util.LinkedHashMap;
-import java.util.function.Consumer;
+import io.github.flynndi.jimmer.reactive.spring.autoconfigure.JimmerReactiveAutoConfiguration;
+import io.r2dbc.spi.ConnectionFactory;
 
 public class SpringContextTestSupport {
 
     static AnnotationConfigApplicationContext context(
-            ConnectionFactory factory, Consumer<AnnotationConfigApplicationContext> beans, String... keyValuePairs
-    ) {
+            ConnectionFactory factory, Consumer<AnnotationConfigApplicationContext> beans, String... keyValuePairs) {
         var context = new AnnotationConfigApplicationContext();
         var options = new LinkedHashMap<String, Object>();
         for (int i = 0; i < keyValuePairs.length; i += 2) {

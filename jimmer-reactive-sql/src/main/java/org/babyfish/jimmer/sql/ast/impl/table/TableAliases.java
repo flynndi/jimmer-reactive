@@ -1,10 +1,5 @@
 package org.babyfish.jimmer.sql.ast.impl.table;
 
-import org.babyfish.jimmer.meta.ImmutableProp;
-import org.babyfish.jimmer.sql.ast.impl.base.BaseTableImplementor;
-import org.babyfish.jimmer.sql.runtime.TableUsedState;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -12,6 +7,11 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+
+import org.babyfish.jimmer.meta.ImmutableProp;
+import org.babyfish.jimmer.sql.ast.impl.base.BaseTableImplementor;
+import org.babyfish.jimmer.sql.runtime.TableUsedState;
+import org.jetbrains.annotations.Nullable;
 
 public final class TableAliases {
 
@@ -36,14 +36,12 @@ public final class TableAliases {
 
     public static TableAliases allocate(
             Collection<RealTable> rootTables,
-            Map<RealTable, TableUsedState> tableStateMap
-    ) {
+            Map<RealTable, TableUsedState> tableStateMap) {
         if (rootTables.isEmpty()) {
             return EMPTY;
         }
         Map<RealTable, Alias> aliasMap = new IdentityHashMap<>(
-                Math.max(rootTables.size(), tableStateMap.size())
-        );
+                Math.max(rootTables.size(), tableStateMap.size()));
         TableAliases aliases = new TableAliases(aliasMap);
         for (RealTable rootTable : rootTables) {
             allocate(rootTable, true, tableStateMap, aliases);
@@ -73,8 +71,7 @@ public final class TableAliases {
             RealTable table,
             boolean root,
             Map<RealTable, TableUsedState> tableStateMap,
-            TableAliases aliases
-    ) {
+            TableAliases aliases) {
         if (aliases.aliasMap.containsKey(table)) {
             return;
         }
@@ -136,19 +133,14 @@ public final class TableAliases {
 
     private static boolean isUsed(
             RealTable table,
-            Map<RealTable, TableUsedState> tableStateMap
-    ) {
+            Map<RealTable, TableUsedState> tableStateMap) {
         TableUsedState state = tableStateMap.get(table);
         return state == TableUsedState.USED;
     }
 
     private String allocateMiddleAlias(TableLikeImplementor<?> owner) {
-        ImmutableProp joinProp = owner instanceof TableImplementor<?> ?
-                ((TableImplementor<?>) owner).getJoinProp() :
-                null;
-        return joinProp != null && joinProp.isMiddleTableDefinition() ?
-                allocateTableAlias() :
-                null;
+        ImmutableProp joinProp = owner instanceof TableImplementor<?> ? ((TableImplementor<?>) owner).getJoinProp() : null;
+        return joinProp != null && joinProp.isMiddleTableDefinition() ? allocateTableAlias() : null;
     }
 
     private String allocateTableAlias() {

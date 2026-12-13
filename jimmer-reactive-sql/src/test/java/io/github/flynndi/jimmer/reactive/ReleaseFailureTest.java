@@ -1,11 +1,11 @@
 package io.github.flynndi.jimmer.reactive;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 class ReleaseFailureTest {
 
@@ -14,8 +14,7 @@ class ReleaseFailureTest {
     private final RuntimeException releaseFailure = new IllegalStateException("release");
     private final CompletableFuture<Void> release = new CompletableFuture<>();
     private final ReactiveConnectionManager manager = ReactiveConnectionManager.of(
-            () -> CompletableFuture.completedFuture(connection), c -> release
-    );
+            () -> CompletableFuture.completedFuture(connection), c -> release);
 
     @Test
     void reportsReleaseFailureAfterSuccessfulWork() {
@@ -31,18 +30,21 @@ class ReleaseFailureTest {
         release.completeExceptionally(new CompletionException(releaseFailure));
 
         assertSame(workFailure, result.toCompletableFuture().exceptionNow());
-        assertArrayEquals(new Throwable[] {releaseFailure}, workFailure.getSuppressed());
+        assertArrayEquals(new Throwable[] { releaseFailure }, workFailure.getSuppressed());
     }
 
     @Test
     void synchronousReleaseFailureIsSuppressed() {
         var throwing = ReactiveConnectionManager.of(
                 () -> CompletableFuture.completedFuture(connection),
-                c -> { throw releaseFailure; }
-        );
-        var result = throwing.execute(c -> { throw workFailure; });
+                c -> {
+                    throw releaseFailure;
+                });
+        var result = throwing.execute(c -> {
+            throw workFailure;
+        });
         assertSame(workFailure, result.toCompletableFuture().exceptionNow());
-        assertArrayEquals(new Throwable[] {releaseFailure}, workFailure.getSuppressed());
+        assertArrayEquals(new Throwable[] { releaseFailure }, workFailure.getSuppressed());
     }
 
     @Test

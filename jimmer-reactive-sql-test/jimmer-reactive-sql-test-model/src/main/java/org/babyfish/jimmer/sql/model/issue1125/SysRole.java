@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.model.issue1125;
 
-import org.babyfish.jimmer.sql.*;
-import org.jspecify.annotations.Nullable;
-
 import java.time.LocalDateTime;
 import java.util.List;
+
+import org.babyfish.jimmer.sql.*;
+import org.jspecify.annotations.Nullable;
 
 @Entity(microServiceName = "perm-service")
 @Table(name = "issue1125_sys_role")

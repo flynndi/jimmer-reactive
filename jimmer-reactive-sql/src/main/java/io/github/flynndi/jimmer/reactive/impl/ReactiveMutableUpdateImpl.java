@@ -1,6 +1,8 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveMutableUpdate;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.PropExpression;
@@ -11,8 +13,7 @@ import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.jspecify.annotations.Nullable;
 
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
+import io.github.flynndi.jimmer.reactive.ReactiveMutableUpdate;
 
 final class ReactiveMutableUpdateImpl<T extends Table<?>> implements ReactiveMutableUpdate<T> {
 
@@ -31,8 +32,8 @@ final class ReactiveMutableUpdateImpl<T extends Table<?>> implements ReactiveMut
 
     @Override
     public <X> ReactiveMutableUpdate<T> set(PropExpression<X> path, @Nullable X value) {
-        return set(path, value != null ? Expression.any().value(value) :
-                Expression.nullValue(((ExpressionImplementor<X>) path).getType()));
+        return set(path, value != null ? Expression.any().value(value)
+                : Expression.nullValue(((ExpressionImplementor<X>) path).getType()));
     }
 
     @Override
@@ -64,9 +65,8 @@ final class ReactiveMutableUpdateImpl<T extends Table<?>> implements ReactiveMut
                     throw new IllegalArgumentException("A transaction listener requires unchanged entity IDs");
                 }
                 var oldRows = plan.oldRows();
-                return execution.onConnection(existing, statements ->
-                        statements.mutateObserved(client, plan.type().getIdProp(),
-                                scoped -> ReactiveMutationTrigger.execute(scoped, client, plan, oldRows)));
+                return execution.onConnection(existing, statements -> statements.mutateObserved(client, plan.type().getIdProp(),
+                        scoped -> ReactiveMutationTrigger.execute(scoped, client, plan, oldRows)));
             }
             var sql = plan.render(null);
             return execution.onMutationConnection(existing, statements -> {

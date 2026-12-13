@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.fetcher.spi;
 
+import java.util.function.Consumer;
+
 import org.babyfish.jimmer.lang.NewChain;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.ast.table.Table;
@@ -7,8 +9,6 @@ import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.babyfish.jimmer.sql.fetcher.FieldConfig;
 import org.babyfish.jimmer.sql.fetcher.IdOnlyFetchType;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherImpl;
-
-import java.util.function.Consumer;
 
 public abstract class AbstractTypedFetcher<E, T extends AbstractTypedFetcher<E, T>> extends FetcherImpl<E> {
 
@@ -20,23 +20,20 @@ public abstract class AbstractTypedFetcher<E, T extends AbstractTypedFetcher<E, 
             FetcherImpl<E> prev,
             ImmutableProp prop,
             boolean negative,
-            IdOnlyFetchType idOnlyFetchType
-    ) {
+            IdOnlyFetchType idOnlyFetchType) {
         super(prev, prop, negative, idOnlyFetchType);
     }
 
     protected AbstractTypedFetcher(
             FetcherImpl<E> prev,
             ImmutableProp prop,
-            FieldConfig<?, ? extends Table<?>> fieldConfig
-    ) {
+            FieldConfig<?, ? extends Table<?>> fieldConfig) {
         super(prev, prop, fieldConfig);
     }
 
     protected AbstractTypedFetcher(
             FetcherImpl<E> prev,
-            FetcherImpl<?> typeBranchFetcher
-    ) {
+            FetcherImpl<?> typeBranchFetcher) {
         super(prev, typeBranchFetcher);
     }
 
@@ -77,8 +74,7 @@ public abstract class AbstractTypedFetcher<E, T extends AbstractTypedFetcher<E, 
     @Override
     public T add(
             String prop,
-            Fetcher<?> childFetcher
-    ) {
+            Fetcher<?> childFetcher) {
         return (T) super.add(prop, childFetcher);
     }
 
@@ -88,8 +84,7 @@ public abstract class AbstractTypedFetcher<E, T extends AbstractTypedFetcher<E, 
     public T add(
             String prop,
             Fetcher<?> childFetcher,
-            Consumer<? extends FieldConfig<?, ? extends Table<?>>> loaderBlock
-    ) {
+            Consumer<? extends FieldConfig<?, ? extends Table<?>>> loaderBlock) {
         return (T) super.add(prop, childFetcher, loaderBlock);
     }
 
@@ -98,8 +93,7 @@ public abstract class AbstractTypedFetcher<E, T extends AbstractTypedFetcher<E, 
     @SuppressWarnings("unchecked")
     public T addRecursion(
             String prop,
-            Consumer<? extends FieldConfig<?, ? extends Table<?>>> loaderBlock
-    ) {
+            Consumer<? extends FieldConfig<?, ? extends Table<?>>> loaderBlock) {
         return (T) super.addRecursion(prop, loaderBlock);
     }
 

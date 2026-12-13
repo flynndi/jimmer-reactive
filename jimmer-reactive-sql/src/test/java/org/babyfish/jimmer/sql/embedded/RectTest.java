@@ -24,12 +24,10 @@ public class RectTest extends Tests {
                         "--->leftTop=RectView.TargetOf_leftTop(x=1, y=4), " +
                         "--->rightBottom=RectView.TargetOf_rightBottom(x=9, y=16)" +
                         ")",
-                view
-        );
+                view);
         Tests.assertContentEquals(
                 "{\"leftTop\":{\"x\":1,\"y\":4},\"rightBottom\":{\"x\":9,\"y\":16}}",
-                view.toImmutable()
-        );
+                view.toImmutable());
     }
 
     @Test
@@ -41,12 +39,10 @@ public class RectTest extends Tests {
         RectFlatView view = new RectFlatView(rect);
         Tests.assertContentEquals(
                 "RectFlatView(ltX=1, ltY=4, rbX=9, rbY=16)",
-                view
-        );
+                view);
         Tests.assertContentEquals(
                 "{\"leftTop\":{\"x\":1,\"y\":4},\"rightBottom\":{\"x\":9,\"y\":16}}",
-                view.toImmutable()
-        );
+                view.toImmutable());
     }
 
     @Test
@@ -61,12 +57,10 @@ public class RectTest extends Tests {
                         "--->leftTopPoint=RectFoldView.TargetOf_leftTopPoint(x=1, y=4), " +
                         "--->rightBottomPoint=RectFoldView.TargetOf_rightBottomPoint(x=9, y=16)" +
                         ")",
-                view
-        );
+                view);
         Tests.assertContentEquals(
                 "{\"leftTop\":{\"x\":1,\"y\":4},\"rightBottom\":{\"x\":9,\"y\":16}}",
-                view.toImmutable()
-        );
+                view.toImmutable());
     }
 
 }

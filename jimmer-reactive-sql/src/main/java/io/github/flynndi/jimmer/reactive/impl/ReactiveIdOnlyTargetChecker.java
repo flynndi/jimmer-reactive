@@ -1,5 +1,9 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
@@ -10,10 +14,6 @@ import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.exception.SaveException;
 import org.babyfish.jimmer.sql.fetcher.impl.Ids;
 import org.babyfish.jimmer.sql.runtime.*;
-
-import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 
 /** Check ID-only targets on the save connection, once per association path. */
 final class ReactiveIdOnlyTargetChecker {
@@ -29,7 +29,7 @@ final class ReactiveIdOnlyTargetChecker {
     }
 
     private static void collect(ReactiveJSqlClientImplementor client, ImmutableSpi entity, MutationPath path,
-                                Map<MutationPath, Set<Object>> targets) {
+            Map<MutationPath, Set<Object>> targets) {
         for (var prop : entity.__type().getProps().values()) {
             if (!prop.isAssociation(TargetLevel.PERSISTENT) || !entity.__isLoaded(prop.getId())) {
                 continue;
@@ -53,10 +53,10 @@ final class ReactiveIdOnlyTargetChecker {
     }
 
     private static <ID> CompletionStage<Void> checkIds(ReactiveJSqlClientImplementor client, StatementExecution statements,
-                                               MutationPath path, Set<ID> ids) {
+            MutationPath path, Set<ID> ids) {
         var query = new MutableRootQueryImpl<Table<?>>(client, path.getType(), ExecutionPurpose.MUTATE, FilterLevel.IGNORE_ALL);
         Table<?> table = query.getTable();
-        var id = table.<ID>getId();
+        var id = table.<ID> getId();
         var plan = QueryPlan.prepare(query.where(id.in(ids)).select(id));
         return statements.select(plan).thenAccept(rows -> {
             var found = QueryRows.read(client, plan, rows);

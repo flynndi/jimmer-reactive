@@ -1,5 +1,10 @@
 package org.babyfish.jimmer.sql.ast.impl.base;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.query.ConfigurableBaseQueryImpl;
@@ -9,11 +14,6 @@ import org.babyfish.jimmer.sql.ast.table.BaseTable;
 import org.babyfish.jimmer.sql.ast.table.spi.BaseTableFactory;
 import org.babyfish.jimmer.sql.ast.table.spi.BaseTableSelectionLayout;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Objects;
 
 public abstract class AbstractBaseTableSymbol implements BaseTableSymbol {
 
@@ -40,8 +40,7 @@ public abstract class AbstractBaseTableSymbol implements BaseTableSymbol {
             List<Selection<?>> selections,
             BaseTableSelectionLayout selectionLayout,
             BaseTableKind kind,
-            BaseTableFactory<?, ?> baseTableFactory
-    ) {
+            BaseTableFactory<?, ?> baseTableFactory) {
         this.query = query;
         this.selections = wrapSelections(selections);
         this.selectionLayout = selectionLayout;
@@ -58,15 +57,13 @@ public abstract class AbstractBaseTableSymbol implements BaseTableSymbol {
             TableLike<?> parent,
             WeakJoinHandle handle,
             JoinType joinType,
-            BaseTableSymbol recursive
-    ) {
+            BaseTableSymbol recursive) {
         this.query = base.getQuery();
         this.selections = wrapSelections(base.getSelections());
         this.selectionLayout = base.getSelectionLayout();
         this.baseTableFactory = base.getBaseTableFactory();
-        this.kind = base.isRecursiveCte() ?
-                BaseTableKind.RECURSIVE_CTE :
-                base.isCte() ? BaseTableKind.CTE : BaseTableKind.DERIVED;
+        this.kind = base.isRecursiveCte() ? BaseTableKind.RECURSIVE_CTE
+                : base.isCte() ? BaseTableKind.CTE : BaseTableKind.DERIVED;
         this.parent = Objects.requireNonNull(parent, "parent cannot be null");
         this.handle = Objects.requireNonNull(handle, "handle cannot be null");
         this.joinType = joinType;
@@ -93,8 +90,7 @@ public abstract class AbstractBaseTableSymbol implements BaseTableSymbol {
             Selection<?> wrappedSelection = BaseTableSelections.of(
                     selections.get(i),
                     baseTable,
-                    i
-            );
+                    i);
             wrappedSelections.add(wrappedSelection);
         }
         return Collections.unmodifiableList(wrappedSelections);
@@ -143,9 +139,7 @@ public abstract class AbstractBaseTableSymbol implements BaseTableSymbol {
     public abstract AbstractBaseTableSymbol query(TypedBaseQueryImplementor<?> query);
 
     protected final String suffix() {
-        return kind == BaseTableKind.RECURSIVE_CTE ?
-                "(RecursiveCTE)" :
-                kind == BaseTableKind.CTE ? "(CTE)" : "";
+        return kind == BaseTableKind.RECURSIVE_CTE ? "(RecursiveCTE)" : kind == BaseTableKind.CTE ? "(CTE)" : "";
     }
 
     public static <T extends TableLike<?>> T validateCte(T baseTable, boolean cte) {
@@ -154,8 +148,7 @@ public abstract class AbstractBaseTableSymbol implements BaseTableSymbol {
             throw new IllegalStateException(
                     "BaseQuery does not support calling " +
                             "`asBaseTable`/`asCteBaseTable` " +
-                            "multiple times with different parameters."
-            );
+                            "multiple times with different parameters.");
         }
         return baseTable;
     }

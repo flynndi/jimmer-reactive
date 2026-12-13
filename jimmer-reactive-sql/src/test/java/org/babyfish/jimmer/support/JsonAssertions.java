@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.support;
 
+import static org.babyfish.jimmer.jackson.codec.JsonCodec.jsonCodec;
+
 import org.babyfish.jimmer.jackson.codec.JsonReader;
 import org.junit.jupiter.api.Assertions;
-
-import static org.babyfish.jimmer.jackson.codec.JsonCodec.jsonCodec;
 
 public class JsonAssertions {
     private static final JsonReader<?> READER = jsonCodec().treeReader();

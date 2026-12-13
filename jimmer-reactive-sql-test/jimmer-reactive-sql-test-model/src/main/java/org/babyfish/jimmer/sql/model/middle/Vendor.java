@@ -1,8 +1,8 @@
 package org.babyfish.jimmer.sql.model.middle;
 
-import org.babyfish.jimmer.sql.*;
-
 import java.util.List;
+
+import org.babyfish.jimmer.sql.*;
 
 @Entity
 public interface Vendor {
@@ -17,20 +17,7 @@ public interface Vendor {
     List<Shop> shops();
 
     @ManyToMany(orderedProps = @OrderedProp("name"))
-    @JoinTable(
-            name = "shop_vendor_mapping",
-            joinColumnName = "vendor_id",
-            inverseJoinColumnName = "shop_id",
-            logicalDeletedFilter = @JoinTable.LogicalDeletedFilter(
-                    columnName = "deleted_millis",
-                    type = long.class,
-                    generatorType = LDValueGenerator.class
-            ),
-            filter = @JoinTable.JoinTableFilter(
-                    columnName = "type",
-                    values = "VIP"
-            )
-    )
+    @JoinTable(name = "shop_vendor_mapping", joinColumnName = "vendor_id", inverseJoinColumnName = "shop_id", logicalDeletedFilter = @JoinTable.LogicalDeletedFilter(columnName = "deleted_millis", type = long.class, generatorType = LDValueGenerator.class), filter = @JoinTable.JoinTableFilter(columnName = "type", values = "VIP"))
     List<Shop> vipShops();
 
     @ManyToMany(mappedBy = "ordinaryVendors", orderedProps = @OrderedProp("name"))

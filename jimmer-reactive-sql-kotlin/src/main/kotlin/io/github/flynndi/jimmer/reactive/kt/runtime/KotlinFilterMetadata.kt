@@ -15,10 +15,12 @@ internal fun <E : Any> KFilter<E>.withMetadata(aop: AopProxyProvider): KFilter<E
     if (this is FilterWrapper || entity(javaClass) != null) return this
     val type = aop.getTargetClass(this) ?: return this
     val target = entity(type) ?: return this
-    val metadata = object : FilterWrapper {
-        override fun getFilterType() = type
-        override fun getImmutableType(): ImmutableType = ImmutableType.get(target)
-    }
+    val metadata =
+        object : FilterWrapper {
+            override fun getFilterType() = type
+
+            override fun getImmutableType(): ImmutableType = ImmutableType.get(target)
+        }
 
     // Jimmer selects the Java adapter by these interfaces. Preserve every combination
     // without introducing another dynamic proxy or bypassing cache invalidation callbacks.
@@ -27,16 +29,25 @@ internal fun <E : Any> KFilter<E>.withMetadata(aop: AopProxyProvider): KFilter<E
     val filter = this
     return if (filter is KCacheableFilter<E>) {
         when {
-            sharding && integrity -> object : KCacheableFilter<E> by filter, FilterWrapper by metadata,
-                KShardingFilter<E>, KAssociationIntegrityAssuranceFilter<E> {}
+            sharding && integrity ->
+                object :
+                    KCacheableFilter<E> by filter,
+                    FilterWrapper by metadata,
+                    KShardingFilter<E>,
+                    KAssociationIntegrityAssuranceFilter<E> {}
             sharding -> object : KCacheableFilter<E> by filter, FilterWrapper by metadata, KShardingFilter<E> {}
-            integrity -> object : KCacheableFilter<E> by filter, FilterWrapper by metadata, KAssociationIntegrityAssuranceFilter<E> {}
+            integrity ->
+                object : KCacheableFilter<E> by filter, FilterWrapper by metadata, KAssociationIntegrityAssuranceFilter<E> {}
             else -> object : KCacheableFilter<E> by filter, FilterWrapper by metadata {}
         }
     } else {
         when {
-            sharding && integrity -> object : KFilter<E> by filter, FilterWrapper by metadata,
-                KShardingFilter<E>, KAssociationIntegrityAssuranceFilter<E> {}
+            sharding && integrity ->
+                object :
+                    KFilter<E> by filter,
+                    FilterWrapper by metadata,
+                    KShardingFilter<E>,
+                    KAssociationIntegrityAssuranceFilter<E> {}
             sharding -> object : KFilter<E> by filter, FilterWrapper by metadata, KShardingFilter<E> {}
             integrity -> object : KFilter<E> by filter, FilterWrapper by metadata, KAssociationIntegrityAssuranceFilter<E> {}
             else -> object : KFilter<E> by filter, FilterWrapper by metadata {}

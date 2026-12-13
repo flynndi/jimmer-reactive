@@ -1,6 +1,8 @@
 // Jimmer Reactive: Expose the example type for query validation in ReactiveEntitiesImpl.
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.*;
+
 import org.babyfish.jimmer.lang.NewChain;
 import org.babyfish.jimmer.meta.*;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
@@ -13,8 +15,6 @@ import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
 import org.babyfish.jimmer.sql.ast.query.Example;
 import org.babyfish.jimmer.sql.ast.table.Table;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.*;
 
 public class ExampleImpl<E> implements Example<E> {
 
@@ -87,8 +87,7 @@ public class ExampleImpl<E> implements Example<E> {
                 data != null && data.trim,
                 data != null && data.ignoreZero,
                 data != null && data.likeInsensitive,
-                data != null ? data.likeMode : LikeMode.EXACT
-        );
+                data != null ? data.likeMode : LikeMode.EXACT);
         return new ExampleImpl<>(this, data);
     }
 
@@ -112,8 +111,7 @@ public class ExampleImpl<E> implements Example<E> {
                 true,
                 data != null && data.ignoreZero,
                 data != null && data.likeInsensitive,
-                data != null ? data.likeMode : LikeMode.EXACT
-        );
+                data != null ? data.likeMode : LikeMode.EXACT);
         return new ExampleImpl<>(this, data);
     }
 
@@ -129,8 +127,7 @@ public class ExampleImpl<E> implements Example<E> {
                 data != null && data.trim,
                 true,
                 data != null && data.likeInsensitive,
-                data != null ? data.likeMode : LikeMode.EXACT
-        );
+                data != null ? data.likeMode : LikeMode.EXACT);
         return new ExampleImpl<>(this, data);
     }
 
@@ -147,8 +144,7 @@ public class ExampleImpl<E> implements Example<E> {
                 data != null && data.trim,
                 data != null && data.ignoreZero,
                 false,
-                likeMode
-        );
+                likeMode);
         return new ExampleImpl<>(this, data);
     }
 
@@ -165,8 +161,7 @@ public class ExampleImpl<E> implements Example<E> {
                 data != null && data.trim,
                 data != null && data.ignoreZero,
                 true,
-                likeMode
-        );
+                likeMode);
         return new ExampleImpl<>(this, data);
     }
 
@@ -181,10 +176,10 @@ public class ExampleImpl<E> implements Example<E> {
                 Object value = spi.__get(prop.getId());
                 if (value != null && prop.isReference(TargetLevel.PERSISTENT)) {
                     PropId targetIdPropId = prop.getTargetType().getIdProp().getId();
-                    if (!((ImmutableSpi)value).__isLoaded(targetIdPropId)) {
+                    if (!((ImmutableSpi) value).__isLoaded(targetIdPropId)) {
                         continue;
                     }
-                    value = ((ImmutableSpi)value).__get(targetIdPropId);
+                    value = ((ImmutableSpi) value).__get(targetIdPropId);
                 }
                 Expression<Object> expr = expressionOf(table, prop, value == null ? JoinType.LEFT : JoinType.INNER);
                 Predicate predicate = null;
@@ -203,14 +198,14 @@ public class ExampleImpl<E> implements Example<E> {
                     }
                     LikeMode likeMode = getLikeMode(prop);
                     if (isInsensitive(prop)) {
-                        predicate = ((StringExpression)(Expression<?>)expr).ilike(str, likeMode);
+                        predicate = ((StringExpression) (Expression<?>) expr).ilike(str, likeMode);
                     } else if (likeMode != LikeMode.EXACT) {
-                        predicate = ((StringExpression)(Expression<?>)expr).like(str, likeMode);
+                        predicate = ((StringExpression) (Expression<?>) expr).like(str, likeMode);
                     } else {
                         predicate = expr.eq(str);
                     }
                 } else if (value instanceof Number) {
-                    if (isZeroIgnored(prop) && ((Number)value).intValue() == 0) {
+                    if (isZeroIgnored(prop) && ((Number) value).intValue() == 0) {
                         continue;
                     }
                     predicate = expr.eq(value);
@@ -280,8 +275,7 @@ public class ExampleImpl<E> implements Example<E> {
                 @Nullable MatchMode matchMode,
                 boolean trim,
                 boolean ignoreZero, boolean likeInsensitive,
-                LikeMode likeMode
-        ) {
+                LikeMode likeMode) {
             this.prop = prop;
             this.matchMode = matchMode;
             this.trim = trim;

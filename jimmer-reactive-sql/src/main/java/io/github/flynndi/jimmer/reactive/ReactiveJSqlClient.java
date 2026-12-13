@@ -1,16 +1,14 @@
 // Jimmer Reactive: Adapt Jimmer base queries and insert-select factories to the reactive client.
 package io.github.flynndi.jimmer.reactive;
 
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
-import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
-import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
-import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
-import io.github.flynndi.jimmer.reactive.impl.ReactiveJSqlClientBuilder;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
+import java.time.ZoneId;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TypedProp;
@@ -57,13 +55,16 @@ import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 import org.jspecify.annotations.Nullable;
 
-import java.time.ZoneId;
-import java.util.Collection;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CompletionStage;
-import java.util.function.Consumer;
-import java.util.function.Function;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
+import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.impl.ReactiveJSqlClientBuilder;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
 
 /** Java entry point for asynchronous queries and entity operations. */
 public interface ReactiveJSqlClient {
@@ -74,8 +75,8 @@ public interface ReactiveJSqlClient {
 
     <T extends TableProxy<?>> ReactiveMutableRootQuery<T> createQuery(T table);
 
-    <SE, ST extends Table<SE>, TE, TT extends Table<TE>>
-    ReactiveMutableRootQuery<AssociationTable<SE, ST, TE, TT>> createQuery(AssociationTable<SE, ST, TE, TT> table);
+    <SE, ST extends Table<SE>, TE, TT extends Table<TE>> ReactiveMutableRootQuery<AssociationTable<SE, ST, TE, TT>> createQuery(
+            AssociationTable<SE, ST, TE, TT> table);
 
     <T extends BaseTable> ReactiveMutableRootQuery<T> createQuery(T baseTable);
 
@@ -90,14 +91,12 @@ public interface ReactiveJSqlClient {
     <T extends TableProxy<?>, R extends TableLike<?>> MutableRecursiveBaseQuery<R> createBaseQuery(
             T table,
             RecursiveRef<R> recursiveRef,
-            WeakJoin<T, R> weakJoinLambda
-    );
+            WeakJoin<T, R> weakJoinLambda);
 
     <T extends TableProxy<?>, R extends TableLike<?>> MutableRecursiveBaseQuery<R> createBaseQuery(
             T table,
             RecursiveRef<R> recursiveRef,
-            Class<? extends WeakJoin<T, R>> weakJoinType
-    );
+            Class<? extends WeakJoin<T, R>> weakJoinType);
 
     <S extends TableLike<?>> ReactiveMutableInsert<S> createInsert(TableProxy<?> target, S source);
 
@@ -178,7 +177,8 @@ public interface ReactiveJSqlClient {
         return getEntities().saveEntitiesCommand(entities);
     }
 
-    default <E> CompletionStage<BatchSaveResult<E>> saveEntities(Iterable<E> entities, SaveMode mode, AssociatedSaveMode associatedMode) {
+    default <E> CompletionStage<BatchSaveResult<E>> saveEntities(Iterable<E> entities, SaveMode mode,
+            AssociatedSaveMode associatedMode) {
         return getEntities().saveEntities(entities, mode, associatedMode);
     }
 
@@ -212,12 +212,12 @@ public interface ReactiveJSqlClient {
         return getEntities().deleteAll(type, ids, mode);
     }
 
-    /** The callback's client uses the supplied connection until its stage settles.
+    /**
+     * The callback's client uses the supplied connection until its stage settles.
      * The caller retains ownership of both the transaction and the connection.
      */
     <R> CompletionStage<R> withConnection(
-            ReactiveConnection connection, Function<ReactiveJSqlClient, CompletionStage<R>> work
-    );
+            ReactiveConnection connection, Function<ReactiveJSqlClient, CompletionStage<R>> work);
 
     interface Builder {
         int DEFAULT_BATCH_SIZE = 128;
@@ -227,6 +227,7 @@ public interface ReactiveJSqlClient {
 
         /** Optional replica for unbound, non-locking reads. Pass null to use the primary for all work. */
         Builder setSlaveConnectionManager(@Nullable ReactiveConnectionManager manager);
+
         Builder setExecutor(ReactiveExecutor executor);
 
         Builder setCacheFactory(ReactiveCacheFactory factory);
@@ -248,15 +249,24 @@ public interface ReactiveJSqlClient {
 
         /** Capture matching application frames at the start of an operation for SQL logging. */
         Builder setExecutorContextPrefixes(Collection<String> prefixes);
+
         Builder setDialect(Dialect dialect);
+
         Builder setEntityManager(EntityManager entityManager);
+
         /** Override model ID generation for entities without a more specific override. */
         Builder setIdGenerator(@Nullable IdGenerator idGenerator);
+
         Builder setIdGenerator(@Nullable Class<?> entityType, @Nullable IdGenerator idGenerator);
+
         Builder setUserIdGeneratorProvider(ReactiveUserIdGeneratorProvider provider);
+
         Builder setLogicalDeletedValueGeneratorProvider(ReactiveLogicalDeletedValueGeneratorProvider provider);
+
         Builder setTransientResolverProvider(ReactiveTransientResolverProvider provider);
+
         Builder setDefaultReferenceFetchType(ReferenceFetchType defaultReferenceFetchType);
+
         Builder setDatabaseSchemaStrategy(@Nullable DatabaseSchemaStrategy strategy);
 
         Builder setDatabaseNamingStrategy(@Nullable DatabaseNamingStrategy strategy);
@@ -268,27 +278,39 @@ public interface ReactiveJSqlClient {
 
         /** Omit this option to keep transaction listeners enabled without an external source. */
         Builder setTriggerType(@Nullable TriggerType triggerType);
+
         Builder setDefaultBinLogJsonCodec(@Nullable JsonCodec<?> jsonCodec);
+
         Builder setBinLogPropReader(ImmutableProp prop, BinLogPropReader reader);
+
         default Builder setBinLogPropReader(TypedProp.Scalar<?, ?> prop, BinLogPropReader reader) {
             return setBinLogPropReader(prop.unwrap(), reader);
         }
+
         Builder setBinLogPropReader(Class<?> propType, BinLogPropReader reader);
 
         /** Fallback codec for serialized values and binlog parsing. */
         Builder setJsonCodec(@Nullable JsonCodec<?> jsonCodec);
+
         Builder setDefaultSerializedTypeJsonCodec(@Nullable JsonCodec<?> jsonCodec);
+
         Builder setSerializedTypeJsonCodec(@Nullable Class<?> type, @Nullable JsonCodec<?> jsonCodec);
+
         Builder setSerializedPropJsonCodec(ImmutableProp prop, @Nullable JsonCodec<?> jsonCodec);
+
         default Builder setSerializedPropJsonCodec(TypedProp<?, ?> prop, @Nullable JsonCodec<?> jsonCodec) {
             return setSerializedPropJsonCodec(prop.unwrap(), jsonCodec);
         }
 
         /** Handles properties annotated with @Serialized after explicit providers and factories. */
         Builder setDefaultJsonProviderCreator(@Nullable Function<ImmutableProp, ScalarProvider<?, ?>> creator);
+
         Builder setDefaultEnumStrategy(EnumType.@Nullable Strategy strategy);
+
         Builder setForeignKeyEnabledByDefault(boolean enabled);
+
         Builder setOffsetOptimizingThreshold(int threshold);
+
         Builder setReverseSortOptimizationEnabled(boolean enabled);
 
         /** Maximum number of nested to-one associations fetched by JOIN in one query. Defaults to 3. */
@@ -296,10 +318,12 @@ public interface ReactiveJSqlClient {
 
         /** Default number of keys per to-one fetch batch. A field's explicit batch size takes precedence. */
         Builder setDefaultBatchSize(int size);
+
         int getDefaultBatchSize();
 
         /** Default number of parent keys per collection fetch batch. A field's explicit batch size takes precedence. */
         Builder setDefaultListBatchSize(int size);
+
         int getDefaultListBatchSize();
 
         /** Repeat the last operand to pad SQL IN lists. Defaults to false. */
@@ -343,32 +367,47 @@ public interface ReactiveJSqlClient {
 
         /** Inspect the target class for filter metadata while retaining the invocable proxy. */
         Builder setAopProxyProvider(AopProxyProvider provider);
+
         Builder addFilters(Filter<?>... filters);
+
         Builder addFilters(Collection<? extends Filter<?>> filters);
+
         Builder addDisabledFilters(Filter<?>... filters);
+
         Builder addDisabledFilters(Collection<? extends Filter<?>> filters);
+
         Builder addScalarProvider(ScalarProvider<?, ?> provider);
+
         Builder addPropScalarProviderFactory(PropScalarProviderFactory factory);
+
         Builder setScalarProvider(ImmutableProp prop, ScalarProvider<?, ?> provider);
+
         default Builder setScalarProvider(TypedProp<?, ?> prop, ScalarProvider<?, ?> provider) {
             return setScalarProvider(prop.unwrap(), provider);
         }
 
         Builder addCustomizers(ReactiveCustomizer... customizers);
+
         Builder addCustomizers(Collection<? extends ReactiveCustomizer> customizers);
 
         Builder addInitializers(ReactiveInitializer... initializers);
+
         Builder addInitializers(Collection<? extends ReactiveInitializer> initializers);
 
         Builder addDraftPreProcessor(DraftPreProcessor<?> draftPreProcessor);
+
         Builder addDraftPreProcessors(DraftPreProcessor<?>... draftPreProcessors);
+
         Builder addDraftPreProcessors(Collection<? extends DraftPreProcessor<?>> draftPreProcessors);
 
         Builder addDraftInterceptor(DraftInterceptor<?, ?> draftInterceptor);
+
         Builder addDraftInterceptors(DraftInterceptor<?, ?>... draftInterceptors);
+
         Builder addDraftInterceptors(Collection<? extends DraftInterceptor<?, ?>> draftInterceptors);
 
         Builder addExceptionTranslator(ReactiveExceptionTranslator<?> exceptionTranslator);
+
         Builder addExceptionTranslators(Collection<? extends ReactiveExceptionTranslator<?>> exceptionTranslators);
 
         ReactiveJSqlClient build();

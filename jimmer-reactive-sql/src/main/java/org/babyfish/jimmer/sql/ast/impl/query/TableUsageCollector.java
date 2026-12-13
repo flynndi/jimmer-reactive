@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.*;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.Selection;
@@ -19,8 +21,6 @@ import org.babyfish.jimmer.sql.meta.Storage;
 import org.babyfish.jimmer.sql.runtime.TableUsedState;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.*;
-
 public class TableUsageCollector extends TableUsageVisitor {
 
     @Nullable
@@ -33,8 +33,7 @@ public class TableUsageCollector extends TableUsageVisitor {
     @Nullable
     private Map<TableImplementor<?>, Set<ImmutableType>> joinedTypeBranchTableRequirements;
 
-    private final BaseQueryExportUsages.Builder baseQueryExportUsagesBuilder =
-            new BaseQueryExportUsages.Builder();
+    private final BaseQueryExportUsages.Builder baseQueryExportUsagesBuilder = new BaseQueryExportUsages.Builder();
 
     public TableUsageCollector(AstContext ctx) {
         super(ctx);
@@ -54,9 +53,7 @@ public class TableUsageCollector extends TableUsageVisitor {
 
     public JoinedTypeBranchTableUsages toJoinedTypeBranchTableUsages() {
         Map<TableImplementor<?>, Set<ImmutableType>> requirements = joinedTypeBranchTableRequirements;
-        return requirements != null ?
-                new JoinedTypeBranchTableUsages(requirements) :
-                JoinedTypeBranchTableUsages.EMPTY;
+        return requirements != null ? new JoinedTypeBranchTableUsages(requirements) : JoinedTypeBranchTableUsages.EMPTY;
     }
 
     public boolean isJoinedTypeBranchTableRequired(TableImplementor<?> table) {
@@ -102,8 +99,7 @@ public class TableUsageCollector extends TableUsageVisitor {
                     canonicalTableOwner(baseTableOwner),
                     table,
                     prop,
-                    embeddedColumnNames((EmbeddedColumns) storage, field.getChildFetcher())
-            );
+                    embeddedColumnNames((EmbeddedColumns) storage, field.getChildFetcher()));
             useResolvedBaseTable(baseTableOwner);
             return;
         }
@@ -116,8 +112,7 @@ public class TableUsageCollector extends TableUsageVisitor {
             BaseTableOwner baseTableOwner,
             RealTable table,
             @Nullable ImmutableProp prop,
-            boolean rawId
-    ) {
+            boolean rawId) {
         if (prop == null) {
             baseQueryExportUsagesBuilder.requireFullRowExport(canonicalTableOwner(baseTableOwner));
         } else {
@@ -151,8 +146,7 @@ public class TableUsageCollector extends TableUsageVisitor {
             RealTable selectedTable,
             TableImplementor<?> sourceTable,
             @Nullable ImmutableProp prop,
-            boolean rawId
-    ) {
+            boolean rawId) {
         if (table == selectedTable) {
             visitTableReference(realTableForAnalysis(sourceTable), prop, rawId);
             return;
@@ -164,8 +158,9 @@ public class TableUsageCollector extends TableUsageVisitor {
             TableImplementor<?> childTable = (TableImplementor<?>) child.getTableLikeImplementor();
             ImmutableProp joinProp = childTable.getJoinProp();
             if (joinProp != null && !(joinProp.getSqlTemplate() instanceof JoinTemplate)) {
-                ImmutableProp sourceProp = childTable.isInverse() || joinProp.isMiddleTableDefinition() ?
-                        sourceTable.getImmutableType().getIdProp() : joinProp;
+                ImmutableProp sourceProp = childTable.isInverse() || joinProp.isMiddleTableDefinition()
+                        ? sourceTable.getImmutableType().getIdProp()
+                        : joinProp;
                 visitTableReference(realTableForAnalysis(sourceTable), sourceProp, false);
             }
             return;
@@ -254,8 +249,7 @@ public class TableUsageCollector extends TableUsageVisitor {
             EmbeddedColumns columns,
             Fetcher<?> fetcher,
             String path,
-            List<String> columnNames
-    ) {
+            List<String> columnNames) {
         for (Field field : fetcher.getFieldMap().values()) {
             String propName = field.getProp().getName();
             String childPath = path.isEmpty() ? propName : path + '.' + propName;

@@ -22,8 +22,7 @@ public class StatementContext {
     public StatementContext(
             ExecutionPurpose purpose,
             FilterLevel filterLevel,
-            boolean rootUserFiltersIgnored
-    ) {
+            boolean rootUserFiltersIgnored) {
         this.purpose = purpose;
         this.filterLevel = filterLevel;
         this.rootUserFiltersIgnored = rootUserFiltersIgnored;

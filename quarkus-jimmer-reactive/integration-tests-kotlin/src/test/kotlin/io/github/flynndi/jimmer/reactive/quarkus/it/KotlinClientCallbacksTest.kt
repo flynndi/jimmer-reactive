@@ -28,26 +28,25 @@ class KotlinClientCallbacksTest {
     }
 
     class Callbacks : QuarkusTestProfile {
-        @Produces @Singleton
-        fun trace() = Trace()
+        @Produces @Singleton fun trace() = Trace()
 
-        @Produces @ReactiveDataSource("inventory")
+        @Produces
+        @ReactiveDataSource("inventory")
         fun customize(trace: Trace) = MutinyKCustomizer { builder ->
             trace.events += "customize"
             builder.setDefaultBatchSize(23)
         }
 
-        @Produces @ReactiveDataSource("inventory")
+        @Produces
+        @ReactiveDataSource("inventory")
         fun initialize(trace: Trace) = MutinyKInitializer { client ->
             trace.events += "initialize"
             trace.initialized = client
         }
 
-        @Produces
-        fun javaCustomizer(): ReactiveCustomizer = error("Java customizer selected in Kotlin mode")
+        @Produces fun javaCustomizer(): ReactiveCustomizer = error("Java customizer selected in Kotlin mode")
 
-        @Produces
-        fun javaInitializer(): ReactiveInitializer = error("Java initializer selected in Kotlin mode")
+        @Produces fun javaInitializer(): ReactiveInitializer = error("Java initializer selected in Kotlin mode")
     }
 
     @Inject lateinit var trace: Trace

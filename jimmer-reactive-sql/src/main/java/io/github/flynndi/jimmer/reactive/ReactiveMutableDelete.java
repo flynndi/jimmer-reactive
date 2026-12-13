@@ -1,12 +1,12 @@
 package io.github.flynndi.jimmer.reactive;
 
+import java.util.concurrent.CompletionStage;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
 import org.babyfish.jimmer.sql.ast.query.Filterable;
 import org.babyfish.jimmer.sql.ast.table.Table;
-
-import java.util.concurrent.CompletionStage;
-import java.util.function.Supplier;
 
 /**
  * Deletes matching entities and reports the total number of rows changed across all affected tables.

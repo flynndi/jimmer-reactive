@@ -1,12 +1,12 @@
 package io.github.flynndi.jimmer.reactive;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 class BorrowedConnectionTest {
 
@@ -26,8 +26,7 @@ class BorrowedConnectionTest {
                     assertSame(connection, borrowed);
                     events.add("release");
                     return released;
-                }
-        );
+                });
 
         var result = manager.execute(null, borrowed -> {
             assertSame(connection, borrowed);
@@ -59,8 +58,7 @@ class BorrowedConnectionTest {
                 connection -> {
                     released.add(connection);
                     return CompletableFuture.completedFuture(null);
-                }
-        );
+                });
         var gate = new CompletableFuture<Void>();
         var first = manager.execute(connection -> gate.thenApply(ignored -> connection));
         var second = manager.execute(CompletableFuture::completedFuture).toCompletableFuture().resultNow();

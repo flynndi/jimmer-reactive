@@ -1,11 +1,12 @@
 package io.github.flynndi.jimmer.reactive.quarkus;
 
+import java.util.Collection;
+
+import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
+
 import io.github.flynndi.jimmer.reactive.ReactiveAssociations;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutable;
 import io.smallrye.mutiny.Uni;
-import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
-
-import java.util.Collection;
 
 /** Association commands and shortcuts use the same options as the underlying reactive client. */
 public final class MutinyAssociations {

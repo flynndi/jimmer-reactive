@@ -4,7 +4,6 @@ package org.babyfish.jimmer.sql.ast.impl.value;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.jetbrains.annotations.Nullable;
 
-
 abstract class AbstractPropertyGetter implements PropertyGetter {
 
     @Nullable

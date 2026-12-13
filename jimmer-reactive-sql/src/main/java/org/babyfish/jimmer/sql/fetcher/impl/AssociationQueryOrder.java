@@ -1,5 +1,10 @@
 package org.babyfish.jimmer.sql.fetcher.impl;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.impl.table.TableProxies;
@@ -14,11 +19,6 @@ import org.babyfish.jimmer.sql.fetcher.Field;
 import org.babyfish.jimmer.sql.fetcher.FieldFilter;
 import org.babyfish.jimmer.sql.fetcher.FieldFilterArgs;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.List;
-
 /** Capture ordering once, before the root query borrows a connection or any batch keys exist. */
 final class AssociationQueryOrder implements FieldFilterArgs<Table<?>> {
 
@@ -31,9 +31,14 @@ final class AssociationQueryOrder implements FieldFilterArgs<Table<?>> {
         ((FieldFilter<Table<?>>) field.getFilter()).apply(this);
     }
 
-    @Override public TableProxy<?> getTable() { return table; }
+    @Override
+    public TableProxy<?> getTable() {
+        return table;
+    }
 
-    List<Order> orders() { return List.copyOf(orders); }
+    List<Order> orders() {
+        return List.copyOf(orders);
+    }
 
     @Override
     public Sortable orderBy(Expression<?>... expressions) {
@@ -45,7 +50,10 @@ final class AssociationQueryOrder implements FieldFilterArgs<Table<?>> {
         return this;
     }
 
-    @Override public Sortable orderBy(Order... orders) { return orderBy(Arrays.asList(orders)); }
+    @Override
+    public Sortable orderBy(Order... orders) {
+        return orderBy(Arrays.asList(orders));
+    }
 
     @Override
     public Sortable orderBy(List<Order> items) {
@@ -57,15 +65,29 @@ final class AssociationQueryOrder implements FieldFilterArgs<Table<?>> {
         return this;
     }
 
-    @Override public <K> K getKey() { throw unsupported(); }
-    @Override public <K> Collection<K> getKeys() { throw unsupported(); }
-    @Override public Sortable where(Predicate... predicates) { throw unsupported(); }
-    @Override public MutableSubQuery createSubQuery(TableProxy<?> table) { throw unsupported(); }
+    @Override
+    public <K> K getKey() {
+        throw unsupported();
+    }
+
+    @Override
+    public <K> Collection<K> getKeys() {
+        throw unsupported();
+    }
+
+    @Override
+    public Sortable where(Predicate... predicates) {
+        throw unsupported();
+    }
+
+    @Override
+    public MutableSubQuery createSubQuery(TableProxy<?> table) {
+        throw unsupported();
+    }
 
     @Override
     public <S, ST extends TableEx<S>, T, TT extends TableEx<T>> MutableSubQuery createAssociationSubQuery(
-            AssociationTable<S, ST, T, TT> table
-    ) {
+            AssociationTable<S, ST, T, TT> table) {
         throw unsupported();
     }
 

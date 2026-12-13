@@ -1,5 +1,13 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
+import java.nio.ByteBuffer;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Predicate;
+
+import org.jspecify.annotations.Nullable;
+
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
@@ -13,17 +21,10 @@ import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.Result;
 import io.r2dbc.spi.Row;
 import io.r2dbc.spi.RowMetadata;
-import org.jspecify.annotations.Nullable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.util.context.Context;
 import reactor.util.context.ContextView;
-
-import java.nio.ByteBuffer;
-import java.util.List;
-import java.util.Objects;
-import java.util.concurrent.CompletionStage;
-import java.util.function.Predicate;
 
 /**
  * PostgreSQL R2DBC adapter. The caller owns the supplied connection and its transaction.
@@ -56,8 +57,7 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
         Objects.requireNonNull(factory, "factory");
         return ReactiveConnectionManager.of(
                 () -> Mono.from(factory.create()).map(R2dbcReactiveConnection::new).toFuture(),
-                borrowed -> Mono.from(borrowed.connection.close()).toFuture()
-        );
+                borrowed -> Mono.from(borrowed.connection.close()).toFuture());
     }
 
     @Override
@@ -67,9 +67,8 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
 
     @Override
     public CompletionStage<@Nullable Savepoint> createSavepoint() {
-        return isTransactionActive() ?
-                PostgresSavepoint.create(connection, context) :
-                ReactiveConnection.super.createSavepoint();
+        return isTransactionActive() ? PostgresSavepoint.create(connection, context)
+                : ReactiveConnection.super.createSavepoint();
     }
 
     @Override
@@ -121,9 +120,7 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
             var statement = connection.createStatement(sql);
             for (int i = 0; i < args.size(); i++) {
                 Object arg = args.get(i);
-                Object value = arg instanceof Jsonb json ?
-                        Json.of((String) json.value()) :
-                        PostgresParameters.convert(arg);
+                Object value = arg instanceof Jsonb json ? Json.of((String) json.value()) : PostgresParameters.convert(arg);
                 if (value != null) {
                     statement.bind(i, value);
                 } else {

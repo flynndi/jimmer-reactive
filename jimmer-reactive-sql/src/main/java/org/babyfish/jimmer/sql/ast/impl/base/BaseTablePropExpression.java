@@ -1,5 +1,8 @@
 package org.babyfish.jimmer.sql.ast.impl.base;
 
+import java.time.temporal.Temporal;
+import java.util.Date;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
@@ -17,9 +20,6 @@ import org.babyfish.jimmer.sql.meta.MetadataStrategy;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.time.temporal.Temporal;
-import java.util.Date;
 
 class BaseTablePropExpression<T>
         extends AbstractBaseTableExpression<T, PropExpressionImplementor<T>>
@@ -80,8 +80,7 @@ class BaseTablePropExpression<T>
     public void renderTo(@NotNull AbstractSqlBuilder<?> builder, boolean ignoreBrackets) {
         renderWithMutationReplacement(
                 builder,
-                () -> renderWithoutReplacement(builder, ignoreBrackets, false)
-        );
+                () -> renderWithoutReplacement(builder, ignoreBrackets, false));
     }
 
     @Override
@@ -112,8 +111,7 @@ class BaseTablePropExpression<T>
     private void renderWithoutReplacement(
             AbstractSqlBuilder<?> builder,
             boolean ignoreBrackets,
-            boolean simpleCall
-    ) {
+            boolean simpleCall) {
         AstContext ctx = builder.assertSimple().getAstContext();
         QueryRenderContext renderContext = builder.assertSimple().getQueryRenderContext();
         ctx.pushStatement(getBaseTableOwner().getBaseTable().getQuery().getMutableQuery());
@@ -124,8 +122,7 @@ class BaseTablePropExpression<T>
                     getBaseTableOwner(),
                     raw(),
                     realTable,
-                    builder.sqlClient().getMetadataStrategy()
-            );
+                    builder.sqlClient().getMetadataStrategy());
             if (read != null) {
                 renderExportedRead(builder, read, ignoreBrackets);
                 return;

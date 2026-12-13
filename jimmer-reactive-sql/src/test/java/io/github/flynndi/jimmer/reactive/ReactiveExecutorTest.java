@@ -1,7 +1,6 @@
 package io.github.flynndi.jimmer.reactive;
 
-import org.babyfish.jimmer.sql.runtime.DbLiteral;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -9,7 +8,8 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.runtime.DbLiteral;
+import org.junit.jupiter.api.Test;
 
 class ReactiveExecutorTest {
 
@@ -19,7 +19,7 @@ class ReactiveExecutorTest {
     void bindsInOrderOnTheSuppliedConnectionAndWaitsForRows() {
         var pending = new CompletableFuture<ReactiveResultSet>();
         var typedNull = new DbLiteral.DbNull(String.class);
-        var args = Arrays.<Object>asList(7L, typedNull, null, "book");
+        var args = Arrays.<Object> asList(7L, typedNull, null, "book");
         String sql = "select $1, $2::text, $3::int, $4";
         connection.onSelect = (actual, statement, bindings) -> {
             assertSame(connection, actual);
@@ -41,13 +41,13 @@ class ReactiveExecutorTest {
         var driver = new StubConnection() {
             @Override
             public CompletionStage<List<ReactiveResultSet>> selectBatch(
-                    String sql, List<List<Object>> rows
-            ) {
+                    String sql, List<List<Object>> rows) {
                 assertEquals(List.of(Arrays.asList(7L, null)), rows);
                 throw failure;
             }
         };
-        var result = ReactiveExecutor.DEFAULT.selectBatch(driver, "insert", List.of(List.of(7L, new DbLiteral.DbNull(String.class))));
+        var result = ReactiveExecutor.DEFAULT.selectBatch(driver, "insert",
+                List.of(List.of(7L, new DbLiteral.DbNull(String.class))));
         assertSame(failure, result.toCompletableFuture().exceptionNow());
     }
 
@@ -68,9 +68,8 @@ class ReactiveExecutorTest {
         var failure = new IllegalStateException("query failed");
         var observed = new ArrayList<Throwable>();
         connection.onSelect = (c, sql, args) -> CompletableFuture.failedFuture(failure);
-        ReactiveExecutor executor = (c, sql, args) ->
-                ReactiveExecutor.DEFAULT.select(c, sql, args)
-                        .whenComplete((rows, error) -> observed.add(error));
+        ReactiveExecutor executor = (c, sql, args) -> ReactiveExecutor.DEFAULT.select(c, sql, args)
+                .whenComplete((rows, error) -> observed.add(error));
 
         var result = executor.select(connection, "select 1", List.of());
         assertSame(failure, result.toCompletableFuture().exceptionNow());
@@ -80,7 +79,9 @@ class ReactiveExecutorTest {
     @Test
     void reportsDriverFailuresThroughTheStage() {
         var failure = new IllegalStateException("driver failed");
-        connection.onSelect = (c, sql, args) -> { throw failure; };
+        connection.onSelect = (c, sql, args) -> {
+            throw failure;
+        };
         var result = ReactiveExecutor.DEFAULT.select(connection, "select 1", List.of());
         assertSame(failure, result.toCompletableFuture().exceptionNow());
     }

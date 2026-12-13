@@ -1,9 +1,5 @@
 package io.github.flynndi.jimmer.reactive.runtime;
 
-import org.babyfish.jimmer.sql.collection.TypedList;
-import org.babyfish.jimmer.sql.runtime.DbLiteral;
-import org.jspecify.annotations.Nullable;
-
 import java.lang.reflect.Array;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -15,10 +11,15 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
 
+import org.babyfish.jimmer.sql.collection.TypedList;
+import org.babyfish.jimmer.sql.runtime.DbLiteral;
+import org.jspecify.annotations.Nullable;
+
 /** Convert Jimmer values to the Java scalar and array types accepted by PostgreSQL drivers. */
 public final class PostgresParameters {
 
-    private PostgresParameters() {}
+    private PostgresParameters() {
+    }
 
     public static @Nullable Object convert(@Nullable Object value) {
         return value instanceof TypedList<?> list ? arrayParameter(list) : scalarParameter(value);

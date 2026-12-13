@@ -30,8 +30,7 @@ class FieldConfigImpl<E, T extends Table<E>> implements RecursiveReferenceFieldC
             throw new IllegalArgumentException(
                     "Child fetcher cannot be specified because'" +
                             prop +
-                            "' is neither entity association nor embeddable"
-            );
+                            "' is neither entity association nor embeddable");
         }
         this.fetchType = ReferenceFetchType.AUTO;
         this.prop = prop;
@@ -42,8 +41,7 @@ class FieldConfigImpl<E, T extends Table<E>> implements RecursiveReferenceFieldC
     public FieldConfigImpl<E, T> filter(FieldFilter<T> filter) {
         if (filter != null && prop.isReference(TargetLevel.PERSISTENT) && !prop.isNullable()) {
             throw new IllegalArgumentException(
-                    "Cannot set filter for non-null one-to-one/many-to-one property \"" + prop + "\""
-            );
+                    "Cannot set filter for non-null one-to-one/many-to-one property \"" + prop + "\"");
         }
         this.filter = filter;
         return this;
@@ -64,8 +62,7 @@ class FieldConfigImpl<E, T extends Table<E>> implements RecursiveReferenceFieldC
             throw new IllegalArgumentException(
                     "Cannot set limit because current property \"" +
                             prop +
-                            "\" is not list property"
-            );
+                            "\" is not list property");
         }
         if (limit < 0) {
             throw new IllegalArgumentException("'limit' can not be less than 0");
@@ -98,8 +95,7 @@ class FieldConfigImpl<E, T extends Table<E>> implements RecursiveReferenceFieldC
             throw new IllegalArgumentException(
                     "Cannot set recursive strategy because current property \"" +
                             prop +
-                            "\" is not recursive property"
-            );
+                            "\" is not recursive property");
         }
         this.recursionStrategy = strategy;
         return this;
@@ -144,8 +140,7 @@ class FieldConfigImpl<E, T extends Table<E>> implements RecursiveReferenceFieldC
         }
         if (!prop.isAssociation(TargetLevel.ENTITY) ||
                 !prop.getDeclaringType().isEntity() ||
-                !prop.getDeclaringType().isAssignableFrom(prop.getTargetType())
-        ) {
+                !prop.getDeclaringType().isAssignableFrom(prop.getTargetType())) {
             throw new IllegalStateException("current property is not recursive");
         }
         this.childFetcher = fetcher;

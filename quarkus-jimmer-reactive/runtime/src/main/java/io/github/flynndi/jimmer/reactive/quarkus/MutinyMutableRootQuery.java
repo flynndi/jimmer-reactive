@@ -1,7 +1,8 @@
 package io.github.flynndi.jimmer.reactive.quarkus;
 
-import io.github.flynndi.jimmer.reactive.ReactiveMutableRootQuery;
-import io.smallrye.mutiny.Uni;
+import java.util.List;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.query.MutableQuery;
@@ -9,8 +10,8 @@ import org.babyfish.jimmer.sql.ast.query.Order;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.runtime.TupleMapper;
 
-import java.util.List;
-import java.util.function.Supplier;
+import io.github.flynndi.jimmer.reactive.ReactiveMutableRootQuery;
+import io.smallrye.mutiny.Uni;
 
 public final class MutinyMutableRootQuery<T extends TableLike<?>> extends MutinyRootSelectable implements MutableQuery {
 

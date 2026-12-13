@@ -1,6 +1,11 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcPostgresDialect;
+import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.application;
+import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.runtime;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.time.ZoneId;
+
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.meta.DatabaseNamingStrategy;
@@ -14,19 +19,17 @@ import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.NoUniqueBeanDefinitionException;
 import org.springframework.core.NestedExceptionUtils;
 
-import java.time.ZoneId;
-
-import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.application;
-import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.runtime;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcPostgresDialect;
 
 class MappingConfigTest {
 
-    public static class CustomDialect extends R2dbcPostgresDialect {}
+    public static class CustomDialect extends R2dbcPostgresDialect {
+    }
 
     @Test
     void explicitDialectWinsAndPostgresClassUsesTheDriverAdapter() {
-        try (var ctx = application(c -> {})) {
+        try (var ctx = application(c -> {
+        })) {
             assertEquals(R2dbcPostgresDialect.class, runtime(ctx).getDialect().getClass());
         }
         try (var ctx = application(c -> c.registerBean(Dialect.class, PostgresDialect::new),
@@ -39,7 +42,8 @@ class MappingConfigTest {
         }, "dialect", PostgresDialect.class.getName())) {
             assertEquals(R2dbcPostgresDialect.class, runtime(ctx).getDialect().getClass());
         }
-        var ex = assertThrows(BeansException.class, () -> application(c -> {}, "dialect", "java.lang.String"));
+        var ex = assertThrows(BeansException.class, () -> application(c -> {
+        }, "dialect", "java.lang.String"));
         assertTrue(ex.getMessage().contains("jimmer.reactive.dialect"), ex::getMessage);
     }
 
@@ -61,12 +65,13 @@ class MappingConfigTest {
 
     @Test
     void appliesSchemaTimeZoneAndEnumStrategyAndPreservesMetadataBeans() throws Exception {
-        try (var ctx = application(c -> {}, "default-schema", "catalog", "default-enum-strategy", "ordinal",
+        try (var ctx = application(c -> {
+        }, "default-schema", "catalog", "default-enum-strategy", "ordinal",
                 "zone-id", "Europe/Paris")) {
             var client = runtime(ctx);
             assertEquals("catalog", client.getMetadataStrategy().getSchemaStrategy().systemTableSchema());
             assertEquals(ZoneId.of("Europe/Paris"), client.getZoneId());
-            var provider = client.<LifecycleItem.Status, Object>getScalarProvider(LifecycleItemProps.STATUS.unwrap());
+            var provider = client.<LifecycleItem.Status, Object> getScalarProvider(LifecycleItemProps.STATUS.unwrap());
             assertEquals(1, provider.toSql(LifecycleItem.Status.RUNNING));
         }
         var strategy = new DefaultDatabaseSchemaStrategy("custom");

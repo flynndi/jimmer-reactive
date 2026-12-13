@@ -18,9 +18,13 @@ class KotlinExternalTransactionTest : KotlinPostgresTestSupport() {
     @Test
     fun callerRetainsItsTransactionAcrossSuspensionAndAfterTheBlock() = runBlocking {
         withTimeout(10_000) {
-            val client = ReactiveKSqlClient(ReactiveJSqlClient.newBuilder()
-                .setDialect(VertxPostgresDialect())
-                .setConnectionManager(VertxReactiveConnection.manager(pool)).build())
+            val client =
+                ReactiveKSqlClient(
+                    ReactiveJSqlClient.newBuilder()
+                        .setDialect(VertxPostgresDialect())
+                        .setConnectionManager(VertxReactiveConnection.manager(pool))
+                        .build()
+                )
             val raw = pool.connection.toCompletionStage().await()
             try {
                 suspend fun execute(sql: String) = raw.query(sql).execute().toCompletionStage().await()
@@ -46,9 +50,11 @@ class KotlinExternalTransactionTest : KotlinPostgresTestSupport() {
                 read.await()
                 assertInstanceOf(IllegalStateException::class.java, runCatching { expired.names() }.exceptionOrNull())
 
-                val failure = runCatching {
-                    client.withConnection(VertxReactiveConnection(raw)) { error("leave rollback to the caller") }
-                }.exceptionOrNull()
+                val failure =
+                    runCatching {
+                            client.withConnection(VertxReactiveConnection(raw)) { error("leave rollback to the caller") }
+                        }
+                        .exceptionOrNull()
                 assertEquals("leave rollback to the caller", failure?.message)
                 execute("insert into book values ('after callback')")
                 assertEquals(2L, execute("select count(*) from book").first().getLong(0))

@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.ast;
 
+import java.util.Date;
+
 import org.babyfish.jimmer.lang.NewChain;
 import org.babyfish.jimmer.sql.ast.impl.CoalesceBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Date;
 
 public interface DateExpression<T extends Date & Comparable<Date>> extends ComparableExpression<T> {
 

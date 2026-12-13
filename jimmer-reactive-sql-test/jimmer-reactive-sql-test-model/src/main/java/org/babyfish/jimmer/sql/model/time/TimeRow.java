@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.model.time;
 
+import java.time.*;
+
 import org.babyfish.jimmer.sql.Entity;
 import org.babyfish.jimmer.sql.Id;
-
-import java.time.*;
 
 @Entity
 public interface TimeRow {

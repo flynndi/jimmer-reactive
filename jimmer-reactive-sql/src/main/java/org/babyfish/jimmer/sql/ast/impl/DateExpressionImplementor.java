@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Date;
+
 import org.babyfish.jimmer.sql.ast.*;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Date;
 
 public interface DateExpressionImplementor<T extends Date & Comparable<Date>>
         extends ComparableExpressionImplementor<T>, DateExpression<T> {

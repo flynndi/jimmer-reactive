@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.ast.impl.mutation;
 
+import java.util.UUID;
+
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.runtime.DraftSpi;
@@ -9,11 +11,10 @@ import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.meta.UserIdGenerator;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
-import java.util.UUID;
-
 /** ID types with matching PostgreSQL bind and RETURNING representations. */
 public final class GeneratedIds {
-    private GeneratedIds() {}
+    private GeneratedIds() {
+    }
 
     public static boolean supports(ImmutableProp id) {
         Class<?> type = Classes.boxTypeOf(id.getReturnClass());

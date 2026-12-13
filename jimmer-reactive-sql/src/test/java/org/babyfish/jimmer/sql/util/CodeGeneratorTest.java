@@ -1,14 +1,14 @@
 package org.babyfish.jimmer.sql.util;
 
+import java.lang.reflect.Method;
+import java.util.Arrays;
+
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.model.BookTable;
 import org.babyfish.jimmer.sql.model.BookTableEx;
 import org.babyfish.jimmer.sql.model.microservice.*;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-
-import java.lang.reflect.Method;
-import java.util.Arrays;
 
 public class CodeGeneratorTest {
 
@@ -60,8 +60,7 @@ public class CodeGeneratorTest {
                             Arrays.toString(parameterTypes) +
                             " in type \"" +
                             type.getName() +
-                            "\""
-            );
+                            "\"");
         }
     }
 
@@ -71,8 +70,7 @@ public class CodeGeneratorTest {
             Assertions.fail(
                     "The method \"" +
                             method +
-                            "\" should not be generated"
-            );
+                            "\" should not be generated");
         } catch (NoSuchMethodException ex) {
 
         }

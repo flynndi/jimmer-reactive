@@ -1,10 +1,6 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import org.babyfish.jimmer.runtime.ImmutableSpi;
-import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
-import org.babyfish.jimmer.sql.fetcher.impl.AssociationFetch;
-import org.babyfish.jimmer.sql.fetcher.impl.Ids;
-import org.jspecify.annotations.Nullable;
+import static java.util.concurrent.CompletableFuture.completedFuture;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -16,13 +12,16 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 
-import static java.util.concurrent.CompletableFuture.completedFuture;
+import org.babyfish.jimmer.runtime.ImmutableSpi;
+import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
+import org.babyfish.jimmer.sql.fetcher.impl.AssociationFetch;
+import org.babyfish.jimmer.sql.fetcher.impl.Ids;
+import org.jspecify.annotations.Nullable;
 
 record AssociationLoader(
         AssociationFetch fetch,
         @Nullable ReactiveCacheLoader cache,
-        BiFunction<List<Object>, Boolean, CompletionStage<List<?>>> select
-) {
+        BiFunction<List<Object>, Boolean, CompletionStage<List<?>>> select) {
     CompletionStage<List<?>> load(List<?> rows) {
         return load(rows, fetch.depth());
     }
@@ -66,8 +65,7 @@ record AssociationLoader(
     }
 
     private CompletionStage<Void> loadCached(
-            List<Object> keys, Map<Object, List<Object>> children, boolean reference
-    ) {
+            List<Object> keys, Map<Object, List<Object>> children, boolean reference) {
         var targets = new HashMap<Object, Object>();
         // Read pairs after the cache snapshot. Even an FK from the root SQL can predate an invalidation.
         return cache.load(keys, missing -> loadByOwner(missing, children).thenApply(ignored -> {
@@ -85,14 +83,17 @@ record AssociationLoader(
             return ids;
         })).thenCompose(ids -> {
             var required = new LinkedHashSet<>();
-            for (var value : ids.values()) required.addAll(targetIds(value, reference));
+            for (var value : ids.values())
+                required.addAll(targetIds(value, reference));
             required.removeAll(targets.keySet());
             return loadTargets(List.copyOf(required), targets).thenRun(() -> {
                 for (var key : keys) {
-                    if (children.containsKey(key)) continue;
+                    if (children.containsKey(key))
+                        continue;
                     for (var id : targetIds(ids.get(key), reference)) {
                         var child = targets.get(id);
-                        if (child != null) children.computeIfAbsent(key, k -> new ArrayList<>()).add(child);
+                        if (child != null)
+                            children.computeIfAbsent(key, k -> new ArrayList<>()).add(child);
                     }
                 }
             });
@@ -100,7 +101,8 @@ record AssociationLoader(
     }
 
     private static List<?> targetIds(@Nullable Object value, boolean reference) {
-        if (value == null) return List.of();
+        if (value == null)
+            return List.of();
         return reference ? List.of(value) : (List<?>) value;
     }
 
@@ -120,7 +122,7 @@ record AssociationLoader(
 
     private CompletionStage<Void> batches(List<Object> keys, boolean byTargetId, BiConsumer<List<Object>, List<?>> merge) {
         CompletionStage<Void> done = completedFuture(null);
-        for (int start = 0; start < keys.size(); ) {
+        for (int start = 0; start < keys.size();) {
             int end = start + Math.min(fetch.batchSize(), keys.size() - start);
             var batch = keys.subList(start, end);
             done = done.thenCompose(ignored -> select.apply(batch, byTargetId)

@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.ast.impl.base;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.query.TypedBaseQueryImplementor;
@@ -17,8 +19,6 @@ import org.babyfish.jimmer.sql.ast.table.spi.BaseTableFactory;
 import org.babyfish.jimmer.sql.ast.table.spi.BaseTableSelectionLayout;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.List;
 
 public class BaseTableSymbols {
 
@@ -47,8 +47,7 @@ public class BaseTableSymbols {
             TypedBaseQueryImplementor<?> query,
             List<Selection<?>> selections,
             BaseTableSelectionLayout selectionLayout,
-            BaseTableKind kind
-    ) {
+            BaseTableKind kind) {
         return of(query, selections, selectionLayout, kind, null);
     }
 
@@ -57,8 +56,7 @@ public class BaseTableSymbols {
             List<Selection<?>> selections,
             BaseTableSelectionLayout selectionLayout,
             BaseTableKind kind,
-            BaseTableFactory<?, ?> baseTableFactory
-    ) {
+            BaseTableFactory<?, ?> baseTableFactory) {
         if (baseTableFactory != null) {
             return new Projected(query, selections, selectionLayout, kind, baseTableFactory);
         }
@@ -90,8 +88,7 @@ public class BaseTableSymbols {
             BaseTableSymbol base,
             TableLike<?> parent,
             WeakJoinHandle handle,
-            JoinType joinType
-    ) {
+            JoinType joinType) {
         return of(base, parent, handle, joinType, null);
     }
 
@@ -99,10 +96,8 @@ public class BaseTableSymbols {
             RecursiveRef<?> recursiveRef,
             TableLike<?> parent,
             WeakJoinHandle handle,
-            JoinType joinType
-    ) {
-        BaseTableSymbol recursive =
-                (BaseTableSymbol) BaseTableProxies.resolve(baseTableOf(recursiveRef));
+            JoinType joinType) {
+        BaseTableSymbol recursive = (BaseTableSymbol) BaseTableProxies.resolve(baseTableOf(recursiveRef));
         return of(recursive, parent, handle, joinType, recursive);
     }
 
@@ -111,8 +106,7 @@ public class BaseTableSymbols {
             TableLike<?> parent,
             WeakJoinHandle handle,
             JoinType joinType,
-            BaseTableSymbol recursive
-    ) {
+            BaseTableSymbol recursive) {
         if (base.getBaseTableFactory() != null) {
             return new Projected(base, parent, handle, joinType, recursive);
         }
@@ -158,8 +152,7 @@ public class BaseTableSymbols {
                 List<Selection<?>> selections,
                 BaseTableSelectionLayout selectionLayout,
                 BaseTableKind kind,
-                BaseTableFactory<?, ?> baseTableFactory
-        ) {
+                BaseTableFactory<?, ?> baseTableFactory) {
             super(query, selections, selectionLayout, kind, baseTableFactory);
         }
 
@@ -168,8 +161,7 @@ public class BaseTableSymbols {
                 TableLike<?> parent,
                 WeakJoinHandle handle,
                 JoinType joinType,
-                BaseTableSymbol recursive
-        ) {
+                BaseTableSymbol recursive) {
             super(base, parent, handle, joinType, recursive);
         }
 
@@ -180,8 +172,7 @@ public class BaseTableSymbols {
                     selections,
                     selectionLayout,
                     kind,
-                    baseTableFactory
-            );
+                    baseTableFactory);
         }
 
         @Override
@@ -206,7 +197,8 @@ public class BaseTableSymbols {
             extends AbstractBaseTableSymbol
             implements BaseTable1<S1> {
 
-        Table1(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout, BaseTableKind kind) {
+        Table1(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout,
+                BaseTableKind kind) {
             super(query, selections, selectionLayout, kind, null);
         }
 
@@ -223,7 +215,8 @@ public class BaseTableSymbols {
 
         @Override
         public Table1<S1> query(TypedBaseQueryImplementor<?> query) {
-            return new Table1<>(query, wrapSelections(selections, BaseTableProxies.resolve(query.asBaseTable())), selectionLayout, kind);
+            return new Table1<>(query, wrapSelections(selections, BaseTableProxies.resolve(query.asBaseTable())),
+                    selectionLayout, kind);
         }
 
         @SuppressWarnings("unchecked")
@@ -231,15 +224,13 @@ public class BaseTableSymbols {
         public <TT extends BaseTable> TT weakJoin(
                 TT targetBaseTable,
                 JoinType joinType,
-                WeakJoin<BaseTable1<S1>, TT> weakJoinLambda
-        ) {
+                WeakJoin<BaseTable1<S1>, TT> weakJoinLambda) {
             WeakJoinLambda lambda = JWeakJoinLambdaFactory.get(weakJoinLambda);
             WeakJoinHandle handle = WeakJoinHandle.of(
                     lambda,
                     true,
                     true,
-                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda
-            );
+                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
 
@@ -248,8 +239,7 @@ public class BaseTableSymbols {
         public <TT extends BaseTable, WJ extends WeakJoin<BaseTable1<S1>, TT>> TT weakJoin(
                 TT targetBaseTable,
                 Class<WJ> weakJoinType,
-                JoinType joinType
-        ) {
+                JoinType joinType) {
             WeakJoinHandle handle = WeakJoinHandle.of(weakJoinType);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
@@ -267,7 +257,8 @@ public class BaseTableSymbols {
             extends AbstractBaseTableSymbol
             implements BaseTable2<S1, S2> {
 
-        Table2(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout, BaseTableKind kind) {
+        Table2(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout,
+                BaseTableKind kind) {
             super(query, selections, selectionLayout, kind, null);
         }
 
@@ -291,7 +282,8 @@ public class BaseTableSymbols {
 
         @Override
         public Table2<S1, S2> query(TypedBaseQueryImplementor<?> query) {
-            return new Table2<>(query, wrapSelections(selections, BaseTableProxies.resolve(query.asBaseTable())), selectionLayout, kind);
+            return new Table2<>(query, wrapSelections(selections, BaseTableProxies.resolve(query.asBaseTable())),
+                    selectionLayout, kind);
         }
 
         @SuppressWarnings("unchecked")
@@ -299,15 +291,13 @@ public class BaseTableSymbols {
         public <TT extends BaseTable> TT weakJoin(
                 TT targetBaseTable,
                 JoinType joinType,
-                WeakJoin<BaseTable2<S1, S2>, TT> weakJoinLambda
-        ) {
+                WeakJoin<BaseTable2<S1, S2>, TT> weakJoinLambda) {
             WeakJoinLambda lambda = JWeakJoinLambdaFactory.get(weakJoinLambda);
             WeakJoinHandle handle = WeakJoinHandle.of(
                     lambda,
                     true,
                     true,
-                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda
-            );
+                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
 
@@ -316,8 +306,7 @@ public class BaseTableSymbols {
         public <TT extends BaseTable, WJ extends WeakJoin<BaseTable2<S1, S2>, TT>> TT weakJoin(
                 TT targetBaseTable,
                 Class<WJ> weakJoinType,
-                JoinType joinType
-        ) {
+                JoinType joinType) {
             WeakJoinHandle handle = WeakJoinHandle.of(weakJoinType);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
@@ -335,7 +324,8 @@ public class BaseTableSymbols {
             extends AbstractBaseTableSymbol
             implements BaseTable3<S1, S2, S3> {
 
-        Table3(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout, BaseTableKind kind) {
+        Table3(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout,
+                BaseTableKind kind) {
             super(query, selections, selectionLayout, kind, null);
         }
 
@@ -374,15 +364,13 @@ public class BaseTableSymbols {
         public <TT extends BaseTable> TT weakJoin(
                 TT targetBaseTable,
                 JoinType joinType,
-                WeakJoin<BaseTable3<S1, S2, S3>, TT> weakJoinLambda
-        ) {
+                WeakJoin<BaseTable3<S1, S2, S3>, TT> weakJoinLambda) {
             WeakJoinLambda lambda = JWeakJoinLambdaFactory.get(weakJoinLambda);
             WeakJoinHandle handle = WeakJoinHandle.of(
                     lambda,
                     true,
                     true,
-                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda
-            );
+                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
 
@@ -391,8 +379,7 @@ public class BaseTableSymbols {
         public <TT extends BaseTable, WJ extends WeakJoin<BaseTable3<S1, S2, S3>, TT>> TT weakJoin(
                 TT targetBaseTable,
                 Class<WJ> weakJoinType,
-                JoinType joinType
-        ) {
+                JoinType joinType) {
             WeakJoinHandle handle = WeakJoinHandle.of(weakJoinType);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
@@ -407,15 +394,12 @@ public class BaseTableSymbols {
         }
     }
 
-    private static class Table4<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>
-            > extends AbstractBaseTableSymbol
+    private static class Table4<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>>
+            extends AbstractBaseTableSymbol
             implements BaseTable4<S1, S2, S3, S4> {
 
-        Table4(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout, BaseTableKind kind) {
+        Table4(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout,
+                BaseTableKind kind) {
             super(query, selections, selectionLayout, kind, null);
         }
 
@@ -460,15 +444,13 @@ public class BaseTableSymbols {
         public <TT extends BaseTable> TT weakJoin(
                 TT targetBaseTable,
                 JoinType joinType,
-                WeakJoin<BaseTable4<S1, S2, S3, S4>, TT> weakJoinLambda
-        ) {
+                WeakJoin<BaseTable4<S1, S2, S3, S4>, TT> weakJoinLambda) {
             WeakJoinLambda lambda = JWeakJoinLambdaFactory.get(weakJoinLambda);
             WeakJoinHandle handle = WeakJoinHandle.of(
                     lambda,
                     true,
                     true,
-                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda
-            );
+                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
 
@@ -477,8 +459,7 @@ public class BaseTableSymbols {
         public <TT extends BaseTable, WJ extends WeakJoin<BaseTable4<S1, S2, S3, S4>, TT>> TT weakJoin(
                 TT targetBaseTable,
                 Class<WJ> weakJoinType,
-                JoinType joinType
-        ) {
+                JoinType joinType) {
             WeakJoinHandle handle = WeakJoinHandle.of(weakJoinType);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
@@ -494,16 +475,12 @@ public class BaseTableSymbols {
         }
     }
 
-    private static class Table5<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>,
-            S5 extends Selection<?>
-            > extends AbstractBaseTableSymbol
+    private static class Table5<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>, S5 extends Selection<?>>
+            extends AbstractBaseTableSymbol
             implements BaseTable5<S1, S2, S3, S4, S5> {
 
-        Table5(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout, BaseTableKind kind) {
+        Table5(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout,
+                BaseTableKind kind) {
             super(query, selections, selectionLayout, kind, null);
         }
 
@@ -554,15 +531,13 @@ public class BaseTableSymbols {
         public <TT extends BaseTable> TT weakJoin(
                 TT targetBaseTable,
                 JoinType joinType,
-                WeakJoin<BaseTable5<S1, S2, S3, S4, S5>, TT> weakJoinLambda
-        ) {
+                WeakJoin<BaseTable5<S1, S2, S3, S4, S5>, TT> weakJoinLambda) {
             WeakJoinLambda lambda = JWeakJoinLambdaFactory.get(weakJoinLambda);
             WeakJoinHandle handle = WeakJoinHandle.of(
                     lambda,
                     true,
                     true,
-                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda
-            );
+                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
 
@@ -571,8 +546,7 @@ public class BaseTableSymbols {
         public <TT extends BaseTable, WJ extends WeakJoin<BaseTable5<S1, S2, S3, S4, S5>, TT>> TT weakJoin(
                 TT targetBaseTable,
                 Class<WJ> weakJoinType,
-                JoinType joinType
-        ) {
+                JoinType joinType) {
             WeakJoinHandle handle = WeakJoinHandle.of(weakJoinType);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
@@ -589,17 +563,12 @@ public class BaseTableSymbols {
         }
     }
 
-    private static class Table6<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>,
-            S5 extends Selection<?>,
-            S6 extends Selection<?>
-            > extends AbstractBaseTableSymbol
+    private static class Table6<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>, S5 extends Selection<?>, S6 extends Selection<?>>
+            extends AbstractBaseTableSymbol
             implements BaseTable6<S1, S2, S3, S4, S5, S6> {
 
-        Table6(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout, BaseTableKind kind) {
+        Table6(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout,
+                BaseTableKind kind) {
             super(query, selections, selectionLayout, kind, null);
         }
 
@@ -656,15 +625,13 @@ public class BaseTableSymbols {
         public <TT extends BaseTable> TT weakJoin(
                 TT targetBaseTable,
                 JoinType joinType,
-                WeakJoin<BaseTable6<S1, S2, S3, S4, S5, S6>, TT> weakJoinLambda
-        ) {
+                WeakJoin<BaseTable6<S1, S2, S3, S4, S5, S6>, TT> weakJoinLambda) {
             WeakJoinLambda lambda = JWeakJoinLambdaFactory.get(weakJoinLambda);
             WeakJoinHandle handle = WeakJoinHandle.of(
                     lambda,
                     true,
                     true,
-                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda
-            );
+                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
 
@@ -673,8 +640,7 @@ public class BaseTableSymbols {
         public <TT extends BaseTable, WJ extends WeakJoin<BaseTable6<S1, S2, S3, S4, S5, S6>, TT>> TT weakJoin(
                 TT targetBaseTable,
                 Class<WJ> weakJoinType,
-                JoinType joinType
-        ) {
+                JoinType joinType) {
             WeakJoinHandle handle = WeakJoinHandle.of(weakJoinType);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
@@ -692,18 +658,12 @@ public class BaseTableSymbols {
         }
     }
 
-    private static class Table7<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>,
-            S5 extends Selection<?>,
-            S6 extends Selection<?>,
-            S7 extends Selection<?>
-            > extends AbstractBaseTableSymbol
+    private static class Table7<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>, S5 extends Selection<?>, S6 extends Selection<?>, S7 extends Selection<?>>
+            extends AbstractBaseTableSymbol
             implements BaseTable7<S1, S2, S3, S4, S5, S6, S7> {
 
-        Table7(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout, BaseTableKind kind) {
+        Table7(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout,
+                BaseTableKind kind) {
             super(query, selections, selectionLayout, kind, null);
         }
 
@@ -766,15 +726,13 @@ public class BaseTableSymbols {
         public <TT extends BaseTable> TT weakJoin(
                 TT targetBaseTable,
                 JoinType joinType,
-                WeakJoin<BaseTable7<S1, S2, S3, S4, S5, S6, S7>, TT> weakJoinLambda
-        ) {
+                WeakJoin<BaseTable7<S1, S2, S3, S4, S5, S6, S7>, TT> weakJoinLambda) {
             WeakJoinLambda lambda = JWeakJoinLambdaFactory.get(weakJoinLambda);
             WeakJoinHandle handle = WeakJoinHandle.of(
                     lambda,
                     true,
                     true,
-                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda
-            );
+                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
 
@@ -783,8 +741,7 @@ public class BaseTableSymbols {
         public <TT extends BaseTable, WJ extends WeakJoin<BaseTable7<S1, S2, S3, S4, S5, S6, S7>, TT>> TT weakJoin(
                 TT targetBaseTable,
                 Class<WJ> weakJoinType,
-                JoinType joinType
-        ) {
+                JoinType joinType) {
             WeakJoinHandle handle = WeakJoinHandle.of(weakJoinType);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
@@ -803,19 +760,12 @@ public class BaseTableSymbols {
         }
     }
 
-    private static class Table8<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>,
-            S5 extends Selection<?>,
-            S6 extends Selection<?>,
-            S7 extends Selection<?>,
-            S8 extends Selection<?>
-            > extends AbstractBaseTableSymbol
+    private static class Table8<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>, S5 extends Selection<?>, S6 extends Selection<?>, S7 extends Selection<?>, S8 extends Selection<?>>
+            extends AbstractBaseTableSymbol
             implements BaseTable8<S1, S2, S3, S4, S5, S6, S7, S8> {
 
-        Table8(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout, BaseTableKind kind) {
+        Table8(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout,
+                BaseTableKind kind) {
             super(query, selections, selectionLayout, kind, null);
         }
 
@@ -884,15 +834,13 @@ public class BaseTableSymbols {
         public <TT extends BaseTable> TT weakJoin(
                 TT targetBaseTable,
                 JoinType joinType,
-                WeakJoin<BaseTable8<S1, S2, S3, S4, S5, S6, S7, S8>, TT> weakJoinLambda
-        ) {
+                WeakJoin<BaseTable8<S1, S2, S3, S4, S5, S6, S7, S8>, TT> weakJoinLambda) {
             WeakJoinLambda lambda = JWeakJoinLambdaFactory.get(weakJoinLambda);
             WeakJoinHandle handle = WeakJoinHandle.of(
                     lambda,
                     true,
                     true,
-                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda
-            );
+                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
 
@@ -901,8 +849,7 @@ public class BaseTableSymbols {
         public <TT extends BaseTable, WJ extends WeakJoin<BaseTable8<S1, S2, S3, S4, S5, S6, S7, S8>, TT>> TT weakJoin(
                 TT targetBaseTable,
                 Class<WJ> weakJoinType,
-                JoinType joinType
-        ) {
+                JoinType joinType) {
             WeakJoinHandle handle = WeakJoinHandle.of(weakJoinType);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
@@ -922,20 +869,12 @@ public class BaseTableSymbols {
         }
     }
 
-    private static class Table9<
-            S1 extends Selection<?>,
-            S2 extends Selection<?>,
-            S3 extends Selection<?>,
-            S4 extends Selection<?>,
-            S5 extends Selection<?>,
-            S6 extends Selection<?>,
-            S7 extends Selection<?>,
-            S8 extends Selection<?>,
-            S9 extends Selection<?>
-            > extends AbstractBaseTableSymbol
+    private static class Table9<S1 extends Selection<?>, S2 extends Selection<?>, S3 extends Selection<?>, S4 extends Selection<?>, S5 extends Selection<?>, S6 extends Selection<?>, S7 extends Selection<?>, S8 extends Selection<?>, S9 extends Selection<?>>
+            extends AbstractBaseTableSymbol
             implements BaseTable9<S1, S2, S3, S4, S5, S6, S7, S8, S9> {
 
-        Table9(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout, BaseTableKind kind) {
+        Table9(TypedBaseQueryImplementor<?> query, List<Selection<?>> selections, BaseTableSelectionLayout selectionLayout,
+                BaseTableKind kind) {
             super(query, selections, selectionLayout, kind, null);
         }
 
@@ -1010,15 +949,13 @@ public class BaseTableSymbols {
         public <TT extends BaseTable> TT weakJoin(
                 TT targetBaseTable,
                 JoinType joinType,
-                WeakJoin<BaseTable9<S1, S2, S3, S4, S5, S6, S7, S8, S9>, TT> weakJoinLambda
-        ) {
+                WeakJoin<BaseTable9<S1, S2, S3, S4, S5, S6, S7, S8, S9>, TT> weakJoinLambda) {
             WeakJoinLambda lambda = JWeakJoinLambdaFactory.get(weakJoinLambda);
             WeakJoinHandle handle = WeakJoinHandle.of(
                     lambda,
                     true,
                     true,
-                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda
-            );
+                    (WeakJoin<TableLike<?>, TableLike<?>>) (WeakJoin<?, ?>) weakJoinLambda);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }
 
@@ -1027,8 +964,7 @@ public class BaseTableSymbols {
         public <TT extends BaseTable, WJ extends WeakJoin<BaseTable9<S1, S2, S3, S4, S5, S6, S7, S8, S9>, TT>> TT weakJoin(
                 TT targetBaseTable,
                 Class<WJ> weakJoinType,
-                JoinType joinType
-        ) {
+                JoinType joinType) {
             WeakJoinHandle handle = WeakJoinHandle.of(weakJoinType);
             return (TT) BaseTableSymbols.of((BaseTableSymbol) targetBaseTable, this, handle, joinType, null);
         }

@@ -1,5 +1,18 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.onContext;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.safeContext;
+import static io.quarkus.reactive.transaction.runtime.TransactionalInterceptorBase.TRANSACTIONAL_METHOD_KEY;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+
+import jakarta.enterprise.inject.Instance;
+import jakarta.inject.Inject;
+
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveResource;
 import io.quarkus.reactive.transaction.runtime.ReactiveResource;
@@ -8,26 +21,19 @@ import io.smallrye.common.vertx.ContextLocals;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Context;
 import io.vertx.core.Vertx;
-import jakarta.enterprise.inject.Instance;
-import jakarta.inject.Inject;
-import org.junit.jupiter.api.Test;
-
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.onContext;
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.safeContext;
-import static io.quarkus.reactive.transaction.runtime.TransactionalInterceptorBase.TRANSACTIONAL_METHOD_KEY;
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 class ReactiveResourceTest extends BookTestSupport {
     private static final String OWNER = JimmerReactiveResource.class.getPackageName() + ".JimmerTransactionalPool";
 
-    @Inject Instance<ReactiveResource> resources;
-    @Inject TransactionTestSupport.Boundary boundary;
-    @Inject MutinyJSqlClient sql;
-    @Inject Vertx vertx;
+    @Inject
+    Instance<ReactiveResource> resources;
+    @Inject
+    TransactionTestSupport.Boundary boundary;
+    @Inject
+    MutinyJSqlClient sql;
+    @Inject
+    Vertx vertx;
 
     @Test
     void resolvesOneResourceAndClearsStateAfterCommitAndRollback() throws Exception {
@@ -38,8 +44,8 @@ class ReactiveResourceTest extends BookTestSupport {
         assertClean(context);
 
         var failure = new IllegalStateException("rollback");
-        var failed = onContext(context, () -> boundary.run(() ->
-                queryAndVerifyOwner(context).chain(() -> Uni.createFrom().failure(failure))));
+        var failed = onContext(context,
+                () -> boundary.run(() -> queryAndVerifyOwner(context).chain(() -> Uni.createFrom().failure(failure))));
         assertSame(failure, assertThrows(ExecutionException.class, () -> await(failed)).getCause());
         assertClean(context);
     }

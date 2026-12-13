@@ -17,6 +17,11 @@ import io.vertx.sqlclient.Pool
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import jakarta.transaction.Transactional
+import java.time.Duration
+import java.util.concurrent.CancellationException
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
@@ -28,28 +33,29 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import java.time.Duration
-import java.util.concurrent.CancellationException
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.TimeUnit
 
 @Singleton
 open class MixedBookWriter {
-    @Transactional
-    open fun <T> write(sql: ReactiveKSqlClient, work: suspend ReactiveKSqlClient.() -> T): Uni<T> =
-        sql.uni(work)
+    @Transactional open fun <T> write(sql: ReactiveKSqlClient, work: suspend ReactiveKSqlClient.() -> T): Uni<T> = sql.uni(work)
 
     @Transactional
     open fun writeBoth(kSql: MutinyKSqlClient, jSql: MutinyJSqlClient, rollback: RuntimeException): Uni<Void> {
         val first = new(Book::class).by { name = "Kotlin" }
         val second = new(Book::class).by { name = "Java" }
-        return kSql.save(first) { setMode(SaveMode.INSERT_ONLY); setTransactionRequired(true) }
+        return kSql
+            .save(first) {
+                setMode(SaveMode.INSERT_ONLY)
+                setTransactionRequired(true)
+            }
             .flatMap { jSql.findById(Book::class.java, it.modifiedEntity.id) }
             .flatMap { fromKotlin ->
                 assertEquals("Kotlin", fromKotlin?.name)
                 val session = requireNotNull(fromKotlin?.subtitle)
-                jSql.saveCommand(second).setMode(SaveMode.INSERT_ONLY).setTransactionRequired(true).execute()
+                jSql
+                    .saveCommand(second)
+                    .setMode(SaveMode.INSERT_ONLY)
+                    .setTransactionRequired(true)
+                    .execute()
                     .flatMap { kSql.findById(Book::class, it.modifiedEntity.id) }
                     .invoke { fromJava ->
                         assertEquals("Java", fromJava?.name)
@@ -77,12 +83,17 @@ class MutinyKTransactionTest {
     fun createTable() {
         context = safeContext()
         // Capture the actual backend PID and transaction ID at each INSERT, independently of subsequent reads.
-        pool.query("""
+        pool
+            .query(
+                """
             create temporary table book(
                 id bigint generated always as identity primary key, name text not null unique,
                 subtitle text default (pg_backend_pid()::text || '/' || txid_current()::text), store_id bigint
             )
-        """).execute().await(timeout)
+        """
+            )
+            .execute()
+            .await(timeout)
     }
 
     @AfterEach
@@ -90,9 +101,10 @@ class MutinyKTransactionTest {
         pool.query("drop table pg_temp.book").execute().await(timeout)
     }
 
-    private fun safeContext() = VertxContext.getOrCreateDuplicatedContext(vertx).also {
-        VertxContextSafetyToggle.setContextSafe(it, true)
-    }
+    private fun safeContext() =
+        VertxContext.getOrCreateDuplicatedContext(vertx).also {
+            VertxContextSafetyToggle.setContextSafe(it, true)
+        }
 
     private fun <T> onContext(target: Context = context, action: () -> T): T {
         val result = CompletableFuture<T>()
@@ -102,8 +114,9 @@ class MutinyKTransactionTest {
         return result.get(10, TimeUnit.SECONDS)
     }
 
-    private fun <T> write(work: suspend ReactiveKSqlClient.() -> T) =
-        onContext { writer.write(sql, work).subscribeAsCompletionStage() }
+    private fun <T> write(work: suspend ReactiveKSqlClient.() -> T) = onContext {
+        writer.write(sql, work).subscribeAsCompletionStage()
+    }
 
     private suspend fun ReactiveKSqlClient.insert(title: String): Book {
         val book = new(Book::class).by { name = title }
@@ -111,8 +124,7 @@ class MutinyKTransactionTest {
         return findOneById(Book::class, saved.modifiedEntity.id)
     }
 
-    private fun names() = pool.query("select name from pg_temp.book").execute().await(timeout)
-        .map { it.getString(0) }
+    private fun names() = pool.query("select name from pg_temp.book").execute().await(timeout).map { it.getString(0) }
 
     @Test
     fun bothMutinyClientsShareTheDeclarativeTransactionAndRollBackTogether() {
@@ -135,12 +147,15 @@ class MutinyKTransactionTest {
         assertThrows(IllegalStateException::class.java) { read.await().atMost(timeout) }
         val unsafe = VertxContext.getOrCreateDuplicatedContext(vertx)
         VertxContextSafetyToggle.setContextSafe(unsafe, false)
-        val failure = onContext(unsafe) {
-            assertTrue(VertxContextSafetyToggle.isExplicitlyMarkedAsUnsafe(Vertx.currentContext()))
-            read.subscribeAsCompletionStage()
-        }
-        assertInstanceOf(IllegalStateException::class.java,
-            assertThrows(ExecutionException::class.java) { failure.get(10, TimeUnit.SECONDS) }.cause)
+        val failure =
+            onContext(unsafe) {
+                assertTrue(VertxContextSafetyToggle.isExplicitlyMarkedAsUnsafe(Vertx.currentContext()))
+                read.subscribeAsCompletionStage()
+            }
+        assertInstanceOf(
+            IllegalStateException::class.java,
+            assertThrows(ExecutionException::class.java) { failure.get(10, TimeUnit.SECONDS) }.cause,
+        )
         assertEquals(0, calls)
         for (target in listOf(context, safeContext())) {
             val result = onContext(target) { read.subscribeAsCompletionStage() }
@@ -152,16 +167,21 @@ class MutinyKTransactionTest {
     @Test
     fun suspendingWorkAndMutinyShareTheTransactionAndRollBackTogether() {
         val rollback = IllegalStateException("rollback after suspension")
-        val pending = write<Unit> {
-            val first = insert("coroutine")
-            yield()
-            assertSame(context, Vertx.currentContext())
-            val input = new(Book::class).by { name = "mutiny" }
-            val second = kSql.save(input, SaveMode.INSERT_ONLY) { setTransactionRequired(true) }
-                .subscribeAsCompletionStage().await().modifiedEntity
-            assertEquals(requireNotNull(first.subtitle), findOneById(Book::class, second.id).subtitle)
-            throw rollback
-        }
+        val pending =
+            write<Unit> {
+                val first = insert("coroutine")
+                yield()
+                assertSame(context, Vertx.currentContext())
+                val input = new(Book::class).by { name = "mutiny" }
+                val second =
+                    kSql
+                        .save(input, SaveMode.INSERT_ONLY) { setTransactionRequired(true) }
+                        .subscribeAsCompletionStage()
+                        .await()
+                        .modifiedEntity
+                assertEquals(requireNotNull(first.subtitle), findOneById(Book::class, second.id).subtitle)
+                throw rollback
+            }
         val failure = assertThrows(ExecutionException::class.java) { pending.get(10, TimeUnit.SECONDS) }
         assertSame(rollback, failure.cause)
         assertTrue(names().isEmpty())
@@ -181,11 +201,12 @@ class MutinyKTransactionTest {
 
     @Test
     fun cancellingTheCoroutineFailsTheUniAndRollsBack() {
-        val pending = write<Unit> {
-            insert("aborted")
-            currentCoroutineContext().cancel()
-            yield()
-        }
+        val pending =
+            write<Unit> {
+                insert("aborted")
+                currentCoroutineContext().cancel()
+                yield()
+            }
         assertThrows(CancellationException::class.java) { pending.get(10, TimeUnit.SECONDS) }
         assertTrue(names().isEmpty())
     }
@@ -194,15 +215,16 @@ class MutinyKTransactionTest {
     fun cancellationRollsBackAndReleasesTheOnlyConnectionForTheNextCommit() {
         val inserted = CompletableFuture<Unit>()
         val stopped = CompletableFuture<Unit>()
-        val pending = write<Unit> {
-            insert("cancelled")
-            try {
-                inserted.complete(Unit)
-                awaitCancellation()
-            } finally {
-                stopped.complete(Unit)
+        val pending =
+            write<Unit> {
+                insert("cancelled")
+                try {
+                    inserted.complete(Unit)
+                    awaitCancellation()
+                } finally {
+                    stopped.complete(Unit)
+                }
             }
-        }
         try {
             CompletableFuture.anyOf(inserted, pending).get(10, TimeUnit.SECONDS)
             assertFalse(pending.isDone)

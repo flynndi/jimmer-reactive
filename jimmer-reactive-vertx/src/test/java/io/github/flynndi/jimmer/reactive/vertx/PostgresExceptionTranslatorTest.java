@@ -1,5 +1,20 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.exception.SaveException;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
@@ -8,20 +23,6 @@ import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItemDraft;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItemProps;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItemTable;
 import io.vertx.pgclient.PgException;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
-import org.babyfish.jimmer.sql.exception.SaveException;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.Locale;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ExecutionException;
-
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresExceptionTranslatorTest extends PostgresTestSupport {
 
@@ -65,8 +66,8 @@ class PostgresExceptionTranslatorTest extends PostgresTestSupport {
         var raw = await(pool.getConnection());
         try {
             var tx = await(raw.begin());
-            var write = failure(client.withConnection(new VertxReactiveConnection(raw), c ->
-                    c.saveCommand(item).setMode(INSERT_ONLY).execute()));
+            var write = failure(client.withConnection(new VertxReactiveConnection(raw),
+                    c -> c.saveCommand(item).setMode(INSERT_ONLY).execute()));
             assertEquals("save", assertInstanceOf(IllegalStateException.class, write).getMessage());
             var diagnosis = assertInstanceOf(SaveException.NotUnique.class, write.getCause());
             assertInstanceOf(PgException.class, diagnosis.getCause().getCause());

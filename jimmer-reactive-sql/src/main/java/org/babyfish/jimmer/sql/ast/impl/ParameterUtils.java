@@ -14,8 +14,7 @@ class ParameterUtils {
                             "when the parameter is null in order to achieve the purpose of dynamic query, " +
                             "please use \"" +
                             predicateName +
-                            "If\""
-            );
+                            "If\"");
         }
         return parameter;
     }

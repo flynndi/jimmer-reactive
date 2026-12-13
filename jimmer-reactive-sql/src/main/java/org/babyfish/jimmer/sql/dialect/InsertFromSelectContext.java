@@ -6,8 +6,10 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Semantic rendering context for a native insert/upsert-from-select statement.
  *
- * <p>The dialect owns the SQL grammar. This context owns mutation metadata and
- * AST rendering, so dialect implementations do not depend on mutation internals.</p>
+ * <p>
+ * The dialect owns the SQL grammar. This context owns mutation metadata and
+ * AST rendering, so dialect implementations do not depend on mutation internals.
+ * </p>
  */
 public interface InsertFromSelectContext {
 
@@ -47,9 +49,11 @@ public interface InsertFromSelectContext {
      * Whether the selected conflict target is safe for native conflict
      * detection when one or more of its properties are nullable.
      *
-     * <p>This is always {@code true} for a non-null conflict target. For a
+     * <p>
+     * This is always {@code true} for a non-null conflict target. For a
      * nullable key it is true only when the model declares nulls to be not
-     * distinct and the current dialect supports that conflict semantics.</p>
+     * distinct and the current dialect supports that conflict semantics.
+     * </p>
      */
     boolean isNullableConflictTargetSupported();
 
@@ -92,18 +96,15 @@ public interface InsertFromSelectContext {
     InsertFromSelectContext appendUpdateAssignments(
             boolean targetAlias,
             @Nullable String insertedValuePrefix,
-            @Nullable String insertedValueSuffix
-    );
+            @Nullable String insertedValueSuffix);
 
     InsertFromSelectContext appendFakeUpdateAssignment(
             boolean leftTargetAlias,
-            boolean rightTargetAlias
-    );
+            boolean rightTargetAlias);
 
     InsertFromSelectContext appendUpdatePredicates(
             @Nullable String insertedValuePrefix,
-            @Nullable String insertedValueSuffix
-    );
+            @Nullable String insertedValueSuffix);
 
     InsertFromSelectContext appendReturning();
 }

@@ -1,6 +1,8 @@
 // Jimmer Reactive: Scope root ORDER BY suppression and scalar IN binding to a single plan.
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.*;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.Predicate;
@@ -22,8 +24,6 @@ import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.TableUsedState;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.*;
 
 public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsedState> implements RootTableResolver {
 
@@ -133,8 +133,7 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
     public void pushRenderedBaseTable(RealTable realBaseTable) {
         this.baseTableRenderFrame = new BaseTableRenderFrame(
                 baseTableRenderFrame,
-                realBaseTable
-        );
+                realBaseTable);
     }
 
     public void popRenderedBaseTable() {
@@ -145,15 +144,13 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
             TableImplementor<?> table,
             ImmutableType stageType,
             @Nullable String rootAlias,
-            Map<ImmutableType, String> stageAliasMap
-    ) {
+            Map<ImmutableType, String> stageAliasMap) {
         this.joinedTypeBranchUpdateFrame = new JoinedTypeBranchUpdateFrame(
                 joinedTypeBranchUpdateFrame,
                 table,
                 stageType,
                 rootAlias,
-                stageAliasMap
-        );
+                stageAliasMap);
     }
 
     public void popJoinedTypeBranchUpdate() {
@@ -220,8 +217,7 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
     public void pushJoinedTypeBranchTable(TableImplementor<?> table) {
         this.joinedTypeBranchTableFrame = new JoinedTypeBranchTableFrame(
                 joinedTypeBranchTableFrame,
-                table
-        );
+                table);
     }
 
     public void popJoinedTypeBranchTable() {
@@ -267,8 +263,7 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
                 TableImplementor<?> resolved = resolve(
                         statement,
                         ((BaseTableImplementor) stmtTableImplementor).toSymbol(),
-                        table
-                );
+                        table);
                 if (resolved != null) {
                     return (TableImplementor<E>) resolved.baseTableOwner(baseTableOwner);
                 }
@@ -289,13 +284,13 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
                             AstContext.class.getName() +
                             ".resolveRootTable\" only does not accept non-root table, you can use \"" +
                             TableProxies.class.getName() +
-                            ".resolve\""
-            );
+                            ".resolve\"");
         }
         throw new IllegalArgumentException("Cannot resolve the root table " + table);
     }
 
-    private TableImplementor<?> resolve(AbstractMutableStatementImpl statement, BaseTableSymbol rootBaseTableSymbol, Table<?> table) {
+    private TableImplementor<?> resolve(AbstractMutableStatementImpl statement, BaseTableSymbol rootBaseTableSymbol,
+            Table<?> table) {
         TableImplementor<?> resolved = rootBaseTableSymbol.getQuery().resolveRootTable(table);
         if (resolved != null) {
             return resolved;
@@ -308,9 +303,7 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
             return null;
         }
         BaseTableImplementor baseTableImplementor = resolveBaseTable(statement, baseTableOwner.getBaseTable());
-        return baseTableImplementor != null ?
-                baseTableImplementor.getQuery().resolveRootTable(table) :
-                null;
+        return baseTableImplementor != null ? baseTableImplementor.getQuery().resolveRootTable(table) : null;
     }
 
     public BaseTableImplementor resolveBaseTable(BaseTableSymbol baseTable) {
@@ -344,17 +337,14 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
             }
             return null;
         }
-        TableLikeImplementor<?> parentImplementor =
-                parent instanceof BaseTableSymbol ?
-                        resolveBaseTable(statement, (BaseTableSymbol) parent) :
-                        resolveTable(statement, (Table<?>) parent);
+        TableLikeImplementor<?> parentImplementor = parent instanceof BaseTableSymbol
+                ? resolveBaseTable(statement, (BaseTableSymbol) parent)
+                : resolveTable(statement, (Table<?>) parent);
         if (parentImplementor == null) {
             return null;
         }
         BaseTableSymbol recursive = baseTable.getRecursive();
-        BaseTableImplementor recursiveImplementor = recursive != null ?
-                resolveBaseTable(recursive) :
-                null;
+        BaseTableImplementor recursiveImplementor = recursive != null ? resolveBaseTable(recursive) : null;
         return BaseTableImpl.of(baseTable, parentImplementor, recursiveImplementor);
     }
 
@@ -365,8 +355,7 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
             TableImplementor<?> resolved = resolve(
                     statement,
                     ((BaseTableImplementor) stmtTableImplementor).toSymbol(),
-                    table
-            );
+                    table);
             if (resolved != null) {
                 return resolved;
             }
@@ -378,9 +367,7 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
                 return resolved.baseTableOwner(baseTableOwner);
             }
         }
-        return AbstractTypedTable.__refEquals(stmtTable, table) ?
-                (TableImplementor<?>) stmtTableImplementor :
-                null;
+        return AbstractTypedTable.__refEquals(stmtTable, table) ? (TableImplementor<?>) stmtTableImplementor : null;
     }
 
     public AbstractMutableStatementImpl getStatement() {
@@ -421,7 +408,8 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
         if (expression instanceof Ast && ((Ast) expression).hasVirtualPredicate()) {
             return (T) ((Ast) expression).resolveVirtualPredicate(AstContext.this);
         }
-        if (expression instanceof MutableStatementImplementor && ((MutableStatementImplementor) expression).hasVirtualPredicate()) {
+        if (expression instanceof MutableStatementImplementor
+                && ((MutableStatementImplementor) expression).hasVirtualPredicate()) {
             ((MutableStatementImplementor) expression).resolveVirtualPredicate(AstContext.this);
             return expression;
         }
@@ -674,8 +662,7 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
                 TableImplementor<?> table,
                 ImmutableType stageType,
                 @Nullable String rootAlias,
-                Map<ImmutableType, String> stageAliasMap
-        ) {
+                Map<ImmutableType, String> stageAliasMap) {
             this.parent = parent;
             this.table = table;
             this.stageType = stageType;
@@ -704,8 +691,7 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
 
         JoinedTypeBranchTableFrame(
                 JoinedTypeBranchTableFrame parent,
-                TableImplementor<?> table
-        ) {
+                TableImplementor<?> table) {
             this.parent = parent;
             this.table = table;
         }

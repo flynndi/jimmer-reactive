@@ -1,15 +1,15 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
+import static io.github.flynndi.jimmer.reactive.vertx.PendingTreeConnection.row;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
 import org.babyfish.jimmer.sql.model.TreeNodeProps;
 import org.babyfish.jimmer.sql.model.TreeNodeTable;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
-import static io.github.flynndi.jimmer.reactive.vertx.PendingTreeConnection.row;
-import static org.junit.jupiter.api.Assertions.*;
 
 class RecursiveFetchTest {
 
@@ -17,8 +17,8 @@ class RecursiveFetchTest {
     void zeroDepthAllowsOrderingWithoutLoadingChildren() {
         var connection = new PendingTreeConnection();
         var node = TreeNodeTable.$;
-        var tree = TreeNodeFetcher.$.name().recursiveChildNodes(cfg ->
-                cfg.depth(0).filter(args -> args.orderBy(args.getTable().id())));
+        var tree = TreeNodeFetcher.$.name()
+                .recursiveChildNodes(cfg -> cfg.depth(0).filter(args -> args.orderBy(args.getTable().id())));
         var result = PendingTreeConnection.client(connection).createQuery(node)
                 .select(node.fetch(tree)).execute().toCompletableFuture();
         connection.reply(row(1L, "root"));

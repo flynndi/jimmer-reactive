@@ -1,27 +1,29 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
-import io.github.flynndi.jimmer.reactive.vertx.model.Book;
-import io.github.flynndi.jimmer.reactive.vertx.model.BookFetcher;
-import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+
 import org.babyfish.jimmer.Draft;
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.UnloadedException;
+import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.vertx.model.Book;
+import io.github.flynndi.jimmer.reactive.vertx.model.BookFetcher;
+import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
 
 class EntityRowsTest {
 
     private final ReactiveJSqlClientImplementor client = (ReactiveJSqlClientImplementor) ReactiveJSqlClient.newBuilder()
-            .setEntityManager(new EntityManager(Book.class)).setConnectionManager(DataSourceFreeQueryTest.NO_CONNECTION).build();
+            .setEntityManager(new EntityManager(Book.class)).setConnectionManager(DataSourceFreeQueryTest.NO_CONNECTION)
+            .build();
 
     @Test
     void idOnlyProjectionLeavesNameUnloaded() {

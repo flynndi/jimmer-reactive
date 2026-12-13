@@ -17,7 +17,7 @@ public interface FilterWrapper {
 
     static Object unwrap(Object filter) {
         while (filter instanceof FilterWrapper) {
-            Object unwrappedFilter = ((FilterWrapper)filter).unwrap();
+            Object unwrappedFilter = ((FilterWrapper) filter).unwrap();
             if (unwrappedFilter == null) {
                 return filter;
             }

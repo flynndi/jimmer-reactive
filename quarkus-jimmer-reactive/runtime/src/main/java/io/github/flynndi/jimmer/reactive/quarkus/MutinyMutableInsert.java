@@ -1,10 +1,11 @@
 package io.github.flynndi.jimmer.reactive.quarkus;
 
-import io.github.flynndi.jimmer.reactive.ReactiveMutableInsert;
-import io.smallrye.mutiny.Uni;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
+
+import io.github.flynndi.jimmer.reactive.ReactiveMutableInsert;
+import io.smallrye.mutiny.Uni;
 
 public final class MutinyMutableInsert<S extends TableLike<?>>
         extends MutinyReturningSelectable implements MutinyExecutable<Integer> {

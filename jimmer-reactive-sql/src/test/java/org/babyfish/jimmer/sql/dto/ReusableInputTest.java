@@ -1,5 +1,8 @@
 package org.babyfish.jimmer.sql.dto;
 
+import java.util.Collections;
+import java.util.UUID;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.sql.model.Book;
 import org.babyfish.jimmer.sql.model.BookProps;
@@ -9,9 +12,6 @@ import org.babyfish.jimmer.sql.model.dto.ReusableAuthorInput;
 import org.babyfish.jimmer.sql.model.dto.ReusableBookStoreInput;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-
-import java.util.Collections;
-import java.util.UUID;
 
 public class ReusableInputTest {
 

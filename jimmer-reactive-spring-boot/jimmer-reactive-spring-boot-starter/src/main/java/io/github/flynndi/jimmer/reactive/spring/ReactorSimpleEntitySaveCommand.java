@@ -1,11 +1,12 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand;
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
+
+import io.github.flynndi.jimmer.reactive.ReactiveSimpleEntitySaveCommand;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import reactor.core.publisher.Mono;
 
 /** Each subscription executes the configured command with its immutable save options. */
@@ -60,7 +61,8 @@ public final class ReactorSimpleEntitySaveCommand<E> implements ReactorExecutabl
     }
 
     public ReactorSimpleEntitySaveCommand<E> addExceptionTranslator(ReactiveExceptionTranslator<?> translator) {
-        if (translator == null) return this;
+        if (translator == null)
+            return this;
         return new ReactorSimpleEntitySaveCommand<>(owner, delegate.addExceptionTranslator(translator));
     }
 

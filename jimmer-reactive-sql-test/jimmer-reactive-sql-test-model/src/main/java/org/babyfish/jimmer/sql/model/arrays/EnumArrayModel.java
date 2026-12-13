@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.model.arrays;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.Entity;
 import org.babyfish.jimmer.sql.Id;
 import org.babyfish.jimmer.sql.model.Gender;
-
-import java.util.List;
 
 /**
  * Testing arrays and lists of enums

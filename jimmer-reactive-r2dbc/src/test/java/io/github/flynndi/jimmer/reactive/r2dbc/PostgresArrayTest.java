@@ -1,6 +1,13 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.collection.TypedList;
 import org.babyfish.jimmer.sql.model.*;
@@ -10,13 +17,7 @@ import org.babyfish.jimmer.sql.model.pg.PgArrayModelDraft;
 import org.babyfish.jimmer.sql.model.pg.PgArrayModelFetcher;
 import org.junit.jupiter.api.Test;
 
-import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 
 class PostgresArrayTest extends PostgresTestSupport {
 
@@ -28,8 +29,8 @@ class PostgresArrayTest extends PostgresTestSupport {
                 )
                 """, List.of()));
         var client = clientBuilder(PgArrayModel.class).build();
-        var input = PgArrayModelDraft.$.produce(d -> d.setId(1L).setIntArr(new int[]{1, 2})
-                .setIntegerArr(new Integer[]{3, null}).setTextArr(new String[0]).setTextList(List.of("?,", "中文")));
+        var input = PgArrayModelDraft.$.produce(d -> d.setId(1L).setIntArr(new int[] { 1, 2 })
+                .setIntegerArr(new Integer[] { 3, null }).setTextArr(new String[0]).setTextList(List.of("?,", "中文")));
         await(client.saveCommand(input).setMode(SaveMode.INSERT_ONLY).execute());
         var fetch = PgArrayModelFetcher.$.intArr().integerArr().textArr().textList();
         var loaded = await(client.findById(fetch, 1L));
@@ -43,10 +44,9 @@ class PostgresArrayTest extends PostgresTestSupport {
     void retainsComponentTypesWhenValuesAreMissing() throws Exception {
         var instant = Instant.parse("2026-01-01T00:00:00Z");
         var row = await(db.select("select ($1)[1], ($1)[2], cardinality($2), ($3)[1]", List.of(
-                new TypedList<>("timestamptz", new Instant[]{instant, null}),
+                new TypedList<>("timestamptz", new Instant[] { instant, null }),
                 new TypedList<>("timestamptz", new Instant[0]),
-                new TypedList<>("uuid", new UUID[]{null})
-        ))).rows().getFirst();
+                new TypedList<>("uuid", new UUID[] { null })))).rows().getFirst();
         assertEquals(instant, ((OffsetDateTime) row.get(0)).toInstant());
         assertNull(row.get(1));
         assertEquals(0, row.get(2));

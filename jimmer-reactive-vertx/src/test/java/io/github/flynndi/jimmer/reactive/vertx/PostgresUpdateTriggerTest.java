@@ -1,5 +1,18 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+
+import org.babyfish.jimmer.sql.event.EntityEvent;
+import org.babyfish.jimmer.sql.filter.Filter;
+import org.babyfish.jimmer.sql.filter.FilterArgs;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
@@ -9,18 +22,6 @@ import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
 import io.vertx.core.Future;
 import io.vertx.sqlclient.SqlConnection;
-import org.babyfish.jimmer.sql.event.EntityEvent;
-import org.babyfish.jimmer.sql.filter.Filter;
-import org.babyfish.jimmer.sql.filter.FilterArgs;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ExecutionException;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresUpdateTriggerTest extends PostgresSaveSupport {
 
@@ -45,8 +46,8 @@ class PostgresUpdateTriggerTest extends PostgresSaveSupport {
         var writer = await(pool.getConnection());
         try {
             var tx = await(writer.begin());
-            int affected = await(client.withConnection(new VertxReactiveConnection(writer), bound ->
-                    bound.createUpdate(book).set(book.name(), book.name().upper())
+            int affected = await(client.withConnection(new VertxReactiveConnection(writer),
+                    bound -> bound.createUpdate(book).set(book.name(), book.name().upper())
                             .where(book.id().le(3L)).execute()));
             assertEquals(2, affected);
             assertEquals(List.of(1L, 2L), events.stream().map(e -> e.getOldEntity().id()).toList());
@@ -84,8 +85,8 @@ class PostgresUpdateTriggerTest extends PostgresSaveSupport {
         client.getTriggers().addEntityListener(Store.class, events::add);
 
         int affected = await(pool.withTransaction(raw -> Future.fromCompletionStage(
-                client.withConnection(new VertxReactiveConnection(raw), bound ->
-                        bound.createUpdate(store).set(store.website(), "new")
+                client.withConnection(new VertxReactiveConnection(raw),
+                        bound -> bound.createUpdate(store).set(store.website(), "new")
                                 .where(store.name().eq("matching")).execute()))));
         assertEquals(1, affected);
         assertEquals(List.of(101L), events.stream().map(EntityEvent::getId).toList());
@@ -129,8 +130,8 @@ class PostgresUpdateTriggerTest extends PostgresSaveSupport {
     }
 
     private CompletionStage<Integer> update(ReactiveJSqlClient client, SqlConnection writer, String website, long maxId) {
-        return client.withConnection(new VertxReactiveConnection(writer), bound ->
-                bound.createUpdate(store).set(store.website(), website).where(store.id().le(maxId)).execute());
+        return client.withConnection(new VertxReactiveConnection(writer),
+                bound -> bound.createUpdate(store).set(store.website(), website).where(store.id().le(maxId)).execute());
     }
 
     private List<String> bookNames() throws Exception {

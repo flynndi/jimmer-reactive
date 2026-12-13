@@ -1,12 +1,6 @@
 package io.github.flynndi.jimmer.reactive.spring.autoconfigure;
 
-import org.babyfish.jimmer.sql.model.SysUser;
-import org.babyfish.jimmer.sql.model.SysUserDraft;
-import org.babyfish.jimmer.sql.model.SysUserTable;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.springframework.aot.hint.RuntimeHints;
-import org.springframework.aot.hint.predicate.RuntimeHintsPredicates;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.net.URL;
@@ -16,7 +10,13 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.babyfish.jimmer.sql.model.SysUser;
+import org.babyfish.jimmer.sql.model.SysUserDraft;
+import org.babyfish.jimmer.sql.model.SysUserTable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.aot.hint.RuntimeHints;
+import org.springframework.aot.hint.predicate.RuntimeHintsPredicates;
 
 class JimmerRuntimeHintsTest {
 
@@ -27,8 +27,8 @@ class JimmerRuntimeHintsTest {
         var loader = new ClassLoader(getClass().getClassLoader()) {
             @Override
             public Enumeration<URL> getResources(String name) throws IOException {
-                return name.equals(entities) ? Collections.enumeration(List.of(index.toUri().toURL())) :
-                        super.getResources(name);
+                return name.equals(entities) ? Collections.enumeration(List.of(index.toUri().toURL()))
+                        : super.getResources(name);
             }
         };
         var hints = new RuntimeHints();

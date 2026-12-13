@@ -1,22 +1,23 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
+
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactories;
 import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.ConnectionFactoryOptions;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import reactor.core.publisher.Mono;
-
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.TimeUnit;
-
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.fail;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 abstract class PostgresTestSupport {
 
@@ -49,8 +50,7 @@ abstract class PostgresTestSupport {
                 .setExecutor(R2dbcReactiveExecutor.INSTANCE)
                 .setEntityManager(new EntityManager(types))
                 .setConnectionManager(ReactiveConnectionManager.of(
-                        () -> completedFuture(db), used -> completedFuture(null)
-                ));
+                        () -> completedFuture(db), used -> completedFuture(null)));
     }
 
     @AfterEach

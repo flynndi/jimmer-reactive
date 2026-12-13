@@ -1,23 +1,24 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreDraft;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
-import io.vertx.core.Future;
-import org.babyfish.jimmer.sql.exception.SaveException;
-import org.junit.jupiter.api.Test;
+import static io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator.TABLE_NAME;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator.TABLE_NAME;
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.exception.SaveException;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreDraft;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
+import io.vertx.core.Future;
 
 class PostgresTransactionCacheOperatorTest extends PostgresSaveSupport {
 
@@ -58,7 +59,8 @@ class PostgresTransactionCacheOperatorTest extends PostgresSaveSupport {
         var store = StoreTable.$;
         var bookTable = StoreBookTable.$;
         var update = client.createUpdate(store).set(store.name(), "updated");
-        assertInstanceOf(IllegalStateException.class, assertThrows(ExecutionException.class, () -> await(update.execute())).getCause());
+        assertInstanceOf(IllegalStateException.class,
+                assertThrows(ExecutionException.class, () -> await(update.execute())).getCause());
         assertEquals(0L, pending());
         var writer = await(pool.getConnection());
         try {
@@ -82,7 +84,8 @@ class PostgresTransactionCacheOperatorTest extends PostgresSaveSupport {
         }
         assertEquals(4L, pending());
         assertEquals("Cache offline", assertThrows(ExecutionException.class, () -> await(
-                pool.withTransaction(c -> Future.fromCompletionStage(operator.flush(new VertxReactiveConnection(c)))))).getCause().getMessage());
+                pool.withTransaction(c -> Future.fromCompletionStage(operator.flush(new VertxReactiveConnection(c))))))
+                .getCause().getMessage());
         assertEquals(4L, pending());
         assertEquals(4, flush(operator));
         assertEquals(0L, pending());
@@ -139,7 +142,8 @@ class PostgresTransactionCacheOperatorTest extends PostgresSaveSupport {
             await(first.commit());
             await(second);
         } catch (Throwable failure) {
-            if (observer.transaction() != null) await(first.rollback());
+            if (observer.transaction() != null)
+                await(first.rollback());
             throw failure;
         }
         assertEquals(1, flush(quoted));
@@ -198,7 +202,8 @@ class PostgresTransactionCacheOperatorTest extends PostgresSaveSupport {
         var nextTx = await(observer.begin());
         try {
             release.complete(null);
-            assertInstanceOf(IllegalStateException.class, assertThrows(ExecutionException.class, () -> await(delivery)).getCause());
+            assertInstanceOf(IllegalStateException.class,
+                    assertThrows(ExecutionException.class, () -> await(delivery)).getCause());
             await(nextTx.commit());
         } finally {
             release.complete(null);

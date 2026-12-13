@@ -6,8 +6,13 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @KeyUniqueConstraint
 public interface StockItem {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     long id();
-    @Key String sku();
-    @Nullable String description();
+
+    @Key
+    String sku();
+
+    @Nullable
+    String description();
 }

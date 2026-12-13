@@ -1,8 +1,8 @@
 package io.github.flynndi.jimmer.reactive;
 
-import org.babyfish.jimmer.Page;
-
 import java.util.List;
+
+import org.babyfish.jimmer.Page;
 
 @FunctionalInterface
 public interface ReactivePageFactory<R, P> {

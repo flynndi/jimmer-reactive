@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.time.temporal.Temporal;
+
 import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
 import org.babyfish.jimmer.sql.ast.TemporalExpression;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.time.temporal.Temporal;
 
 class TemporalDiffExpression<T extends Temporal & Comparable<?>>
         extends AbstractExpression<Float>
@@ -48,8 +48,7 @@ class TemporalDiffExpression<T extends Temporal & Comparable<?>>
                 precedence(),
                 (Ast) raw,
                 (Ast) other,
-                timeUnit
-        );
+                timeUnit);
     }
 
     @Override

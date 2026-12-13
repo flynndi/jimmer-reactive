@@ -1,6 +1,13 @@
 // Jimmer Reactive: Use the standard JSON representation in SQL metadata.
 package org.babyfish.jimmer.sql.dialect;
 
+import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.*;
+import java.util.UUID;
+import java.util.function.IntSupplier;
+
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
 import org.babyfish.jimmer.sql.ast.impl.query.ForUpdate;
@@ -8,13 +15,6 @@ import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
 import org.jetbrains.annotations.Nullable;
-
-import java.math.BigDecimal;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.time.*;
-import java.util.UUID;
-import java.util.function.IntSupplier;
 
 public class H2Dialect extends DefaultDialect {
 
@@ -316,8 +316,7 @@ public class H2Dialect extends DefaultDialect {
             int currentPrecedence,
             Ast subStrAst,
             Ast expressionAst,
-            @Nullable Ast startAst
-    ) {
+            @Nullable Ast startAst) {
         builder.sql("locate(")
                 .ast(expressionAst, currentPrecedence)
                 .sql(", ")
@@ -347,14 +346,12 @@ public class H2Dialect extends DefaultDialect {
         } else if (wait == LockWait.SKIP_LOCKED) {
             if (forUpdate.getLockMode().isShared()) {
                 throw new IllegalArgumentException(
-                        "H2 does not support LockMode.SHARE and LockWait.SKIP_LOCKED"
-                );
+                        "H2 does not support LockMode.SHARE and LockWait.SKIP_LOCKED");
             }
             builder.sql(" skip locked");
         } else if (wait instanceof IntSupplier) {
             throw new IllegalArgumentException(
-                    "H2 does not support " + wait
-            );
+                    "H2 does not support " + wait);
         }
     }
 }

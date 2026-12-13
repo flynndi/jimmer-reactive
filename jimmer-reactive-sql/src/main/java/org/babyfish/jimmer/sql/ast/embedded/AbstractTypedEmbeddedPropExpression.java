@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.ast.embedded;
 
+import java.util.Collection;
+
 import org.babyfish.jimmer.EmbeddableDto;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.ast.*;
@@ -18,9 +20,8 @@ import org.babyfish.jimmer.sql.meta.MetadataStrategy;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Collection;
-
-public abstract class AbstractTypedEmbeddedPropExpression<T> implements PropExpressionImplementor<T>, PropExpression.Embedded<T> {
+public abstract class AbstractTypedEmbeddedPropExpression<T>
+        implements PropExpressionImplementor<T>, PropExpression.Embedded<T> {
 
     private final PropExpression.Embedded<T> raw;
 
@@ -41,12 +42,12 @@ public abstract class AbstractTypedEmbeddedPropExpression<T> implements PropExpr
 
     @Override
     public Class<T> getType() {
-        return ((PropExpressionImpl.EmbeddedImpl<T>)raw).getType();
+        return ((PropExpressionImpl.EmbeddedImpl<T>) raw).getType();
     }
 
     @Override
     public int precedence() {
-        return ((PropExpressionImpl.EmbeddedImpl<T>)raw).precedence();
+        return ((PropExpressionImpl.EmbeddedImpl<T>) raw).precedence();
     }
 
     public @NotNull Predicate eq(@NotNull Expression<T> other) {
@@ -137,28 +138,28 @@ public abstract class AbstractTypedEmbeddedPropExpression<T> implements PropExpr
 
     @Override
     public Table<?> getTable() {
-        return ((PropExpressionImplementor<?>)raw).getTable();
+        return ((PropExpressionImplementor<?>) raw).getTable();
     }
 
     @Override
     public ImmutableProp getProp() {
-        return ((PropExpressionImplementor<?>)raw).getProp();
+        return ((PropExpressionImplementor<?>) raw).getProp();
     }
 
     @Override
     public ImmutableProp getDeepestProp() {
-        return ((PropExpressionImplementor<?>)raw).getDeepestProp();
+        return ((PropExpressionImplementor<?>) raw).getDeepestProp();
     }
 
     @Override
     public PropExpressionImpl.EmbeddedImpl<?> getBase() {
-        return ((PropExpressionImplementor<?>)raw).getBase();
+        return ((PropExpressionImplementor<?>) raw).getBase();
     }
 
     @Nullable
     @Override
     public String getPath() {
-        return ((PropExpressionImplementor<?>)raw).getPath();
+        return ((PropExpressionImplementor<?>) raw).getPath();
     }
 
     @Override
@@ -168,17 +169,17 @@ public abstract class AbstractTypedEmbeddedPropExpression<T> implements PropExpr
 
     @Override
     public boolean isRawId() {
-        return ((PropExpressionImplementor<?>)raw).isRawId();
+        return ((PropExpressionImplementor<?>) raw).isRawId();
     }
 
     @Override
     public EmbeddedColumns.Partial getPartial(MetadataStrategy strategy) {
-        return ((PropExpressionImplementor<?>)raw).getPartial(strategy);
+        return ((PropExpressionImplementor<?>) raw).getPartial(strategy);
     }
 
     @Override
     public void renderTo(@NotNull AbstractSqlBuilder<?> builder, boolean ignoreBrackets) {
-        ((PropExpressionImplementor<?>)raw).renderTo(builder, ignoreBrackets);
+        ((PropExpressionImplementor<?>) raw).renderTo(builder, ignoreBrackets);
     }
 
     @Override
@@ -199,9 +200,9 @@ public abstract class AbstractTypedEmbeddedPropExpression<T> implements PropExpr
     @SuppressWarnings("unchecked")
     public static <T> T unwrap(Selection<?> selection) {
         if (selection instanceof AbstractTypedEmbeddedPropExpression<?>) {
-            return (T)((AbstractTypedEmbeddedPropExpression<?>)selection).raw;
+            return (T) ((AbstractTypedEmbeddedPropExpression<?>) selection).raw;
         }
-        return (T)selection;
+        return (T) selection;
     }
 
     public <EXP extends PropExpression<?>> EXP __get(ImmutableProp prop) {

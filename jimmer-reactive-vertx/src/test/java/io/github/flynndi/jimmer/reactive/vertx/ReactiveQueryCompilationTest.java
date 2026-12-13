@@ -1,23 +1,25 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
-import org.babyfish.jimmer.sql.Entity;
-import org.babyfish.jimmer.sql.ast.Selection;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.net.URISyntaxException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
-import java.net.URISyntaxException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.Entity;
+import org.babyfish.jimmer.sql.ast.Selection;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
 
 class ReactiveQueryCompilationTest {
 
@@ -145,8 +147,7 @@ class ReactiveQueryCompilationTest {
             // The Gradle worker's java.class.path may contain only its bootstrap jar.
             files.setLocationFromPaths(StandardLocation.CLASS_PATH, List.of(
                     location(BookTable.class), location(ReactiveJSqlClient.class),
-                    location(Selection.class), location(Entity.class)
-            ));
+                    location(Selection.class), location(Entity.class)));
             var task = compiler.getTask(null, files, diagnostics,
                     List.of("-proc:none", "--release", "21", "-d", directory.toString()),
                     null, files.getJavaFileObjects(file));

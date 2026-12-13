@@ -8,20 +8,69 @@ import org.babyfish.jimmer.sql.dialect.Dialect;
 
 /** Update by resolved ID, with an optional key and optimistic version guard. */
 record ScalarUpdateContext(ScalarSaveSql plan, BatchSqlBuilder builder, Object resolvedId)
-        implements Dialect.UpdateContext, Dialect.UpdateReturningContext {
+        implements
+            Dialect.UpdateContext,
+            Dialect.UpdateReturningContext {
 
-    @Override public boolean isIdInteger() { return Classes.INT_TYPES.contains(plan.id.prop().getReturnClass()); }
-    @Override public boolean isUpdatedByKey() { return false; }
-    @Override public boolean hasUpdatedColumns() { return plan.hasAssignments(); }
-    @Override public boolean isFakeUpdateRequired() { return false; }
+    @Override
+    public boolean isIdInteger() {
+        return Classes.INT_TYPES.contains(plan.id.prop().getReturnClass());
+    }
 
-    @Override public ScalarUpdateContext sql(String sql) { builder.sql(sql); return this; }
-    @Override public ScalarUpdateContext sql(ValueGetter getter) { builder.sql(getter); return this; }
-    @Override public ScalarUpdateContext enter(ScopeType type) { builder.enter(type); return this; }
-    @Override public ScalarUpdateContext separator() { builder.separator(); return this; }
-    @Override public ScalarUpdateContext leave() { builder.leave(); return this; }
-    @Override public ScalarUpdateContext appendTableName() { return sql(plan.table); }
-    @Override public ScalarUpdateContext appendId() { return sql(plan.id); }
+    @Override
+    public boolean isUpdatedByKey() {
+        return false;
+    }
+
+    @Override
+    public boolean hasUpdatedColumns() {
+        return plan.hasAssignments();
+    }
+
+    @Override
+    public boolean isFakeUpdateRequired() {
+        return false;
+    }
+
+    @Override
+    public ScalarUpdateContext sql(String sql) {
+        builder.sql(sql);
+        return this;
+    }
+
+    @Override
+    public ScalarUpdateContext sql(ValueGetter getter) {
+        builder.sql(getter);
+        return this;
+    }
+
+    @Override
+    public ScalarUpdateContext enter(ScopeType type) {
+        builder.enter(type);
+        return this;
+    }
+
+    @Override
+    public ScalarUpdateContext separator() {
+        builder.separator();
+        return this;
+    }
+
+    @Override
+    public ScalarUpdateContext leave() {
+        builder.leave();
+        return this;
+    }
+
+    @Override
+    public ScalarUpdateContext appendTableName() {
+        return sql(plan.table);
+    }
+
+    @Override
+    public ScalarUpdateContext appendId() {
+        return sql(plan.id);
+    }
 
     @Override
     public ScalarUpdateContext appendUpdateStatement() {
@@ -37,7 +86,8 @@ record ScalarUpdateContext(ScalarSaveSql plan, BatchSqlBuilder builder, Object r
     @Override
     public ScalarUpdateContext appendReturningColumns() {
         appendId();
-        for (var column : plan.returning) sql(", ").sql(column);
+        for (var column : plan.returning)
+            sql(", ").sql(column);
         return this;
     }
 

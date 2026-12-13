@@ -1,16 +1,10 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
-import io.github.flynndi.jimmer.reactive.testing.TestCache;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookFetcher;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookProps;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreFetcher;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreProps;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -28,10 +22,17 @@ import org.babyfish.jimmer.sql.model.steam.Game;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.*;
-import java.util.concurrent.CompletableFuture;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.testing.TestCache;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookFetcher;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookProps;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreFetcher;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreProps;
 
 class PostgresObjectCacheTest extends PostgresSaveSupport {
 
@@ -79,15 +80,18 @@ class PostgresObjectCacheTest extends PostgresSaveSupport {
         await(observer.query("insert into store_book(name, store_id) values ('visible', 101), ('hidden', 101)").execute());
         var books = new TestCache();
         var client = clientBuilder(false).setCacheFactory(new ReactiveCacheFactory() {
-            @Override public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
+            @Override
+            public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
                 return type.getJavaClass() == Store.class ? cache : books;
             }
 
-            @Override public ReactiveCache<?, ?> createAssociatedIdListCache(ImmutableProp prop) {
+            @Override
+            public ReactiveCache<?, ?> createAssociatedIdListCache(ImmutableProp prop) {
                 return new TestCache();
             }
         }).addFilters(new Filter<StoreBookProps>() {
-            @Override public void filter(FilterArgs<StoreBookProps> args) {
+            @Override
+            public void filter(FilterArgs<StoreBookProps> args) {
                 args.where(args.getTable().name().ne("hidden"));
             }
         }).build();
@@ -109,11 +113,13 @@ class PostgresObjectCacheTest extends PostgresSaveSupport {
         var books = new TestCache();
         var references = new TestCache();
         var client = clientBuilder(false).setCacheFactory(new ReactiveCacheFactory() {
-            @Override public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
+            @Override
+            public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
                 return type.getJavaClass() == Store.class ? cache : books;
             }
 
-            @Override public ReactiveCache<?, ?> createAssociatedIdCache(ImmutableProp prop) {
+            @Override
+            public ReactiveCache<?, ?> createAssociatedIdCache(ImmutableProp prop) {
                 return references;
             }
         }).build();
@@ -149,7 +155,10 @@ class PostgresObjectCacheTest extends PostgresSaveSupport {
         await(observer.query("create table steam_game(id char(6) primary key, app_id int)").execute());
         await(observer.query("insert into steam_game values ('game', 7)").execute());
         var client = clientBuilder(false, Game.class).setCacheFactory(new ReactiveCacheFactory() {
-            @Override public ReactiveCache<?, ?> createObjectCache(ImmutableType type) { return cache; }
+            @Override
+            public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
+                return cache;
+            }
         }).build();
         assertEquals("game  ", await(client.findById(Game.class, "game")).id());
         assertEquals(0, cache.writes);
@@ -161,11 +170,17 @@ class PostgresObjectCacheTest extends PostgresSaveSupport {
             private final TestCache region;
             private FilterState state;
 
-            FilteredFactory(TestCache region) { this.region = region; }
+            FilteredFactory(TestCache region) {
+                this.region = region;
+            }
 
-            @Override public void setFilterState(FilterState state) { this.state = state; }
+            @Override
+            public void setFilterState(FilterState state) {
+                this.state = state;
+            }
 
-            @Override public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
+            @Override
+            public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
                 return state.isAffected(type) ? region : null;
             }
         }
@@ -185,7 +200,10 @@ class PostgresObjectCacheTest extends PostgresSaveSupport {
         await(clientBuilder(false).setCacheFactory(factory).addFilters(new VisibleBooks())
                 .addCacheAbandonedCallback((p, reason) -> reasons.add(reason)).build().findById(StoreBook.class, 501L));
         var simple = new TestCache() {
-            @Override public boolean isParameterized() { return false; }
+            @Override
+            public boolean isParameterized() {
+                return false;
+            }
         };
         await(clientBuilder(false).setCacheFactory(new FilteredFactory(simple)).addFilters(new Tenant("A"))
                 .addCacheAbandonedCallback((p, reason) -> reasons.add(reason)).build().findById(StoreBook.class, 501L));
@@ -198,8 +216,8 @@ class PostgresObjectCacheTest extends PostgresSaveSupport {
     void anotherConsumersFlushFencesAnEarlierMissEvenWhenTheKeyWasAbsent() throws Exception {
         var snapshot = new CompletableFuture<Void>();
         var resume = new CompletableFuture<Void>();
-        var first = clientBuilder(false).setCacheFactory(stores(cache)).setExecutor((c, sql, args) ->
-                ReactiveExecutor.DEFAULT.select(c, sql, args).thenCompose(rows -> {
+        var first = clientBuilder(false).setCacheFactory(stores(cache))
+                .setExecutor((c, sql, args) -> ReactiveExecutor.DEFAULT.select(c, sql, args).thenCompose(rows -> {
                     snapshot.complete(null);
                     return resume.thenApply(ignored -> rows);
                 })).build();
@@ -229,12 +247,26 @@ class PostgresObjectCacheTest extends PostgresSaveSupport {
     }
 
     private record Tenant(String name) implements CacheableFilter<StoreBookProps> {
-        @Override public void filter(FilterArgs<StoreBookProps> args) { args.where(args.getTable().id().gt(0L)); }
-        @Override public SortedMap<String, Object> getParameters() { return ParameterMaps.of("tenant", name); }
-        @Override public boolean isAffectedBy(EntityEvent<?> event) { return true; }
+        @Override
+        public void filter(FilterArgs<StoreBookProps> args) {
+            args.where(args.getTable().id().gt(0L));
+        }
+
+        @Override
+        public SortedMap<String, Object> getParameters() {
+            return ParameterMaps.of("tenant", name);
+        }
+
+        @Override
+        public boolean isAffectedBy(EntityEvent<?> event) {
+            return true;
+        }
     }
 
     private static final class VisibleBooks implements Filter<StoreBookProps> {
-        @Override public void filter(FilterArgs<StoreBookProps> args) { args.where(args.getTable().id().gt(0L)); }
+        @Override
+        public void filter(FilterArgs<StoreBookProps> args) {
+            args.where(args.getTable().id().gt(0L));
+        }
     }
 }

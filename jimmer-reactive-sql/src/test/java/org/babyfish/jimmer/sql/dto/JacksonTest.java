@@ -1,12 +1,12 @@
 package org.babyfish.jimmer.sql.dto;
 
+import static org.babyfish.jimmer.jackson.codec.JsonCodec.jsonCodec;
+
 import org.babyfish.jimmer.sql.model.Gender;
 import org.babyfish.jimmer.sql.model.hr.dto.DepartmentView2;
 import org.babyfish.jimmer.sql.model.hr.dto.EmployeeInput;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-
-import static org.babyfish.jimmer.jackson.codec.JsonCodec.jsonCodec;
 
 public class JacksonTest {
 
@@ -18,12 +18,10 @@ public class JacksonTest {
         String json = jsonCodec().writer().writeAsString(department);
         Assertions.assertEquals(
                 "{\"id\":\"00A\",\"name\":\"Efwfmpq\"}",
-                json
-        );
+                json);
         Assertions.assertEquals(
                 "DepartmentView2(id=00A, name=Develop)",
-                jsonCodec().readerFor(DepartmentView2.class).read(json).toString()
-        );
+                jsonCodec().readerFor(DepartmentView2.class).read(json).toString());
     }
 
     @Test
@@ -35,11 +33,9 @@ public class JacksonTest {
         String json = jsonCodec().writer().writeAsString(employee);
         Assertions.assertEquals(
                 "{\"id\":\"001\",\"gender\":\"FEMALE\",\"name\":\"Spttj\"}",
-                json
-        );
+                json);
         Assertions.assertEquals(
                 "EmployeeInput(id=001, gender=FEMALE, name=Rossi)",
-                jsonCodec().readerFor(EmployeeInput.class).read(json).toString()
-        );
+                jsonCodec().readerFor(EmployeeInput.class).read(json).toString());
     }
 }

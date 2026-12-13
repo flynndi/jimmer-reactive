@@ -10,7 +10,7 @@ public final class BaseQueryRead {
 
     BaseQueryRead(RealTable realBaseTable, int columnIndex) {
         this.realBaseTable = realBaseTable;
-        this.columnIndexes = new int[] {columnIndex};
+        this.columnIndexes = new int[] { columnIndex };
     }
 
     BaseQueryRead(RealTable realBaseTable, int[] columnIndexes) {

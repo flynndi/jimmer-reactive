@@ -1,7 +1,11 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.query.MutableQuery;
 import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
@@ -13,13 +17,10 @@ import org.babyfish.jimmer.sql.model.TreeNodeTable;
 import org.babyfish.jimmer.sql.model.dto.FlatTreeNode;
 import org.babyfish.jimmer.sql.runtime.TupleMapper;
 import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
 import reactor.core.publisher.Mono;
-
-import java.util.Arrays;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresReactorQueryTest extends PostgresTestSupport {
 
@@ -63,10 +64,18 @@ class PostgresReactorQueryTest extends PostgresTestSupport {
         var user = SysUserTable.$;
         var root = sql.createQuery(user).groupBy(user.area()).having(user.id().count().gt(1L));
         Mono<Tuple2<String, Long>> pair = root.select(user.area(), user.id().count()).fetchOne();
-        record Count(String area, long total) {}
+        record Count(String area, long total) {
+        }
         var mapped = root.select(new TupleMapper<Count>() {
-            @Override public List<Selection<?>> getSelections() { return List.of(user.area(), user.id().count()); }
-            @Override public Count createTuple(Object[] row) { return new Count((String) row[0], (Long) row[1]); }
+            @Override
+            public List<Selection<?>> getSelections() {
+                return List.of(user.area(), user.id().count());
+            }
+
+            @Override
+            public Count createTuple(Object[] row) {
+                return new Count((String) row[0], (Long) row[1]);
+            }
         }).fetchOne();
         await(db.sql("insert into sys_user(id, area) values (1, 'A'), (2, 'B'), (3, 'A')").then());
         assertEquals(new Tuple2<>("A", 2L), await(pair));

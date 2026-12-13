@@ -1,12 +1,13 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.*;
-import org.babyfish.jimmer.sql.event.*;
-import org.jspecify.annotations.Nullable;
-
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
+
+import org.babyfish.jimmer.sql.event.*;
+import org.jspecify.annotations.Nullable;
+
+import io.github.flynndi.jimmer.reactive.*;
 
 /**
  * Internal execution adapter for frameworks that determine the connection manager at subscription.
@@ -113,7 +114,8 @@ public final class ReactiveStatements {
     }
 
     record Prepared<R>(QueryExecution execution, Function<QueryExecution, CompletionStage<R>> operation)
-            implements ReactiveExecutable<R> {
+            implements
+                ReactiveExecutable<R> {
         @Override
         public CompletionStage<R> execute() {
             return operation.apply(execution);

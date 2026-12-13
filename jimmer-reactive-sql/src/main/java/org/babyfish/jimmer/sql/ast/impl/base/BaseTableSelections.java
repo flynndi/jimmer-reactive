@@ -1,5 +1,8 @@
 package org.babyfish.jimmer.sql.ast.impl.base;
 
+import java.time.temporal.Temporal;
+import java.util.Date;
+
 import org.babyfish.jimmer.sql.ast.*;
 import org.babyfish.jimmer.sql.ast.embedded.AbstractTypedEmbeddedPropExpression;
 import org.babyfish.jimmer.sql.ast.impl.*;
@@ -8,19 +11,16 @@ import org.babyfish.jimmer.sql.ast.table.BaseTable;
 import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 
-import java.time.temporal.Temporal;
-import java.util.Date;
-
 public class BaseTableSelections {
 
-    private BaseTableSelections() {}
+    private BaseTableSelections() {
+    }
 
     @SuppressWarnings("unchecked")
     public static <T extends Selection<?>> T of(
             T selection,
             BaseTable baseTable,
-            int index
-    ) {
+            int index) {
         if (selection instanceof TableProxy<?>) {
             return (T) of((TableProxy<?>) selection, baseTable, index);
         }
@@ -37,16 +37,14 @@ public class BaseTableSelections {
     public static <T extends TableProxy<?>> T of(
             T table,
             BaseTable baseTable,
-            int index
-    ) {
+            int index) {
         return (T) table.__baseTableOwner(new BaseTableOwner(baseTable, index));
     }
 
     public static TableImplementor<?> of(
             TableImplementor<?> table,
             BaseTable baseTable,
-            int index
-    ) {
+            int index) {
         return table.baseTableOwner(new BaseTableOwner(baseTable, index));
     }
 
@@ -54,20 +52,18 @@ public class BaseTableSelections {
     public static <T> Expression<T> of(
             Expression<T> expr,
             BaseTable baseTable,
-            int index
-    ) {
+            int index) {
         if (expr instanceof ComparableExpression<?>) {
-            return (Expression<T>) of((ComparableExpression<?>)expr, baseTable, index);
+            return (Expression<T>) of((ComparableExpression<?>) expr, baseTable, index);
         }
         return new BaseTableExpression<>((ExpressionImplementor<T>) expr, new BaseTableOwner(baseTable, index));
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     public static <T extends Comparable<?>> ComparableExpression<T> of(
             ComparableExpression<T> expr,
             BaseTable baseTable,
-            int index
-    ) {
+            int index) {
         BaseTableOwner owner = new BaseTableOwner(baseTable, index);
         if (expr instanceof StringExpression) {
             return (ComparableExpression<T>) new BaseTableExpression.Str((StringExpressionImplementor) expr, owner);
@@ -88,8 +84,7 @@ public class BaseTableSelections {
     public static StringExpression of(
             StringExpression expr,
             BaseTable baseTable,
-            int index
-    ) {
+            int index) {
         BaseTableOwner owner = new BaseTableOwner(baseTable, index);
         return new BaseTableExpression.Str((StringExpressionImplementor) expr, owner);
     }
@@ -98,8 +93,7 @@ public class BaseTableSelections {
     public static <N extends Number & Comparable<N>> NumericExpression<N> of(
             NumericExpression<N> expr,
             BaseTable baseTable,
-            int index
-    ) {
+            int index) {
         BaseTableOwner owner = new BaseTableOwner(baseTable, index);
         return new BaseTableExpression.Num<>((NumericExpressionImplementor<N>) expr, owner);
     }
@@ -108,8 +102,7 @@ public class BaseTableSelections {
     public static <T extends Date> DateExpression<T> of(
             DateExpression<T> expr,
             BaseTable baseTable,
-            int index
-    ) {
+            int index) {
         BaseTableOwner owner = new BaseTableOwner(baseTable, index);
         return new BaseTableExpression.Dt<>((DateExpressionImplementor<T>) expr, owner);
     }
@@ -118,8 +111,7 @@ public class BaseTableSelections {
     public static <T extends Temporal & Comparable<?>> TemporalExpression<T> of(
             TemporalExpression<T> expr,
             BaseTable baseTable,
-            int index
-    ) {
+            int index) {
         BaseTableOwner owner = new BaseTableOwner(baseTable, index);
         return new BaseTableExpression.Tp<>((TemporalExpressionImplementor<T>) expr, owner);
     }
@@ -128,43 +120,38 @@ public class BaseTableSelections {
     public static <T> PropExpression<T> of(
             PropExpression<T> expr,
             BaseTable baseTable,
-            int index
-    ) {
+            int index) {
         return of(expr, new BaseTableOwner(baseTable, index));
     }
 
     @SuppressWarnings("unchecked")
     public static <T> PropExpression<T> of(
             PropExpression<T> expr,
-            BaseTableOwner owner
-    ) {
+            BaseTableOwner owner) {
         if (expr instanceof AbstractTypedEmbeddedPropExpression<?>) {
-            return (PropExpression<T>) ((AbstractTypedEmbeddedPropExpression<?>)expr)
+            return (PropExpression<T>) ((AbstractTypedEmbeddedPropExpression<?>) expr)
                     .__baseTableOwner(owner);
         }
         if (expr instanceof PropExpression.Cmp<?>) {
-            return (PropExpression<T>) of((PropExpression.Cmp<?>)expr, owner);
+            return (PropExpression<T>) of((PropExpression.Cmp<?>) expr, owner);
         }
         return new BaseTablePropExpression<>(
                 (PropExpressionImplementor<T>) expr,
-                owner
-        );
+                owner);
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     public static <T extends Comparable<?>> PropExpression.Cmp<T> of(
             PropExpression.Cmp<T> expr,
             BaseTable baseTable,
-            int index
-    ) {
+            int index) {
         return of(expr, new BaseTableOwner(baseTable, index));
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     public static <T extends Comparable<?>> PropExpression.Cmp<T> of(
             PropExpression.Cmp<T> expr,
-            BaseTableOwner owner
-    ) {
+            BaseTableOwner owner) {
         if (expr instanceof PropExpression.Str) {
             return (PropExpression.Cmp<T>) new BaseTablePropExpression.Str((PropExpressionImplementor<String>) expr, owner);
         }
@@ -184,47 +171,39 @@ public class BaseTableSelections {
     public static PropExpression.Str of(
             PropExpression.Str expr,
             BaseTable baseTable,
-            int index
-    ) {
+            int index) {
         return new BaseTablePropExpression.Str(
                 (PropExpressionImplementor<String>) expr,
-                new BaseTableOwner(baseTable, index)
-        );
+                new BaseTableOwner(baseTable, index));
     }
 
     @SuppressWarnings("unchecked")
     public static <N extends Number & Comparable<N>> PropExpression.Cmp<N> of(
             PropExpression.Num<N> expr,
             BaseTable baseTable,
-            int index
-    ) {
+            int index) {
         return new BaseTablePropExpression.Num<>(
                 (PropExpressionImplementor<N>) expr,
-                new BaseTableOwner(baseTable, index)
-        );
+                new BaseTableOwner(baseTable, index));
     }
 
     @SuppressWarnings("unchecked")
     public static <T extends Date & Comparable<Date>> PropExpression.Dt<T> of(
             PropExpression.Dt<T> expr,
             BaseTable baseTable,
-            int index
-    ) {
+            int index) {
         return new BaseTablePropExpression.Dt<>(
                 (PropExpressionImplementor<T>) expr,
-                new BaseTableOwner(baseTable, index)
-        );
+                new BaseTableOwner(baseTable, index));
     }
 
     @SuppressWarnings("unchecked")
     public static <T extends Temporal & Comparable<?>> PropExpression.Tp<T> of(
             PropExpression.Tp<T> expr,
             BaseTable baseTable,
-            int index
-    ) {
+            int index) {
         return new BaseTablePropExpression.Tp<>(
                 (PropExpressionImplementor<T>) expr,
-                new BaseTableOwner(baseTable, index)
-        );
+                new BaseTableOwner(baseTable, index));
     }
 }

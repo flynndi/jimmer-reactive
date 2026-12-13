@@ -1,13 +1,15 @@
 package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.quarkus.test.QuarkusExtensionTest;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.quarkus.test.QuarkusExtensionTest;
 
 class DisabledKotlinTest {
 

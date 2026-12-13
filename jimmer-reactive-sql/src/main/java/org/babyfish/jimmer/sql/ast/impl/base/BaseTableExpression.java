@@ -1,12 +1,12 @@
 package org.babyfish.jimmer.sql.ast.impl.base;
 
-import org.babyfish.jimmer.sql.ast.impl.*;
-import org.babyfish.jimmer.sql.ast.impl.query.QueryRenderContext;
-import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
-
 import java.time.temporal.Temporal;
 import java.util.Date;
 import java.util.Objects;
+
+import org.babyfish.jimmer.sql.ast.impl.*;
+import org.babyfish.jimmer.sql.ast.impl.query.QueryRenderContext;
+import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 
 class BaseTableExpression<T>
         extends AbstractBaseTableExpression<T, ExpressionImplementor<T>> {
@@ -25,14 +25,12 @@ class BaseTableExpression<T>
     @Override
     protected void renderWithoutReplacement(AbstractSqlBuilder<?> builder) {
         builder.assertSimple().getAstContext().pushStatement(
-                getBaseTableOwner().getBaseTable().getQuery().getMutableQuery()
-        );
+                getBaseTableOwner().getBaseTable().getQuery().getMutableQuery());
         try {
             QueryRenderContext renderContext = builder.assertSimple().getQueryRenderContext();
             BaseQueryRead read = Objects.requireNonNull(
                     renderContext.getBaseQueryReadSupport().expression(getBaseTableOwner()),
-                    "No base-query export selection is available for " + getBaseTableOwner()
-            );
+                    "No base-query export selection is available for " + getBaseTableOwner());
             builder
                     .sql(builder.assertSimple().alias(read.getRealBaseTable()))
                     .sql(".c")

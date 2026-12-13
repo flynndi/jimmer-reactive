@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.impl.query.ConfigurableSubQueryImpl;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
@@ -7,8 +9,6 @@ import org.babyfish.jimmer.sql.ast.query.ConfigurableSubQuery;
 import org.babyfish.jimmer.sql.ast.query.MutableSubQuery;
 import org.babyfish.jimmer.sql.ast.query.TypedSubQuery;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Objects;
 
 public class ExistsPredicate extends AbstractPredicate {
 
@@ -19,17 +19,15 @@ public class ExistsPredicate extends AbstractPredicate {
     public static ExistsPredicate of(MutableSubQuery subQuery, boolean negative) {
         return new ExistsPredicate(
                 subQuery.select(Constants.number(1)),
-                negative
-        );
+                negative);
     }
 
     public static ExistsPredicate of(TypedSubQuery<?> subQuery, boolean negative) {
         if (subQuery instanceof ConfigurableSubQuery<?>) {
             return new ExistsPredicate(
-                    ((ConfigurableSubQueryImpl<?>)subQuery).getMutableQuery()
+                    ((ConfigurableSubQueryImpl<?>) subQuery).getMutableQuery()
                             .select(Constants.number(1)),
-                    negative
-            );
+                    negative);
         }
         return new ExistsPredicate(subQuery, negative);
     }
@@ -62,8 +60,10 @@ public class ExistsPredicate extends AbstractPredicate {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof ExistsPredicate)) return false;
+        if (this == o)
+            return true;
+        if (!(o instanceof ExistsPredicate))
+            return false;
         ExistsPredicate that = (ExistsPredicate) o;
         return negative == that.negative && subQuery.equals(that.subQuery);
     }

@@ -1,21 +1,22 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+import org.babyfish.jimmer.sql.exception.EmptyResultException;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.VertxPostgresDialect;
-import org.babyfish.jimmer.sql.exception.EmptyResultException;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
-
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.*;
 
 class MutinySubscriptionTest {
 
@@ -90,8 +91,7 @@ class MutinySubscriptionTest {
     @Test
     void readsOnlyAfterSaveSucceedsAndStartsAgainOnResubscription() {
         var book = BookDraft.$.produce(draft -> draft.setId(7L).setName("Jimmer"));
-        var pipeline = client.save(book).chain(saved ->
-                client.findById(Book.class, saved.getModifiedEntity().id()));
+        var pipeline = client.save(book).chain(saved -> client.findById(Book.class, saved.getModifiedEntity().id()));
         assertTrue(borrowed.isEmpty());
         assertTrue(statements.isEmpty());
 

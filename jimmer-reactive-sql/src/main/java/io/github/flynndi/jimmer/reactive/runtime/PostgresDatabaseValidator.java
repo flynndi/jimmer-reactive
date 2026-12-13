@@ -1,9 +1,10 @@
 // Jimmer Reactive: Validate Jimmer mappings against one asynchronous PostgreSQL catalog snapshot.
 package io.github.flynndi.jimmer.reactive.runtime;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.runtime.PostgresDatabaseMetadata.Table;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TargetLevel;
@@ -17,9 +18,9 @@ import org.babyfish.jimmer.sql.meta.impl.DatabaseIdentifiers;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
-import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.runtime.PostgresDatabaseMetadata.Table;
 
 /** Read-only validation. The caller owns the connection and its transaction. */
 public final class PostgresDatabaseValidator {
@@ -36,8 +37,7 @@ public final class PostgresDatabaseValidator {
     }
 
     public static CompletionStage<Void> validate(
-            EntityManager entities, String microServiceName, MetadataStrategy strategy, ReactiveConnection connection
-    ) {
+            EntityManager entities, String microServiceName, MetadataStrategy strategy, ReactiveConnection connection) {
         try {
             var validator = new PostgresDatabaseValidator(entities, microServiceName, strategy);
             var names = new LinkedHashSet<>(validator.mappings.values());
@@ -82,7 +82,8 @@ public final class PostgresDatabaseValidator {
                 validateSelf(type, table, tables);
             }
         });
-        if (!items.isEmpty()) throw new DatabaseValidationException(items);
+        if (!items.isEmpty())
+            throw new DatabaseValidationException(items);
     }
 
     private void validateSelf(ImmutableType type, Table table, Map<String, Table> tables) {
@@ -96,7 +97,8 @@ public final class PostgresDatabaseValidator {
         var inheritance = type.getInheritanceInfo();
         if (inheritance != null && inheritance.getRootType() == type) {
             var discriminator = inheritance.getDiscriminatorProp();
-            if (!ignored(discriminator)) validateColumns(type, discriminator, discriminator.getStorage(strategy), table);
+            if (!ignored(discriminator))
+                validateColumns(type, discriminator, discriminator.getStorage(strategy), table);
         }
         for (var prop : type.getProps().values()) {
             if (ignored(prop) || !isPropStoredByTable(type, prop) ||
@@ -130,8 +132,10 @@ public final class PostgresDatabaseValidator {
         var source = type.getSourceType();
         var columns = names(middle.getColumnDefinition());
         columns.addAll(names(middle.getTargetColumnDefinition()));
-        if (middle.getLogicalDeletedInfo() != null) columns.add(identifier(middle.getLogicalDeletedInfo().getColumnName()));
-        if (middle.getFilterInfo() != null) columns.add(identifier(middle.getFilterInfo().getColumnName()));
+        if (middle.getLogicalDeletedInfo() != null)
+            columns.add(identifier(middle.getLogicalDeletedInfo().getColumnName()));
+        if (middle.getFilterInfo() != null)
+            columns.add(identifier(middle.getFilterInfo().getColumnName()));
         for (var column : columns) {
             if (!table.columns.containsKey(column)) {
                 items.add(new Item(source, prop, "Missing column " + column + " on " + table.name));
@@ -144,10 +148,12 @@ public final class PostgresDatabaseValidator {
     }
 
     private void validateForeignKey(ImmutableType type, ImmutableProp prop, Table table, ColumnDefinition columns,
-                                    ImmutableType targetType, Map<String, Table> tables) {
-        if (!columns.isForeignKey() || !mappings.containsKey(targetType)) return;
+            ImmutableType targetType, Map<String, Table> tables) {
+        if (!columns.isForeignKey() || !mappings.containsKey(targetType))
+            return;
         var target = tables.get(mappings.get(targetType));
-        if (target == null) return; // Missing target table is already reported on its entity.
+        if (target == null)
+            return; // Missing target table is already reported on its entity.
         ColumnDefinition id = targetType.getIdProp().getStorage(strategy);
         Map<String, String> expected = new LinkedHashMap<>();
         for (int i = 0; i < columns.size(); i++) {
@@ -156,8 +162,10 @@ public final class PostgresDatabaseValidator {
         }
         String actual = null;
         for (var key : table.foreignKeys.values()) {
-            if (!key.columns().keySet().equals(expected.keySet())) continue;
-            if (key.targetOid() == target.oid && key.columns().equals(expected)) return;
+            if (!key.columns().keySet().equals(expected.keySet()))
+                continue;
+            if (key.targetOid() == target.oid && key.columns().equals(expected))
+                return;
             actual = key.name() + " referencing " + key.target() + " " + key.columns();
         }
         items.add(new Item(type, prop, "Expected foreign key from " + table.name + " to " + target.name +
@@ -170,7 +178,8 @@ public final class PostgresDatabaseValidator {
 
     private static Set<String> names(ColumnDefinition columns) {
         Set<String> names = new LinkedHashSet<>();
-        for (var column : columns) names.add(identifier(column));
+        for (var column : columns)
+            names.add(identifier(column));
         return names;
     }
 

@@ -1,5 +1,9 @@
 package org.babyfish.jimmer.sql.association.meta;
 
+import java.lang.annotation.Annotation;
+import java.util.*;
+import java.util.function.BiFunction;
+
 import org.babyfish.jimmer.Draft;
 import org.babyfish.jimmer.impl.util.PropCache;
 import org.babyfish.jimmer.meta.*;
@@ -14,14 +18,9 @@ import org.babyfish.jimmer.sql.meta.MiddleTable;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.annotation.Annotation;
-import java.util.*;
-import java.util.function.BiFunction;
-
 public class AssociationType extends AbstractImmutableTypeImpl implements ImmutableTypeImplementor {
 
-    private static final PropCache<AssociationType> CACHE =
-            new PropCache<>(AssociationType::new, false);
+    private static final PropCache<AssociationType> CACHE = new PropCache<>(AssociationType::new, false);
 
     private final ImmutableProp baseProp;
 
@@ -69,8 +68,7 @@ public class AssociationType extends AbstractImmutableTypeImpl implements Immuta
                     "\"" +
                             baseProp +
                             "\" is neither association bases on middle table nor " +
-                            "inverse association of that"
-            );
+                            "inverse association of that");
         }
         sourceType = baseProp.getDeclaringType();
         targetType = baseProp.getTargetType();
@@ -138,7 +136,7 @@ public class AssociationType extends AbstractImmutableTypeImpl implements Immuta
     public MiddleTable getMiddleTable(MetadataStrategy strategy) {
         ImmutableProp mappedBy = baseProp.getMappedBy();
         if (mappedBy != null) {
-            return mappedBy.<MiddleTable>getStorage(strategy).getInverse();
+            return mappedBy.<MiddleTable> getStorage(strategy).getInverse();
         }
         return baseProp.getStorage(strategy);
     }
@@ -171,7 +169,9 @@ public class AssociationType extends AbstractImmutableTypeImpl implements Immuta
 
     @NotNull
     @Override
-    public Annotation getImmutableAnnotation() { return null; }
+    public Annotation getImmutableAnnotation() {
+        return null;
+    }
 
     @NotNull
     @Override
@@ -227,8 +227,7 @@ public class AssociationType extends AbstractImmutableTypeImpl implements Immuta
         ImmutableProp prop = props.get(name);
         if (prop == null) {
             throw new IllegalArgumentException(
-                    "There is no property \"" + name + "\" in \"" + this + "\""
-            );
+                    "There is no property \"" + name + "\" in \"" + this + "\"");
         }
         return prop;
     }
@@ -247,8 +246,7 @@ public class AssociationType extends AbstractImmutableTypeImpl implements Immuta
                 return targetProp;
             default:
                 throw new IllegalArgumentException(
-                    "There is no property whose id is " + id + " in \"" + this + "\""
-                );
+                        "There is no property whose id is " + id + " in \"" + this + "\"");
         }
     }
 

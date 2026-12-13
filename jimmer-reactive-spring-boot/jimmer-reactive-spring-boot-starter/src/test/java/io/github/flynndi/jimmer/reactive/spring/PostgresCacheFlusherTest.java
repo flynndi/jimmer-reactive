@@ -1,12 +1,7 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
-import io.github.flynndi.jimmer.reactive.spring.cache.ReactorCacheFlusher;
-import org.babyfish.jimmer.sql.model.SysUser;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
-import org.springframework.context.event.ContextClosedEvent;
-import org.springframework.r2dbc.connection.R2dbcTransactionManager;
+import static io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator.TABLE_NAME;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -14,8 +9,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator.TABLE_NAME;
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.model.SysUser;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.r2dbc.connection.R2dbcTransactionManager;
+
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
+import io.github.flynndi.jimmer.reactive.spring.cache.ReactorCacheFlusher;
 
 class PostgresCacheFlusherTest extends PostgresTestSupport {
 
@@ -28,7 +29,9 @@ class PostgresCacheFlusherTest extends PostgresTestSupport {
         var release = new CompletableFuture<Void>();
         ReactiveCacheInvalidator sink = () -> {
             switch (attempts.incrementAndGet()) {
-                case 1 -> { return CompletableFuture.failedFuture(new IllegalStateException("unavailable")); }
+                case 1 -> {
+                    return CompletableFuture.failedFuture(new IllegalStateException("unavailable"));
+                }
                 case 2 -> retry.countDown();
                 default -> overlap.countDown();
             }
@@ -39,7 +42,8 @@ class PostgresCacheFlusherTest extends PostgresTestSupport {
             ctx.registerBean(R2dbcTransactionManager.class, () -> new R2dbcTransactionManager(factory));
             ctx.registerBean(ReactiveCacheInvalidator.class, () -> sink);
             ctx.addApplicationListener(event -> {
-                if (event instanceof ContextClosedEvent) stopping.countDown();
+                if (event instanceof ContextClosedEvent)
+                    stopping.countDown();
             });
         }, "transaction-cache.enabled", "true", "transaction-cache.batch-size", "1",
                 "transaction-cache.flush-interval", "20ms")) {

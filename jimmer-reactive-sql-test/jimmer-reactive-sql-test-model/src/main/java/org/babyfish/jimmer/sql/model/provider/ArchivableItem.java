@@ -4,7 +4,8 @@ import org.babyfish.jimmer.sql.*;
 
 @Entity
 public interface ArchivableItem {
-    @Id long id();
+    @Id
+    long id();
 
     @LogicalDeleted(generatorRef = "deletionStamp")
     long deleted();

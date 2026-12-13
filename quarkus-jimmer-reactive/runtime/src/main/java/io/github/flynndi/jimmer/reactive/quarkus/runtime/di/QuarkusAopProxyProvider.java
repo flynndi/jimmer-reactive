@@ -1,9 +1,10 @@
 package io.github.flynndi.jimmer.reactive.quarkus.runtime.di;
 
+import org.babyfish.jimmer.sql.di.AopProxyProvider;
+
 import io.quarkus.arc.ClientProxy;
 import io.quarkus.arc.InjectableBean;
 import io.quarkus.arc.Subclass;
-import org.babyfish.jimmer.sql.di.AopProxyProvider;
 
 /** Resolves metadata without replacing the CDI reference used to invoke an extension point. */
 final class QuarkusAopProxyProvider implements AopProxyProvider {

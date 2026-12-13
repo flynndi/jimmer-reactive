@@ -1,17 +1,19 @@
 package io.github.flynndi.jimmer.reactive.di;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.sql.meta.LogicalDeletedValueGenerator;
 import org.babyfish.jimmer.sql.meta.UserIdGenerator;
 import org.jspecify.annotations.Nullable;
 
-import java.util.function.Function;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
 
 /** Shared provider precedence and fallback for containers with different named bean APIs. */
 public final class ReactiveStrategyProviders {
 
-    private ReactiveStrategyProviders() {}
+    private ReactiveStrategyProviders() {
+    }
 
     @FunctionalInterface
     public interface Lookup {
@@ -26,8 +28,7 @@ public final class ReactiveStrategyProviders {
             ReactiveJSqlClient.Builder builder, Lookup beans,
             Function<String, UserIdGenerator<?>> ids,
             Function<String, LogicalDeletedValueGenerator<?>> deleted,
-            Function<String, ReactiveTransientResolver<?, ?>> resolvers
-    ) {
+            Function<String, ReactiveTransientResolver<?, ?>> resolvers) {
         var id = beans.optional(ReactiveUserIdGeneratorProvider.class);
         var deletion = beans.optional(ReactiveLogicalDeletedValueGeneratorProvider.class);
         var resolver = beans.optional(ReactiveTransientResolverProvider.class);

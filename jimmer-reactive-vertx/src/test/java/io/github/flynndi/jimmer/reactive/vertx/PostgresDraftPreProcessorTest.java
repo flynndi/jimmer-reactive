@@ -1,11 +1,13 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
-import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.meta.KeyMatcher;
 import org.babyfish.jimmer.sql.DraftPreProcessor;
@@ -13,13 +15,12 @@ import org.babyfish.jimmer.sql.meta.UserIdGenerator;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CompletionStage;
-
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
 
 class PostgresDraftPreProcessorTest extends PostgresSaveSupport {
 
@@ -54,7 +55,8 @@ class PostgresDraftPreProcessorTest extends PostgresSaveSupport {
         assertNull(second.getModifiedEntity().website());
         assertEquals(List.of("first", "second"), processed);
         assertEquals(2, statements.size());
-        assertTrue(statements.stream().allMatch(sql -> sql.startsWith("insert into STORE(NAME, WEBSITE)")), statements::toString);
+        assertTrue(statements.stream().allMatch(sql -> sql.startsWith("insert into STORE(NAME, WEBSITE)")),
+                statements::toString);
         assertEquals(List.of("first", "by-processor"), bindings.getFirst());
         assertNull(bindings.getLast().get(1));
     }
@@ -94,14 +96,24 @@ class PostgresDraftPreProcessorTest extends PostgresSaveSupport {
                 "parent_id bigint references generated_node)").execute());
         var client = clientBuilder(false, GeneratedNode.class)
                 .setUserIdGeneratorProvider(new ReactiveUserIdGeneratorProvider() {
-                    @Override public UserIdGenerator<?> get(Class<? extends UserIdGenerator<?>> type, ReactiveJSqlClient client) {
+                    @Override
+                    public UserIdGenerator<?> get(Class<? extends UserIdGenerator<?>> type, ReactiveJSqlClient client) {
                         return new GeneratedNode.NodeIds(100);
                     }
                 })
                 .addDraftPreProcessor(new DraftPreProcessor<GeneratedNodeDraft>() {
-                    @Override public boolean ignoreIdOnly() { return true; }
-                    @Override public boolean ignoreKeyOnly(KeyMatcher.Group group) { return true; }
-                    @Override public void beforeSave(GeneratedNodeDraft draft) {
+                    @Override
+                    public boolean ignoreIdOnly() {
+                        return true;
+                    }
+
+                    @Override
+                    public boolean ignoreKeyOnly(KeyMatcher.Group group) {
+                        return true;
+                    }
+
+                    @Override
+                    public void beforeSave(GeneratedNodeDraft draft) {
                         processed.add(draft.name());
                         draft.setLabel("processed");
                     }

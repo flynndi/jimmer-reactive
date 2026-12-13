@@ -1,16 +1,16 @@
 // Jimmer Reactive: check dynamic input loading without Hibernate Validator accessors.
 package org.babyfish.jimmer.sql.dto;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Arrays;
+
 import org.babyfish.jimmer.sql.model.dto.ShadowingArrayView;
 import org.babyfish.jimmer.sql.model.dto.ShadowingInput;
 import org.babyfish.jimmer.sql.model.dto.ShadowingPrimitiveView;
 import org.babyfish.jimmer.sql.model.dto.ShadowingValidationInput;
 import org.babyfish.jimmer.sql.model.dto.ShadowingView;
 import org.junit.jupiter.api.Test;
-
-import java.util.Arrays;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 public class DtoShadowingTest {
 
@@ -44,14 +44,13 @@ public class DtoShadowingTest {
         assertEquals(hash, view.hashCode());
         assertEquals(
                 "ShadowingView(name=book, hash=hash value, o=o value, other=other value, builder=builder value)",
-                view.toString()
-        );
+                view.toString());
 
         ShadowingArrayView arrayView = new ShadowingArrayView();
-        arrayView.setHash(new String[] {"one", "two"});
-        assertEquals(Arrays.hashCode(new String[] {"one", "two"}), arrayView.hashCode());
+        arrayView.setHash(new String[] { "one", "two" });
+        assertEquals(Arrays.hashCode(new String[] { "one", "two" }), arrayView.hashCode());
         ShadowingArrayView sameArrayView = new ShadowingArrayView();
-        sameArrayView.setHash(new String[] {"one", "two"});
+        sameArrayView.setHash(new String[] { "one", "two" });
         assertEquals(arrayView, sameArrayView);
 
         ShadowingPrimitiveView primitiveView = new ShadowingPrimitiveView();

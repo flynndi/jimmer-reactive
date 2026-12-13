@@ -1,20 +1,21 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
-import org.babyfish.jimmer.sql.model.provider.ResolverNode;
-import org.babyfish.jimmer.sql.model.provider.ResolverNodeFetcher;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import reactor.test.StepVerifier;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.model.provider.ResolverNode;
+import org.babyfish.jimmer.sql.model.provider.ResolverNodeFetcher;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
+import reactor.test.StepVerifier;
 
 class ResolverScopeTest {
 
@@ -28,7 +29,8 @@ class ResolverScopeTest {
         try (var context = context((ids, scoped) -> scoped.findByIds(RELATED, ids).thenApply(rows -> Map.of()))) {
             var sql = context.getBean(ReactorJSqlClient.class);
             StepVerifier.create(sql.withConnection(connection, scoped -> scoped.findById(RELATED, 1L)))
-                    .expectErrorMatches(ex -> ex instanceof IllegalStateException && ex.getMessage().contains("overlapping IDs"))
+                    .expectErrorMatches(
+                            ex -> ex instanceof IllegalStateException && ex.getMessage().contains("overlapping IDs"))
                     .verify();
         }
     }

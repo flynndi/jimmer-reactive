@@ -1,13 +1,13 @@
 package org.babyfish.jimmer.sql.ast.table;
 
+import java.util.function.Function;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.PropExpression;
-
-import java.util.function.Function;
 
 /**
  * Used by mapped super class
@@ -49,14 +49,12 @@ public interface Props {
 
     <XT extends Table<?>> XT inverseJoin(
             Class<XT> targetTableType,
-            Function<XT, ? extends Table<?>> backPropBlock
-    );
+            Function<XT, ? extends Table<?>> backPropBlock);
 
     <XT extends Table<?>> XT inverseJoin(
             Class<XT> targetTableType,
             Function<XT, ? extends Table<?>> backPropBlock,
-            JoinType joinType
-    );
+            JoinType joinType);
 
     <XT extends Table<?>> Predicate exists(String prop, Function<XT, Predicate> block);
 

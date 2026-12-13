@@ -11,8 +11,7 @@ public class AdministratorInputForIssue684Test {
         AdministratorInputForIssue684 input = new AdministratorInputForIssue684();
         Assertions.assertEquals(
                 "{}",
-                input.toEntity().toString()
-        );
+                input.toEntity().toString());
     }
 
     @Test
@@ -23,7 +22,6 @@ public class AdministratorInputForIssue684Test {
         input.setMetadata(metadata);
         Assertions.assertEquals(
                 "{\"metadata\":{\"name\":\"Metadata\"}}",
-                input.toEntity().toString()
-        );
+                input.toEntity().toString());
     }
 }

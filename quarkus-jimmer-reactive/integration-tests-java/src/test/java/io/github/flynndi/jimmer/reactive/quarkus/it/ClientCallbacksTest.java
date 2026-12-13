@@ -1,5 +1,21 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+
+import jakarta.enterprise.inject.Produces;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+
+import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
@@ -12,20 +28,6 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.vertx.sqlclient.Pool;
-import jakarta.enterprise.inject.Produces;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import org.babyfish.jimmer.sql.dialect.Dialect;
-import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.function.Consumer;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 @TestProfile(ClientCallbacksTest.Callbacks.class)
@@ -46,19 +48,27 @@ class ClientCallbacksTest extends BookTestSupport {
                     "quarkus.jimmer-reactive.\"inventory\".transaction-cache.flush-interval", "1h");
         }
 
-        @Produces @Singleton
-        Trace trace() { return new Trace(); }
+        @Produces
+        @Singleton
+        Trace trace() {
+            return new Trace();
+        }
 
-        @Produces @ReactiveDataSource("inventory")
-        ReactiveCacheInvalidator sink() { return () -> CompletableFuture.completedFuture(null); }
+        @Produces
+        @ReactiveDataSource("inventory")
+        ReactiveCacheInvalidator sink() {
+            return () -> CompletableFuture.completedFuture(null);
+        }
 
-        @Produces @ReactiveDataSource("inventory")
+        @Produces
+        @ReactiveDataSource("inventory")
         Dialect dialect(Trace trace) {
             trace.events.add("dialect");
             return new VertxPostgresDialect();
         }
 
-        @Produces @ReactiveDataSource("inventory")
+        @Produces
+        @ReactiveDataSource("inventory")
         Consumer<ReactiveJSqlClient.Builder> configure(Trace trace) {
             return builder -> {
                 trace.events.add("consumer:" + builder.getDefaultBatchSize());
@@ -66,18 +76,22 @@ class ClientCallbacksTest extends BookTestSupport {
             };
         }
 
-        @Produces @ReactiveDataSource("inventory")
+        @Produces
+        @ReactiveDataSource("inventory")
         ReactiveCustomizer customize(Trace trace) {
             return builder -> {
                 trace.events.add("customize:" + builder.getDefaultBatchSize());
                 builder.setDefaultBatchSize(13).setTransactionCacheOperator(null)
                         .setConnectionManager(ReactiveConnectionManager.of(
-                                () -> { throw new AssertionError("Managed pool replaced"); },
+                                () -> {
+                                    throw new AssertionError("Managed pool replaced");
+                                },
                                 connection -> CompletableFuture.completedFuture(null)));
             };
         }
 
-        @Produces @ReactiveDataSource("inventory")
+        @Produces
+        @ReactiveDataSource("inventory")
         ReactiveInitializer initialize(Trace trace) {
             return client -> {
                 trace.initialized = client;
@@ -86,10 +100,17 @@ class ClientCallbacksTest extends BookTestSupport {
         }
     }
 
-    @Inject Trace trace;
-    @Inject @ReactiveDataSource("inventory") ReactiveJSqlClient inventory;
-    @Inject @ReactiveDataSource("inventory") Pool stock;
-    @Inject @ReactiveDataSource("inventory") ReactiveCacheFlusher flusher;
+    @Inject
+    Trace trace;
+    @Inject
+    @ReactiveDataSource("inventory")
+    ReactiveJSqlClient inventory;
+    @Inject
+    @ReactiveDataSource("inventory")
+    Pool stock;
+    @Inject
+    @ReactiveDataSource("inventory")
+    ReactiveCacheFlusher flusher;
 
     @Test
     void customizesOnlyInventoryAndPreservesItsManagedResources() throws Exception {

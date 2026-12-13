@@ -1,22 +1,23 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
-
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
-import io.quarkus.reactive.datasource.ReactiveDataSource;
-import io.quarkus.test.junit.QuarkusTestProfile;
-import jakarta.enterprise.inject.Produces;
-import jakarta.inject.Named;
-import jakarta.inject.Singleton;
-import org.babyfish.jimmer.sql.meta.LogicalDeletedValueGenerator;
-import org.babyfish.jimmer.sql.meta.UserIdGenerator;
-
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+
+import jakarta.enterprise.inject.Produces;
+import jakarta.inject.Named;
+import jakarta.inject.Singleton;
+
+import org.babyfish.jimmer.sql.meta.LogicalDeletedValueGenerator;
+import org.babyfish.jimmer.sql.meta.UserIdGenerator;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
+import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+import io.quarkus.reactive.datasource.ReactiveDataSource;
+import io.quarkus.test.junit.QuarkusTestProfile;
 
 public class ProviderProfile implements QuarkusTestProfile {
     @Override
@@ -32,33 +33,49 @@ public class ProviderProfile implements QuarkusTestProfile {
     }
 
     record EntryIds(long id) implements UserIdGenerator<Long> {
-        @Override public Long generate(Class<?> type) { return id; }
+        @Override
+        public Long generate(Class<?> type) {
+            return id;
+        }
     }
 
     record ArchiveClock(long value) implements LogicalDeletedValueGenerator<Long> {
-        @Override public Long generate() { return value; }
+        @Override
+        public Long generate() {
+            return value;
+        }
     }
 
-    @Produces @Named("entryIds")
-    UserIdGenerator<Long> ids() { return new EntryIds(101); }
+    @Produces
+    @Named("entryIds")
+    UserIdGenerator<Long> ids() {
+        return new EntryIds(101);
+    }
 
-    @Produces @ReactiveDataSource("inventory")
+    @Produces
+    @ReactiveDataSource("inventory")
     ReactiveUserIdGeneratorProvider inventoryIds() {
         return new ReactiveUserIdGeneratorProvider() {
-            @Override public UserIdGenerator<?> get(String ref, ReactiveJSqlClient client) {
-                if (!ref.equals("entryIds")) throw new IllegalArgumentException(ref);
+            @Override
+            public UserIdGenerator<?> get(String ref, ReactiveJSqlClient client) {
+                if (!ref.equals("entryIds"))
+                    throw new IllegalArgumentException(ref);
                 return new EntryIds(202);
             }
         };
     }
 
-    @Produces @Named("archiveClock")
-    LogicalDeletedValueGenerator<Long> clock() { return new ArchiveClock(73L); }
+    @Produces
+    @Named("archiveClock")
+    LogicalDeletedValueGenerator<Long> clock() {
+        return new ArchiveClock(73L);
+    }
 
-    @Produces @Named("entryLabel")
+    @Produces
+    @Named("entryLabel")
     ReactiveTransientResolver<Long, String> labels() {
-        return (ids, bound) -> bound.findByIds(GeneratedEntryFetcher.$.name(), ids).thenApply(entries ->
-                entries.stream().collect(Collectors.toMap(GeneratedEntry::id, e -> e.name() + "#" + e.id())));
+        return (ids, bound) -> bound.findByIds(GeneratedEntryFetcher.$.name(), ids).thenApply(
+                entries -> entries.stream().collect(Collectors.toMap(GeneratedEntry::id, e -> e.name() + "#" + e.id())));
     }
 
     static final class Evictions {
@@ -67,8 +84,11 @@ public class ProviderProfile implements QuarkusTestProfile {
         final CompletableFuture<Void> retried = new CompletableFuture<>();
     }
 
-    @Produces @Singleton
-    Evictions evictions() { return new Evictions(); }
+    @Produces
+    @Singleton
+    Evictions evictions() {
+        return new Evictions();
+    }
 
     @Produces
     ReactiveCacheInvalidator defaultSink(Evictions evictions) {
@@ -78,7 +98,8 @@ public class ProviderProfile implements QuarkusTestProfile {
         };
     }
 
-    @Produces @ReactiveDataSource("inventory")
+    @Produces
+    @ReactiveDataSource("inventory")
     ReactiveCacheInvalidator inventorySink(Evictions evictions) {
         return () -> {
             if (evictions.inventory.incrementAndGet() == 1) {

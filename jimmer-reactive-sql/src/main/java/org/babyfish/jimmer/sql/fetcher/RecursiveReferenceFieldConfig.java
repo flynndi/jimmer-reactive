@@ -3,7 +3,8 @@ package org.babyfish.jimmer.sql.fetcher;
 import org.babyfish.jimmer.lang.OldChain;
 import org.babyfish.jimmer.sql.ast.table.Table;
 
-public interface RecursiveReferenceFieldConfig<E, T extends Table<E>> extends RecursiveFieldConfig<E, T>, ReferenceFieldConfig<E, T> {
+public interface RecursiveReferenceFieldConfig<E, T extends Table<E>>
+        extends RecursiveFieldConfig<E, T>, ReferenceFieldConfig<E, T> {
 
     @OldChain
     @Override

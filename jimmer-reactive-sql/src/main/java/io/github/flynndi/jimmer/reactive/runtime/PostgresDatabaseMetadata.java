@@ -1,10 +1,10 @@
 package io.github.flynndi.jimmer.reactive.runtime;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 
 /** One catalog snapshot for every mapped relation on the caller's PostgreSQL connection. */
 final class PostgresDatabaseMetadata {
@@ -28,17 +28,20 @@ final class PostgresDatabaseMetadata {
                     and target.attnum = k.confkey[pg_catalog.array_position(k.conkey, a.attnum)]
             """;
 
-    private PostgresDatabaseMetadata() {}
+    private PostgresDatabaseMetadata() {
+    }
 
     static CompletionStage<Map<String, Table>> read(ReactiveConnection connection, Set<String> names) {
-        if (names.isEmpty()) return CompletableFuture.completedFuture(Map.of());
+        if (names.isEmpty())
+            return CompletableFuture.completedFuture(Map.of());
         return connection.select(METADATA, List.of((Object) names.toArray(String[]::new))).thenApply(result -> {
             Map<String, Table> tables = new HashMap<>();
             for (var row : result.rows()) {
                 var table = tables.computeIfAbsent((String) row.get(0),
                         key -> new Table((Long) row.get(1), (String) row.get(2)));
                 String column = (String) row.get(3);
-                if (column == null) continue;
+                if (column == null)
+                    continue;
                 table.columns.put(column, (Boolean) row.get(4));
                 if ("p".equals(row.get(5))) {
                     table.primaryKey.add(column);
@@ -65,5 +68,6 @@ final class PostgresDatabaseMetadata {
         }
     }
 
-    record ForeignKey(String name, long targetOid, String target, Map<String, String> columns) {}
+    record ForeignKey(String name, long targetOid, String target, Map<String, String> columns) {
+    }
 }

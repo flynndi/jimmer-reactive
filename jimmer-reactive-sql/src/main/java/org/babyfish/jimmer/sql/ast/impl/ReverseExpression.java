@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.StringExpression;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Objects;
 
 class ReverseExpression extends AbstractExpression<String> implements StringExpressionImplementor {
 
@@ -22,13 +22,13 @@ class ReverseExpression extends AbstractExpression<String> implements StringExpr
 
     @Override
     public void accept(@NotNull AstVisitor visitor) {
-        ((Ast)raw).accept(visitor);
+        ((Ast) raw).accept(visitor);
     }
 
     @Override
     public void renderTo(@NotNull AbstractSqlBuilder<?> builder) {
         builder.sql("reverse(");
-        ((Ast)raw).renderTo(builder);
+        ((Ast) raw).renderTo(builder);
         builder.sql(")");
     }
 
@@ -50,8 +50,10 @@ class ReverseExpression extends AbstractExpression<String> implements StringExpr
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         ReverseExpression that = (ReverseExpression) o;
         return raw.equals(that.raw);
     }
@@ -60,4 +62,4 @@ class ReverseExpression extends AbstractExpression<String> implements StringExpr
     public int hashCode() {
         return Objects.hash(raw);
     }
-} 
+}

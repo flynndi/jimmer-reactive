@@ -1,11 +1,6 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
-import org.babyfish.jimmer.sql.model.provider.ResolverNode;
-import org.babyfish.jimmer.sql.model.provider.ResolverNodeFetcher;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Collection;
 import java.util.List;
@@ -13,7 +8,13 @@ import java.util.Map;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.model.provider.ResolverNode;
+import org.babyfish.jimmer.sql.model.provider.ResolverNodeFetcher;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
 
 class PostgresResolverProviderTest extends PostgresTestSupport {
 
@@ -27,8 +28,8 @@ class PostgresResolverProviderTest extends PostgresTestSupport {
                 return super.resolve(ids, client);
             }
         };
-        ReactiveTransientResolver<Long, List<Long>> related = (ids, bound) ->
-                bound.findById(ResolverNodeFetcher.$, 2L).thenApply(node -> Map.of(1L, List.of(node.id())));
+        ReactiveTransientResolver<Long, List<Long>> related = (ids, bound) -> bound.findById(ResolverNodeFetcher.$, 2L)
+                .thenApply(node -> Map.of(1L, List.of(node.id())));
         try (var context = SpringClientTestSupport.context(factory, ctx -> {
             ctx.registerBean(EntityManager.class, () -> new EntityManager(ResolverNode.class));
             ctx.registerBean(ResolverNode.Label.class, () -> label);

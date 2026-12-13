@@ -1,14 +1,14 @@
 // Jimmer Reactive: Cover lock rendering with an in-memory SQL context.
 package org.babyfish.jimmer.sql.dialect;
 
-import org.babyfish.jimmer.sql.common.SqlTestClients;
+import static org.junit.jupiter.api.Assertions.*;
+
 import org.babyfish.jimmer.sql.ast.impl.query.ForUpdate;
 import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
 import org.babyfish.jimmer.sql.ast.query.LockMode;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
+import org.babyfish.jimmer.sql.common.SqlTestClients;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 public class MariaDbDialectTest {
 

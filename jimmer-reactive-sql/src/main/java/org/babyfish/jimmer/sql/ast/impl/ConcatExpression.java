@@ -1,12 +1,12 @@
 // Jimmer Reactive: Give variadic concat arguments an explicit SQL type when the driver requires it.
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.List;
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.List;
-import java.util.Objects;
 
 class ConcatExpression
         extends AbstractExpression<String>
@@ -41,8 +41,9 @@ class ConcatExpression
     }
 
     private void renderArgument(Expression<?> argument, AbstractSqlBuilder<?> builder) {
-        String cast = argument instanceof LiteralExpressionImplementor<?> ?
-                builder.sqlClient().getDialect().getUntypedParameterCastType(String.class) : null;
+        String cast = argument instanceof LiteralExpressionImplementor<?>
+                ? builder.sqlClient().getDialect().getUntypedParameterCastType(String.class)
+                : null;
         if (cast != null) {
             builder.sql("cast(");
         }
@@ -71,8 +72,10 @@ class ConcatExpression
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         ConcatExpression that = (ConcatExpression) o;
         return first.equals(that.first) && others.equals(that.others);
     }

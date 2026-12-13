@@ -1,13 +1,14 @@
 package io.github.flynndi.jimmer.reactive.quarkus;
 
-import io.github.flynndi.jimmer.reactive.ReactiveMutableDelete;
-import io.smallrye.mutiny.Uni;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
 import org.babyfish.jimmer.sql.ast.query.Filterable;
 import org.babyfish.jimmer.sql.ast.table.Table;
 
-import java.util.function.Supplier;
+import io.github.flynndi.jimmer.reactive.ReactiveMutableDelete;
+import io.smallrye.mutiny.Uni;
 
 public final class MutinyMutableDelete<T extends Table<?>> implements Filterable {
 

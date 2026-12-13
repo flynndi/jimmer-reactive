@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.model.embedded;
 
+import java.util.*;
+
 import org.babyfish.jimmer.Formula;
 import org.babyfish.jimmer.sql.*;
 import org.jspecify.annotations.Nullable;
-
-import java.util.*;
 
 @Entity
 @KeyUniqueConstraint
@@ -25,7 +25,7 @@ public interface Machine {
     @PropOverride(prop = "port", columnName = "SECONDARY_PORT")
     Location secondaryLocation();
 
-    @Formula(dependencies = {"location.host", "secondaryLocation.host"})
+    @Formula(dependencies = { "location.host", "secondaryLocation.host" })
     default List<String> hosts() {
         List<String> hosts = new ArrayList<>();
         hosts.add(location().host());
@@ -44,12 +44,12 @@ public interface Machine {
 
     MachineDetail detail();
 
-    @Formula(dependencies = {"detail.factories"})
+    @Formula(dependencies = { "detail.factories" })
     default int factoryCount() {
         return detail().factories().size();
     }
 
-    @Formula(dependencies = {"detail.factories"})
+    @Formula(dependencies = { "detail.factories" })
     default Set<String> factoryNames() {
         Map<String, String> factories = detail().factories();
         return new LinkedHashSet<>(factories.keySet());

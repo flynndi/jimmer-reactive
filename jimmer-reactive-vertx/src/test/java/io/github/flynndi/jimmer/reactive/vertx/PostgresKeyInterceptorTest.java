@@ -1,10 +1,14 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
-import io.vertx.core.Future;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPSERT;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.sql.DraftInterceptor;
 import org.babyfish.jimmer.sql.exception.SaveException;
@@ -12,14 +16,11 @@ import org.babyfish.jimmer.sql.meta.UserIdGenerator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPSERT;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import io.vertx.core.Future;
 
 class PostgresKeyInterceptorTest extends PostgresSaveSupport {
 
@@ -37,14 +38,17 @@ class PostgresKeyInterceptorTest extends PostgresSaveSupport {
     private ReactiveJSqlClient.Builder builder() {
         return clientBuilder(false, GeneratedNode.class)
                 .setUserIdGeneratorProvider(new ReactiveUserIdGeneratorProvider() {
-                    @Override public UserIdGenerator<?> get(Class<? extends UserIdGenerator<?>> type, ReactiveJSqlClient client) {
+                    @Override
+                    public UserIdGenerator<?> get(Class<? extends UserIdGenerator<?>> type, ReactiveJSqlClient client) {
                         return ignored -> (long) generated.incrementAndGet();
                     }
                 })
                 .addDraftInterceptor(new DraftInterceptor<GeneratedNode, GeneratedNodeDraft>() {
-                    @Override public void beforeSave(GeneratedNodeDraft draft, GeneratedNode original) {
+                    @Override
+                    public void beforeSave(GeneratedNodeDraft draft, GeneratedNode original) {
                         var action = original == null ? "insert" : "update";
-                        if (original != null) assertEquals(original.name(), draft.name());
+                        if (original != null)
+                            assertEquals(original.name(), draft.name());
                         calls.add(action + "-" + draft.id());
                         draft.setLabel(action);
                     }
@@ -83,7 +87,8 @@ class PostgresKeyInterceptorTest extends PostgresSaveSupport {
     @Test
     void rejectsAChangedMatchingKeyBeforeWriting() throws Exception {
         var client = builder().addDraftInterceptor(new DraftInterceptor<GeneratedNode, GeneratedNodeDraft>() {
-            @Override public void beforeSave(GeneratedNodeDraft draft, GeneratedNode original) {
+            @Override
+            public void beforeSave(GeneratedNodeDraft draft, GeneratedNode original) {
                 draft.setName("different");
             }
         }).build();

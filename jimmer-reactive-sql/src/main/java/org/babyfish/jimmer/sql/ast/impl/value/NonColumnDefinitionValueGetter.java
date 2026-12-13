@@ -6,7 +6,6 @@ import org.babyfish.jimmer.sql.ast.impl.Ast;
 import org.babyfish.jimmer.sql.ast.impl.ExpressionImplementor;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.jetbrains.annotations.Nullable;
 
 public class NonColumnDefinitionValueGetter extends AbstractValueGetter {
@@ -15,8 +14,7 @@ public class NonColumnDefinitionValueGetter extends AbstractValueGetter {
 
     NonColumnDefinitionValueGetter(
             ReactiveJSqlClientImplementor sqlClient,
-            ExpressionImplementor<?> expression
-    ) {
+            ExpressionImplementor<?> expression) {
         super(sqlClient, expression);
         this.expression = expression;
     }

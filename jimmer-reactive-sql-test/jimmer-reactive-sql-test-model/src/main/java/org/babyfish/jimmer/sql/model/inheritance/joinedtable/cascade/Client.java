@@ -1,15 +1,12 @@
 package org.babyfish.jimmer.sql.model.inheritance.joinedtable.cascade;
 
-import org.babyfish.jimmer.sql.*;
-
 import java.util.List;
+
+import org.babyfish.jimmer.sql.*;
 
 @Entity
 @Table(name = "JOINED_CASCADE_CLIENT")
-@Inheritance(
-        strategy = InheritanceType.JOINED,
-        joinedTableDissociateAction = JoinedTableDissociateAction.LAX
-)
+@Inheritance(strategy = InheritanceType.JOINED, joinedTableDissociateAction = JoinedTableDissociateAction.LAX)
 public interface Client {
 
     @Id

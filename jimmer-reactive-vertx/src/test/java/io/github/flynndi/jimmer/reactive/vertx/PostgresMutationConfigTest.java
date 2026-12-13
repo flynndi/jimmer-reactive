@@ -1,28 +1,31 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
-import org.babyfish.jimmer.sql.exception.SaveException;
-import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-
-import java.util.List;
-import java.util.concurrent.CompletionException;
-
 import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
 import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.REPLACE;
 import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
 import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
+import java.util.concurrent.CompletionException;
+
+import org.babyfish.jimmer.sql.exception.SaveException;
+import org.babyfish.jimmer.sql.runtime.IdOnlyTargetCheckingLevel;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+
 class PostgresMutationConfigTest extends PostgresSaveSupport {
 
     @ParameterizedTest
-    @CsvSource({"NONE,false,false", "FAKE,true,false", "FAKE,false,true", "ALL,true,true"})
+    @CsvSource({ "NONE,false,false", "FAKE,true,false", "FAKE,false,true", "ALL,true,true" })
     void checksIdOnlyTargetsAccordingToTheMappedForeignKey(IdOnlyTargetCheckingLevel level, boolean realKey,
-                                                           boolean checksTarget) throws Exception {
-        await(observer.query("create table folder(id bigint generated always as identity primary key, name text, parent_id bigint)").execute());
+            boolean checksTarget) throws Exception {
+        await(observer
+                .query("create table folder(id bigint generated always as identity primary key, name text, parent_id bigint)")
+                .execute());
         var client = clientBuilder(false, Folder.class)
                 .setIdOnlyTargetCheckingLevel(level).setForeignKeyEnabledByDefault(realKey).build();
         var target = FolderDraft.$.produce(d -> d.setId(919L));
@@ -83,10 +86,12 @@ class PostgresMutationConfigTest extends PostgresSaveSupport {
         insertOwnedBook();
         var input = StoreDraft.$.produce(d -> d.setId(102L).setName("renamed").addIntoBooks(c -> c.setId(999L)));
         var checked = clientBuilder(false).setIdOnlyTargetCheckingLevel(IdOnlyTargetCheckingLevel.ALL).build();
-        var error = assertThrows(CompletionException.class, () -> checked.save(input, UPDATE_ONLY, APPEND).toCompletableFuture().join());
+        var error = assertThrows(CompletionException.class,
+                () -> checked.save(input, UPDATE_ONLY, APPEND).toCompletableFuture().join());
         var missing = assertInstanceOf(SaveException.IllegalTargetId.class, error.getCause());
         assertEquals(List.of(999L), List.copyOf(missing.getTargetIds()));
-        assertEquals("second", await(observer.query("select name from store where id=102").execute()).iterator().next().getString(0));
+        assertEquals("second",
+                await(observer.query("select name from store where id=102").execute()).iterator().next().getString(0));
 
         for (boolean transferable : List.of(false, true)) {
             var client = clientBuilder(false).setTargetTransferable(transferable).build();

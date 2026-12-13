@@ -1,18 +1,19 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
-import io.vertx.pgclient.PgException;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.*;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.concurrent.CompletionException;
 
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.*;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.*;
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import io.vertx.pgclient.PgException;
 
 class PostgresChildSaveTest extends PostgresSaveSupport {
 
@@ -40,8 +41,8 @@ class PostgresChildSaveTest extends PostgresSaveSupport {
         var store = StoreDraft.$.produce(d -> d.setName("branch")
                 .addIntoBooks(b -> b.setName("same")).addIntoBooks(b -> b.setName("same"))
                 .addIntoBooks(b -> b.setName("last")));
-        assertThrows(CompletionException.class, () ->
-                client(false).save(store, INSERT_ONLY, APPEND).toCompletableFuture().join());
+        assertThrows(CompletionException.class,
+                () -> client(false).save(store, INSERT_ONLY, APPEND).toCompletableFuture().join());
         assertEquals(3, statements.size());
         var children = await(observer.query("select name from store_book").execute());
         assertEquals(1, children.size());
@@ -69,15 +70,18 @@ class PostgresChildSaveTest extends PostgresSaveSupport {
         var replacement = FolderDraft.$.produce(d -> d.setId(1L).setChildren(List.of()));
         var owner = await(observer.begin());
         try {
-            await(client.withConnection(new VertxReactiveConnection(observer), bound -> bound.save(replacement, UPDATE_ONLY, REPLACE)));
+            await(client.withConnection(new VertxReactiveConnection(observer),
+                    bound -> bound.save(replacement, UPDATE_ONLY, REPLACE)));
             var other = await(pool.getConnection());
             try {
                 var contender = await(other.begin());
                 try {
                     await(other.query("set local lock_timeout = '250ms'").execute());
-                    var conflict = assertThrows(CompletionException.class, () ->
-                            client.withConnection(new VertxReactiveConnection(other), bound ->
-                                    bound.save(replacement, UPDATE_ONLY, REPLACE)).toCompletableFuture().join());
+                    var conflict = assertThrows(CompletionException.class,
+                            () -> client
+                                    .withConnection(new VertxReactiveConnection(other),
+                                            bound -> bound.save(replacement, UPDATE_ONLY, REPLACE))
+                                    .toCompletableFuture().join());
                     assertEquals("55P03", assertInstanceOf(PgException.class, conflict.getCause()).getSqlState());
                 } finally {
                     await(contender.rollback());
@@ -98,7 +102,8 @@ class PostgresChildSaveTest extends PostgresSaveSupport {
         assertEquals(0, transaction(client, sql -> sql.save(input, UPDATE_ONLY, MERGE)).getTotalAffectedRowCount());
         assertEquals(2, await(observer.query("select id from folder where parent_id=1").execute()).size());
         assertEquals(1, transaction(client, sql -> sql.save(input, UPDATE_ONLY, REPLACE)).getTotalAffectedRowCount());
-        assertEquals(2L, await(observer.query("select id from folder where parent_id=1").execute()).iterator().next().getLong(0));
+        assertEquals(2L,
+                await(observer.query("select id from folder where parent_id=1").execute()).iterator().next().getLong(0));
     }
 
     @Test
@@ -137,7 +142,8 @@ class PostgresChildSaveTest extends PostgresSaveSupport {
     private ReactiveJSqlClient folders() throws Exception {
         await(observer.query("create table folder (id bigint generated always as identity primary key, " +
                 "name text not null, parent_id bigint references folder)").execute());
-        await(observer.query("insert into folder(name, parent_id) values ('root',null),('one',1),('two',1),('other',null)").execute());
+        await(observer.query("insert into folder(name, parent_id) values ('root',null),('one',1),('two',1),('other',null)")
+                .execute());
         return ReactiveJSqlClient.newBuilder().setDialect(new PostgresDialect())
                 .setEntityManager(new EntityManager(Folder.class))
                 .setConnectionManager(VertxReactiveConnection.manager(pool)).build();

@@ -1,6 +1,10 @@
 package org.babyfish.jimmer.sql.fetcher;
 
-import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.babyfish.jimmer.sql.common.SqlTestClients;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.fetcher.impl.AssociationQueries;
@@ -11,12 +15,8 @@ import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
 import org.babyfish.jimmer.sql.model.TreeNodeProps;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class AssociationQueriesTest {
 
@@ -87,9 +87,10 @@ class AssociationQueriesTest {
 
     @Test
     void rejectsNonOrderingFiltersBeforePlanningAnyBatch() {
-        var field = TreeNodeFetcher.$.name().recursiveChildNodes(cfg -> cfg.depth(2).filter(args ->
-                args.orderBy(args.getTable().id()).where(args.getTable().name().eq("hidden"))
-        )).getFieldMap().get("childNodes");
+        var field = TreeNodeFetcher.$.name()
+                .recursiveChildNodes(cfg -> cfg.depth(2)
+                        .filter(args -> args.orderBy(args.getTable().id()).where(args.getTable().name().eq("hidden"))))
+                .getFieldMap().get("childNodes");
         var client = client();
         assertThrows(UnsupportedOperationException.class, () -> AssociationQueries.forField(client, field));
     }
@@ -103,9 +104,9 @@ class AssociationQueriesTest {
                 args.orderBy(args.getTable().name());
             }
         });
-        var field = TreeNodeFetcher.$.name().recursiveChildNodes(cfg -> cfg.depth(2).filter(args ->
-                args.orderBy(args.getTable().id())
-        )).getFieldMap().get("childNodes");
+        var field = TreeNodeFetcher.$.name()
+                .recursiveChildNodes(cfg -> cfg.depth(2).filter(args -> args.orderBy(args.getTable().id()))).getFieldMap()
+                .get("childNodes");
         var plan = AssociationQueries.forField(client, field).prepare(List.of(2L, 9L));
         assertEquals(List.of(2L, 9L, "hidden"), plan.variables());
         assertTrue(plan.sql().endsWith("order by tb_1_.NODE_ID asc"), plan.sql());

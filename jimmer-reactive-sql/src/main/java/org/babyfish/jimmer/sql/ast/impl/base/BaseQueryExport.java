@@ -1,12 +1,12 @@
 package org.babyfish.jimmer.sql.ast.impl.base;
 
-import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
-import org.babyfish.jimmer.sql.meta.FormulaTemplate;
-
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+
+import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
+import org.babyfish.jimmer.sql.meta.FormulaTemplate;
 
 public final class BaseQueryExport {
 
@@ -34,8 +34,7 @@ public final class BaseQueryExport {
     public BaseQueryExportSelection selection(int selectionIndex, RealTable rootRealTable) {
         return selectionMap.computeIfAbsent(
                 selectionIndex,
-                it -> new BaseQueryExportSelection(this, it, rootRealTable)
-        );
+                it -> new BaseQueryExportSelection(this, it, rootRealTable));
     }
 
     BaseQueryExportCollectorSelection requireSelection(int selectionIndex, RealTable rootRealTable) {
@@ -43,8 +42,8 @@ public final class BaseQueryExport {
         if (selection instanceof BaseQueryExportCollectorSelection) {
             return (BaseQueryExportCollectorSelection) selection;
         }
-        BaseQueryExportCollectorSelection collectorSelection =
-                new BaseQueryExportCollectorSelection(this, selectionIndex, rootRealTable);
+        BaseQueryExportCollectorSelection collectorSelection = new BaseQueryExportCollectorSelection(this, selectionIndex,
+                rootRealTable);
         selectionMap.put(selectionIndex, collectorSelection);
         return collectorSelection;
     }
@@ -57,8 +56,7 @@ public final class BaseQueryExport {
     }
 
     void prepareSelections(BaseQueryScope scope) {
-        BaseTableImplementor baseTable =
-                (BaseTableImplementor) realBaseTable.getTableLikeImplementor();
+        BaseTableImplementor baseTable = (BaseTableImplementor) realBaseTable.getTableLikeImplementor();
         for (Integer selectionIndex : selectionExportMap.keySet()) {
             selection(selectionIndex, scope.rootRealTable(baseTable, selectionIndex));
         }
@@ -68,35 +66,30 @@ public final class BaseQueryExport {
             BaseQueryExportSelection selection,
             List<RealTable.Key> tableKeys,
             String name,
-            boolean foreignKeyInBaseQuery
-    ) {
+            boolean foreignKeyInBaseQuery) {
         return selectionExportMap.get(selection.getIndex()).columnOrNull(
                 tableKeys,
                 name,
-                foreignKeyInBaseQuery
-        );
+                foreignKeyInBaseQuery);
     }
 
     BaseQueryExportColumn requireColumn(
             BaseQueryExportSelection selection,
             List<RealTable.Key> tableKeys,
             String name,
-            boolean foreignKeyInBaseQuery
-    ) {
+            boolean foreignKeyInBaseQuery) {
         return requireSelectionExport(selection.getIndex()).column(
                 tableKeys,
                 name,
                 foreignKeyInBaseQuery,
-                BaseQueryExportColumnRole.SELECTION
-        );
+                BaseQueryExportColumnRole.SELECTION);
     }
 
     Integer columnIndexOrNull(
             BaseQueryExportSelection selection,
             List<RealTable.Key> tableKeys,
             String name,
-            boolean foreignKeyInBaseQuery
-    ) {
+            boolean foreignKeyInBaseQuery) {
         SelectionExport export = selectionExportMap.get(selection.getIndex());
         if (export == null) {
             return null;
@@ -109,29 +102,25 @@ public final class BaseQueryExport {
             BaseQueryExportSelection selection,
             List<RealTable.Key> tableKeys,
             String name,
-            boolean foreignKeyInBaseQuery
-    ) {
+            boolean foreignKeyInBaseQuery) {
         return requireSelectionExport(selection.getIndex()).column(
                 tableKeys,
                 name,
                 foreignKeyInBaseQuery,
-                BaseQueryExportColumnRole.JOIN_KEY
-        );
+                BaseQueryExportColumnRole.JOIN_KEY);
     }
 
     BaseQueryExportColumn formula(
             BaseQueryExportSelection selection,
             List<RealTable.Key> tableKeys,
-            FormulaTemplate formula
-    ) {
+            FormulaTemplate formula) {
         return selectionExportMap.get(selection.getIndex()).formulaOrNull(tableKeys, formula);
     }
 
     BaseQueryExportColumn requireFormula(
             BaseQueryExportSelection selection,
             List<RealTable.Key> tableKeys,
-            FormulaTemplate formula
-    ) {
+            FormulaTemplate formula) {
         return requireSelectionExport(selection.getIndex()).formula(tableKeys, formula);
     }
 
@@ -195,10 +184,8 @@ public final class BaseQueryExport {
                 List<RealTable.Key> tableKeys,
                 String name,
                 boolean foreignKeyInBaseQuery,
-                BaseQueryExportColumnRole role
-        ) {
-            BaseQueryExportColumn.Key key =
-                    new BaseQueryExportColumn.Key(tableKeys, name, null, foreignKeyInBaseQuery);
+                BaseQueryExportColumnRole role) {
+            BaseQueryExportColumn.Key key = new BaseQueryExportColumn.Key(tableKeys, name, null, foreignKeyInBaseQuery);
             BaseQueryExportColumn column = columnMap.get(key);
             if (column == null) {
                 column = compatibleColumn(tableKeys, name);
@@ -209,8 +196,7 @@ public final class BaseQueryExport {
                         name,
                         foreignKeyInBaseQuery,
                         role,
-                        nextColumnIndex()
-                );
+                        nextColumnIndex());
                 columnMap.put(key, column);
             }
             return column;
@@ -219,17 +205,14 @@ public final class BaseQueryExport {
         BaseQueryExportColumn columnOrNull(
                 List<RealTable.Key> tableKeys,
                 String name,
-                boolean foreignKeyInBaseQuery
-        ) {
-            BaseQueryExportColumn.Key key =
-                    new BaseQueryExportColumn.Key(tableKeys, name, null, foreignKeyInBaseQuery);
+                boolean foreignKeyInBaseQuery) {
+            BaseQueryExportColumn.Key key = new BaseQueryExportColumn.Key(tableKeys, name, null, foreignKeyInBaseQuery);
             BaseQueryExportColumn column = columnMap.get(key);
             return column != null ? column : compatibleColumn(tableKeys, name);
         }
 
         BaseQueryExportColumn formula(List<RealTable.Key> tableKeys, FormulaTemplate formula) {
-            BaseQueryExportColumn.Key key =
-                    new BaseQueryExportColumn.Key(tableKeys, null, formula, false);
+            BaseQueryExportColumn.Key key = new BaseQueryExportColumn.Key(tableKeys, null, formula, false);
             BaseQueryExportColumn column = columnMap.get(key);
             if (column == null) {
                 column = new BaseQueryExportColumn(tableKeys, formula, nextColumnIndex());
@@ -239,8 +222,7 @@ public final class BaseQueryExport {
         }
 
         BaseQueryExportColumn formulaOrNull(List<RealTable.Key> tableKeys, FormulaTemplate formula) {
-            BaseQueryExportColumn.Key key =
-                    new BaseQueryExportColumn.Key(tableKeys, null, formula, false);
+            BaseQueryExportColumn.Key key = new BaseQueryExportColumn.Key(tableKeys, null, formula, false);
             return columnMap.get(key);
         }
 

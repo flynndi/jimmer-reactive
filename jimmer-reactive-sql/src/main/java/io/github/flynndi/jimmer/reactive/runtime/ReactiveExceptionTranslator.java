@@ -1,12 +1,13 @@
 package io.github.flynndi.jimmer.reactive.runtime;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import java.util.Collection;
+
 import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.babyfish.jimmer.sql.runtime.ExecutorContext;
 import org.jspecify.annotations.Nullable;
 
-import java.util.Collection;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 
 /**
  * Translates a specific exception after SQL execution and any savepoint recovery.
@@ -16,10 +17,12 @@ import java.util.Collection;
  */
 public interface ReactiveExceptionTranslator<E extends Exception> {
 
-    @Nullable Exception translate(E exception, @Nullable Args args);
+    @Nullable
+    Exception translate(E exception, @Nullable Args args);
 
     /** The driver SQL and its purpose, with the application call site captured before connection acquisition. */
-    record Args(ReactiveJSqlClient sqlClient, String sql, ExecutionPurpose purpose, @Nullable ExecutorContext ctx) {}
+    record Args(ReactiveJSqlClient sqlClient, String sql, ExecutionPurpose purpose, @Nullable ExecutorContext ctx) {
+    }
 
     static @Nullable ReactiveExceptionTranslator<Exception> of(
             @Nullable Collection<? extends ReactiveExceptionTranslator<?>> translators) {

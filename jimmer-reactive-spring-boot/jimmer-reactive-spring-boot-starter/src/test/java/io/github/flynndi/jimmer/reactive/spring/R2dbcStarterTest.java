@@ -1,9 +1,18 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.r2dbc.spi.ConnectionFactory;
-import io.r2dbc.spi.Parameters;
-import io.r2dbc.spi.R2dbcException;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
@@ -17,22 +26,14 @@ import org.springframework.r2dbc.connection.ConnectionFactoryUtils;
 import org.springframework.r2dbc.connection.R2dbcTransactionManager;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.transaction.reactive.TransactionalOperator;
+
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.r2dbc.spi.ConnectionFactory;
+import io.r2dbc.spi.Parameters;
+import io.r2dbc.spi.R2dbcException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
-
-import java.time.Duration;
-import java.util.HashMap;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.fail;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class R2dbcStarterTest {
 
@@ -56,8 +57,7 @@ class R2dbcStarterTest {
             for (String type : List.of(
                     "org.springframework.jdbc.core.JdbcTemplate", "org.postgresql.Driver",
                     "org.springframework.web.reactive.DispatcherHandler", "io.vertx.sqlclient.SqlClient",
-                    "io.quarkus.runtime.Quarkus", "org.babyfish.jimmer.sql.kt.KSqlClient"
-            )) {
+                    "io.quarkus.runtime.Quarkus", "org.babyfish.jimmer.sql.kt.KSqlClient")) {
                 assertThrows(ClassNotFoundException.class, () -> Class.forName(type, false, getClass().getClassLoader()), type);
             }
         }
@@ -102,13 +102,12 @@ class R2dbcStarterTest {
             var txId = context.getBean(DatabaseClient.class)
                     .sql("select txid_current()").mapValue(Long.class).one();
 
-            var probe = txId.flatMap(expected -> Mono.deferContextual(subscriber ->
-                    Mono.fromCompletionStage(() -> transactionId(factory).toFuture())
+            var probe = txId.flatMap(expected -> Mono
+                    .deferContextual(subscriber -> Mono.fromCompletionStage(() -> transactionId(factory).toFuture())
                             .doOnNext(id -> assertNotEquals(expected, id))
-                            .flatMap(ignored -> Mono.fromCompletionStage(() ->
-                                    transactionId(factory).contextWrite(subscriber).toFuture()))
-                            .map(expected::equals)
-            ));
+                            .flatMap(ignored -> Mono
+                                    .fromCompletionStage(() -> transactionId(factory).contextWrite(subscriber).toFuture()))
+                            .map(expected::equals)));
             StepVerifier.create(tx.transactional(probe))
                     .expectNext(true)
                     .expectComplete()
@@ -122,8 +121,7 @@ class R2dbcStarterTest {
                 connection -> Flux.from(connection.createStatement("select txid_current()").execute())
                         .concatMap(result -> result.map((row, metadata) -> row.get(0, Long.class)))
                         .single(),
-                connection -> ConnectionFactoryUtils.releaseConnection(connection, factory)
-        );
+                connection -> ConnectionFactoryUtils.releaseConnection(connection, factory));
     }
 
     private static AnnotationConfigApplicationContext start(String uri, String password) {

@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.ast;
 
-import org.babyfish.jimmer.lang.OldChain;
-import org.jetbrains.annotations.NotNull;
-
 import java.time.temporal.Temporal;
 import java.util.Date;
+
+import org.babyfish.jimmer.lang.OldChain;
+import org.jetbrains.annotations.NotNull;
 
 public interface NativeBuilder<T> extends NativeContext {
 

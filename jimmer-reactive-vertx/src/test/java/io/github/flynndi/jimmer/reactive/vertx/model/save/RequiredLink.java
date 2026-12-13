@@ -5,7 +5,8 @@ import org.jspecify.annotations.Nullable;
 
 @Entity
 public interface RequiredLink {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     long id();
 
     @Nullable

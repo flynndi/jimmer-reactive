@@ -1,8 +1,10 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
-import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
-import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import org.babyfish.jimmer.sql.common.SqlTestClients;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Selection;
@@ -10,6 +12,7 @@ import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder.ScopeType;
 import org.babyfish.jimmer.sql.ast.query.ConfigurableRootQuery;
 import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
+import org.babyfish.jimmer.sql.common.SqlTestClients;
 import org.babyfish.jimmer.sql.dialect.DefaultDialect;
 import org.babyfish.jimmer.sql.dialect.OracleDialect;
 import org.babyfish.jimmer.sql.filter.Filter;
@@ -18,14 +21,10 @@ import org.babyfish.jimmer.sql.model.BookProps;
 import org.babyfish.jimmer.sql.model.BookStoreTable;
 import org.babyfish.jimmer.sql.model.BookTable;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.babyfish.jimmer.sql.runtime.TupleMapper;
 import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 public class QueryPlanTest {
 
@@ -33,8 +32,7 @@ public class QueryPlanTest {
         return SqlTestClients.forPlanning();
     }
 
-    private static final String SQL =
-            "select tb_1_.NAME, tb_2_.NAME from BOOK tb_1_ " +
+    private static final String SQL = "select tb_1_.NAME, tb_2_.NAME from BOOK tb_1_ " +
             "inner join BOOK_STORE tb_2_ on tb_1_.STORE_ID = tb_2_.ID " +
             "where tb_1_.NAME = ? and tb_1_.EDITION = ?";
 
@@ -200,8 +198,7 @@ public class QueryPlanTest {
             var probe = MutableRootQueryImpl.forTable(client(), book).orderBy(book.store(join).name())
                     .select(Expression.constant(1)).limit(1);
             var plan = QueryPlan.prepare(probe, QueryRenderMode.WITHOUT_ROOT_SORTING);
-            String storeJoin = join == JoinType.INNER ?
-                    " inner join BOOK_STORE tb_2_ on tb_1_.STORE_ID = tb_2_.ID" : "";
+            String storeJoin = join == JoinType.INNER ? " inner join BOOK_STORE tb_2_ on tb_1_.STORE_ID = tb_2_.ID" : "";
             assertEquals("select 1 from BOOK tb_1_" + storeJoin + " limit ?", plan.sql());
             assertEquals(List.of(1), plan.variables());
         }

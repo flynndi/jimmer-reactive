@@ -1,23 +1,23 @@
 // Jimmer Reactive: Shift binding offsets when a dialect wraps the original SQL.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.tuple.Tuple3;
 import org.babyfish.jimmer.sql.dialect.PaginationContext;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 
-import java.util.ArrayList;
-import java.util.List;
-
 public class PaginationContextImpl implements PaginationContext {
 
     private final SqlFormatter sqlFormatter;
-    
+
     private final int limit;
-    
+
     private final long offset;
-    
+
     private final String originSql;
-    
+
     private final List<Object> originVariables;
 
     private final List<Integer> originVariablePositions;

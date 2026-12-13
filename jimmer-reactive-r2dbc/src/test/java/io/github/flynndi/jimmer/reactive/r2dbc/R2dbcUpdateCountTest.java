@@ -1,8 +1,8 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
 
 class R2dbcUpdateCountTest {
 

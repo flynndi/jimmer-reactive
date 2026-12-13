@@ -1,23 +1,23 @@
 package org.babyfish.jimmer.sql.fetcher.impl;
 
-import org.babyfish.jimmer.meta.ImmutableProp;
-import org.babyfish.jimmer.meta.ImmutableType;
-import org.babyfish.jimmer.sql.fetcher.Fetcher;
-
 import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.function.BiPredicate;
 
+import org.babyfish.jimmer.meta.ImmutableProp;
+import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.sql.fetcher.Fetcher;
+
 public class FetcherFactory {
 
-    private FetcherFactory() {}
+    private FetcherFactory() {
+    }
 
     public static <E> Fetcher<E> filter(
             Fetcher<E> self,
             BiPredicate<ImmutableType, List<ImmutableProp>> typePredicate,
-            BiPredicate<ImmutableProp, List<ImmutableProp>> propPredicate
-    ) {
+            BiPredicate<ImmutableProp, List<ImmutableProp>> propPredicate) {
         if (typePredicate == null && propPredicate == null) {
             return self;
         }
@@ -25,15 +25,13 @@ public class FetcherFactory {
                 (FetcherImpl<E>) self,
                 typePredicate,
                 propPredicate != null ? (type, prop, path) -> propPredicate.test(prop, path) : null,
-                new LinkedList<>()
-        );
+                new LinkedList<>());
     }
 
     public static <E> Fetcher<E> filterByTypedProp(
             Fetcher<E> self,
             BiPredicate<ImmutableType, List<ImmutableProp>> typePredicate,
-            PropFilter propPredicate
-    ) {
+            PropFilter propPredicate) {
         if (typePredicate == null && propPredicate == null) {
             return self;
         }
@@ -44,8 +42,7 @@ public class FetcherFactory {
             FetcherImpl<E> self,
             BiPredicate<ImmutableType, List<ImmutableProp>> typePredicate,
             PropFilter propPredicate,
-            LinkedList<ImmutableProp> path
-    ) {
+            LinkedList<ImmutableProp> path) {
         if (self == null) {
             return null;
         }
@@ -58,18 +55,15 @@ public class FetcherFactory {
                     self.typeBranchFetcher,
                     typePredicate,
                     propPredicate,
-                    path
-            );
-            return filteredTypeBranchFetcher != null ?
-                    new FetcherImpl<>(filteredPrevFetcher, filteredTypeBranchFetcher) :
-                    filteredPrevFetcher;
+                    path);
+            return filteredTypeBranchFetcher != null ? new FetcherImpl<>(filteredPrevFetcher, filteredTypeBranchFetcher)
+                    : filteredPrevFetcher;
         }
         if (!self.negative && self.prop != null && !self.prop.isId()) {
             if (propPredicate != null && !propPredicate.test(
                     self.getImmutableType(),
                     self.prop,
-                    Collections.unmodifiableList(path)
-            )) {
+                    Collections.unmodifiableList(path))) {
                 return filteredPrevFetcher;
             }
             FetcherImpl<?> childFetcher = self.childFetcher;
@@ -88,13 +82,11 @@ public class FetcherFactory {
 
     public static <E> Fetcher<E> excludeMicroServiceNameExceptRoot(
             Fetcher<E> fetcher,
-            String microServiceName
-    ) {
+            String microServiceName) {
         return filter(
                 fetcher,
                 (type, path) -> path.isEmpty() || !type.getMicroServiceName().equals(microServiceName),
-                (BiPredicate<ImmutableProp, List<ImmutableProp>>) null
-        );
+                (BiPredicate<ImmutableProp, List<ImmutableProp>>) null);
     }
 
     @FunctionalInterface

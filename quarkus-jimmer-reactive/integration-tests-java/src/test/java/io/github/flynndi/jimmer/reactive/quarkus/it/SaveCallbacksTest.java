@@ -1,5 +1,20 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+
+import jakarta.enterprise.inject.Produces;
+import jakarta.inject.Inject;
+
+import org.babyfish.jimmer.sql.DraftInterceptor;
+import org.babyfish.jimmer.sql.DraftPreProcessor;
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.babyfish.jimmer.sql.exception.SaveException;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
@@ -8,19 +23,6 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.vertx.sqlclient.Pool;
-import jakarta.enterprise.inject.Produces;
-import jakarta.inject.Inject;
-import org.babyfish.jimmer.sql.DraftInterceptor;
-import org.babyfish.jimmer.sql.DraftPreProcessor;
-import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
-import org.babyfish.jimmer.sql.exception.SaveException;
-import org.junit.jupiter.api.Test;
-
-import java.util.Map;
-import java.util.concurrent.ExecutionException;
-
-import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 @TestProfile(SaveCallbacksTest.Callbacks.class)
@@ -36,35 +38,46 @@ class SaveCallbacksTest {
         @Produces
         DraftPreProcessor<AuditedEntryDraft> audit() {
             return new DraftPreProcessor<>() {
-                @Override public void beforeSave(AuditedEntryDraft draft) {
+                @Override
+                public void beforeSave(AuditedEntryDraft draft) {
                     draft.setAudit("created");
                 }
             };
         }
 
-        @Produces @ReactiveDataSource("inventory")
+        @Produces
+        @ReactiveDataSource("inventory")
         DraftInterceptor<AuditedEntry, AuditedEntryDraft> inventoryAudit() {
             return new DraftInterceptor<>() {
-                @Override public void beforeSave(AuditedEntryDraft draft, AuditedEntry original) {
+                @Override
+                public void beforeSave(AuditedEntryDraft draft, AuditedEntry original) {
                     draft.setAudit(draft.audit() + "-inventory");
                 }
             };
         }
 
-        @Produces @ReactiveDataSource("inventory")
+        @Produces
+        @ReactiveDataSource("inventory")
         ReactiveExceptionTranslator<SaveException.NotUnique> duplicateCode() {
             return new ReactiveExceptionTranslator<>() {
-                @Override public Exception translate(SaveException.NotUnique ex, Args args) {
+                @Override
+                public Exception translate(SaveException.NotUnique ex, Args args) {
                     return new IllegalArgumentException("Duplicate inventory code", ex);
                 }
             };
         }
     }
 
-    @Inject ReactiveJSqlClient catalog;
-    @Inject @ReactiveDataSource("inventory") ReactiveJSqlClient inventory;
-    @Inject Pool pool;
-    @Inject @ReactiveDataSource("inventory") Pool stock;
+    @Inject
+    ReactiveJSqlClient catalog;
+    @Inject
+    @ReactiveDataSource("inventory")
+    ReactiveJSqlClient inventory;
+    @Inject
+    Pool pool;
+    @Inject
+    @ReactiveDataSource("inventory")
+    Pool stock;
 
     @Test
     void appliesAuditAndTranslatesTheSameBusinessKeyOnlyOnInventory() throws Exception {

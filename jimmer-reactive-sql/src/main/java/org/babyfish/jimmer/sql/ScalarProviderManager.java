@@ -1,6 +1,12 @@
 // Jimmer Reactive: Expose scalar metadata and defer JSON binding until a value is converted.
 package org.babyfish.jimmer.sql;
 
+import static org.babyfish.jimmer.sql.ScalarProviderUtils.getSqlType;
+
+import java.lang.reflect.*;
+import java.util.*;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.impl.util.ClassCache;
 import org.babyfish.jimmer.impl.util.PropCache;
 import org.babyfish.jimmer.jackson.codec.*;
@@ -15,21 +21,13 @@ import org.babyfish.jimmer.sql.runtime.PropScalarProviderFactory;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.jetbrains.annotations.NotNull;
 
-import java.lang.reflect.*;
-import java.util.*;
-import java.util.function.Function;
-
-import static org.babyfish.jimmer.sql.ScalarProviderUtils.getSqlType;
-
 public final class ScalarProviderManager implements ScalarTypeStrategy {
 
     private static final Set<Class<?>> GENERIC_TYPES;
 
-    private final ClassCache<ScalarProvider<?, ?>> typeScalarProviderCache =
-            new ClassCache<>(this::createProvider);
+    private final ClassCache<ScalarProvider<?, ?>> typeScalarProviderCache = new ClassCache<>(this::createProvider);
 
-    private final PropCache<ScalarProvider<?, ?>> propScalarProviderCache =
-            new PropCache<>(this::createProvider, true);
+    private final PropCache<ScalarProvider<?, ?>> propScalarProviderCache = new PropCache<>(this::createProvider, true);
 
     private final Map<Class<?>, ScalarProvider<?, ?>> customizedTypeScalarProviderMap;
 
@@ -55,15 +53,13 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
 
     public ScalarProviderManager(
             Dialect dialect, JsonCodec<?> jsonCodec, Map<Class<?>, ScalarProvider<?, ?>> typeProviders,
-            Map<ImmutableProp, ScalarProvider<?, ?>> propProviders
-    ) {
+            Map<ImmutableProp, ScalarProvider<?, ?>> propProviders) {
         this(dialect, jsonCodec, typeProviders, propProviders, EnumType.Strategy.NAME);
     }
 
     public ScalarProviderManager(
             Dialect dialect, JsonCodec<?> jsonCodec, Map<Class<?>, ScalarProvider<?, ?>> typeProviders,
-            Map<ImmutableProp, ScalarProvider<?, ?>> propProviders, EnumType.Strategy defaultEnumStrategy
-    ) {
+            Map<ImmutableProp, ScalarProvider<?, ?>> propProviders, EnumType.Strategy defaultEnumStrategy) {
         this(typeProviders, propProviders, null, jsonCodec, Map.of(), Map.of(), null, defaultEnumStrategy, dialect);
     }
 
@@ -76,8 +72,7 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
             Map<ImmutableProp, JsonCodec<?>> serializedPropJsonCodecMap,
             Function<ImmutableProp, ScalarProvider<?, ?>> defaultJsonProviderCreator,
             EnumType.Strategy defaultEnumStrategy,
-            Dialect dialect
-    ) {
+            Dialect dialect) {
         this.customizedTypeScalarProviderMap = new HashMap<>(customizedTypeScalarProviderMap);
         this.customizedPropScalarProviderMap = new HashMap<>(customizedPropScalarProviderMap);
         this.propScalarProviderFactory = propScalarProviderFactory;
@@ -152,7 +147,7 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
         return createJsonProvider(prop.getReturnClass(), tf -> jacksonType(tf, prop.getGenericType()), jsonCodec);
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     private ScalarProvider<?, ?> createProvider(Class<?> type) {
         if (DbLiteral.class.isAssignableFrom(type)) {
             return null;
@@ -171,15 +166,13 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
                             "\", it cannot be decorated by both @" +
                             EnumType.class.getName() +
                             " and @" +
-                            Serialized.class.getName()
-            );
+                            Serialized.class.getName());
         }
         if (enumType != null && !type.isEnum()) {
             throw new ModelException(
                     "Illegal type \"" +
                             type +
-                            "\", it cannot be decorated by @EnumType because it is not enum"
-            );
+                            "\", it cannot be decorated by @EnumType because it is not enum");
         }
         if (enumType != null && enumType.value() == EnumType.Strategy.ORDINAL) {
             return newEnumByIntProvider((Class<Enum>) type);
@@ -229,8 +222,7 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
         return new EnumArrayProvider<>(
                 (Class<Object>) returnClass,
                 (Class<Object>) elementType,
-                (ScalarProvider<Object, Object>) elementProvider
-        );
+                (ScalarProvider<Object, Object>) elementProvider);
     }
 
     private <E extends Enum<E>> ScalarProvider<E, ?> newEnumByStringProvider(Class<E> enumType) {
@@ -253,8 +245,7 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
                                     "\", it is mapped by name, not ordinal, " +
                                     "but ordinal of the @EnumItem of \"" +
                                     enumField.getName() +
-                                    "\" is configured"
-                    );
+                                    "\" is configured");
                 }
                 if (!enumItem.name().isEmpty()) {
                     it.map(enumValue, enumItem.name());
@@ -283,8 +274,7 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
                                     "\", it is mapped by ordinal, not name, " +
                                     "but name of the @EnumItem of \"" +
                                     enumField.getName() +
-                                    "\" is configured"
-                    );
+                                    "\" is configured");
                 }
                 if (enumItem.ordinal() != -892374651) {
                     it.map(enumValue, enumItem.ordinal());
@@ -297,8 +287,7 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
     private ScalarProvider<?, String> createJsonProvider(Class<?> type, TypeCreator typeCreator, JsonCodec<?> jsonCodec) {
         return new AbstractScalarProvider<Object, String>(
                 (Class<Object>) type,
-                String.class
-        ) {
+                String.class) {
             // EntityManager validates all mapped columns, including unused @Serialized properties.
             // This provider is shared across requests, so publish the pair only after both are ready.
             private volatile JsonBinding binding;
@@ -338,7 +327,8 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
         };
     }
 
-    private record JsonBinding(JsonReader<?> reader, JsonWriter writer) {}
+    private record JsonBinding(JsonReader<?> reader, JsonWriter writer) {
+    }
 
     private static class EnumArrayProvider<S> extends AbstractScalarProvider<Object, Object[]> {
 
@@ -350,12 +340,10 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
         EnumArrayProvider(
                 Class<Object> scalarType,
                 Class<Object> elementType,
-                ScalarProvider<Object, S> elementProvider
-        ) {
+                ScalarProvider<Object, S> elementProvider) {
             super(
                     scalarType,
-                    (Class<Object[]>) Array.newInstance(elementProvider.getSqlType(), 0).getClass()
-            );
+                    (Class<Object[]>) Array.newInstance(elementProvider.getSqlType(), 0).getClass());
             this.elementType = elementType;
             this.elementProvider = elementProvider;
         }
@@ -368,16 +356,13 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
                 Object sqlElement = sqlValue[i];
                 arr[i] = sqlElement != null ? elementProvider.toScalar((S) sqlElement) : null;
             }
-            return getScalarType() == List.class || getScalarType() == Collection.class ?
-                    Arrays.asList(arr) :
-                    arr;
+            return getScalarType() == List.class || getScalarType() == Collection.class ? Arrays.asList(arr) : arr;
         }
 
         @Override
         public @NotNull Object[] toSql(@NotNull Object scalarValue) throws Exception {
-            Object[] arr = scalarValue instanceof Collection<?> ?
-                    ((Collection<?>) scalarValue).toArray() :
-                    (Object[]) scalarValue;
+            Object[] arr = scalarValue instanceof Collection<?> ? ((Collection<?>) scalarValue).toArray()
+                    : (Object[]) scalarValue;
             Object[] sqlValue = (Object[]) Array.newInstance(getSqlType().getComponentType(), arr.length);
             for (int i = 0; i < arr.length; i++) {
                 Object element = arr[i];
@@ -410,8 +395,7 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
                 throw new ModelException(
                         "Cannot get the customized property scalar property of \"" +
                                 prop +
-                                "\", because there are conflict configurations in super properties"
-                );
+                                "\", because there are conflict configurations in super properties");
             }
             provider = superProvider;
         }
@@ -436,8 +420,7 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
                 throw new ModelException(
                         "Cannot get the serialized json codec of \"" +
                                 type.getName() +
-                                "\", because there are conflict configurations in super types"
-                );
+                                "\", because there are conflict configurations in super types");
             }
             jsonCodec = superJsonCodec;
         }
@@ -462,8 +445,7 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
                 throw new ModelException(
                         "Cannot get the serialized json codec of \"" +
                                 prop +
-                                "\", because there are conflict configurations in super properties"
-                );
+                                "\", because there are conflict configurations in super properties");
             }
             jsonCodec = superJsonCodec;
         }
@@ -477,8 +459,7 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
             Type rawType = parameterizedType.getRawType();
             if (!(rawType instanceof Class<?>) || !GENERIC_TYPES.contains(rawType)) {
                 throw new IllegalArgumentException(
-                        "Generic type must be one of " + GENERIC_TYPES
-                );
+                        "Generic type must be one of " + GENERIC_TYPES);
             }
             Class<?> rawClass = (Class<?>) rawType;
             if (Map.class.isAssignableFrom(rawClass)) {
@@ -489,15 +470,13 @@ public final class ScalarProviderManager implements ScalarTypeStrategy {
             }
             return typeFactory.constructCollectionType(
                     (Class<? extends Collection<?>>) rawClass,
-                    jacksonType(typeFactory, parameterizedType.getActualTypeArguments()[0])
-            );
+                    jacksonType(typeFactory, parameterizedType.getActualTypeArguments()[0]));
         } else if (type instanceof Class<?>) {
             if (GENERIC_TYPES.contains(type)) {
                 throw new IllegalArgumentException(
                         "\"" +
                                 type +
-                                "\" does not have generic arguments"
-                );
+                                "\" does not have generic arguments");
             }
             Class<?> clazz = (Class<?>) type;
             if (clazz.isArray()) {

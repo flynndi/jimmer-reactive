@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.model.issue888;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.*;
 import org.jspecify.annotations.Nullable;
-
-import java.util.List;
 
 @Entity
 @Table(name = "issue888_item")
@@ -23,9 +23,6 @@ public interface Item {
     @ManyToOne
     Item parent();
 
-    @OneToMany(
-            mappedBy = "parent",
-            orderedProps = @OrderedProp("id")
-    )
+    @OneToMany(mappedBy = "parent", orderedProps = @OrderedProp("id"))
     List<Item> childItems();
 }

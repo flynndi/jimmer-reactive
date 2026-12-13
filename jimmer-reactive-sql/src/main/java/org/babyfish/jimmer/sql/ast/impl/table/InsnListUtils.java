@@ -1,13 +1,14 @@
 package org.babyfish.jimmer.sql.ast.impl.table;
 
+import java.util.*;
+
 import org.babyfish.jimmer.impl.org.objectweb.asm.Handle;
 import org.babyfish.jimmer.impl.org.objectweb.asm.tree.*;
 
-import java.util.*;
-
 class InsnListUtils {
 
-    private InsnListUtils() {}
+    private InsnListUtils() {
+    }
 
     public static void eraseLambdaMagicNumber(InsnList list) {
         for (AbstractInsnNode insn : list) {
@@ -32,8 +33,7 @@ class InsnListUtils {
                                 eraseLambdaMagicNumber(handle.getOwner()),
                                 eraseLambdaMagicNumber(handle.getName()),
                                 eraseLambdaMagicNumber(handle.getDesc()),
-                                handle.isInterface()
-                        );
+                                handle.isInterface());
                     }
                 }
                 indyInsn.desc = eraseLambdaMagicNumber(indyInsn.desc);
@@ -110,10 +110,11 @@ class InsnListUtils {
             AbstractInsnNode n1,
             AbstractInsnNode n2,
             Map<LabelNode, Integer> positions1,
-            Map<LabelNode, Integer> positions2
-    ) {
-        if (n1.getOpcode() != n2.getOpcode()) return false;
-        if (n1.getType() != n2.getType()) return false;
+            Map<LabelNode, Integer> positions2) {
+        if (n1.getOpcode() != n2.getOpcode())
+            return false;
+        if (n1.getType() != n2.getType())
+            return false;
 
         switch (n1.getType()) {
             case AbstractInsnNode.INSN:
@@ -169,9 +170,12 @@ class InsnListUtils {
             case AbstractInsnNode.TABLESWITCH_INSN:
                 TableSwitchInsnNode ts1 = (TableSwitchInsnNode) n1;
                 TableSwitchInsnNode ts2 = (TableSwitchInsnNode) n2;
-                if (ts1.min != ts2.min || ts1.max != ts2.max) return false;
-                if (!positions1.get(ts1.dflt).equals(positions2.get(ts2.dflt))) return false;
-                if (ts1.labels.size() != ts2.labels.size()) return false;
+                if (ts1.min != ts2.min || ts1.max != ts2.max)
+                    return false;
+                if (!positions1.get(ts1.dflt).equals(positions2.get(ts2.dflt)))
+                    return false;
+                if (ts1.labels.size() != ts2.labels.size())
+                    return false;
                 for (int i = 0; i < ts1.labels.size(); i++) {
                     if (!positions1.get(ts1.labels.get(i)).equals(positions2.get(ts2.labels.get(i)))) {
                         return false;
@@ -182,9 +186,12 @@ class InsnListUtils {
             case AbstractInsnNode.LOOKUPSWITCH_INSN:
                 LookupSwitchInsnNode ls1 = (LookupSwitchInsnNode) n1;
                 LookupSwitchInsnNode ls2 = (LookupSwitchInsnNode) n2;
-                if (!positions1.get(ls1.dflt).equals(positions2.get(ls2.dflt))) return false;
-                if (!ls1.keys.equals(ls2.keys)) return false;
-                if (ls1.labels.size() != ls2.labels.size()) return false;
+                if (!positions1.get(ls1.dflt).equals(positions2.get(ls2.dflt)))
+                    return false;
+                if (!ls1.keys.equals(ls2.keys))
+                    return false;
+                if (ls1.labels.size() != ls2.labels.size())
+                    return false;
                 for (int i = 0; i < ls1.labels.size(); i++) {
                     if (!positions1.get(ls1.labels.get(i)).equals(positions2.get(ls2.labels.get(i)))) {
                         return false;

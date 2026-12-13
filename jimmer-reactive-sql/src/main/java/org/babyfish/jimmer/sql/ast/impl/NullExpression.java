@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Objects;
 
 public class NullExpression<T> extends AbstractExpression<T> {
 
@@ -14,7 +14,8 @@ public class NullExpression<T> extends AbstractExpression<T> {
     }
 
     @Override
-    public void accept(@NotNull AstVisitor visitor) {}
+    public void accept(@NotNull AstVisitor visitor) {
+    }
 
     @Override
     public void renderTo(@NotNull AbstractSqlBuilder<?> builder) {
@@ -43,8 +44,10 @@ public class NullExpression<T> extends AbstractExpression<T> {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         NullExpression<?> that = (NullExpression<?>) o;
         return type.equals(that.type);
     }

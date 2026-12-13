@@ -1,16 +1,17 @@
 package io.github.flynndi.jimmer.reactive.runtime;
 
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
-import org.babyfish.jimmer.sql.runtime.Reader;
-
 import java.sql.ResultSet;
 import java.sql.SQLException;
+
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.runtime.Reader;
 
 /** Shared JSONB type, bind markers and snapshot reader for PostgreSQL drivers. */
 public abstract class PostgresJsonDialect extends PostgresDialect {
 
     // Distinguish JSON strings and JSON null from ordinary SQL strings and SQL NULL.
-    public record Jsonb(Object value) {}
+    public record Jsonb(Object value) {
+    }
 
     @Override
     public Class<?> getJsonBaseType() {

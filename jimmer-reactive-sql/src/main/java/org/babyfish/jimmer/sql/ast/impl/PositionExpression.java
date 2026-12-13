@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Objects;
 
 class PositionExpression extends AbstractExpression<Integer> implements NumericExpressionImplementor<Integer> {
 
@@ -20,10 +20,9 @@ class PositionExpression extends AbstractExpression<Integer> implements NumericE
     PositionExpression(
             Expression<String> subStr,
             Expression<String> raw,
-            @Nullable Expression<Integer> start
-    ) {
+            @Nullable Expression<Integer> start) {
         if (start instanceof LiteralExpressionImplementor<?> &&
-                ((LiteralExpressionImplementor<Integer>)start).getValue().equals(1)) {
+                ((LiteralExpressionImplementor<Integer>) start).getValue().equals(1)) {
             start = null;
         }
         this.subStr = subStr;
@@ -43,7 +42,7 @@ class PositionExpression extends AbstractExpression<Integer> implements NumericE
 
     @Override
     public void accept(@NotNull AstVisitor visitor) {
-        ((Ast)raw).accept(visitor);
+        ((Ast) raw).accept(visitor);
     }
 
     @Override
@@ -53,8 +52,7 @@ class PositionExpression extends AbstractExpression<Integer> implements NumericE
                 precedence(),
                 (Ast) subStr,
                 (Ast) raw,
-                (Ast) start
-        );
+                (Ast) start);
     }
 
     @Override
@@ -72,8 +70,10 @@ class PositionExpression extends AbstractExpression<Integer> implements NumericE
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         PositionExpression that = (PositionExpression) o;
         return subStr.equals(that.subStr) && raw.equals(that.raw);
     }
@@ -82,4 +82,4 @@ class PositionExpression extends AbstractExpression<Integer> implements NumericE
     public int hashCode() {
         return Objects.hash(subStr, raw);
     }
-} 
+}

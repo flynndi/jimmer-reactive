@@ -1,10 +1,13 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.sql.ast.LikeMode;
 import org.babyfish.jimmer.sql.ast.query.Example;
@@ -16,13 +19,11 @@ import org.babyfish.jimmer.sql.model.hr.dto.EmployeeView;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
 
 class PostgresEntityExampleTest extends PostgresTestSupport {
 
@@ -62,7 +63,8 @@ class PostgresEntityExampleTest extends PostgresTestSupport {
         var partial = await(entities.findAll(StockItemFetcher.$.sku(), order, StockItemProps.ID.asc()));
         assertEquals(List.of("four", "five", "three", "two"), partial.stream().map(StockItem::sku).toList());
         assertFalse(ImmutableObjects.isLoaded(partial.getFirst(), StockItemProps.DESCRIPTION));
-        assertTrue(statements.getLast().endsWith("order by tb_1_.DESCRIPTION desc nulls last, tb_1_.ID asc"), statements::toString);
+        assertTrue(statements.getLast().endsWith("order by tb_1_.DESCRIPTION desc nulls last, tb_1_.ID asc"),
+                statements::toString);
         assertEquals(List.of(List.of(1L), List.of(1L), List.of(1L)), bindings);
     }
 
@@ -102,11 +104,11 @@ class PostgresEntityExampleTest extends PostgresTestSupport {
     }
 
     @Test
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     void invalidSortAndMismatchedExampleTypesFailBeforeBorrowing() {
         var borrows = new AtomicInteger();
         var entities = builder(Employee.class, Department.class)
-                .setConnectionManager(ReactiveConnectionManager.<ReactiveConnection>of(() -> {
+                .setConnectionManager(ReactiveConnectionManager.<ReactiveConnection> of(() -> {
                     borrows.incrementAndGet();
                     return CompletableFuture.failedFuture(new AssertionError("Unexpected connection acquisition"));
                 }, ignored -> CompletableFuture.completedFuture(null))).build().getEntities();
@@ -115,8 +117,7 @@ class PostgresEntityExampleTest extends PostgresTestSupport {
         var failures = List.of(
                 entities.findAll(Employee.class, DepartmentProps.NAME),
                 entities.findByExample(wrong, EmployeeFetcher.$.name()),
-                entities.findExample(EmployeeView.class, wrong)
-        );
+                entities.findExample(EmployeeView.class, wrong));
         for (var stage : failures) {
             var cause = assertThrows(ExecutionException.class, () -> await(stage)).getCause();
             assertInstanceOf(IllegalArgumentException.class, cause);

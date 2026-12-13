@@ -1,11 +1,11 @@
 package org.babyfish.jimmer.sql.ast.mutation;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.ast.table.Table;
-
-import java.util.Objects;
 
 public interface AffectedTable {
 
@@ -18,8 +18,7 @@ public interface AffectedTable {
             throw new IllegalArgumentException(
                     "\"" +
                             type +
-                            "\" is not entity"
-            );
+                            "\" is not entity");
         }
         return new Entity(type);
     }
@@ -51,8 +50,10 @@ public interface AffectedTable {
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             Entity entity = (Entity) o;
             return type.equals(entity.type);
         }
@@ -69,13 +70,10 @@ public interface AffectedTable {
 
         Middle(ImmutableProp prop) {
             Objects.requireNonNull(prop, "prop cannot be null");
-            ImmutableProp storageProp = prop.getMappedBy() != null ?
-                    prop.getMappedBy() :
-                    prop;
+            ImmutableProp storageProp = prop.getMappedBy() != null ? prop.getMappedBy() : prop;
             if (!storageProp.isMiddleTableDefinition()) {
                 throw new IllegalArgumentException(
-                        "\"" + prop + "\" is neither middle table property nor inverse property of middle table property"
-                );
+                        "\"" + prop + "\" is neither middle table property nor inverse property of middle table property");
             }
             this.prop = storageProp;
         }
@@ -91,8 +89,10 @@ public interface AffectedTable {
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             Middle middle = (Middle) o;
             return prop.equals(middle.prop);
         }

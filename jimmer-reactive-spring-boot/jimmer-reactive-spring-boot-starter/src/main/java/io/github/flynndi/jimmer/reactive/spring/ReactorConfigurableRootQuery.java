@@ -1,14 +1,15 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConfigurableRootQuery;
-import io.github.flynndi.jimmer.reactive.ReactivePageFactory;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.Page;
 import org.babyfish.jimmer.Slice;
 import org.babyfish.jimmer.sql.ast.query.LockMode;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
-import reactor.core.publisher.Mono;
 
-import java.util.function.Function;
+import io.github.flynndi.jimmer.reactive.ReactiveConfigurableRootQuery;
+import io.github.flynndi.jimmer.reactive.ReactivePageFactory;
+import reactor.core.publisher.Mono;
 
 public final class ReactorConfigurableRootQuery<R> extends ReactorTypedRootQuery<R> {
 
@@ -72,8 +73,7 @@ public final class ReactorConfigurableRootQuery<R> extends ReactorTypedRootQuery
     }
 
     public <X> ReactorConfigurableRootQuery<X> reselect(
-            Function<ReactorRootSelectable, ReactorConfigurableRootQuery<X>> block
-    ) {
+            Function<ReactorRootSelectable, ReactorConfigurableRootQuery<X>> block) {
         return new ReactorConfigurableRootQuery<>(owner, query.reselect(view -> {
             var selected = block.apply(new ReactorRootSelectable(owner, view));
             return selected == null ? null : selected.query;

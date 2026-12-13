@@ -4,7 +4,8 @@ import org.babyfish.jimmer.sql.ast.LikeMode;
 
 public class LikePattern {
 
-    private LikePattern() {}
+    private LikePattern() {
+    }
 
     public static String of(String pattern, LikeMode mode) {
         if (!mode.isStartExact() && !pattern.startsWith("%")) {

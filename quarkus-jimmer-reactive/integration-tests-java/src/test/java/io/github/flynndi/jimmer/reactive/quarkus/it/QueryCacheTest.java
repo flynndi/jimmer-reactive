@@ -1,5 +1,14 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.concurrent.ExecutionException;
+
+import jakarta.inject.Inject;
+
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
@@ -8,26 +17,32 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import io.vertx.core.Vertx;
 import io.vertx.sqlclient.Pool;
-import jakarta.inject.Inject;
-import org.junit.jupiter.api.Test;
-
-import java.util.concurrent.ExecutionException;
-
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.*;
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 @TestProfile(QueryCacheProfile.class)
 class QueryCacheTest extends BookTestSupport {
-    @Inject QueryCacheProfile.State state;
-    @Inject Vertx vertx;
-    @Inject Boundary boundary;
-    @Inject MutinyJSqlClient mutiny;
-    @Inject ReactiveCacheFlusher flusher;
-    @Inject @ReactiveDataSource("inventory") Pool stock;
-    @Inject @ReactiveDataSource("inventory") ReactiveJSqlClient inventory;
-    @Inject @ReactiveDataSource("inventory") MutinyJSqlClient inventoryMutiny;
-    @Inject @ReactiveDataSource("inventory") ReactiveCacheFlusher inventoryFlusher;
+    @Inject
+    QueryCacheProfile.State state;
+    @Inject
+    Vertx vertx;
+    @Inject
+    Boundary boundary;
+    @Inject
+    MutinyJSqlClient mutiny;
+    @Inject
+    ReactiveCacheFlusher flusher;
+    @Inject
+    @ReactiveDataSource("inventory")
+    Pool stock;
+    @Inject
+    @ReactiveDataSource("inventory")
+    ReactiveJSqlClient inventory;
+    @Inject
+    @ReactiveDataSource("inventory")
+    MutinyJSqlClient inventoryMutiny;
+    @Inject
+    @ReactiveDataSource("inventory")
+    ReactiveCacheFlusher inventoryFlusher;
 
     @Test
     void namedFactoryOverridesDefaultAndCallbacksAreCombined() throws Exception {
@@ -63,15 +78,14 @@ class QueryCacheTest extends BookTestSupport {
         assertTrue(reads > 0 && writes > 0);
         var rollback = new IllegalStateException("rollback");
         var book = BookTable.$;
-        var result = onContext(safeContext(vertx), () -> boundary.run(() ->
-                mutiny.findById(Book.class, 1L)
-                        .invoke(row -> assertEquals("original", row.name()))
-                        .chain(row -> mutiny.createUpdate(book).set(book.name(), "uncommitted").execute())
-                        .chain(count -> mutiny.findById(Book.class, 1L))
-                        .invoke(row -> {
-                            assertEquals("uncommitted", row.name());
-                            throw rollback;
-                        })));
+        var result = onContext(safeContext(vertx), () -> boundary.run(() -> mutiny.findById(Book.class, 1L)
+                .invoke(row -> assertEquals("original", row.name()))
+                .chain(row -> mutiny.createUpdate(book).set(book.name(), "uncommitted").execute())
+                .chain(count -> mutiny.findById(Book.class, 1L))
+                .invoke(row -> {
+                    assertEquals("uncommitted", row.name());
+                    throw rollback;
+                })));
         assertSame(rollback, assertThrows(ExecutionException.class, () -> await(result)).getCause());
         assertEquals(reads, state.books.reads);
         assertEquals(writes, state.books.writes);
@@ -88,8 +102,8 @@ class QueryCacheTest extends BookTestSupport {
             assertEquals("original", await(client.findById(Book.class, 1L)).name());
             assertEquals("stock", await(inventory.findById(Book.class, 1L)).name());
             var book = BookTable.$;
-            assertEquals(1, await(onContext(safeContext(vertx), () -> boundary.run(() ->
-                    inventoryMutiny.createUpdate(book).set(book.name(), "changed").execute()))));
+            assertEquals(1, await(onContext(safeContext(vertx),
+                    () -> boundary.run(() -> inventoryMutiny.createUpdate(book).set(book.name(), "changed").execute()))));
             assertEquals(0, await(flusher.flush().subscribeAsCompletionStage()));
             state.books.failNextEviction = true;
             assertThrows(ExecutionException.class, () -> await(inventoryFlusher.flush().subscribeAsCompletionStage()));

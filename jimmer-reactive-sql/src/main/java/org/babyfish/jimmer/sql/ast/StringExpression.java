@@ -10,7 +10,8 @@ public interface StringExpression extends ComparableExpression<String> {
     /**
      * Returns a LIKE predicate for the given pattern with default match mode.
      *
-     * <p>The pattern must not be null. The default match mode used is 
+     * <p>
+     * The pattern must not be null. The default match mode used is
      * {@link LikeMode#ANYWHERE}, which matches the pattern anywhere in the value.
      *
      * @param pattern the pattern to match, must not be null
@@ -32,16 +33,15 @@ public interface StringExpression extends ComparableExpression<String> {
      */
     @Nullable
     default Predicate likeIf(boolean condition, @Nullable String pattern) {
-        return condition && pattern != null && !pattern.isEmpty() ? 
-                like(pattern, LikeMode.ANYWHERE) : 
-                null;
+        return condition && pattern != null && !pattern.isEmpty() ? like(pattern, LikeMode.ANYWHERE) : null;
     }
 
     /**
      * Returns a LIKE predicate if the given pattern is not null or empty.
      * The LIKE predicate matches values that contain the given pattern anywhere in the value (LikeMode.ANYWHERE).
      *
-     * <p>This is an overload of the {@link #likeIf(boolean, String)} method that
+     * <p>
+     * This is an overload of the {@link #likeIf(boolean, String)} method that
      * passes a condition of true.
      *
      * @param pattern the pattern to match in the LIKE predicate, may be null
@@ -55,7 +55,8 @@ public interface StringExpression extends ComparableExpression<String> {
     /**
      * Returns a LIKE predicate with the given pattern and match mode.
      *
-     * <p>Neither the pattern nor match mode may be null.
+     * <p>
+     * Neither the pattern nor match mode may be null.
      *
      * @param pattern the pattern to match, must not be null
      * @param likeMode the mode determining how to match the pattern, must not be null
@@ -68,27 +69,27 @@ public interface StringExpression extends ComparableExpression<String> {
     /**
      * Create `like` expression when the argument `condition` is true
      * and the argument `pattern` is neither null nor empty string.
+     *
      * @param condition The condition, if it is false, returns null directly,
-     *                  otherwise check the other parameter `pattern`
+     *        otherwise check the other parameter `pattern`
      * @param pattern The pattern, If it is null or empty string, returns null directly,
-     *                otherwise check the other parameter `condition`
+     *        otherwise check the other parameter `condition`
      * @param likeMode The like mode which can be {@link LikeMode#ANYWHERE},
-     *                  {@link LikeMode#START}, {@link LikeMode#END} or {@link LikeMode#EXACT}
+     *        {@link LikeMode#START}, {@link LikeMode#END} or {@link LikeMode#EXACT}
      * @return The `like` expression or null
      */
     @Nullable
     default Predicate likeIf(boolean condition, @Nullable String pattern, LikeMode likeMode) {
-        return condition && pattern != null && !pattern.isEmpty() ?
-                like(pattern, likeMode) :
-                null;
+        return condition && pattern != null && !pattern.isEmpty() ? like(pattern, likeMode) : null;
     }
 
     /**
      * Create `like` expression when the argument `pattern` is neither null nor empty string.
+     *
      * @param pattern The pattern, If it is null or empty string, returns null directly,
-     *                otherwise check create the expression
+     *        otherwise check create the expression
      * @param likeMode The like mode which can be {@link LikeMode#ANYWHERE},
-     *                 {@link LikeMode#START}, {@link LikeMode#END} or {@link LikeMode#EXACT}
+     *        {@link LikeMode#START}, {@link LikeMode#END} or {@link LikeMode#EXACT}
      * @return The `like` expression or null
      */
     @Nullable
@@ -99,7 +100,8 @@ public interface StringExpression extends ComparableExpression<String> {
     /**
      * Returns a case-insensitive like predicate for the given pattern with default match mode.
      *
-     * <p>The pattern must not be null. The default match mode used is
+     * <p>
+     * The pattern must not be null. The default match mode used is
      * {@link LikeMode#ANYWHERE}, which matches the pattern anywhere in the value.
      *
      * @param pattern the pattern to match, must not be null
@@ -114,23 +116,23 @@ public interface StringExpression extends ComparableExpression<String> {
     /**
      * Create `case-insensitive like` expression when the argument `condition` is true
      * and the argument `pattern` is neither null nor empty string.
-     * @param condition The condition, if it is false, returns null directly, 
-     *                  otherwise check the other parameter `pattern`
+     *
+     * @param condition The condition, if it is false, returns null directly,
+     *        otherwise check the other parameter `pattern`
      * @param pattern The pattern, If it is null or empty string, returns null directly,
-     *                otherwise check the other parameter `condition`
+     *        otherwise check the other parameter `condition`
      * @return The `insensitively like` expression or null
      */
     @Nullable
     default Predicate ilikeIf(boolean condition, @Nullable String pattern) {
-        return condition && pattern != null && !pattern.isEmpty() ? 
-                ilike(pattern, LikeMode.ANYWHERE) : 
-                null;
+        return condition && pattern != null && !pattern.isEmpty() ? ilike(pattern, LikeMode.ANYWHERE) : null;
     }
 
     /**
      * Create `case-insensitive like` expression when the argument `pattern` is neither null nor empty string.
+     *
      * @param pattern The pattern, If it is null or empty string, returns null directly,
-     *                otherwise check create the expression
+     *        otherwise check create the expression
      * @return The `insensitively like` expression or null
      */
     @Nullable
@@ -141,7 +143,8 @@ public interface StringExpression extends ComparableExpression<String> {
     /**
      * Returns a case-insensitive LIKE predicate with the given pattern and match mode.
      *
-     * <p>Neither the pattern nor like mode may be null,
+     * <p>
+     * Neither the pattern nor like mode may be null,
      * otherwise {@code NullPointerException} will be thrown.
      *
      * @param pattern the pattern to match in the LIKE predicate, must not be null
@@ -155,27 +158,27 @@ public interface StringExpression extends ComparableExpression<String> {
     /**
      * Create `insensitively like` expression when the argument `condition` is true
      * and the argument `pattern` is neither null nor empty string.
-     * @param condition The condition, if it is false, returns null directly, 
-     *                  otherwise check the other parameter `pattern`
+     *
+     * @param condition The condition, if it is false, returns null directly,
+     *        otherwise check the other parameter `pattern`
      * @param pattern The pattern, If it is null or empty string, returns null directly,
-     *                otherwise check the other parameter `condition`
-     * @param likeMode The like mode which can be {@link LikeMode#ANYWHERE}, 
-     *                  {@link LikeMode#START}, {@link LikeMode#END} or {@link LikeMode#EXACT}
+     *        otherwise check the other parameter `condition`
+     * @param likeMode The like mode which can be {@link LikeMode#ANYWHERE},
+     *        {@link LikeMode#START}, {@link LikeMode#END} or {@link LikeMode#EXACT}
      * @return The `insensitively like` expression or null
      */
     @Nullable
     default Predicate ilikeIf(boolean condition, @Nullable String pattern, LikeMode likeMode) {
-        return condition && pattern != null && !pattern.isEmpty() ?
-                ilike(pattern, likeMode) :
-                null;
+        return condition && pattern != null && !pattern.isEmpty() ? ilike(pattern, likeMode) : null;
     }
 
     /**
      * Create `insensitively like` expression when the argument `pattern` is neither null nor empty string.
+     *
      * @param pattern The pattern, If it is null or empty string, returns null directly,
-     *                otherwise check create the expression
+     *        otherwise check create the expression
      * @param likeMode The like mode which can be {@link LikeMode#ANYWHERE},
-     *                 {@link LikeMode#START}, {@link LikeMode#END} or {@link LikeMode#EXACT}
+     *        {@link LikeMode#START}, {@link LikeMode#END} or {@link LikeMode#EXACT}
      * @return The `insensitively like` expression or null
      */
     @Nullable
@@ -189,28 +192,28 @@ public interface StringExpression extends ComparableExpression<String> {
 
     /**
      * Returns a string with leading and trailing whitespace removed.
-     * 
+     *
      * @return a trimmed version of this string expression
      */
     StringExpression trim();
 
     /**
      * Returns a string with leading whitespace removed.
-     * 
+     *
      * @return a left-trimmed version of this string expression
      */
     StringExpression ltrim();
 
     /**
      * Returns a string with trailing whitespace removed.
-     * 
+     *
      * @return a right-trimmed version of this string expression
      */
     StringExpression rtrim();
 
     /**
      * Returns the length of the string.
-     * 
+     *
      * @return an expression representing the length of this string
      */
     NumericExpression<Integer> length();
@@ -227,7 +230,7 @@ public interface StringExpression extends ComparableExpression<String> {
     /**
      * Returns a string with characters in reverse order.
      * For example, reverse("SQL Tutorial") returns "lairotuT LQS".
-     * 
+     *
      * @return a new string expression with all characters in reverse order
      */
     StringExpression reverse();
@@ -235,7 +238,7 @@ public interface StringExpression extends ComparableExpression<String> {
     /**
      * Left-pads a string with a specified pad string to a certain length.
      * If the original string is longer than the specified length, the result is truncated.
-     * 
+     *
      * @param length the desired length of the output string
      * @param padString the string to use for padding
      * @return a left-padded string expression
@@ -245,27 +248,27 @@ public interface StringExpression extends ComparableExpression<String> {
     /**
      * Left-pads a string with a specified pad string to a certain length.
      * If the original string is longer than the specified length, the result is truncated.
-     * 
+     *
      * @param length the expression representing the desired length of the output string
      * @param padString the string to use for padding
      * @return a left-padded string expression
      */
     StringExpression lpad(Expression<Integer> length, String padString);
-    
+
     /**
      * Right-pads a string with a specified pad string to a certain length.
      * If the original string is longer than the specified length, the result is truncated.
-     * 
+     *
      * @param length the desired length of the output string
      * @param padString the string to use for padding
      * @return a right-padded string expression
      */
     StringExpression rpad(int length, String padString);
-    
+
     /**
      * Right-pads a string with a specified pad string to a certain length.
      * If the original string is longer than the specified length, the result is truncated.
-     * 
+     *
      * @param length the expression representing the desired length of the output string
      * @param padString the string to use for padding
      * @return a right-padded string expression
@@ -276,7 +279,7 @@ public interface StringExpression extends ComparableExpression<String> {
      * Returns the position of the first occurrence of a substring in a string.
      * The position is 1-based (the first position is 1, not 0).
      * Returns 0 if the substring is not found.
-     * 
+     *
      * @param substring the substring to find
      * @return an expression representing the position of the substring
      */
@@ -289,7 +292,7 @@ public interface StringExpression extends ComparableExpression<String> {
      * starting the search at a specified position.
      * The position is 1-based (the first position is 1, not 0).
      * Returns 0 if the substring is not found.
-     * 
+     *
      * @param substring the substring to find
      * @param start the position to start the search from (1-based)
      * @return an expression representing the position of the substring
@@ -300,13 +303,13 @@ public interface StringExpression extends ComparableExpression<String> {
         }
         return position(substring, Literals.number(start));
     }
-    
+
     /**
      * Returns the position of the first occurrence of a substring in a string,
      * starting the search at a specified position.
      * The position is 1-based (the first position is 1, not 0).
      * Returns 0 if the substring is not found.
-     * 
+     *
      * @param substring the substring to find
      * @param start the expression representing the position to start the search from (1-based)
      * @return an expression representing the position of the substring
@@ -315,44 +318,44 @@ public interface StringExpression extends ComparableExpression<String> {
 
     /**
      * Returns the leftmost characters from a string.
-     * 
+     *
      * @param length the number of characters to extract
      * @return a string expression containing the leftmost characters
      */
     default StringExpression left(int length) {
         return left(Literals.number(length));
     }
-    
+
     /**
      * Returns the leftmost characters from a string.
-     * 
+     *
      * @param length an expression representing the number of characters to extract
      * @return a string expression containing the leftmost characters
      */
     StringExpression left(Expression<Integer> length);
-    
+
     /**
      * Returns the rightmost characters from a string.
-     * 
+     *
      * @param length the number of characters to extract
      * @return a string expression containing the rightmost characters
      */
     default StringExpression right(int length) {
         return right(Literals.number(length));
     }
-    
+
     /**
      * Returns the rightmost characters from a string.
-     * 
+     *
      * @param length an expression representing the number of characters to extract
      * @return a string expression containing the rightmost characters
      */
     StringExpression right(Expression<Integer> length);
 
-    StringExpression concat(String ... others);
+    StringExpression concat(String... others);
 
     @NotNull
-    StringExpression concat(Expression<String> ... others);
+    StringExpression concat(Expression<String>... others);
 
     /**
      * Returns a substring starting from the specified position (1-based index).

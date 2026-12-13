@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.ast;
 
+import java.math.BigDecimal;
+
 import org.babyfish.jimmer.sql.ast.impl.CoalesceBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.math.BigDecimal;
 
 public interface NumericExpression<N extends Number & Comparable<N>> extends ComparableExpression<N> {
 
@@ -29,29 +29,41 @@ public interface NumericExpression<N extends Number & Comparable<N>> extends Com
 
     NumericExpression<N> unaryMinus();
 
-    @NotNull Predicate lt(@NotNull Expression<N> other);
+    @NotNull
+    Predicate lt(@NotNull Expression<N> other);
 
-    @NotNull Predicate lt(@NotNull N other);
+    @NotNull
+    Predicate lt(@NotNull N other);
 
-    @NotNull Predicate le(@NotNull Expression<N> other);
+    @NotNull
+    Predicate le(@NotNull Expression<N> other);
 
-    @NotNull Predicate le(@NotNull N other);
+    @NotNull
+    Predicate le(@NotNull N other);
 
-    @NotNull Predicate gt(@NotNull Expression<N> other);
+    @NotNull
+    Predicate gt(@NotNull Expression<N> other);
 
-    @NotNull Predicate gt(@NotNull N other);
+    @NotNull
+    Predicate gt(@NotNull N other);
 
-    @NotNull Predicate ge(@NotNull Expression<N> other);
+    @NotNull
+    Predicate ge(@NotNull Expression<N> other);
 
-    @NotNull Predicate ge(@NotNull N other);
+    @NotNull
+    Predicate ge(@NotNull N other);
 
-    @NotNull Predicate between(@NotNull Expression<N> min, @NotNull Expression<N> max);
+    @NotNull
+    Predicate between(@NotNull Expression<N> min, @NotNull Expression<N> max);
 
-    @NotNull Predicate between(@NotNull N min, @NotNull N max);
+    @NotNull
+    Predicate between(@NotNull N min, @NotNull N max);
 
-    @NotNull Predicate notBetween(@NotNull Expression<N> min, @NotNull Expression<N> max);
+    @NotNull
+    Predicate notBetween(@NotNull Expression<N> min, @NotNull Expression<N> max);
 
-    @NotNull Predicate notBetween(@NotNull N min, @NotNull N max);
+    @NotNull
+    Predicate notBetween(@NotNull N min, @NotNull N max);
 
     NumericExpression<N> sum();
 

@@ -1,6 +1,11 @@
 // Jimmer Reactive: Omit DDL for the JDBC transaction cache.
 package org.babyfish.jimmer.sql.dialect;
 
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.UUID;
+import java.util.function.IntSupplier;
+
 import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
 import org.babyfish.jimmer.sql.ast.impl.query.ForUpdate;
@@ -8,11 +13,6 @@ import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.query.LockMode;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
 import org.jetbrains.annotations.Nullable;
-
-import java.math.BigDecimal;
-import java.time.*;
-import java.util.UUID;
-import java.util.function.IntSupplier;
 
 public class OracleDialect extends DefaultDialect {
 
@@ -135,8 +135,7 @@ public class OracleDialect extends DefaultDialect {
             int currentPrecedence,
             Ast subStrAst,
             Ast expressionAst,
-            @Nullable Ast startAst
-    ) {
+            @Nullable Ast startAst) {
         builder.sql("instr(")
                 .ast(expressionAst, currentPrecedence)
                 .sql(", ")
@@ -153,8 +152,7 @@ public class OracleDialect extends DefaultDialect {
             AbstractSqlBuilder<?> builder,
             int currentPrecedence,
             Ast expressionAst,
-            Ast lengthAst
-    ) {
+            Ast lengthAst) {
         // case
         //     when lengthAst <= 0 then ''
         //     when lengthAst >= length(expressionAst) then expressionAst
@@ -179,8 +177,7 @@ public class OracleDialect extends DefaultDialect {
             AbstractSqlBuilder<?> builder,
             int currentPrecedence,
             Ast expressionAst,
-            Ast lengthAst
-    ) {
+            Ast lengthAst) {
         // case
         //     when lengthAst <= 0 then ''
         //     when lengthAst >= length(expressionAst) then expressionAst
@@ -201,7 +198,8 @@ public class OracleDialect extends DefaultDialect {
     }
 
     @Override
-    public void renderSubString(AbstractSqlBuilder<?> builder, int currentPrecedence, Ast expressionAst, Ast startAst, @Nullable Ast lengthAst) {
+    public void renderSubString(AbstractSqlBuilder<?> builder, int currentPrecedence, Ast expressionAst, Ast startAst,
+            @Nullable Ast lengthAst) {
         builder.sql("substr(")
                 .ast(expressionAst, currentPrecedence)
                 .sql(", ")
@@ -219,8 +217,7 @@ public class OracleDialect extends DefaultDialect {
             int currentPrecedence,
             Ast expressionAst,
             Ast valueAst,
-            SqlTimeUnit timeUnit
-    ) {
+            SqlTimeUnit timeUnit) {
         builder.ast(expressionAst, currentPrecedence);
         builder.sql(" + ");
         switch (timeUnit) {
@@ -292,8 +289,7 @@ public class OracleDialect extends DefaultDialect {
                                 timeUnit +
                                 "\" is not supported by \"" +
                                 this.getClass().getName() +
-                                "\""
-                );
+                                "\"");
         }
     }
 
@@ -301,8 +297,7 @@ public class OracleDialect extends DefaultDialect {
     public void renderForUpdate(AbstractSqlBuilder<?> builder, ForUpdate forUpdate) {
         if (forUpdate.getLockMode() != LockMode.UPDATE) {
             throw new IllegalArgumentException(
-                    "Oracle only supports LockMode.UPDATE"
-            );
+                    "Oracle only supports LockMode.UPDATE");
         }
         builder.sql(" for update");
         LockWait wait = forUpdate.getLockWait();

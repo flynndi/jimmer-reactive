@@ -1,10 +1,11 @@
 // Jimmer Reactive: Resolve and cache generators for one reactive client.
 package org.babyfish.jimmer.sql;
 
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
-import io.github.flynndi.jimmer.reactive.di.ReactiveStrategyProvider;
-import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+import java.lang.annotation.Annotation;
+import java.lang.reflect.Type;
+import java.util.Map;
+import java.util.Objects;
+
 import org.babyfish.jimmer.impl.util.GenericValidator;
 import org.babyfish.jimmer.impl.util.PropCache;
 import org.babyfish.jimmer.impl.util.TypeCache;
@@ -19,23 +20,22 @@ import org.babyfish.jimmer.sql.meta.impl.IdGenerators;
 import org.babyfish.jimmer.sql.meta.impl.LogicalDeletedValueGenerators;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.annotation.Annotation;
-import java.lang.reflect.Type;
-import java.util.Map;
-import java.util.Objects;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.di.ReactiveStrategyProvider;
+import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
 
 public final class GeneratorManager implements GeneratorContext {
 
     private final MetadataStrategy metadataStrategy;
 
-    private final TypeCache<IdGenerator> idGeneratorCache =
-            new TypeCache<>(this::createIdGenerator, true);
+    private final TypeCache<IdGenerator> idGeneratorCache = new TypeCache<>(this::createIdGenerator, true);
 
-    private final TypeCache<LogicalDeletedValueGenerator<?>> logicalDeletedTypeCache =
-            new TypeCache<>(this::createLogicalDeletedValueGenerator, true);
+    private final TypeCache<LogicalDeletedValueGenerator<?>> logicalDeletedTypeCache = new TypeCache<>(
+            this::createLogicalDeletedValueGenerator, true);
 
-    private final PropCache<LogicalDeletedValueGenerator<?>> logicalDeletedPropCache =
-            new PropCache<>(this::createLogicalDeletedValueGenerator, true);
+    private final PropCache<LogicalDeletedValueGenerator<?>> logicalDeletedPropCache = new PropCache<>(
+            this::createLogicalDeletedValueGenerator, true);
 
     private final ReactiveJSqlClient client;
     private final AopProxyProvider aop;
@@ -44,10 +44,10 @@ public final class GeneratorManager implements GeneratorContext {
     private final ReactiveLogicalDeletedValueGeneratorProvider logicalDeletedProvider;
 
     public GeneratorManager(MetadataStrategy metadataStrategy, ReactiveJSqlClient client,
-                            Map<Class<?>, IdGenerator> idGeneratorMap,
-                            ReactiveUserIdGeneratorProvider userIdProvider,
-                            ReactiveLogicalDeletedValueGeneratorProvider logicalDeletedProvider,
-                            AopProxyProvider aop) {
+            Map<Class<?>, IdGenerator> idGeneratorMap,
+            ReactiveUserIdGeneratorProvider userIdProvider,
+            ReactiveLogicalDeletedValueGeneratorProvider logicalDeletedProvider,
+            AopProxyProvider aop) {
         this.metadataStrategy = metadataStrategy;
         this.client = client;
         this.aop = aop;
@@ -95,8 +95,10 @@ public final class GeneratorManager implements GeneratorContext {
     @Override
     @SuppressWarnings("unchecked")
     public LogicalDeletedValueGenerator<?> getLogicalDeletedValueGenerator(Class<?> type) throws Exception {
-        var generatorType = (Class<? extends LogicalDeletedValueGenerator<?>>) type.asSubclass(LogicalDeletedValueGenerator.class);
-        return Objects.requireNonNull(logicalDeletedProvider.get(generatorType, client), "Logical deletion generator provider returned null");
+        var generatorType = (Class<? extends LogicalDeletedValueGenerator<?>>) type
+                .asSubclass(LogicalDeletedValueGenerator.class);
+        return Objects.requireNonNull(logicalDeletedProvider.get(generatorType, client),
+                "Logical deletion generator provider returned null");
     }
 
     private IdGenerator createIdGenerator(ImmutableType type) {
@@ -138,7 +140,7 @@ public final class GeneratorManager implements GeneratorContext {
 
     // Jimmer 0.12.6 dereferences a missing generator while reporting failed named lookups.
     private <T> T byRef(ReactiveStrategyProvider<T> provider, String ref, ImmutableProp prop, Type valueType,
-                        Class<? extends Annotation> annotation, Class<?> generatorInterface) {
+            Class<? extends Annotation> annotation, Class<?> generatorInterface) {
         T generator;
         try {
             generator = Objects.requireNonNull(provider.get(ref, client), "Provider returned null");

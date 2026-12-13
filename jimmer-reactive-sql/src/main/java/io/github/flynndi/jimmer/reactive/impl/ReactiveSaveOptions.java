@@ -1,6 +1,8 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import java.util.Arrays;
+import java.util.Objects;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TargetLevel;
@@ -13,14 +15,13 @@ import org.babyfish.jimmer.sql.runtime.MutationPath;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
-import java.util.Arrays;
-import java.util.Objects;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 
 /** Options shared by single-entity and batch save commands. */
 record ReactiveSaveOptions(SaveMode mode, AssociatedSaveMode associatedMode, boolean transactionRequired,
-                           boolean constraintViolationTranslatable, boolean typeChangeAllowed,
-                           boolean saveReturningEnabled, boolean saveResultReadsAllProperties,
-                           @Nullable ReactiveExceptionTranslator<Exception> exceptionTranslator) {
+        boolean constraintViolationTranslatable, boolean typeChangeAllowed,
+        boolean saveReturningEnabled, boolean saveResultReadsAllProperties,
+        @Nullable ReactiveExceptionTranslator<Exception> exceptionTranslator) {
 
     ReactiveSaveOptions {
         Objects.requireNonNull(mode, "mode");
@@ -76,7 +77,8 @@ record ReactiveSaveOptions(SaveMode mode, AssociatedSaveMode associatedMode, boo
     }
 
     /** Validate the entire graph before the first write. Only a new parent needs its own insert. */
-    @Nullable ImmutableProp parent(ImmutableSpi entity) {
+    @Nullable
+    ImmutableProp parent(ImmutableSpi entity) {
         var path = MutationPath.root(entity.__type());
         ImmutableProp prop = association(entity, path);
         if (prop == null) {

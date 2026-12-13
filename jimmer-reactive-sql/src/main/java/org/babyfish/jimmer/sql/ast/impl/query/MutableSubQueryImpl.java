@@ -1,6 +1,13 @@
 // Jimmer Reactive: Match parent statements through the shared AST.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.time.temporal.Temporal;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.lang.OldChain;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.*;
@@ -19,13 +26,6 @@ import org.babyfish.jimmer.sql.filter.impl.FilterManager;
 import org.babyfish.jimmer.sql.runtime.JSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 
-import java.time.temporal.Temporal;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Date;
-import java.util.List;
-import java.util.function.Supplier;
-
 public class MutableSubQueryImpl
         extends AbstractMutableQueryImpl
         implements MutableSubQuery {
@@ -38,14 +38,12 @@ public class MutableSubQueryImpl
 
     public MutableSubQueryImpl(
             AbstractMutableStatementImpl parent,
-            ImmutableType immutableType
-    ) {
+            ImmutableType immutableType) {
         super(parent.getSqlClient(), immutableType);
         StatementContext ctx = parent.getContext();
         if (ctx == null) {
             throw new IllegalStateException(
-                    "The parent cannot be fluent statement whose context is not resolved"
-            );
+                    "The parent cannot be fluent statement whose context is not resolved");
         }
         this.parent = parent;
         this.ctx = ctx;
@@ -58,22 +56,19 @@ public class MutableSubQueryImpl
 
     public MutableSubQueryImpl(
             ReactiveJSqlClientImplementor sqlClient,
-            ImmutableType immutableType
-    ) {
+            ImmutableType immutableType) {
         super(sqlClient, immutableType);
     }
 
     public MutableSubQueryImpl(
             ReactiveJSqlClientImplementor sqlClient,
-            TableProxy<?> table
-    ) {
+            TableProxy<?> table) {
         super(sqlClient, table);
     }
 
     public MutableSubQueryImpl(
             AbstractMutableStatementImpl parent,
-            TableProxy<?> table
-    ) {
+            TableProxy<?> table) {
         super(parent.getSqlClient(), table);
         StatementContext ctx = parent.getContext();
         this.parent = parent;
@@ -99,45 +94,60 @@ public class MutableSubQueryImpl
      * This method is deprecated, using {@code Dynamic Predicates}
      * is a more convenient approach.
      *
-     * <p>Please look at this example:</p>
+     * <p>
+     * Please look at this example:
+     * </p>
+     *
      * <pre>{@code
      * whereIf(name != null, table.name().eq(name))
      * }</pre>
+     *
      * When {@code name} is null, this code works because
      * {@code eq(null)} is automatically translated by Jimmer
      * to {@code isNull()}, which doesn't cause an exception.
      *
-     * <p>Let's look at another example:</p>
+     * <p>
+     * Let's look at another example:
+     * </p>
+     *
      * <pre>{@code
      * whereIf(minPrice != null, table.price().ge(minPrice))
      * }</pre>
+     *
      * Except RUST marco, almost all programming languages
      * calculate all parameters first and then call the function.
      * Therefore, before {@code whereIf} is executed, {@code ge(null)}
      * already causes an exception.
      *
-     * <p>For this reason, {@code whereIf} provides an overloaded form with a lambda parameter:</p>
+     * <p>
+     * For this reason, {@code whereIf} provides an overloaded form with a lambda parameter:
+     * </p>
+     *
      * <pre>{@code
      * whereIf(minPrice != null, () -> table.price().ge(minPrice))
      * }</pre>
+     *
      * Although this overloaded form can solve this problem,
      * it ultimately adds a mental burden during development.
      *
-     * <p>Therefore, Jimmer provides {@code Dynamic Predicates}</p>
+     * <p>
+     * Therefore, Jimmer provides {@code Dynamic Predicates}
+     * </p>
      *
      * <ul>
-     *     <li>
-     *         <b>Java</b>:
-     *         eqIf, neIf, ltIf, leIf, gtIf, geIf, likeIf, ilikeIf, betweenIf
-     *     </li>
-     *     <li>
-     *         <b>Kotlin</b>:
-     *         eq?, ne?, lt?, le?, gt?, ge?, like?, ilike?, betweenIf?
-     *     </li>
+     * <li>
+     * <b>Java</b>:
+     * eqIf, neIf, ltIf, leIf, gtIf, geIf, likeIf, ilikeIf, betweenIf
+     * </li>
+     * <li>
+     * <b>Kotlin</b>:
+     * eq?, ne?, lt?, le?, gt?, ge?, like?, ilike?, betweenIf?
+     * </li>
      * </ul>
      *
      * Taking Java's {@code geIf} as an example, this functionality
      * is ultimately implemented like this.
+     *
      * <pre>{@code
      * where(table.price().geIf(minPrice))
      * }</pre>
@@ -172,7 +182,7 @@ public class MutableSubQueryImpl
     }
 
     @Override
-    public MutableSubQueryImpl orderBy(Expression<?> ... expressions) {
+    public MutableSubQueryImpl orderBy(Expression<?>... expressions) {
         return (MutableSubQueryImpl) super.orderBy(expressions);
     }
 
@@ -193,17 +203,17 @@ public class MutableSubQueryImpl
 
     @Override
     public MutableSubQueryImpl orderBy(List<Order> orders) {
-        return (MutableSubQueryImpl)super.orderBy(orders);
+        return (MutableSubQueryImpl) super.orderBy(orders);
     }
 
     @Override
     public MutableSubQueryImpl orderByIf(boolean condition, List<Order> orders) {
-        return (MutableSubQueryImpl)super.orderByIf(condition, orders);
+        return (MutableSubQueryImpl) super.orderByIf(condition, orders);
     }
 
     @Override
     public MutableSubQueryImpl orderByIf(boolean condition, Supplier<List<Order>> block) {
-        return (MutableSubQueryImpl)super.orderByIf(condition, block);
+        return (MutableSubQueryImpl) super.orderByIf(condition, block);
     }
 
     @SuppressWarnings("unchecked")
@@ -214,72 +224,63 @@ public class MutableSubQueryImpl
         }
         return (ConfigurableSubQuery<R>) ConfigurableSubQueryImpl.of(
                 new TypedQueryData(Collections.singletonList(selection), null),
-                this
-        );
+                this);
     }
 
     @Override
     public ConfigurableSubQuery.Str select(StringExpression selection) {
-        return (ConfigurableSubQuery.Str) ConfigurableSubQueryImpl.<String>of(
+        return (ConfigurableSubQuery.Str) ConfigurableSubQueryImpl.<String> of(
                 new TypedQueryData(Collections.singletonList(selection), null),
-                this
-        );
+                this);
     }
 
     @Override
     public <T extends Comparable<?>> ConfigurableSubQuery.Cmp<T> select(ComparableExpression<T> selection) {
-        return (ConfigurableSubQuery.Cmp<T>) ConfigurableSubQueryImpl.<T>of(
+        return (ConfigurableSubQuery.Cmp<T>) ConfigurableSubQueryImpl.<T> of(
                 new TypedQueryData(Collections.singletonList(selection), null),
-                this
-        );
+                this);
     }
 
     @Override
     public <N extends Number & Comparable<N>> ConfigurableSubQuery.Num<N> select(NumericExpression<N> selection) {
-        return (ConfigurableSubQuery.Num<N>) ConfigurableSubQueryImpl.<N>of(
+        return (ConfigurableSubQuery.Num<N>) ConfigurableSubQueryImpl.<N> of(
                 new TypedQueryData(Collections.singletonList(selection), null),
-                this
-        );
+                this);
     }
 
     @Override
     public <T extends Date> ConfigurableSubQuery.Dt<T> select(DateExpression<T> selection) {
-        return (ConfigurableSubQuery.Dt<T>) ConfigurableSubQueryImpl.<T>of(
+        return (ConfigurableSubQuery.Dt<T>) ConfigurableSubQueryImpl.<T> of(
                 new TypedQueryData(Collections.singletonList(selection), null),
-                this
-        );
+                this);
     }
 
     @Override
     public <T extends Temporal & Comparable<?>> ConfigurableSubQuery.Tp<T> select(TemporalExpression<T> selection) {
-        return (ConfigurableSubQuery.Tp<T>) ConfigurableSubQueryImpl.<T>of(
+        return (ConfigurableSubQuery.Tp<T>) ConfigurableSubQueryImpl.<T> of(
                 new TypedQueryData(Collections.singletonList(selection), null),
-                this
-        );
+                this);
     }
 
     @Override
     public <T1, T2> ConfigurableSubQuery<Tuple2<T1, T2>> select(Selection<T1> selection1, Selection<T2> selection2) {
         if (selection1 instanceof FetcherSelection<?> ||
-                selection2 instanceof FetcherSelection<?>
-        ) {
+                selection2 instanceof FetcherSelection<?>) {
             throw new IllegalArgumentException("Fetcher selection cannot be accepted by sub query");
         }
         return new ConfigurableSubQueryImpl<>(
                 new TypedQueryData(
                         Arrays.asList(selection1, selection2),
-                        null
-                ),
-                this
-        );
+                        null),
+                this);
     }
 
     @Override
-    public <T1, T2, T3> ConfigurableSubQuery<Tuple3<T1, T2, T3>> select(Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3) {
+    public <T1, T2, T3> ConfigurableSubQuery<Tuple3<T1, T2, T3>> select(Selection<T1> selection1, Selection<T2> selection2,
+            Selection<T3> selection3) {
         if (selection1 instanceof FetcherSelection<?> ||
                 selection2 instanceof FetcherSelection<?> ||
-                selection3 instanceof FetcherSelection<?>
-        ) {
+                selection3 instanceof FetcherSelection<?>) {
             throw new IllegalArgumentException("Fetcher selection cannot be accepted by sub query");
         }
         return new ConfigurableSubQueryImpl<>(
@@ -287,21 +288,18 @@ public class MutableSubQueryImpl
                         Arrays.asList(
                                 selection1,
                                 selection2,
-                                selection3
-                        ),
-                        null
-                ),
-                this
-        );
+                                selection3),
+                        null),
+                this);
     }
 
     @Override
-    public <T1, T2, T3, T4> ConfigurableSubQuery<Tuple4<T1, T2, T3, T4>> select(Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4) {
+    public <T1, T2, T3, T4> ConfigurableSubQuery<Tuple4<T1, T2, T3, T4>> select(Selection<T1> selection1,
+            Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4) {
         if (selection1 instanceof FetcherSelection<?> ||
                 selection2 instanceof FetcherSelection<?> ||
                 selection3 instanceof FetcherSelection<?> ||
-                selection4 instanceof FetcherSelection<?>
-        ) {
+                selection4 instanceof FetcherSelection<?>) {
             throw new IllegalArgumentException("Fetcher selection cannot be accepted by sub query");
         }
         return new ConfigurableSubQueryImpl<>(
@@ -310,22 +308,19 @@ public class MutableSubQueryImpl
                                 selection1,
                                 selection2,
                                 selection3,
-                                selection4
-                        ),
-                        null
-                ),
-                this
-        );
+                                selection4),
+                        null),
+                this);
     }
 
     @Override
-    public <T1, T2, T3, T4, T5> ConfigurableSubQuery<Tuple5<T1, T2, T3, T4, T5>> select(Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4, Selection<T5> selection5) {
+    public <T1, T2, T3, T4, T5> ConfigurableSubQuery<Tuple5<T1, T2, T3, T4, T5>> select(Selection<T1> selection1,
+            Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4, Selection<T5> selection5) {
         if (selection1 instanceof FetcherSelection<?> ||
                 selection2 instanceof FetcherSelection<?> ||
                 selection3 instanceof FetcherSelection<?> ||
                 selection4 instanceof FetcherSelection<?> ||
-                selection5 instanceof FetcherSelection<?>
-        ) {
+                selection5 instanceof FetcherSelection<?>) {
             throw new IllegalArgumentException("Fetcher selection cannot be accepted by sub query");
         }
         return new ConfigurableSubQueryImpl<>(
@@ -335,23 +330,21 @@ public class MutableSubQueryImpl
                                 selection2,
                                 selection3,
                                 selection4,
-                                selection5
-                        ),
-                        null
-                ),
-                this
-        );
+                                selection5),
+                        null),
+                this);
     }
 
     @Override
-    public <T1, T2, T3, T4, T5, T6> ConfigurableSubQuery<Tuple6<T1, T2, T3, T4, T5, T6>> select(Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4, Selection<T5> selection5, Selection<T6> selection6) {
+    public <T1, T2, T3, T4, T5, T6> ConfigurableSubQuery<Tuple6<T1, T2, T3, T4, T5, T6>> select(Selection<T1> selection1,
+            Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4, Selection<T5> selection5,
+            Selection<T6> selection6) {
         if (selection1 instanceof FetcherSelection<?> ||
                 selection2 instanceof FetcherSelection<?> ||
                 selection3 instanceof FetcherSelection<?> ||
                 selection4 instanceof FetcherSelection<?> ||
                 selection5 instanceof FetcherSelection<?> ||
-                selection6 instanceof FetcherSelection<?>
-        ) {
+                selection6 instanceof FetcherSelection<?>) {
             throw new IllegalArgumentException("Fetcher selection cannot be accepted by sub query");
         }
         return new ConfigurableSubQueryImpl<>(
@@ -362,24 +355,22 @@ public class MutableSubQueryImpl
                                 selection3,
                                 selection4,
                                 selection5,
-                                selection6
-                        ),
-                        null
-                ),
-                this
-        );
+                                selection6),
+                        null),
+                this);
     }
 
     @Override
-    public <T1, T2, T3, T4, T5, T6, T7> ConfigurableSubQuery<Tuple7<T1, T2, T3, T4, T5, T6, T7>> select(Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4, Selection<T5> selection5, Selection<T6> selection6, Selection<T7> selection7) {
+    public <T1, T2, T3, T4, T5, T6, T7> ConfigurableSubQuery<Tuple7<T1, T2, T3, T4, T5, T6, T7>> select(
+            Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4,
+            Selection<T5> selection5, Selection<T6> selection6, Selection<T7> selection7) {
         if (selection1 instanceof FetcherSelection<?> ||
                 selection2 instanceof FetcherSelection<?> ||
                 selection3 instanceof FetcherSelection<?> ||
                 selection4 instanceof FetcherSelection<?> ||
                 selection5 instanceof FetcherSelection<?> ||
                 selection6 instanceof FetcherSelection<?> ||
-                selection7 instanceof FetcherSelection<?>
-        ) {
+                selection7 instanceof FetcherSelection<?>) {
             throw new IllegalArgumentException("Fetcher selection cannot be accepted by sub query");
         }
         return new ConfigurableSubQueryImpl<>(
@@ -391,16 +382,15 @@ public class MutableSubQueryImpl
                                 selection4,
                                 selection5,
                                 selection6,
-                                selection7
-                        ),
-                        null
-                ),
-                this
-        );
+                                selection7),
+                        null),
+                this);
     }
 
     @Override
-    public <T1, T2, T3, T4, T5, T6, T7, T8> ConfigurableSubQuery<Tuple8<T1, T2, T3, T4, T5, T6, T7, T8>> select(Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4, Selection<T5> selection5, Selection<T6> selection6, Selection<T7> selection7, Selection<T8> selection8) {
+    public <T1, T2, T3, T4, T5, T6, T7, T8> ConfigurableSubQuery<Tuple8<T1, T2, T3, T4, T5, T6, T7, T8>> select(
+            Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4,
+            Selection<T5> selection5, Selection<T6> selection6, Selection<T7> selection7, Selection<T8> selection8) {
         if (selection1 instanceof FetcherSelection<?> ||
                 selection2 instanceof FetcherSelection<?> ||
                 selection3 instanceof FetcherSelection<?> ||
@@ -408,8 +398,7 @@ public class MutableSubQueryImpl
                 selection5 instanceof FetcherSelection<?> ||
                 selection6 instanceof FetcherSelection<?> ||
                 selection7 instanceof FetcherSelection<?> ||
-                selection8 instanceof FetcherSelection<?>
-        ) {
+                selection8 instanceof FetcherSelection<?>) {
             throw new IllegalArgumentException("Fetcher selection cannot be accepted by sub query");
         }
         return new ConfigurableSubQueryImpl<>(
@@ -422,26 +411,25 @@ public class MutableSubQueryImpl
                                 selection5,
                                 selection6,
                                 selection7,
-                                selection8
-                        ),
-                        null
-                ),
-                this
-        );
+                                selection8),
+                        null),
+                this);
     }
 
     @Override
-    public <T1, T2, T3, T4, T5, T6, T7, T8, T9> ConfigurableSubQuery<Tuple9<T1, T2, T3, T4, T5, T6, T7, T8, T9>> select(Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4, Selection<T5> selection5, Selection<T6> selection6, Selection<T7> selection7, Selection<T8> selection8, Selection<T9> selection9) {
+    public <T1, T2, T3, T4, T5, T6, T7, T8, T9> ConfigurableSubQuery<Tuple9<T1, T2, T3, T4, T5, T6, T7, T8, T9>> select(
+            Selection<T1> selection1, Selection<T2> selection2, Selection<T3> selection3, Selection<T4> selection4,
+            Selection<T5> selection5, Selection<T6> selection6, Selection<T7> selection7, Selection<T8> selection8,
+            Selection<T9> selection9) {
         if (selection1 instanceof FetcherSelection<?> ||
-            selection2 instanceof FetcherSelection<?> ||
-            selection3 instanceof FetcherSelection<?> ||
-            selection4 instanceof FetcherSelection<?> ||
-            selection5 instanceof FetcherSelection<?> ||
-            selection6 instanceof FetcherSelection<?> ||
-            selection7 instanceof FetcherSelection<?> ||
-            selection8 instanceof FetcherSelection<?> ||
-            selection9 instanceof FetcherSelection<?>
-        ) {
+                selection2 instanceof FetcherSelection<?> ||
+                selection3 instanceof FetcherSelection<?> ||
+                selection4 instanceof FetcherSelection<?> ||
+                selection5 instanceof FetcherSelection<?> ||
+                selection6 instanceof FetcherSelection<?> ||
+                selection7 instanceof FetcherSelection<?> ||
+                selection8 instanceof FetcherSelection<?> ||
+                selection9 instanceof FetcherSelection<?>) {
             throw new IllegalArgumentException("Fetcher selection cannot be accepted by sub query");
         }
         return new ConfigurableSubQueryImpl<>(
@@ -455,12 +443,9 @@ public class MutableSubQueryImpl
                                 selection6,
                                 selection7,
                                 selection8,
-                                selection9
-                        ),
-                        null
-                ),
-                this
-        );
+                                selection9),
+                        null),
+                this);
     }
 
     @Override
@@ -485,8 +470,7 @@ public class MutableSubQueryImpl
                             parent +
                             "\" because it is belong to another parent query \"" +
                             this.parent +
-                            "\""
-            );
+                            "\"");
         }
     }
 

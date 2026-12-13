@@ -1,9 +1,9 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import java.util.List;
+
 import io.github.flynndi.jimmer.reactive.ReactiveTypedRootQuery;
 import reactor.core.publisher.Mono;
-
-import java.util.List;
 
 public class ReactorTypedRootQuery<R> implements ReactorExecutable<List<R>> {
 

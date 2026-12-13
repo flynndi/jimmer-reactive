@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.api;
 
+import java.time.LocalDateTime;
+
 import org.babyfish.jimmer.error.ErrorFamily;
 import org.babyfish.jimmer.error.ErrorField;
-
-import java.time.LocalDateTime;
 
 @ErrorFamily("SYSTEM_FAMILY")
 @ErrorField(name = "tags", type = String.class, list = true, doc = "TagList")

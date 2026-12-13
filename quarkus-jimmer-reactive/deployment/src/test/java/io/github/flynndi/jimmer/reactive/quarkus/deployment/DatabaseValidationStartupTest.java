@@ -1,5 +1,17 @@
 package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.Optional;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Produces;
+import jakarta.inject.Singleton;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+
 import io.quarkus.datasource.common.runtime.DataSourceUtil;
 import io.quarkus.datasource.common.runtime.DatabaseKind;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
@@ -8,16 +20,6 @@ import io.quarkus.runtime.configuration.ConfigurationException;
 import io.quarkus.runtime.util.ExceptionUtil;
 import io.quarkus.test.QuarkusExtensionTest;
 import io.vertx.sqlclient.Pool;
-import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.enterprise.inject.Produces;
-import jakarta.inject.Singleton;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-
-import java.util.List;
-import java.util.Optional;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class DatabaseValidationStartupTest {
     @RegisterExtension
@@ -46,13 +48,24 @@ class DatabaseValidationStartupTest {
 
     @Singleton
     static class Pools {
-        @Produces @ApplicationScoped
-        Pool defaults() { throw new IllegalStateException("default unavailable"); }
+        @Produces
+        @ApplicationScoped
+        Pool defaults() {
+            throw new IllegalStateException("default unavailable");
+        }
 
-        @Produces @ApplicationScoped @ReactiveDataSource("inventory")
-        Pool inventory() { throw new IllegalStateException("inventory unavailable"); }
+        @Produces
+        @ApplicationScoped
+        @ReactiveDataSource("inventory")
+        Pool inventory() {
+            throw new IllegalStateException("inventory unavailable");
+        }
 
-        @Produces @ApplicationScoped @ReactiveDataSource("paused")
-        Pool paused() { throw new AssertionError("paused pool used"); }
+        @Produces
+        @ApplicationScoped
+        @ReactiveDataSource("paused")
+        Pool paused() {
+            throw new AssertionError("paused pool used");
+        }
     }
 }

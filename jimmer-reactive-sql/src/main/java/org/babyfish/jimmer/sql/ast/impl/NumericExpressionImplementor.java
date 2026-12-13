@@ -1,14 +1,15 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.math.BigDecimal;
+
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.NumericExpression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.jetbrains.annotations.NotNull;
 
-import java.math.BigDecimal;
-
-public interface NumericExpressionImplementor<N extends Number & Comparable<N>> extends NumericExpression<N>, ComparableExpressionImplementor<N> {
+public interface NumericExpressionImplementor<N extends Number & Comparable<N>>
+        extends NumericExpression<N>, ComparableExpressionImplementor<N> {
 
     @Override
     default NumericExpression<N> plus(Expression<N> other) {
@@ -137,8 +138,7 @@ public interface NumericExpressionImplementor<N extends Number & Comparable<N>> 
             return new AggregationExpression.SumAsLong(this);
         }
         throw new IllegalStateException(
-                "The type of current expression is not integer"
-        );
+                "The type of current expression is not integer");
     }
 
     @Override

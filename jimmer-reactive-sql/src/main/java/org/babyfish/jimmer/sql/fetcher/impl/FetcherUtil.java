@@ -1,6 +1,9 @@
 // Jimmer Reactive: Share fetch planning and draft materialization independently of database I/O.
 package org.babyfish.jimmer.sql.fetcher.impl;
 
+import java.util.*;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.meta.EmbeddedLevel;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.PropId;
@@ -12,25 +15,22 @@ import org.babyfish.jimmer.sql.fetcher.Field;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.TupleCreator;
 
-import java.util.*;
-import java.util.function.Function;
-
 public class FetcherUtil {
 
-    private FetcherUtil() {}
+    private FetcherUtil() {
+    }
 
     @SuppressWarnings("unchecked")
     public static Object convert(
             List<Selection<?>> selections,
             TupleCreator<?> tupleCreator,
-            Object row
-    ) {
+            Object row) {
         Map<Integer, Object> indexValueMap = null;
         for (int i = 0; i < selections.size(); i++) {
             Selection<?> selection = selections.get(i);
             if (selection instanceof FetcherSelection<?>) {
-                Function<Object, Object> converter =
-                        (Function<Object, Object>) ((FetcherSelection<?>) selection).getConverter();
+                Function<Object, Object> converter = (Function<Object, Object>) ((FetcherSelection<?>) selection)
+                        .getConverter();
                 if (converter != null) {
                     if (indexValueMap == null) {
                         indexValueMap = new HashMap<>();
@@ -40,9 +40,7 @@ public class FetcherUtil {
                 }
             }
         }
-        return indexValueMap != null ?
-                ColumnAccessors.set(row, indexValueMap, tupleCreator) :
-                row;
+        return indexValueMap != null ? ColumnAccessors.set(row, indexValueMap, tupleCreator) : row;
     }
 
     static int determineBatchSize(ReactiveJSqlClientImplementor sqlClient, Field field) {
@@ -95,9 +93,7 @@ public class FetcherUtil {
         if (!prop.hasTransientResolver() && !prop.isAssociation(TargetLevel.ENTITY)) {
             return false;
         }
-        return !field.isSimpleField() || (
-                !field.isRawId() &&
-                        sqlClient.getFilters().getFilter(field.getProp().getTargetType()) != null
-        );
+        return !field.isSimpleField() || (!field.isRawId() &&
+                sqlClient.getFilters().getFilter(field.getProp().getTargetType()) != null);
     }
 }

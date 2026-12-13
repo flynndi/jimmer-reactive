@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
-import org.jetbrains.annotations.NotNull;
-
 import java.util.AbstractCollection;
 import java.util.Collection;
 import java.util.Iterator;
+
+import org.jetbrains.annotations.NotNull;
 
 class TupleProjectionCollection extends AbstractCollection<Object> {
 

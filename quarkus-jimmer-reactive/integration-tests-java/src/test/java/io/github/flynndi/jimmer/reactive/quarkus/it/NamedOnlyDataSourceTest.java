@@ -1,19 +1,21 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Map;
+
+import jakarta.enterprise.inject.Instance;
+import jakarta.inject.Inject;
+
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
-import jakarta.enterprise.inject.Instance;
-import jakarta.inject.Inject;
-import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import org.junit.jupiter.api.Test;
-
-import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 @TestProfile(NamedOnlyDataSourceTest.NamedOnly.class)
@@ -29,10 +31,16 @@ class NamedOnlyDataSourceTest {
         }
     }
 
-    @Inject Instance<ReactiveJSqlClient> defaultClient;
-    @Inject @ReactiveDataSource("inventory") ReactiveJSqlClient inventory;
-    @Inject Instance<MutinyJSqlClient> defaultMutiny;
-    @Inject @ReactiveDataSource("inventory") Instance<MutinyJSqlClient> inventoryMutiny;
+    @Inject
+    Instance<ReactiveJSqlClient> defaultClient;
+    @Inject
+    @ReactiveDataSource("inventory")
+    ReactiveJSqlClient inventory;
+    @Inject
+    Instance<MutinyJSqlClient> defaultMutiny;
+    @Inject
+    @ReactiveDataSource("inventory")
+    Instance<MutinyJSqlClient> inventoryMutiny;
 
     @Test
     void namedPoolGetsAClientWithJimmerDefaults() {

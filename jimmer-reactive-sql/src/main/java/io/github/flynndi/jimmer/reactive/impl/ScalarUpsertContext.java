@@ -1,13 +1,13 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import java.util.List;
+
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder.ScopeType;
 import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.dialect.Dialect;
-
-import java.util.List;
 
 /** Supplies Jimmer's PostgreSQL dialect with the columns and bindings for a single row. */
 final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.InsertReturningContext {
@@ -21,28 +21,115 @@ final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.Insert
         this.upsert = upsert;
     }
 
-    @Override public boolean hasUpdatedColumns() { return plan.hasAssignments(); }
-    @Override public boolean hasUpdateCondition() { return plan.expectedVersion != null || plan.discriminatorGuard != null; }
-    @Override public boolean hasGeneratedId() { return !plan.hasId; }
-    @Override public boolean isIdOverridden() { return plan.overrideIdentity; }
-    @Override public boolean isFakeUpdateRequired() { return !isUpdateIgnored() && !hasUpdatedColumns(); }
-    @Override public boolean isUpdateIgnored() { return plan.mode == SaveMode.INSERT_IF_ABSENT || plan.hasId && !hasUpdatedColumns(); }
-    @Override public boolean isComplete() { return false; }
-    @Override public boolean isIdInteger() { return Classes.INT_TYPES.contains(plan.id.prop().getReturnClass()); }
-    @Override public boolean hasConflictPredicate() { return false; }
-    @Override public boolean isCurrentRowReturningRequired() { return true; }
-    @Override public List<ValueGetter> getConflictGetters() { return List.of(plan.match); }
+    @Override
+    public boolean hasUpdatedColumns() {
+        return plan.hasAssignments();
+    }
 
-    @Override public ScalarUpsertContext sql(String sql) { builder.sql(sql); return this; }
-    @Override public ScalarUpsertContext sql(ValueGetter getter) { builder.sql(getter); return this; }
-    @Override public ScalarUpsertContext enter(ScopeType type) { builder.enter(type); return this; }
-    @Override public ScalarUpsertContext separator() { builder.separator(); return this; }
-    @Override public ScalarUpsertContext leave() { builder.leave(); return this; }
-    @Override public ScalarUpsertContext appendTableName() { return sql(plan.table); }
-    @Override public ScalarUpsertContext appendId() { return sql(plan.id); }
-    @Override public ScalarUpsertContext appendGeneratedId() { return appendId(); }
-    @Override public ScalarUpsertContext appendConflictColumns() { return separator().sql(plan.match); }
-    @Override public ScalarUpsertContext appendInsertedColumns() { return appendInsertedColumns(""); }
+    @Override
+    public boolean hasUpdateCondition() {
+        return plan.expectedVersion != null || plan.discriminatorGuard != null;
+    }
+
+    @Override
+    public boolean hasGeneratedId() {
+        return !plan.hasId;
+    }
+
+    @Override
+    public boolean isIdOverridden() {
+        return plan.overrideIdentity;
+    }
+
+    @Override
+    public boolean isFakeUpdateRequired() {
+        return !isUpdateIgnored() && !hasUpdatedColumns();
+    }
+
+    @Override
+    public boolean isUpdateIgnored() {
+        return plan.mode == SaveMode.INSERT_IF_ABSENT || plan.hasId && !hasUpdatedColumns();
+    }
+
+    @Override
+    public boolean isComplete() {
+        return false;
+    }
+
+    @Override
+    public boolean isIdInteger() {
+        return Classes.INT_TYPES.contains(plan.id.prop().getReturnClass());
+    }
+
+    @Override
+    public boolean hasConflictPredicate() {
+        return false;
+    }
+
+    @Override
+    public boolean isCurrentRowReturningRequired() {
+        return true;
+    }
+
+    @Override
+    public List<ValueGetter> getConflictGetters() {
+        return List.of(plan.match);
+    }
+
+    @Override
+    public ScalarUpsertContext sql(String sql) {
+        builder.sql(sql);
+        return this;
+    }
+
+    @Override
+    public ScalarUpsertContext sql(ValueGetter getter) {
+        builder.sql(getter);
+        return this;
+    }
+
+    @Override
+    public ScalarUpsertContext enter(ScopeType type) {
+        builder.enter(type);
+        return this;
+    }
+
+    @Override
+    public ScalarUpsertContext separator() {
+        builder.separator();
+        return this;
+    }
+
+    @Override
+    public ScalarUpsertContext leave() {
+        builder.leave();
+        return this;
+    }
+
+    @Override
+    public ScalarUpsertContext appendTableName() {
+        return sql(plan.table);
+    }
+
+    @Override
+    public ScalarUpsertContext appendId() {
+        return sql(plan.id);
+    }
+
+    @Override
+    public ScalarUpsertContext appendGeneratedId() {
+        return appendId();
+    }
+
+    @Override
+    public ScalarUpsertContext appendConflictColumns() {
+        return separator().sql(plan.match);
+    }
+
+    @Override
+    public ScalarUpsertContext appendInsertedColumns() {
+        return appendInsertedColumns("");
+    }
 
     @Override
     public ScalarUpsertContext appendInsertedColumns(String prefix) {
@@ -54,7 +141,8 @@ final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.Insert
 
     @Override
     public ScalarUpsertContext appendInsertingValues() {
-        if (!upsert) enter(ScopeType.TUPLE);
+        if (!upsert)
+            enter(ScopeType.TUPLE);
         for (var getter : plan.inserted) {
             builder.separator();
             if (getter == plan.version && plan.expectedVersion == null) {
@@ -63,14 +151,14 @@ final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.Insert
                 builder.variable(getter);
             }
         }
-        if (!upsert) leave();
+        if (!upsert)
+            leave();
         return this;
     }
 
     @Override
     public ScalarUpsertContext appendUpdatingAssignments(
-            String targetPrefix, String targetSuffix, String sourcePrefix, String sourceSuffix
-    ) {
+            String targetPrefix, String targetSuffix, String sourcePrefix, String sourceSuffix) {
         for (var getter : plan.updated) {
             separator().sql(getter).sql(" = ").sql(sourcePrefix).sql(getter).sql(sourceSuffix);
         }
@@ -85,12 +173,12 @@ final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.Insert
 
     @Override
     public ScalarUpsertContext appendUpdateCondition(
-            String targetPrefix, String targetSuffix, String sourcePrefix, String sourceSuffix
-    ) {
+            String targetPrefix, String targetSuffix, String sourcePrefix, String sourceSuffix) {
         if (plan.discriminatorGuard != null) {
             sql(targetPrefix).sql(plan.discriminatorGuard).sql(targetSuffix)
                     .sql(" = ").sql(sourcePrefix).sql(plan.discriminatorGuard).sql(sourceSuffix);
-            if (plan.expectedVersion == null) return this;
+            if (plan.expectedVersion == null)
+                return this;
             sql(" and ");
         }
         return sql(targetPrefix).sql(plan.version).sql(targetSuffix)
@@ -106,7 +194,8 @@ final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.Insert
     @Override
     public ScalarUpsertContext appendReturning(String prefix) {
         sql(prefix).sql(plan.id);
-        for (var column : plan.returning) sql(", ").sql(prefix).sql(column);
+        for (var column : plan.returning)
+            sql(", ").sql(prefix).sql(column);
         if (plan.returning.isEmpty() && plan.version != null) {
             sql(", ").sql(prefix).sql(plan.version);
         }
@@ -120,7 +209,7 @@ final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.Insert
 
     @Override
     public ScalarUpsertContext appendConditionalUpdatingAssignments(String sourcePrefix, String sourceSuffix,
-                                                                   String valuePrefix, String valueSuffix) {
+            String valuePrefix, String valueSuffix) {
         throw new UnsupportedOperationException("Expected PostgreSQL ON CONFLICT DO UPDATE WHERE");
     }
 }

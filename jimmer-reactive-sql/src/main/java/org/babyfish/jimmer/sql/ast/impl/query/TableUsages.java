@@ -1,14 +1,14 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
 import org.babyfish.jimmer.sql.ast.impl.table.TableAliasScope;
 import org.babyfish.jimmer.sql.ast.impl.table.TableAliases;
 import org.babyfish.jimmer.sql.runtime.TableUsedState;
-
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
 
 public final class TableUsages {
 
@@ -44,20 +44,17 @@ public final class TableUsages {
     }
 
     TableAliases allocateAliases(CteTableDependencies cteTableDependencies) {
-        List<RealTable> aliasRootTables = cteTableDependencies != null ?
-                cteTableDependencies.aliasRootTables() :
-                Collections.emptyList();
+        List<RealTable> aliasRootTables = cteTableDependencies != null ? cteTableDependencies.aliasRootTables()
+                : Collections.emptyList();
         return TableAliases.allocate(
                 !aliasRootTables.isEmpty() ? aliasRootTables : rootTables,
-                tableStateMap
-        );
+                tableStateMap);
     }
 
     void bindAliases(AstContext astContext, TableAliases aliases) {
         TableAliasScope aliasScope = astContext.beginTableAliasScope(
                 Math.max(rootTables.size(), tableStateMap.size()),
-                aliases.getAliasCount()
-        );
+                aliases.getAliasCount());
         for (RealTable rootTable : rootTables) {
             aliasScope.applyAliases(rootTable, aliases);
         }

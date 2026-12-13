@@ -1,15 +1,16 @@
 // Jimmer Reactive: Adapt Jimmer insert-select commands to asynchronous execution.
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveMutableUpsert;
+import java.util.ArrayList;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.PropExpression;
 import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 
-import java.util.ArrayList;
-import java.util.List;
+import io.github.flynndi.jimmer.reactive.ReactiveMutableUpsert;
 
 final class ReactiveMutableUpsertImpl<S extends TableLike<?>>
         extends ReactiveAbstractInsertFromSelectImpl<S>
@@ -49,8 +50,7 @@ final class ReactiveMutableUpsertImpl<S extends TableLike<?>>
     public <T> ReactiveMutableUpsert<S> merge(
             PropExpression<T> target,
             Expression<T> insertSource,
-            Expression<T> updateExpression
-    ) {
+            Expression<T> updateExpression) {
         addAssignment(target, insertSource, updateExpression, Role.MERGE);
         return this;
     }

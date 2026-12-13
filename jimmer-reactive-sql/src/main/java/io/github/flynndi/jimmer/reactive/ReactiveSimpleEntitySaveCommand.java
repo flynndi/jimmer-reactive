@@ -1,12 +1,13 @@
 package io.github.flynndi.jimmer.reactive;
 
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 
-import java.util.concurrent.CompletionStage;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 
 /** Immutable configuration for one save. Defaults to UPSERT and REPLACE. */
 public interface ReactiveSimpleEntitySaveCommand<E> {

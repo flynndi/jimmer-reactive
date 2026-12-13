@@ -1,13 +1,14 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveTypedRootQuery;
+import java.util.List;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.sql.ast.impl.query.SingleResultMode;
 import org.babyfish.jimmer.sql.ast.impl.query.TypedRootQueryImplementor;
 import org.babyfish.jimmer.sql.ast.query.TypedRootQuery;
 import org.jspecify.annotations.Nullable;
 
-import java.util.List;
-import java.util.concurrent.CompletionStage;
+import io.github.flynndi.jimmer.reactive.ReactiveTypedRootQuery;
 
 class ReactiveTypedRootQueryImpl<R> implements ReactiveTypedRootQuery<R> {
 

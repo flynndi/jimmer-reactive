@@ -32,14 +32,13 @@ class ReactorKSqlClient(private val client: ReactorJSqlClient) : ReactorKEntityO
 
     fun <E : Any, R> createQuery(
         entityType: KClass<E>,
-        block: ReactiveKMutableRootQuery<E>.() -> ReactiveKQuerySelection<R>
-    ): ReactorKConfigurableRootQuery<R> =
-        ReactorKConfigurableRootQuery(client) { it.createKQuery(entityType, block) }
+        block: ReactiveKMutableRootQuery<E>.() -> ReactiveKQuerySelection<R>,
+    ): ReactorKConfigurableRootQuery<R> = ReactorKConfigurableRootQuery(client) { it.createKQuery(entityType, block) }
 
     fun <E : Any, R> executeQuery(
         entityType: KClass<E>,
         limit: Int? = null,
-        block: ReactiveKMutableRootQuery<E>.() -> ReactiveKQuerySelection<R>
+        block: ReactiveKMutableRootQuery<E>.() -> ReactiveKQuerySelection<R>,
     ): Mono<List<R>> {
         val query = createQuery(entityType, block)
         return (if (limit == null) query else query.limit(limit)).execute()
@@ -47,7 +46,7 @@ class ReactorKSqlClient(private val client: ReactorJSqlClient) : ReactorKEntityO
 
     fun <R : Any> withConnection(
         connection: ReactiveConnection,
-        block: (ReactorKSqlClient) -> Mono<R>
+        block: (ReactorKSqlClient) -> Mono<R>,
     ): Mono<R> = client.withConnection(connection) { block(ReactorKSqlClient(it)) }
 
     /** ID deletes bypass filters. The caller must authorize the IDs. */
@@ -65,21 +64,21 @@ class ReactorKSqlClient(private val client: ReactorJSqlClient) : ReactorKEntityO
 
     fun <E : Any> createUpdate(
         entityType: KClass<E>,
-        block: ReactiveKMutableUpdate<E>.() -> Unit
+        block: ReactiveKMutableUpdate<E>.() -> Unit,
     ): ReactorExecutable<Int> = ReactorExecutable { client.execute { it.executeKUpdate(entityType, block) } }
 
     fun <E : Any> executeUpdate(
         entityType: KClass<E>,
-        block: ReactiveKMutableUpdate<E>.() -> Unit
+        block: ReactiveKMutableUpdate<E>.() -> Unit,
     ): Mono<Int> = createUpdate(entityType, block).execute()
 
     fun <E : Any> createDelete(
         entityType: KClass<E>,
-        block: ReactiveKMutableDelete<E>.() -> Unit
+        block: ReactiveKMutableDelete<E>.() -> Unit,
     ): ReactorExecutable<Int> = ReactorExecutable { client.execute { it.executeKDelete(entityType, block) } }
 
     fun <E : Any> executeDelete(
         entityType: KClass<E>,
-        block: ReactiveKMutableDelete<E>.() -> Unit
+        block: ReactiveKMutableDelete<E>.() -> Unit,
     ): Mono<Int> = createDelete(entityType, block).execute()
 }

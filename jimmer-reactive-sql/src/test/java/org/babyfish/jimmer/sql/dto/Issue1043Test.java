@@ -2,7 +2,6 @@ package org.babyfish.jimmer.sql.dto;
 
 import org.babyfish.jimmer.sql.common.Tests;
 import org.babyfish.jimmer.sql.model.Gender;
-import org.babyfish.jimmer.sql.model.dto.BookInput3;
 import org.babyfish.jimmer.sql.model.dto.TreeNodeInput2;
 import org.babyfish.jimmer.sql.model.hr.dto.EmployeeInput;
 import org.junit.jupiter.api.Test;
@@ -16,8 +15,7 @@ public class Issue1043Test extends Tests {
         input.setGender(Gender.MALE);
         assertContentEquals(
                 "{\"name\":\"Tom\",\"gender\":\"MALE\"}",
-                input.toEntity()
-        );
+                input.toEntity());
     }
 
     @Test
@@ -28,8 +26,7 @@ public class Issue1043Test extends Tests {
         input.setGender(Gender.MALE);
         assertContentEquals(
                 "{\"id\":\"17\",\"name\":\"Tom\",\"gender\":\"MALE\"}",
-                input.toEntity()
-        );
+                input.toEntity());
     }
 
     @Test
@@ -39,8 +36,7 @@ public class Issue1043Test extends Tests {
         input.setGender(Gender.MALE);
         assertContentEquals(
                 "{\"id\":\"19\",\"name\":\"Tom\",\"gender\":\"MALE\"}",
-                input.toEntityById(19L)
-        );
+                input.toEntityById(19L));
     }
 
     @Test
@@ -51,8 +47,7 @@ public class Issue1043Test extends Tests {
         input.setGender(Gender.MALE);
         assertContentEquals(
                 "{\"id\":\"19\",\"name\":\"Tom\",\"gender\":\"MALE\"}",
-                input.toEntityById(19L)
-        );
+                input.toEntityById(19L));
     }
 
     @Test
@@ -61,8 +56,7 @@ public class Issue1043Test extends Tests {
         input.setName("Root");
         assertContentEquals(
                 "{\"name\":\"Root\"}",
-                input.toEntity()
-        );
+                input.toEntity());
     }
 
     @Test
@@ -72,8 +66,7 @@ public class Issue1043Test extends Tests {
         input.setName("Root");
         assertContentEquals(
                 "{\"id\":17,\"name\":\"Root\"}",
-                input.toEntity()
-        );
+                input.toEntity());
     }
 
     @Test
@@ -82,8 +75,7 @@ public class Issue1043Test extends Tests {
         input.setName("Root");
         assertContentEquals(
                 "{\"id\":19,\"name\":\"Root\"}",
-                input.toEntityById(19L)
-        );
+                input.toEntityById(19L));
     }
 
     @Test
@@ -93,7 +85,6 @@ public class Issue1043Test extends Tests {
         input.setName("Root");
         assertContentEquals(
                 "{\"id\":19,\"name\":\"Root\"}",
-                input.toEntityById(19L)
-        );
+                input.toEntityById(19L));
     }
 }

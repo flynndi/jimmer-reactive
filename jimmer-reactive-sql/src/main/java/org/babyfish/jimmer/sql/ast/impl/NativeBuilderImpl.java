@@ -1,12 +1,12 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.time.temporal.Temporal;
+import java.util.*;
+
 import org.babyfish.jimmer.lang.OldChain;
 import org.babyfish.jimmer.sql.ast.*;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.time.temporal.Temporal;
-import java.util.*;
 
 public class NativeBuilderImpl<T> implements NativeBuilder<T> {
 
@@ -76,8 +76,7 @@ public class NativeBuilderImpl<T> implements NativeBuilder<T> {
         Objects.requireNonNull(value, "value cannot be null");
         if (value instanceof Expression<?>) {
             throw new IllegalArgumentException(
-                    "value() cannot accept expression, please call expression()"
-            );
+                    "value() cannot accept expression, please call expression()");
         }
         values.add(Literals.any(value));
         return this;
@@ -90,8 +89,7 @@ public class NativeBuilderImpl<T> implements NativeBuilder<T> {
     public static List<Object> parts(
             String sql,
             List<?> expressions,
-            List<?> values
-    ) {
+            List<?> values) {
         List<Object> parts = new ArrayList<>();
         int size = sql.length();
         int start = 0;
@@ -159,13 +157,13 @@ public class NativeBuilderImpl<T> implements NativeBuilder<T> {
         @NotNull
         @Override
         public NativeBuilder.Str expression(@NotNull Expression<?> expression) {
-            return (NativeBuilder.Str)super.expression(expression);
+            return (NativeBuilder.Str) super.expression(expression);
         }
 
         @NotNull
         @Override
         public NativeBuilder.Str value(@NotNull Object value) {
-            return (NativeBuilder.Str)super.value(value);
+            return (NativeBuilder.Str) super.value(value);
         }
 
         @Override
@@ -185,13 +183,13 @@ public class NativeBuilderImpl<T> implements NativeBuilder<T> {
         @Override
         @NotNull
         public NativeBuilder.Cmp<T> expression(@NotNull Expression<?> expression) {
-            return (NativeBuilder.Cmp<T>)super.expression(expression);
+            return (NativeBuilder.Cmp<T>) super.expression(expression);
         }
 
         @Override
         @NotNull
         public NativeBuilder.Cmp<T> value(@NotNull Object value) {
-            return (NativeBuilder.Cmp<T>)super.value(value);
+            return (NativeBuilder.Cmp<T>) super.value(value);
         }
 
         @Override
@@ -212,13 +210,13 @@ public class NativeBuilderImpl<T> implements NativeBuilder<T> {
         @Override
         @NotNull
         public NativeBuilder.Num<N> expression(@NotNull Expression<?> expression) {
-            return (NativeBuilder.Num<N>)super.expression(expression);
+            return (NativeBuilder.Num<N>) super.expression(expression);
         }
 
         @Override
         @NotNull
         public NativeBuilder.Num<N> value(@NotNull Object value) {
-            return (NativeBuilder.Num<N>)super.value(value);
+            return (NativeBuilder.Num<N>) super.value(value);
         }
 
         @Override
@@ -239,13 +237,13 @@ public class NativeBuilderImpl<T> implements NativeBuilder<T> {
         @Override
         @NotNull
         public NativeBuilder.Dt<T> expression(@NotNull Expression<?> expression) {
-            return (NativeBuilder.Dt<T>)super.expression(expression);
+            return (NativeBuilder.Dt<T>) super.expression(expression);
         }
 
         @Override
         @NotNull
         public NativeBuilder.Dt<T> value(@NotNull Object value) {
-            return (NativeBuilder.Dt<T>)super.value(value);
+            return (NativeBuilder.Dt<T>) super.value(value);
         }
 
         @Override
@@ -266,13 +264,13 @@ public class NativeBuilderImpl<T> implements NativeBuilder<T> {
         @NotNull
         @Override
         public NativeBuilder.Prd expression(@NotNull Expression<?> expression) {
-            return (NativeBuilder.Prd)super.expression(expression);
+            return (NativeBuilder.Prd) super.expression(expression);
         }
 
         @NotNull
         @Override
         public NativeBuilder.Prd value(@NotNull Object value) {
-            return (NativeBuilder.Prd)super.value(value);
+            return (NativeBuilder.Prd) super.value(value);
         }
 
         @Override
@@ -317,7 +315,7 @@ public class NativeBuilderImpl<T> implements NativeBuilder<T> {
                 if (part instanceof Ast) {
                     renderChild((Ast) part, builder);
                 } else {
-                    builder.sql((String)part);
+                    builder.sql((String) part);
                 }
             }
         }
@@ -346,8 +344,10 @@ public class NativeBuilderImpl<T> implements NativeBuilder<T> {
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             AnyExpression<?> any = (AnyExpression<?>) o;
             return type.equals(any.type) && parts.equals(any.parts);
         }
@@ -365,28 +365,32 @@ public class NativeBuilderImpl<T> implements NativeBuilder<T> {
         }
     }
 
-    private static class NumExpression<N extends Number & Comparable<N>> extends AnyExpression<N> implements NumericExpressionImplementor<N> {
+    private static class NumExpression<N extends Number & Comparable<N>> extends AnyExpression<N>
+            implements NumericExpressionImplementor<N> {
 
         private NumExpression(Class<N> type, List<Object> parts) {
             super(type, parts);
         }
     }
 
-    private static class DateExpression<T extends Date & Comparable<Date>> extends CmpExpression<T> implements DateExpressionImplementor<T> {
+    private static class DateExpression<T extends Date & Comparable<Date>> extends CmpExpression<T>
+            implements DateExpressionImplementor<T> {
 
         private DateExpression(Class<T> type, List<Object> parts) {
             super(type, parts);
         }
     }
 
-    private static class TemporalExpression<T extends Temporal & Comparable<?>> extends CmpExpression<T> implements TemporalExpressionImplementor<T> {
+    private static class TemporalExpression<T extends Temporal & Comparable<?>> extends CmpExpression<T>
+            implements TemporalExpressionImplementor<T> {
 
         private TemporalExpression(Class<T> type, List<Object> parts) {
             super(type, parts);
         }
     }
 
-    private static class CmpExpression<T extends Comparable<?>> extends AnyExpression<T> implements ComparableExpressionImplementor<T> {
+    private static class CmpExpression<T extends Comparable<?>> extends AnyExpression<T>
+            implements ComparableExpressionImplementor<T> {
 
         private CmpExpression(Class<T> type, List<Object> parts) {
             super(type, parts);

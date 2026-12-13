@@ -1,5 +1,20 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import jakarta.enterprise.inject.Any;
+import jakarta.enterprise.inject.Produces;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+
+import org.babyfish.jimmer.sql.runtime.DatabaseValidationMode;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
@@ -14,19 +29,6 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.vertx.sqlclient.Pool;
-import jakarta.enterprise.inject.Any;
-import jakarta.enterprise.inject.Produces;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import org.babyfish.jimmer.sql.runtime.DatabaseValidationMode;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
-
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 @TestProfile(DatabaseValidationTest.Sources.class)
@@ -44,21 +46,31 @@ class DatabaseValidationTest {
                     "quarkus.datasource.\"inventory\".reactive.max-size", "1",
                     "quarkus.datasource.\"paused\".db-kind", "postgresql",
                     "quarkus.datasource.\"paused\".reactive.url", "${quarkus.datasource.reactive.url}",
-                    "quarkus.jimmer-reactive.\"paused\".active", "false"
-            );
+                    "quarkus.jimmer-reactive.\"paused\".active", "false");
         }
 
-        @Produces @Singleton
-        EntityManager entities() { return new EntityManager(Book.class); }
+        @Produces
+        @Singleton
+        EntityManager entities() {
+            return new EntityManager(Book.class);
+        }
 
         @Produces
-        ReactiveCacheInvalidator sink() { return () -> CompletableFuture.completedFuture(null); }
+        ReactiveCacheInvalidator sink() {
+            return () -> CompletableFuture.completedFuture(null);
+        }
     }
 
-    @Inject JimmerReactiveConfig config;
-    @Inject @Any InjectableInstance<ReactiveJSqlClient> clients;
-    @Inject Pool defaults;
-    @Inject @ReactiveDataSource("inventory") Pool inventory;
+    @Inject
+    JimmerReactiveConfig config;
+    @Inject
+    @Any
+    InjectableInstance<ReactiveJSqlClient> clients;
+    @Inject
+    Pool defaults;
+    @Inject
+    @ReactiveDataSource("inventory")
+    Pool inventory;
 
     @Test
     void warningReleasesPoolBeforeCacheInitializationAndErrorIdentifiesOnlyTheBrokenSource() throws Exception {
@@ -91,8 +103,15 @@ class DatabaseValidationTest {
 
     private void validateStrictly() {
         JimmerConfigValidator.validateRuntime(new JimmerReactiveConfig() {
-            @Override public DatabaseValidationMode databaseValidationMode() { return DatabaseValidationMode.ERROR; }
-            @Override public Map<String, JimmerDataSourceRuntimeConfig> dataSources() { return config.dataSources(); }
+            @Override
+            public DatabaseValidationMode databaseValidationMode() {
+                return DatabaseValidationMode.ERROR;
+            }
+
+            @Override
+            public Map<String, JimmerDataSourceRuntimeConfig> dataSources() {
+                return config.dataSources();
+            }
         }, clients);
     }
 

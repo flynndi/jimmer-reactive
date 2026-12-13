@@ -1,8 +1,5 @@
 package org.babyfish.jimmer.sql.runtime;
 
-import org.babyfish.jimmer.sql.collection.TypedList;
-import org.babyfish.jimmer.sql.dialect.Dialect;
-
 import java.sql.Time;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
@@ -16,6 +13,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.babyfish.jimmer.sql.collection.TypedList;
+import org.babyfish.jimmer.sql.dialect.Dialect;
+
 abstract class PrettySqlAppender {
 
     static final int DEFAULT_MAX_VARIABLE_LENGTH = 100;
@@ -26,23 +26,19 @@ abstract class PrettySqlAppender {
             StringBuilder builder,
             String sql,
             List<Object> variables,
-            List<Integer> variablePositions
-    );
+            List<Integer> variablePositions);
 
     public void append(
             StringBuilder builder,
             String sql,
             List<Object> variables,
             List<Integer> variablePositions,
-            Dialect dialect
-    ) {
+            Dialect dialect) {
         append(builder, sql, variables, variablePositions);
     }
 
     public static PrettySqlAppender comment(int maxVariableLength) {
-        return maxVariableLength == DEFAULT_MAX_VARIABLE_LENGTH ?
-                DEAULT_COMMENT :
-                new Comment(maxVariableLength);
+        return maxVariableLength == DEFAULT_MAX_VARIABLE_LENGTH ? DEAULT_COMMENT : new Comment(maxVariableLength);
     }
 
     public static PrettySqlAppender inline() {
@@ -62,8 +58,7 @@ abstract class PrettySqlAppender {
                 StringBuilder builder,
                 String sql,
                 List<Object> variables,
-                List<Integer> variablePositions
-        ) {
+                List<Integer> variablePositions) {
             int cloneFrom = 0;
             int paramIndex = 0;
             for (int index : variablePositions) {
@@ -81,8 +76,7 @@ abstract class PrettySqlAppender {
 
         private void appendVariable(
                 StringBuilder builder,
-                Object variable
-        ) {
+                Object variable) {
             if (variable instanceof DbLiteral) {
                 ((DbLiteral) variable).renderToComment(builder);
             } else if (variable instanceof String) {
@@ -118,8 +112,10 @@ abstract class PrettySqlAppender {
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
 
             Comment comment = (Comment) o;
 
@@ -140,19 +136,16 @@ abstract class PrettySqlAppender {
 
         private static final Map<Class<?>, VariableAppender<?>> APPENDER_MAP;
 
-        private static final DateTimeFormatter DATE_FORMATTER =
-                DateTimeFormatter.ofPattern("yyyy-MM-dd");
+        private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
-        private static final DateTimeFormatter DATE_TIME_FORMATTER =
-                DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-        private static final VariableAppender<?> ANY_APPENDER =
-                new VariableAppender<Object>() {
-                    @Override
-                    public void append(StringBuilder builder, Object variable) {
-                        builder.append('\'').append(variable).append('\'');
-                    }
-                };
+        private static final VariableAppender<?> ANY_APPENDER = new VariableAppender<Object>() {
+            @Override
+            public void append(StringBuilder builder, Object variable) {
+                builder.append('\'').append(variable).append('\'');
+            }
+        };
 
         private static final VariableAppender<DbLiteral> DB_LITERAL_APPENDER = new DbLiteralAppender();
 
@@ -161,8 +154,7 @@ abstract class PrettySqlAppender {
                 StringBuilder builder,
                 String sql,
                 List<Object> variables,
-                List<Integer> variablePositions
-        ) {
+                List<Integer> variablePositions) {
             append(builder, sql, variables, variablePositions, null);
         }
 
@@ -172,8 +164,7 @@ abstract class PrettySqlAppender {
                 String sql,
                 List<Object> variables,
                 List<Integer> variablePositions,
-                Dialect dialect
-        ) {
+                Dialect dialect) {
             int cloneFrom = 0;
             int paramIndex = 0;
             for (int index : variablePositions) {
@@ -190,9 +181,8 @@ abstract class PrettySqlAppender {
 
         @SuppressWarnings("unchecked")
         private static VariableAppender<Object> resolveAppender(Object variable) {
-            VariableAppender<?> appender = variable instanceof DbLiteral ?
-                    DB_LITERAL_APPENDER :
-                    APPENDER_MAP.getOrDefault(variable.getClass(), ANY_APPENDER);
+            VariableAppender<?> appender = variable instanceof DbLiteral ? DB_LITERAL_APPENDER
+                    : APPENDER_MAP.getOrDefault(variable.getClass(), ANY_APPENDER);
             return (VariableAppender<Object>) appender;
         }
 
@@ -389,7 +379,7 @@ abstract class PrettySqlAppender {
 
             private static final char[] CHARS = {
                     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
-                    'A', 'B','C', 'D', 'E', 'F',
+                    'A', 'B', 'C', 'D', 'E', 'F',
             };
 
             @Override

@@ -2,7 +2,6 @@ package org.babyfish.jimmer.sql.fetcher;
 
 import org.babyfish.jimmer.sql.fetcher.compiler.FetcherCompileException;
 import org.babyfish.jimmer.sql.fetcher.compiler.FetcherCompiler;
-import org.babyfish.jimmer.sql.fetcher.impl.FetcherImpl;
 import org.babyfish.jimmer.sql.model.*;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -16,30 +15,24 @@ public class CompilerTest {
                 .avgPrice()
                 .mostPopularAuthor(
                         AuthorFetcher.$
-                                .allScalarFields()
-                )
+                                .allScalarFields())
                 .books(
                         BookFetcher.$
                                 .allScalarFields()
                                 .authors(
                                         AuthorFetcher.$
-                                                .allScalarFields()
-                                )
-                )
+                                                .allScalarFields()))
                 .newestBooks(
                         BookFetcher.$
                                 .allScalarFields()
                                 .authors(
                                         AuthorFetcher.$
-                                                .allScalarFields()
-                                )
-                );
+                                                .allScalarFields()));
 
         Fetcher<?> fetcher2 = FetcherCompiler.compile(fetcher.toString(true));
         Assertions.assertEquals(
                 fetcher.toString(true),
-                fetcher2.toString(true)
-        );
+                fetcher2.toString(true));
     }
 
     @Test
@@ -49,13 +42,11 @@ public class CompilerTest {
                 .authors(
                         AuthorFetcher.$
                                 .allScalarFields(),
-                        cfg -> cfg.batch(1).limit(10, 20)
-                );
+                        cfg -> cfg.batch(1).limit(10, 20));
         Fetcher<?> fetcher2 = FetcherCompiler.compile(fetcher.toString(true));
         Assertions.assertEquals(
                 fetcher.toString(true),
-                fetcher2.toString(true)
-        );
+                fetcher2.toString(true));
     }
 
     @Test
@@ -63,13 +54,11 @@ public class CompilerTest {
         TreeNodeFetcher fetcher = TreeNodeFetcher.$
                 .allScalarFields()
                 .recursiveChildNodes(
-                        cfg -> cfg.depth(4)
-                );
+                        cfg -> cfg.depth(4));
         Fetcher<?> fetcher2 = FetcherCompiler.compile(fetcher.toString(true));
         Assertions.assertEquals(
                 fetcher.toString(true),
-                fetcher2.toString(true)
-        );
+                fetcher2.toString(true));
     }
 
     @Test
@@ -80,8 +69,7 @@ public class CompilerTest {
         Fetcher<?> fetcher2 = FetcherCompiler.compile(fetcher.toString(true));
         Assertions.assertEquals(
                 fetcher.toString(true),
-                fetcher2.toString(true)
-        );
+                fetcher2.toString(true));
     }
 
     @Test
@@ -91,8 +79,7 @@ public class CompilerTest {
                 .childNodes(
                         TreeNodeFetcher.$
                                 .allScalarFields(),
-                        cfg -> cfg.filter(args -> args.where(args.getTable().name().ne("")))
-                );
+                        cfg -> cfg.filter(args -> args.where(args.getTable().name().ne(""))));
         Assertions.assertThrows(FetcherCompileException.CodeBasedFilterException.class, () -> {
             FetcherCompiler.compile(fetcher.toString(true));
         });
@@ -103,10 +90,7 @@ public class CompilerTest {
         TreeNodeFetcher fetcher = TreeNodeFetcher.$
                 .allScalarFields()
                 .recursiveChildNodes(
-                        cfg -> cfg.recursive(args ->
-                            !args.getEntity().name().equals("X")
-                        )
-                );
+                        cfg -> cfg.recursive(args -> !args.getEntity().name().equals("X")));
         Assertions.assertThrows(FetcherCompileException.CodeBasedRecursionException.class, () -> {
             FetcherCompiler.compile(fetcher.toString(true));
         });
@@ -120,13 +104,11 @@ public class CompilerTest {
                             "a, \n" +
                             "b, \n" +
                             ", c\n" +
-                            "}"
-            );
+                            "}");
         });
         Assertions.assertEquals(
                 "Cannot compile fetcher(line: 4, position: 0): extraneous input ',' expecting {'}', '@', Identifier}",
-                ex.getMessage()
-        );
+                ex.getMessage());
     }
 
     @Test
@@ -137,21 +119,18 @@ public class CompilerTest {
                             "a, \n" +
                             "b, \n" +
                             "c\n" +
-                            "},"
-            );
+                            "},");
         });
         Assertions.assertEquals(
                 "Cannot compile fetcher(line: 5, position: 1): extraneous input ',' expecting <EOF>",
-                ex.getMessage()
-        );
+                ex.getMessage());
     }
 
     @Test
     public void testUntypedCode() {
         Fetcher<Book> fetcher = FetcherCompiler.compile(
                 "{id, name, edition, price, store {id, name}, authors {id, firstName, lastName}}",
-                Book.class
-        );
+                Book.class);
         Assertions.assertEquals(
                 "org.babyfish.jimmer.sql.model.Book {\n" +
                         "    id\n" +
@@ -168,7 +147,6 @@ public class CompilerTest {
                         "        lastName\n" +
                         "    }\n" +
                         "}",
-                fetcher.toString(true)
-        );
+                fetcher.toString(true));
     }
 }

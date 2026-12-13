@@ -1,18 +1,19 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
-import org.babyfish.jimmer.meta.ImmutableType;
-import org.babyfish.jimmer.sql.model.SysUser;
-import org.babyfish.jimmer.sql.runtime.DbLiteral;
-import org.junit.jupiter.api.Test;
-import reactor.core.publisher.Mono;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.UUID;
 
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.sql.model.SysUser;
+import org.babyfish.jimmer.sql.runtime.DbLiteral;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import reactor.core.publisher.Mono;
 
 class PostgresConnectionTest extends PostgresTestSupport {
 
@@ -27,8 +28,7 @@ class PostgresConnectionTest extends PostgresTestSupport {
         var sql = db.renderSql("select ?, ?, ?, ?, ?, ? is null", List.of(8, 11, 14, 17, 20, 23), 6);
         var result = await(executor.select(db, sql, List.of(
                 new DbLiteral.DbValue(prop, 42L, true), "same", id, "same",
-                new DbLiteral.DbNull(String.class), new DbLiteral.DbNull(long.class)
-        )));
+                new DbLiteral.DbNull(String.class), new DbLiteral.DbNull(long.class))));
         var row = result.rows().getFirst();
         assertEquals(42L, row.get(0));
         assertEquals("same", row.get(1));
@@ -43,8 +43,8 @@ class PostgresConnectionTest extends PostgresTestSupport {
         var row = await(R2dbcReactiveExecutor.INSTANCE.select(db,
                 "select pg_typeof($1)::text, pg_typeof($2)::text, pg_typeof($3)::text", List.of(
                         new DbLiteral.DbNull(java.sql.Date.class), new DbLiteral.DbNull(java.sql.Time.class),
-                        new DbLiteral.DbNull(java.sql.Timestamp.class)
-                ))).rows().getFirst();
+                        new DbLiteral.DbNull(java.sql.Timestamp.class))))
+                .rows().getFirst();
         assertEquals("date", row.get(0));
         assertEquals("time without time zone", row.get(1));
         assertEquals("timestamp without time zone", row.get(2));
@@ -89,7 +89,7 @@ class PostgresConnectionTest extends PostgresTestSupport {
         var first = result.rows().getFirst();
         assertEquals(1, first.get(0));
         assertNull(first.get(1));
-        assertArrayEquals(new byte[]{1, 2}, assertInstanceOf(byte[].class, first.get(2)));
+        assertArrayEquals(new byte[] { 1, 2 }, assertInstanceOf(byte[].class, first.get(2)));
         var last = result.rows().getLast();
         assertEquals(3, last.get(0));
         assertEquals("true", last.get(1));

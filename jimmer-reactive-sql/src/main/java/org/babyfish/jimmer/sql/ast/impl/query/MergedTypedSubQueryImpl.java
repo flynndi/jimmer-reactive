@@ -1,6 +1,10 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.time.temporal.Temporal;
+import java.util.Date;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Predicate;
 import org.babyfish.jimmer.sql.ast.Selection;
@@ -11,10 +15,6 @@ import org.babyfish.jimmer.sql.ast.table.Table;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.time.temporal.Temporal;
-import java.util.Date;
-import java.util.List;
 
 public class MergedTypedSubQueryImpl<R> extends AbstractExpression<R> implements TypedSubQuery<R>, TypedQueryImplementor {
 
@@ -29,8 +29,7 @@ public class MergedTypedSubQueryImpl<R> extends AbstractExpression<R> implements
     private MergedTypedSubQueryImpl(
             ReactiveJSqlClientImplementor sqlClient,
             String operator,
-            TypedSubQuery<R>[] queries
-    ) {
+            TypedSubQuery<R>[] queries) {
         this.sqlClient = sqlClient;
         this.operator = operator;
         TypedQueryImplementor[] arr = new TypedQueryImplementor[queries.length];
@@ -45,8 +44,7 @@ public class MergedTypedSubQueryImpl<R> extends AbstractExpression<R> implements
     @SafeVarargs
     public static <R> TypedSubQuery<R> of(
             String operator,
-            TypedSubQuery<R>... queries
-    ) {
+            TypedSubQuery<R>... queries) {
         if (queries.length == 0) {
             throw new IllegalArgumentException("No queries are specified");
         }
@@ -55,12 +53,11 @@ public class MergedTypedSubQueryImpl<R> extends AbstractExpression<R> implements
     }
 
     @SafeVarargs
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     public static <R> TypedSubQuery<R> of(
             ReactiveJSqlClientImplementor sqlClient,
             String operator,
-            TypedSubQuery<R>... queries
-    ) {
+            TypedSubQuery<R>... queries) {
         switch (queries.length) {
             case 0:
                 throw new IllegalArgumentException("No queries are specified");
@@ -72,42 +69,36 @@ public class MergedTypedSubQueryImpl<R> extends AbstractExpression<R> implements
                     return (TypedSubQuery<R>) new Str(
                             sqlClient,
                             operator,
-                            (TypedSubQuery<String>[]) queries
-                    );
+                            (TypedSubQuery<String>[]) queries);
                 }
                 if (Number.class.isAssignableFrom(type)) {
                     return new Num<>(
                             sqlClient,
                             operator,
-                            (TypedSubQuery[]) queries
-                    );
+                            (TypedSubQuery[]) queries);
                 }
                 if (Date.class.isAssignableFrom(type)) {
                     return new Dt<>(
                             sqlClient,
                             operator,
-                            (TypedSubQuery[]) queries
-                    );
+                            (TypedSubQuery[]) queries);
                 }
                 if (Temporal.class.isAssignableFrom(type)) {
                     return new Tp<>(
                             sqlClient,
                             operator,
-                            (TypedSubQuery[]) queries
-                    );
+                            (TypedSubQuery[]) queries);
                 }
                 if (Comparable.class.isAssignableFrom(type)) {
                     return new Cmp<>(
                             sqlClient,
                             operator,
-                            (TypedSubQuery[]) queries
-                    );
+                            (TypedSubQuery[]) queries);
                 }
                 return new MergedTypedSubQueryImpl<>(
                         sqlClient,
                         operator,
-                        queries
-                );
+                        queries);
         }
     }
 
@@ -204,14 +195,12 @@ public class MergedTypedSubQueryImpl<R> extends AbstractExpression<R> implements
             List<Selection<?>> otherSelections = queries[i].getSelections();
             if (size != otherSelections.size()) {
                 throw new IllegalArgumentException(
-                        "Cannot merged sub queries with different selections"
-                );
+                        "Cannot merged sub queries with different selections");
             }
             for (int index = 0; index < size; index++) {
                 if (!isSameType(selections.get(index), otherSelections.get(index))) {
                     throw new IllegalArgumentException(
-                            "Cannot merged sub queries with different selections"
-                    );
+                            "Cannot merged sub queries with different selections");
                 }
             }
         }
@@ -223,8 +212,7 @@ public class MergedTypedSubQueryImpl<R> extends AbstractExpression<R> implements
             return ((Table<?>) a).getImmutableType() == ((Table<?>) b).getImmutableType();
         }
         if (a instanceof Expression<?> && b instanceof Expression<?>) {
-            return ((ExpressionImplementor<?>) a).getType() ==
-                    ((ExpressionImplementor<?>) b).getType();
+            return ((ExpressionImplementor<?>) a).getType() == ((ExpressionImplementor<?>) b).getType();
         }
         return false;
     }
@@ -236,28 +224,32 @@ public class MergedTypedSubQueryImpl<R> extends AbstractExpression<R> implements
         }
     }
 
-    private static class Num<N extends Number & Comparable<N>> extends MergedTypedSubQueryImpl<N> implements TypedSubQuery.Num<N>, NumericExpressionImplementor<N> {
+    private static class Num<N extends Number & Comparable<N>> extends MergedTypedSubQueryImpl<N>
+            implements TypedSubQuery.Num<N>, NumericExpressionImplementor<N> {
 
         Num(ReactiveJSqlClientImplementor sqlClient, String operator, TypedSubQuery<N>[] queries) {
             super(sqlClient, operator, queries);
         }
     }
 
-    private static class Cmp<T extends Comparable<?>> extends MergedTypedSubQueryImpl<T> implements TypedSubQuery.Cmp<T>, ComparableExpressionImplementor<T> {
+    private static class Cmp<T extends Comparable<?>> extends MergedTypedSubQueryImpl<T>
+            implements TypedSubQuery.Cmp<T>, ComparableExpressionImplementor<T> {
 
         Cmp(ReactiveJSqlClientImplementor sqlClient, String operator, TypedSubQuery<T>[] queries) {
             super(sqlClient, operator, queries);
         }
     }
 
-    private static class Dt<T extends Date> extends MergedTypedSubQueryImpl<T> implements TypedSubQuery.Dt<T>, DateExpressionImplementor<T> {
+    private static class Dt<T extends Date> extends MergedTypedSubQueryImpl<T>
+            implements TypedSubQuery.Dt<T>, DateExpressionImplementor<T> {
 
         Dt(ReactiveJSqlClientImplementor sqlClient, String operator, TypedSubQuery<T>[] queries) {
             super(sqlClient, operator, queries);
         }
     }
 
-    private static class Tp<T extends Temporal & Comparable<?>> extends MergedTypedSubQueryImpl<T> implements TypedSubQuery.Tp<T>, TemporalExpressionImplementor<T> {
+    private static class Tp<T extends Temporal & Comparable<?>> extends MergedTypedSubQueryImpl<T>
+            implements TypedSubQuery.Tp<T>, TemporalExpressionImplementor<T> {
 
         Tp(ReactiveJSqlClientImplementor sqlClient, String operator, TypedSubQuery<T>[] queries) {
             super(sqlClient, operator, queries);

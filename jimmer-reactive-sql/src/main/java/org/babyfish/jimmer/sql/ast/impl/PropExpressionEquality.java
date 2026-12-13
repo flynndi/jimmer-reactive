@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Objects;
+
 import org.babyfish.jimmer.sql.ast.impl.base.BaseTableOwner;
 import org.babyfish.jimmer.sql.ast.table.spi.PropExpressionImplementor;
-
-import java.util.Objects;
 
 /**
  * Property identity is independent of API wrappers and nullability views.
@@ -11,7 +11,8 @@ import java.util.Objects;
  */
 public final class PropExpressionEquality {
 
-    private PropExpressionEquality() {}
+    private PropExpressionEquality() {
+    }
 
     public static boolean equals(PropExpressionImplementor<?> expression, Object other) {
         if (expression == other) {

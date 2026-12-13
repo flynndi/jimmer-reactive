@@ -2,10 +2,12 @@ package org.babyfish.jimmer.sql.ast.tuple
 
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonProperty
-import org.babyfish.jimmer.sql.ast.impl.TupleImplementor
 import java.util.function.BiFunction
+import org.babyfish.jimmer.sql.ast.impl.TupleImplementor
 
-data class Tuple9<T1, T2, T3, T4, T5, T6, T7, T8, T9>@JsonCreator constructor(
+data class Tuple9<T1, T2, T3, T4, T5, T6, T7, T8, T9>
+@JsonCreator
+constructor(
     @JsonProperty("_1") val _1: T1,
     @JsonProperty("_2") val _2: T2,
     @JsonProperty("_3") val _3: T3,
@@ -14,7 +16,7 @@ data class Tuple9<T1, T2, T3, T4, T5, T6, T7, T8, T9>@JsonCreator constructor(
     @JsonProperty("_6") val _6: T6,
     @JsonProperty("_7") val _7: T7,
     @JsonProperty("_8") val _8: T8,
-    @JsonProperty("_9") val _9: T9
+    @JsonProperty("_9") val _9: T9,
 ) : TupleImplementor {
 
     override fun size(): Int = 9
@@ -49,47 +51,47 @@ data class Tuple9<T1, T2, T3, T4, T5, T6, T7, T8, T9>@JsonCreator constructor(
     companion object {
         @JvmStatic
         @Suppress("UNCHECKED_CAST")
-        fun <T> projection1(tuples: Collection<Tuple9<T, *, *, *, *, *, *, *, *>>) : Collection<T> =
+        fun <T> projection1(tuples: Collection<Tuple9<T, *, *, *, *, *, *, *, *>>): Collection<T> =
             TupleImplementor.projection(tuples, 0) as Collection<T>
 
         @JvmStatic
         @Suppress("UNCHECKED_CAST")
-        fun <T> projection2(tuples: Collection<Tuple9<*, T, *, *, *, *, *, *, *>>) : Collection<T> =
+        fun <T> projection2(tuples: Collection<Tuple9<*, T, *, *, *, *, *, *, *>>): Collection<T> =
             TupleImplementor.projection(tuples, 1) as Collection<T>
 
         @JvmStatic
         @Suppress("UNCHECKED_CAST")
-        fun <T> projection3(tuples: Collection<Tuple9<*, *, T, *, *, *, *, *, *>>) : Collection<T> =
+        fun <T> projection3(tuples: Collection<Tuple9<*, *, T, *, *, *, *, *, *>>): Collection<T> =
             TupleImplementor.projection(tuples, 2) as Collection<T>
 
         @JvmStatic
         @Suppress("UNCHECKED_CAST")
-        fun <T> projection4(tuples: Collection<Tuple9<*, *, *, T, *, *, *, *, *>>) : Collection<T> =
+        fun <T> projection4(tuples: Collection<Tuple9<*, *, *, T, *, *, *, *, *>>): Collection<T> =
             TupleImplementor.projection(tuples, 3) as Collection<T>
 
         @JvmStatic
         @Suppress("UNCHECKED_CAST")
-        fun <T> projection5(tuples: Collection<Tuple9<*, *, *, *, T, *, *, *, *>>) : Collection<T> =
+        fun <T> projection5(tuples: Collection<Tuple9<*, *, *, *, T, *, *, *, *>>): Collection<T> =
             TupleImplementor.projection(tuples, 4) as Collection<T>
 
         @JvmStatic
         @Suppress("UNCHECKED_CAST")
-        fun <T> projection6(tuples: Collection<Tuple9<*, *, *, *, *, T, *, *, *>>) : Collection<T> =
+        fun <T> projection6(tuples: Collection<Tuple9<*, *, *, *, *, T, *, *, *>>): Collection<T> =
             TupleImplementor.projection(tuples, 5) as Collection<T>
 
         @JvmStatic
         @Suppress("UNCHECKED_CAST")
-        fun <T> projection7(tuples: Collection<Tuple9<*, *, *, *, *, *, T, *, *>>) : Collection<T> =
+        fun <T> projection7(tuples: Collection<Tuple9<*, *, *, *, *, *, T, *, *>>): Collection<T> =
             TupleImplementor.projection(tuples, 6) as Collection<T>
 
         @JvmStatic
         @Suppress("UNCHECKED_CAST")
-        fun <T> projection8(tuples: Collection<Tuple9<*, *, *, *, *, *, *, T, *>>) : Collection<T> =
+        fun <T> projection8(tuples: Collection<Tuple9<*, *, *, *, *, *, *, T, *>>): Collection<T> =
             TupleImplementor.projection(tuples, 7) as Collection<T>
 
         @JvmStatic
         @Suppress("UNCHECKED_CAST")
-        fun <T> projection9(tuples: Collection<Tuple9<*, *, *, *, *, *, *, *, T>>) : Collection<T> =
+        fun <T> projection9(tuples: Collection<Tuple9<*, *, *, *, *, *, *, *, T>>): Collection<T> =
             TupleImplementor.projection(tuples, 8) as Collection<T>
     }
 }

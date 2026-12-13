@@ -1,12 +1,13 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Arrays;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 
 class VertxReactiveConnectionTest extends PostgresTestSupport {
 
@@ -18,8 +19,7 @@ class VertxReactiveConnectionTest extends PostgresTestSupport {
             var result = await(ReactiveExecutor.DEFAULT.select(
                     connection,
                     "select $1::bigint, $2::text, $3::integer, pg_backend_pid()",
-                    Arrays.asList(7L, "Jimmer '响应式' ?", null)
-            ));
+                    Arrays.asList(7L, "Jimmer '响应式' ?", null)));
             assertEquals(1, result.rows().size());
             var row = result.rows().getFirst();
             assertEquals(7L, row.get(0));
@@ -44,8 +44,8 @@ class VertxReactiveConnectionTest extends PostgresTestSupport {
         int missed = await(manager.execute(c -> ReactiveExecutor.DEFAULT.update(c, sql, List.of("unused", 2))));
         assertEquals(1, matched);
         assertEquals(0, missed);
-        var failure = assertThrows(java.util.concurrent.ExecutionException.class, () ->
-                await(manager.execute(c -> ReactiveExecutor.DEFAULT.update(c, "update update_test set unknown = 1", List.of()))));
+        var failure = assertThrows(java.util.concurrent.ExecutionException.class, () -> await(
+                manager.execute(c -> ReactiveExecutor.DEFAULT.update(c, "update update_test set unknown = 1", List.of()))));
         assertEquals("42703", assertInstanceOf(io.vertx.pgclient.PgException.class, failure.getCause()).getSqlState());
         // The pool has a single connection: the probe can run only after release.
         assertNull(await(pool.query("select note from update_test").execute()).iterator().next().getValue(0));
@@ -57,8 +57,7 @@ class VertxReactiveConnectionTest extends PostgresTestSupport {
         String second = first + ", /* ? */ ?::integer";
         var manager = VertxReactiveConnection.manager(pool);
         var rows = await(manager.execute(c -> c.select(
-                c.renderSql(second, List.of(first.length(), second.length()), 2), List.of("name", 42)
-        ))).rows();
+                c.renderSql(second, List.of(first.length(), second.length()), 2), List.of("name", 42)))).rows();
         assertEquals(true, rows.getFirst().get(0));
         assertEquals(42, rows.getFirst().get(1));
     }

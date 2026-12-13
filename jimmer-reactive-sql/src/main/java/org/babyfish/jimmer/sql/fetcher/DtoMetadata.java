@@ -1,15 +1,15 @@
 package org.babyfish.jimmer.sql.fetcher;
 
-import org.babyfish.jimmer.Dto;
-import org.babyfish.jimmer.lang.Generics;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
-
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.util.Objects;
 import java.util.function.Function;
+
+import org.babyfish.jimmer.Dto;
+import org.babyfish.jimmer.lang.Generics;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 public final class DtoMetadata<E, V> {
 
@@ -30,6 +30,7 @@ public final class DtoMetadata<E, V> {
     /**
      * This constructor should not be invoked by developer,
      * it is designed for code generator.
+     *
      * @param fetcher
      * @param converter
      */
@@ -42,6 +43,7 @@ public final class DtoMetadata<E, V> {
     /**
      * This constructor should not be invoked by developer,
      * it is designed for code generator.
+     *
      * @param dtoType
      * @param fetcher
      * @param converter
@@ -49,8 +51,7 @@ public final class DtoMetadata<E, V> {
     public DtoMetadata(
             @NotNull Class<V> dtoType,
             @NotNull Fetcher<E> fetcher,
-            @NotNull Function<E, V> converter
-    ) {
+            @NotNull Function<E, V> converter) {
         this.dtoType = dtoType;
         this.fetcher = fetcher;
         this.converter = converter;
@@ -78,8 +79,10 @@ public final class DtoMetadata<E, V> {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
+        if (this == o)
+            return true;
+        if (o == null || getClass() != o.getClass())
+            return false;
         DtoMetadata<?, ?> that = (DtoMetadata<?, ?>) o;
         return fetcher.equals(that.fetcher) && converter.equals(that.converter);
     }
@@ -105,8 +108,7 @@ public final class DtoMetadata<E, V> {
                             dtoType.getName() +
                             "\" does not inherit \"" +
                             Dto.class.getName() +
-                            "\""
-            );
+                            "\"");
         }
         Type[] types = Generics.getTypeArguments(dtoType, Dto.class);
         if (types.length == 0) {
@@ -115,20 +117,18 @@ public final class DtoMetadata<E, V> {
                             dtoType.getName() +
                             "\" does not specify the generic parameter of \"" +
                             Dto.class.getName() +
-                            "\""
-            );
+                            "\"");
         }
         Type type = types[0];
-        if (!(type instanceof Class<?>) || !((Class<?>)type).isInterface()) {
+        if (!(type instanceof Class<?>) || !((Class<?>) type).isInterface()) {
             throw new IllegalArgumentException(
                     "The type \"" +
                             dtoType.getName() +
                             "\" is illegal, the generic parameter of \"" +
                             Dto.class.getName() +
-                            "\" must be specified"
-            );
+                            "\" must be specified");
         }
-        Class<?> entityType = (Class<?>)type;
+        Class<?> entityType = (Class<?>) type;
         Field metadataField;
         try {
             metadataField = dtoType.getDeclaredField("METADATA");
@@ -143,8 +143,7 @@ public final class DtoMetadata<E, V> {
             throw new IllegalArgumentException(
                     "The type \"" +
                             dtoType.getName() +
-                            "\" is illegal, there is not static final field \"METADATA\""
-            );
+                            "\" is illegal, there is not static final field \"METADATA\"");
         }
         if (metadataField.getType() != DtoMetadata.class) {
             throw new IllegalArgumentException(
@@ -154,11 +153,9 @@ public final class DtoMetadata<E, V> {
                             metadataField +
                             "\" must be \"" +
                             DtoMetadata.class.getName() +
-                            "\""
-            );
+                            "\"");
         }
-        Type[] typeArguments =
-                Generics.getTypeArguments(metadataField.getGenericType(), DtoMetadata.class);
+        Type[] typeArguments = Generics.getTypeArguments(metadataField.getGenericType(), DtoMetadata.class);
         if (typeArguments[0] != entityType) {
             throw new IllegalArgumentException(
                     "The type \"" +
@@ -167,8 +164,7 @@ public final class DtoMetadata<E, V> {
                             metadataField +
                             "\" must be \"" +
                             entityType.getName() +
-                            "\""
-            );
+                            "\"");
         }
         if (typeArguments[1] != dtoType) {
             throw new IllegalArgumentException(
@@ -178,21 +174,18 @@ public final class DtoMetadata<E, V> {
                             metadataField +
                             "\" must be \"" +
                             dtoType.getName() +
-                            "\""
-            );
+                            "\"");
         }
         metadataField.setAccessible(true);
         try {
             DtoMetadata<?, ?> metadata = (DtoMetadata<?, ?>) metadataField.get(null);
-            return metadata.dtoType != null ?
-                    metadata :
-                    metadata.withDtoType(dtoType);
+            return metadata.dtoType != null ? metadata : metadata.withDtoType(dtoType);
         } catch (IllegalAccessException ex) {
             throw new AssertionError("Internal bug", ex);
         }
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
+    @SuppressWarnings({ "rawtypes", "unchecked" })
     private DtoMetadata<?, ?> withDtoType(Class<?> dtoType) {
         return new DtoMetadata(dtoType, fetcher, converter);
     }

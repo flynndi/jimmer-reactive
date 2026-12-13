@@ -7,34 +7,28 @@ import org.junit.jupiter.api.Test;
 
 public class FactoryTest {
 
-    private static final Fetcher<BookStore> BASE_FETCHER =
-            BookStoreFetcher.$
-                    .allScalarFields()
-                    .avgPrice()
-                    .books(
-                            BookFetcher.$
-                                    .allScalarFields()
-                                    .authors(
-                                            AuthorFetcher.$
-                                                    .allScalarFields()
-                                    )
-                    )
-                    .newestBooks(
-                            BookFetcher.$
-                                    .allScalarFields()
-                                    .authors(
-                                            AuthorFetcher.$
-                                                    .allScalarFields()
-                                    )
-                    );
+    private static final Fetcher<BookStore> BASE_FETCHER = BookStoreFetcher.$
+            .allScalarFields()
+            .avgPrice()
+            .books(
+                    BookFetcher.$
+                            .allScalarFields()
+                            .authors(
+                                    AuthorFetcher.$
+                                            .allScalarFields()))
+            .newestBooks(
+                    BookFetcher.$
+                            .allScalarFields()
+                            .authors(
+                                    AuthorFetcher.$
+                                            .allScalarFields()));
 
     @Test
     public void testFilterType() {
         Fetcher<BookStore> filtered = FetcherFactory.filter(
                 BASE_FETCHER,
                 (type, path) -> type.getJavaClass() != Author.class,
-                null
-        );
+                null);
         Assertions.assertEquals(
                 "org.babyfish.jimmer.sql.model.BookStore {\n" +
                         "    id\n" +
@@ -55,8 +49,7 @@ public class FactoryTest {
                         "        price\n" +
                         "    }\n" +
                         "}",
-                filtered.toString(true)
-        );
+                filtered.toString(true));
     }
 
     @Test
@@ -64,8 +57,7 @@ public class FactoryTest {
         Fetcher<BookStore> filtered = FetcherFactory.filter(
                 BASE_FETCHER,
                 null,
-                (prop, path) -> !prop.getName().equals("name")
-        );
+                (prop, path) -> !prop.getName().equals("name"));
         Assertions.assertEquals(
                 "org.babyfish.jimmer.sql.model.BookStore {\n" +
                         "    id\n" +
@@ -95,8 +87,7 @@ public class FactoryTest {
                         "        }\n" +
                         "    }\n" +
                         "}",
-                filtered.toString(true)
-        );
+                filtered.toString(true));
     }
 
     @Test
@@ -104,8 +95,7 @@ public class FactoryTest {
         Fetcher<BookStore> filtered = FetcherFactory.filter(
                 BASE_FETCHER,
                 null,
-                (prop, path) -> !prop.getName().equals("name") || path.isEmpty()
-        );
+                (prop, path) -> !prop.getName().equals("name") || path.isEmpty());
         Assertions.assertEquals(
                 "org.babyfish.jimmer.sql.model.BookStore {\n" +
                         "    id\n" +
@@ -136,7 +126,6 @@ public class FactoryTest {
                         "        }\n" +
                         "    }\n" +
                         "}",
-                filtered.toString(true)
-        );
+                filtered.toString(true));
     }
 }

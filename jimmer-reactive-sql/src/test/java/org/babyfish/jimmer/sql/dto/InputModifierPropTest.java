@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.dto;
 
+import static org.babyfish.jimmer.jackson.codec.JsonCodec.jsonCodec;
+
 import org.babyfish.jimmer.Input;
 import org.babyfish.jimmer.jackson.codec.JsonReader;
 import org.babyfish.jimmer.sql.common.Tests;
@@ -7,11 +9,8 @@ import org.babyfish.jimmer.sql.model.dto.*;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import static org.babyfish.jimmer.jackson.codec.JsonCodec.jsonCodec;
-
 public class InputModifierPropTest extends Tests {
-    private static final JsonReader<MixedBookInput> MIXED_BOOK_INPUT_READER =
-            jsonCodec().readerFor(MixedBookInput.class);
+    private static final JsonReader<MixedBookInput> MIXED_BOOK_INPUT_READER = jsonCodec().readerFor(MixedBookInput.class);
 
     @Test
     public void testAllProperties() throws Exception {
@@ -29,8 +28,7 @@ public class InputModifierPropTest extends Tests {
                         "--->edition=2, " +
                         "--->price=49.9" +
                         ")",
-                input
-        );
+                input);
         assertContentEquals(
                 "{" +
                         "--->\"id\":\"4470bb60-7f23-449b-840c-c511730c93b9\"," +
@@ -38,8 +36,7 @@ public class InputModifierPropTest extends Tests {
                         "--->\"edition\":2," +
                         "--->\"price\":49.9" +
                         "}",
-                input.toEntity()
-        );
+                input.toEntity());
     }
 
     @Test
@@ -58,16 +55,14 @@ public class InputModifierPropTest extends Tests {
                         "--->edition=2, " +
                         "--->price=49.9" +
                         ")",
-                input
-        );
+                input);
         assertContentEquals(
                 "{" +
                         "--->\"name\":\"SQL in Action\"," +
                         "--->\"edition\":2," +
                         "--->\"price\":49.9" +
                         "}",
-                input.toEntity()
-        );
+                input.toEntity());
     }
 
     @Test
@@ -79,8 +74,7 @@ public class InputModifierPropTest extends Tests {
                 "}";
         RuntimeException ex = Assertions.assertThrows(
                 RuntimeException.class,
-                () -> MIXED_BOOK_INPUT_READER.read(json)
-        );
+                () -> MIXED_BOOK_INPUT_READER.read(json));
         Assertions.assertEquals("ValueInstantiationException", ex.getClass().getSimpleName());
         Assertions.assertEquals(
                 "An object whose type is " +
@@ -91,8 +85,7 @@ public class InputModifierPropTest extends Tests {
                         "explicitly specify the property as null in the JSON, " +
                         "or specify the current input property as static, dynamic " +
                         "or fuzzy in the DTO language",
-                ex.getCause().getMessage()
-        );
+                ex.getCause().getMessage());
     }
 
     @Test
@@ -111,16 +104,14 @@ public class InputModifierPropTest extends Tests {
                         "--->edition=2, " +
                         "--->price=49.9" +
                         ")",
-                input
-        );
+                input);
         assertContentEquals(
                 "{" +
                         "--->\"id\":\"4470bb60-7f23-449b-840c-c511730c93b9\"," +
                         "--->\"edition\":2," +
                         "--->\"price\":49.9" +
                         "}",
-                input.toEntity()
-        );
+                input.toEntity());
     }
 
     @Test
@@ -138,16 +129,14 @@ public class InputModifierPropTest extends Tests {
                         "--->edition=2, " +
                         "--->price=49.9" +
                         ")",
-                input
-        );
+                input);
         assertContentEquals(
                 "{" +
                         "--->\"id\":\"4470bb60-7f23-449b-840c-c511730c93b9\"," +
                         "--->\"edition\":2," +
                         "--->\"price\":49.9" +
                         "}",
-                input.toEntity()
-        );
+                input.toEntity());
     }
 
     @Test
@@ -166,16 +155,14 @@ public class InputModifierPropTest extends Tests {
                         "--->edition=null, " +
                         "--->price=49.9" +
                         ")",
-                input
-        );
+                input);
         assertContentEquals(
                 "{" +
                         "--->\"id\":\"4470bb60-7f23-449b-840c-c511730c93b9\"," +
                         "--->\"name\":\"SQL in Action\"," +
                         "--->\"price\":49.9" +
                         "}",
-                input.toEntity()
-        );
+                input.toEntity());
     }
 
     @Test
@@ -192,16 +179,14 @@ public class InputModifierPropTest extends Tests {
                         "--->name=SQL in Action, " +
                         "--->price=49.9" +
                         ")",
-                input
-        );
+                input);
         assertContentEquals(
                 "{" +
                         "--->\"id\":\"4470bb60-7f23-449b-840c-c511730c93b9\"," +
                         "--->\"name\":\"SQL in Action\"," +
                         "--->\"price\":49.9" +
                         "}",
-                input.toEntity()
-        );
+                input.toEntity());
     }
 
     @Test
@@ -219,16 +204,14 @@ public class InputModifierPropTest extends Tests {
                         "--->name=SQL in Action, " +
                         "--->edition=2" +
                         ")",
-                input
-        );
+                input);
         assertContentEquals(
                 "{" +
                         "--->\"id\":\"4470bb60-7f23-449b-840c-c511730c93b9\"," +
                         "--->\"name\":\"SQL in Action\"," +
                         "--->\"edition\":2" +
                         "}",
-                input.toEntity()
-        );
+                input.toEntity());
     }
 
     @Test
@@ -245,16 +228,14 @@ public class InputModifierPropTest extends Tests {
                         "--->name=SQL in Action, " +
                         "--->edition=2" +
                         ")",
-                input
-        );
+                input);
         assertContentEquals(
                 "{" +
                         "--->\"id\":\"4470bb60-7f23-449b-840c-c511730c93b9\"," +
                         "--->\"name\":\"SQL in Action\"," +
                         "--->\"edition\":2" +
                         "}",
-                input.toEntity()
-        );
+                input.toEntity());
     }
 
     @Test
@@ -267,79 +248,67 @@ public class InputModifierPropTest extends Tests {
                 nonNullParent,
                 BookInputWithFixedParent.class,
                 "BookInputWithFixedParent(storeId=4b60e499-5c24-4cd5-a922-3e49bd1d33ac)",
-                "{\"store\":{\"id\":\"4b60e499-5c24-4cd5-a922-3e49bd1d33ac\"}}"
-        );
+                "{\"store\":{\"id\":\"4b60e499-5c24-4cd5-a922-3e49bd1d33ac\"}}");
         assertNullableParent(
                 nullParent,
                 BookInputWithFixedParent.class,
                 "BookInputWithFixedParent(storeId=null)",
-                "{\"store\":null}"
-        );
+                "{\"store\":null}");
 
         assertNullableParent(
                 nonNullParent,
                 BookInputWithStaticParent.class,
                 "BookInputWithStaticParent(storeId=4b60e499-5c24-4cd5-a922-3e49bd1d33ac)",
-                "{\"store\":{\"id\":\"4b60e499-5c24-4cd5-a922-3e49bd1d33ac\"}}"
-        );
+                "{\"store\":{\"id\":\"4b60e499-5c24-4cd5-a922-3e49bd1d33ac\"}}");
         assertNullableParent(
                 nullParent,
                 BookInputWithStaticParent.class,
                 "BookInputWithStaticParent(storeId=null)",
-                "{\"store\":null}"
-        );
+                "{\"store\":null}");
         assertNullableParent(
                 undefinedParent,
                 BookInputWithStaticParent.class,
                 "BookInputWithStaticParent(storeId=null)",
-                "{\"store\":null}"
-        );
+                "{\"store\":null}");
 
         assertNullableParent(
                 nonNullParent,
                 BookInputWithDynamicParent.class,
                 "BookInputWithDynamicParent(storeId=4b60e499-5c24-4cd5-a922-3e49bd1d33ac)",
-                "{\"store\":{\"id\":\"4b60e499-5c24-4cd5-a922-3e49bd1d33ac\"}}"
-        );
+                "{\"store\":{\"id\":\"4b60e499-5c24-4cd5-a922-3e49bd1d33ac\"}}");
         assertNullableParent(
                 nullParent,
                 BookInputWithDynamicParent.class,
                 "BookInputWithDynamicParent(storeId=null)",
-                "{\"store\":null}"
-        );
+                "{\"store\":null}");
         assertNullableParent(
                 undefinedParent,
                 BookInputWithDynamicParent.class,
                 "BookInputWithDynamicParent()",
-                "{}"
-        );
+                "{}");
 
         assertNullableParent(
                 nonNullParent,
                 BookInputWithFuzzyParent.class,
                 "BookInputWithFuzzyParent(storeId=4b60e499-5c24-4cd5-a922-3e49bd1d33ac)",
-                "{\"store\":{\"id\":\"4b60e499-5c24-4cd5-a922-3e49bd1d33ac\"}}"
-        );
+                "{\"store\":{\"id\":\"4b60e499-5c24-4cd5-a922-3e49bd1d33ac\"}}");
         assertNullableParent(
                 nullParent,
                 BookInputWithFuzzyParent.class,
                 "BookInputWithFuzzyParent()",
-                "{}"
-        );
+                "{}");
         assertNullableParent(
                 undefinedParent,
                 BookInputWithFuzzyParent.class,
                 "BookInputWithFuzzyParent()",
-                "{}"
-        );
+                "{}");
     }
 
     private static <T extends Input<?>> void assertNullableParent(
             String json,
             Class<T> inputType,
             String dtoJson,
-            String entityJson
-    ) throws Exception {
+            String entityJson) throws Exception {
         T input = jsonCodec().readerFor(inputType).read(json);
         assertContentEquals(dtoJson, input);
         assertContentEquals(entityJson, input.toEntity());

@@ -1,15 +1,6 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
-import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
-import org.babyfish.jimmer.sql.dialect.DefaultDialect;
-import org.babyfish.jimmer.sql.common.SqlTestClients;
-import org.babyfish.jimmer.sql.ast.query.TypedRootQuery;
-import org.babyfish.jimmer.sql.filter.Filter;
-import org.babyfish.jimmer.sql.filter.FilterArgs;
-import org.babyfish.jimmer.sql.model.BookProps;
-import org.babyfish.jimmer.sql.model.BookTable;
-import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
@@ -18,7 +9,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.ast.query.TypedRootQuery;
+import org.babyfish.jimmer.sql.common.SqlTestClients;
+import org.babyfish.jimmer.sql.dialect.DefaultDialect;
+import org.babyfish.jimmer.sql.filter.Filter;
+import org.babyfish.jimmer.sql.filter.FilterArgs;
+import org.babyfish.jimmer.sql.model.BookProps;
+import org.babyfish.jimmer.sql.model.BookTable;
+import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
+import org.junit.jupiter.api.Test;
 
 class MergedQueryPlanTest {
 

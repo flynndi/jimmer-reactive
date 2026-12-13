@@ -1,5 +1,12 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
 import org.babyfish.jimmer.sql.event.AssociationEvent;
 import org.babyfish.jimmer.sql.event.EntityEvent;
 import org.babyfish.jimmer.sql.model.*;
@@ -10,14 +17,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+
 import reactor.core.publisher.Mono;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresSpringEventTest extends PostgresTestSupport {
 
@@ -30,7 +31,8 @@ class PostgresSpringEventTest extends PostgresTestSupport {
         @EventListener
         void changed(EntityEvent<SysUser> event) {
             events.add("write " + event.getId());
-            if (reject) throw new IllegalArgumentException("veto");
+            if (reject)
+                throw new IllegalArgumentException("veto");
         }
 
         @EventListener
@@ -50,7 +52,8 @@ class PostgresSpringEventTest extends PostgresTestSupport {
 
         @TransactionalEventListener
         void attached(AssociationEvent event) {
-            if (event.getImmutableProp().equals(BookProps.AUTHORS.unwrap())) links.add(event.getAttachedTargetId());
+            if (event.getImmutableProp().equals(BookProps.AUTHORS.unwrap()))
+                links.add(event.getAttachedTargetId());
         }
     }
 
@@ -69,8 +72,8 @@ class PostgresSpringEventTest extends PostgresTestSupport {
             var events = ctx.getBean(Recorder.class).events;
             var insert = sql.saveCommand(user(1)).setMode(INSERT_ONLY).execute().then();
             var rollback = new IllegalStateException("rollback");
-            assertSame(rollback, assertThrows(IllegalStateException.class, () ->
-                    await(tx.transactional(insert.then(Mono.error(rollback))))));
+            assertSame(rollback, assertThrows(IllegalStateException.class,
+                    () -> await(tx.transactional(insert.then(Mono.error(rollback))))));
             assertEquals(List.of("write 1", "rollback 1"), events);
             events.clear();
             await(tx.transactional(insert.then(Mono.fromRunnable(() -> assertEquals(List.of("write 1"), events)))));
@@ -84,8 +87,8 @@ class PostgresSpringEventTest extends PostgresTestSupport {
             var sql = ctx.getBean(ReactorJSqlClient.class);
             var recorder = ctx.getBean(Recorder.class);
             recorder.reject = true;
-            var failure = assertThrows(IllegalArgumentException.class, () ->
-                    await(tx.transactional(sql.saveCommand(user(2)).setMode(INSERT_ONLY).execute())));
+            var failure = assertThrows(IllegalArgumentException.class,
+                    () -> await(tx.transactional(sql.saveCommand(user(2)).setMode(INSERT_ONLY).execute())));
             assertEquals("veto", failure.getMessage());
             assertFalse(recorder.events.contains("commit 2"));
             assertNull(await(sql.findById(SysUser.class, 2L)));
@@ -100,7 +103,8 @@ class PostgresSpringEventTest extends PostgresTestSupport {
             sql.getTriggers().fireEntityTableChange(null, user(3), "external");
             await(tx.transactional(sql.saveCommand(user(4)).setMode(INSERT_ONLY).execute()));
             assertEquals(List.of("write 3", "write 4", "commit 4"), recorder.events);
-            await(db.sql("create table book_author_mapping(book_id uuid, author_id uuid, primary key(book_id, author_id))").then());
+            await(db.sql("create table book_author_mapping(book_id uuid, author_id uuid, primary key(book_id, author_id))")
+                    .then());
             var author = UUID.randomUUID();
             var link = sql.getAssociations(BookProps.AUTHORS).insert(UUID.randomUUID(), author);
             await(tx.transactional(link.doOnNext(count -> assertTrue(recorder.links.isEmpty()))));

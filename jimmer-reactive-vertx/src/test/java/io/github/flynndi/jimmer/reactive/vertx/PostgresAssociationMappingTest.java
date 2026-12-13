@@ -1,6 +1,13 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletionStage;
+import java.util.stream.IntStream;
+
 import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
 import org.babyfish.jimmer.sql.model.embedded.*;
 import org.babyfish.jimmer.sql.model.issue1125.SysPerm;
@@ -10,13 +17,7 @@ import org.babyfish.jimmer.sql.model.middle.*;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.junit.jupiter.api.Test;
 
-import java.math.BigInteger;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CompletionStage;
-import java.util.stream.IntStream;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.*;
 
 class PostgresAssociationMappingTest extends PostgresSaveSupport {
 
@@ -75,8 +76,7 @@ class PostgresAssociationMappingTest extends PostgresSaveSupport {
         String query = "select * from order_item_product_mapping order by fk_order_item_c, fk_product_beta";
         assertEquals(List.of(
                 List.of(1, 2, 3, "p", "y"), List.of(1, 2, 3, "p", "z"),
-                List.of(1, 2, 4, "p", "x"), List.of(1, 2, 4, "p", "y")
-        ), rows(query));
+                List.of(1, 2, 4, "p", "x"), List.of(1, 2, 4, "p", "y")), rows(query));
         assertEquals(2, await(links.deleteAll(List.of(new Tuple2<>(first, y), new Tuple2<>(second, x)))));
         assertEquals(List.of(List.of(1, 2, 3, "p", "z"), List.of(1, 2, 4, "p", "y")), rows(query));
     }
@@ -87,8 +87,15 @@ class PostgresAssociationMappingTest extends PostgresSaveSupport {
                 create table customer_card_mapping(customer_id text, card_id bigint, primary key(customer_id, card_id))
                 """).execute());
         var client = middleBuilder().setScalarProvider(CustomerProps.ID, new ScalarProvider<Long, String>() {
-            @Override public String toSql(Long value) { return "customer-" + value; }
-            @Override public Long toScalar(String value) { return Long.valueOf(value.substring("customer-".length())); }
+            @Override
+            public String toSql(Long value) {
+                return "customer-" + value;
+            }
+
+            @Override
+            public Long toScalar(String value) {
+                return Long.valueOf(value.substring("customer-".length()));
+            }
         }).build();
         var links = client.getAssociations(CustomerProps.CARDS);
         assertEquals(1, await(links.insert(2, 7L)));
@@ -110,12 +117,17 @@ class PostgresAssociationMappingTest extends PostgresSaveSupport {
     void aLateConversionFailureCannotRunTheReplacementDelete() {
         var client = middleBuilder().setDefaultBatchSize(1)
                 .setScalarProvider(CustomerProps.ID, new ScalarProvider<Long, String>() {
-                    @Override public String toSql(Long value) {
-                        if (value == 2L) throw new IllegalArgumentException("invalid customer");
+                    @Override
+                    public String toSql(Long value) {
+                        if (value == 2L)
+                            throw new IllegalArgumentException("invalid customer");
                         return value.toString();
                     }
 
-                    @Override public Long toScalar(String value) { return Long.valueOf(value); }
+                    @Override
+                    public Long toScalar(String value) {
+                        return Long.valueOf(value);
+                    }
                 }).build();
         var links = client.getAssociations(CustomerProps.CARDS);
         var failed = links.replaceAll(List.of(1L, 2L), List.of(7L)).toCompletableFuture();

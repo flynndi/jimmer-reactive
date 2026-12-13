@@ -19,8 +19,7 @@ public interface TypedBaseQuery<T extends TableLike<?>> {
     @SafeVarargs
     static <T extends TableLike<?>> TypedBaseQuery<T> unionAllRecursively(
             TypedBaseQuery<T> query,
-            RecursiveBaseQueryCreator<T>... recursiveBaseQueryCreators
-    ) {
+            RecursiveBaseQueryCreator<T>... recursiveBaseQueryCreators) {
         return MergedBaseQueryImpl.of(query, recursiveBaseQueryCreators);
     }
 

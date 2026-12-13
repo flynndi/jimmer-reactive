@@ -1,6 +1,10 @@
 // Jimmer Reactive: Adapt PreHandler's original projection to a batched query on the write connection.
 package io.github.flynndi.jimmer.reactive.impl;
 
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
@@ -21,17 +25,13 @@ import org.babyfish.jimmer.sql.runtime.MutationPath;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
-import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-
 final class InterceptorOriginals {
-    private InterceptorOriginals() {}
+    private InterceptorOriginals() {
+    }
 
     static CompletionStage<List<ImmutableSpi>> load(
             ReactiveJSqlClientImplementor client, StatementExecution statements, List<?> inputs,
-            @Nullable DraftInterceptor<?, ?> interceptor, SaveMode mode, boolean trigger
-    ) {
+            @Nullable DraftInterceptor<?, ?> interceptor, SaveMode mode, boolean trigger) {
         var type = ((ImmutableSpi) inputs.getFirst()).__type();
         var originals = new ArrayList<ImmutableSpi>(Collections.nCopies(inputs.size(), null));
         var groups = new LinkedHashMap<ImmutableProp, Map<Object, List<Integer>>>();
@@ -44,8 +44,10 @@ final class InterceptorOriginals {
                     throw new UnsupportedOperationException("Single-table inheritance updates require an ID for " + type);
                 }
                 if (prop == null) {
-                    if (mode == SaveMode.NON_IDEMPOTENT_UPSERT) continue;
-                    throw new SaveException.NeitherIdNorKey(MutationPath.root(type), "Saving " + type + " requires an ID or a key");
+                    if (mode == SaveMode.NON_IDEMPOTENT_UPSERT)
+                        continue;
+                    throw new SaveException.NeitherIdNorKey(MutationPath.root(type),
+                            "Saving " + type + " requires an ID or a key");
                 }
             }
             groups.computeIfAbsent(prop, unused -> new LinkedHashMap<>())
@@ -71,7 +73,8 @@ final class InterceptorOriginals {
                         if (positions == null || originals.get(positions.getFirst()) != null) {
                             throw new ExecutionException("Expected one original row per " + prop);
                         }
-                        for (int index : positions) originals.set(index, row);
+                        for (int index : positions)
+                            originals.set(index, row);
                     }
                 });
             });

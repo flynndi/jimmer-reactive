@@ -1,6 +1,9 @@
 // Jimmer Reactive: Keep query construction and rendering independent of JDBC execution.
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.Collections;
+import java.util.List;
+
 import org.babyfish.jimmer.meta.EmbeddedLevel;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
@@ -20,9 +23,6 @@ import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
 import org.babyfish.jimmer.sql.fetcher.impl.JoinFetchFieldVisitor;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.TupleCreator;
-
-import java.util.Collections;
-import java.util.List;
 
 class TypedQueryData {
 
@@ -83,8 +83,7 @@ class TypedQueryData {
             boolean reverseSorting,
             Boolean reverseSortOptimizationEnabled,
             ForUpdate forUpdate,
-            String hint
-    ) {
+            String hint) {
         this.selections = selections;
         this.tupleCreator = tupleCreator;
         this.oldSelections = oldSelections;
@@ -112,8 +111,7 @@ class TypedQueryData {
                 reverseSorting,
                 reverseSortOptimizationEnabled,
                 forUpdate,
-                hint
-        );
+                hint);
     }
 
     public boolean hasVirtualPredicate() {
@@ -147,8 +145,7 @@ class TypedQueryData {
                 reverseSorting,
                 reverseSortOptimizationEnabled,
                 forUpdate,
-                hint
-        );
+                hint);
     }
 
     public TypedQueryData distinct() {
@@ -164,8 +161,7 @@ class TypedQueryData {
                 reverseSorting,
                 reverseSortOptimizationEnabled,
                 forUpdate,
-                hint
-        );
+                hint);
     }
 
     public TypedQueryData limit(int limit, long offset) {
@@ -181,8 +177,7 @@ class TypedQueryData {
                 reverseSorting,
                 reverseSortOptimizationEnabled,
                 forUpdate,
-                hint
-        );
+                hint);
     }
 
     public TypedQueryData withoutSortingAndPaging() {
@@ -198,8 +193,7 @@ class TypedQueryData {
                 reverseSorting,
                 reverseSortOptimizationEnabled,
                 forUpdate,
-                hint
-        );
+                hint);
     }
 
     public TypedQueryData reverseSorting() {
@@ -215,8 +209,7 @@ class TypedQueryData {
                 true,
                 reverseSortOptimizationEnabled,
                 forUpdate,
-                hint
-        );
+                hint);
     }
 
     public TypedQueryData reverseSortOptimizationEnabled(Boolean enabled) {
@@ -232,8 +225,7 @@ class TypedQueryData {
                 reverseSorting,
                 enabled,
                 forUpdate,
-                hint
-        );
+                hint);
     }
 
     public TypedQueryData forUpdate(ForUpdate forUpdate) {
@@ -249,8 +241,7 @@ class TypedQueryData {
                 reverseSorting,
                 reverseSortOptimizationEnabled,
                 forUpdate,
-                hint
-        );
+                hint);
     }
 
     public TypedQueryData hint(String hint) {
@@ -279,8 +270,7 @@ class TypedQueryData {
                 reverseSorting,
                 reverseSortOptimizationEnabled,
                 forUpdate,
-                hint
-        );
+                hint);
     }
 
     public PropExpressionImplementor<?> getIdOnlyExpression(ReactiveJSqlClientImplementor sqlClient) {
@@ -295,14 +285,14 @@ class TypedQueryData {
                 if (projection.getEmbeddedPropExpression() == null && canOptimizeFetcher(projection.getFetcher(), sqlClient)) {
                     table = ((FetcherSelectionImpl<?>) selection).getTable();
                 }
-            } else if (selection instanceof Table<?>){
+            } else if (selection instanceof Table<?>) {
                 table = (Table<?>) selection;
             } else if (selection instanceof KTable) {
                 table = ((KTable<?>) selection).getImplementor();
             }
             if (table != null && table.getImmutableType().getInheritanceRoot() == null &&
                     table.getImmutableType().getSelectableProps().size() > 1) {
-                idOnlyExpression = (PropExpressionImpl<?>)table.get(table.getImmutableType().getIdProp());
+                idOnlyExpression = (PropExpressionImpl<?>) table.get(table.getImmutableType().getIdProp());
             }
         }
         idOnlyExpressionResolved = true;
@@ -327,11 +317,11 @@ class TypedQueryData {
     private static List<Selection<?>> processSelections(List<Selection<?>> selections) {
         for (Selection<?> selection : selections) {
             if (selection instanceof ExpressionImplementor<?>) {
-                Class<?> type = ((ExpressionImplementor<?>)selection).getType();
+                Class<?> type = ((ExpressionImplementor<?>) selection).getType();
                 if (TUPLE_PACKAGE.equals(type.getPackage())) {
                     throw new IllegalArgumentException("Tuple expression cannot be selected");
                 }
-            } else if (selection instanceof TableSelection && ((TableSelection)selection).isRemote()) {
+            } else if (selection instanceof TableSelection && ((TableSelection) selection).isRemote()) {
                 throw new IllegalArgumentException("Remote table cannot be selected");
             }
         }

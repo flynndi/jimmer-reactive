@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.model.wild;
 
+import java.util.List;
+
 import org.babyfish.jimmer.jackson.JsonConverter;
 import org.babyfish.jimmer.sql.*;
 import org.babyfish.jimmer.sql.model.hr.ConverterForIssue937;
-
-import java.util.List;
 
 @Entity
 @KeyUniqueConstraint

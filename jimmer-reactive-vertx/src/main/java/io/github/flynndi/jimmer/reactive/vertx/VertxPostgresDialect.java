@@ -1,9 +1,10 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
+import org.jspecify.annotations.Nullable;
+
 import io.github.flynndi.jimmer.reactive.runtime.PostgresJsonDialect;
 import io.vertx.core.json.Json;
 import io.vertx.sqlclient.Tuple;
-import org.jspecify.annotations.Nullable;
 
 /** PostgreSQL SQL rendering with Vert.x native JSONB values. */
 public class VertxPostgresDialect extends PostgresJsonDialect {

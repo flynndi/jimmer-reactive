@@ -21,7 +21,7 @@ public interface Transform {
     @Nullable
     Rect target();
 
-    @Formula(dependencies = {"source.leftTop"})
+    @Formula(dependencies = { "source.leftTop" })
     default Point sourceLeftTop() {
         return source().leftTop();
     }

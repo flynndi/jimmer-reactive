@@ -1,10 +1,10 @@
 package org.babyfish.jimmer.sql.model.issue1125;
 
-import org.babyfish.jimmer.sql.*;
-import org.jspecify.annotations.Nullable;
-
 import java.time.LocalDateTime;
 import java.util.List;
+
+import org.babyfish.jimmer.sql.*;
+import org.jspecify.annotations.Nullable;
 
 @Entity(microServiceName = "perm-service")
 @Table(name = "issue1125_sys_perm")
@@ -19,17 +19,6 @@ public interface SysPerm {
     LocalDateTime deletedAt();
 
     @ManyToMany
-    @JoinTable(
-            name = "issue1125_mp_role_perm",
-            joinColumnName = "perm_id",
-            inverseJoinColumnName = "role_id",
-            logicalDeletedFilter =
-            @JoinTable.LogicalDeletedFilter(
-                    columnName = "deleted_at",
-                    type = LocalDateTime.class,
-                    nullable = true,
-                    value = "now"
-            )
-    )
+    @JoinTable(name = "issue1125_mp_role_perm", joinColumnName = "perm_id", inverseJoinColumnName = "role_id", logicalDeletedFilter = @JoinTable.LogicalDeletedFilter(columnName = "deleted_at", type = LocalDateTime.class, nullable = true, value = "now"))
     List<SysRole> roles();
 }

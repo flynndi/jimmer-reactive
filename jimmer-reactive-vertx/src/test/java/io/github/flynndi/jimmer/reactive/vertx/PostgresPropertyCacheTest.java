@@ -1,23 +1,24 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
+import static java.util.concurrent.CompletableFuture.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.*;
+import java.util.concurrent.ExecutionException;
+
+import org.babyfish.jimmer.lang.Ref;
+import org.babyfish.jimmer.meta.ImmutableProp;
+import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
+import org.babyfish.jimmer.sql.model.*;
+import org.babyfish.jimmer.sql.model.provider.*;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.*;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
 import io.github.flynndi.jimmer.reactive.testing.TestCache;
-import org.babyfish.jimmer.sql.model.provider.*;
-import org.babyfish.jimmer.lang.Ref;
-import org.babyfish.jimmer.meta.ImmutableProp;
-import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
-import org.babyfish.jimmer.sql.model.*;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
-
-import java.util.*;
-import java.util.concurrent.ExecutionException;
-
-import static java.util.concurrent.CompletableFuture.*;
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresPropertyCacheTest extends PostgresTestSupport {
 
@@ -26,7 +27,8 @@ class PostgresPropertyCacheTest extends PostgresTestSupport {
     private final List<String> statements = new ArrayList<>();
 
     private ReactiveJSqlClient treeClient() throws Exception {
-        await(pool.query("create temporary table tree_node(node_id bigint primary key, name text, parent_id bigint)").execute());
+        await(pool.query("create temporary table tree_node(node_id bigint primary key, name text, parent_id bigint)")
+                .execute());
         await(pool.query("insert into pg_temp.tree_node values " +
                 "(1,'root',null),(2,'empty',null),(9,'nine',1),(3,'three',1),(10,'orphan',99)").execute());
         return ReactiveJSqlClient.newBuilder()
@@ -39,8 +41,15 @@ class PostgresPropertyCacheTest extends PostgresTestSupport {
                     return ReactiveExecutor.DEFAULT.select(c, sql, args);
                 })
                 .setCacheFactory(new ReactiveCacheFactory() {
-                    @Override public ReactiveCache<?, ?> createAssociatedIdCache(ImmutableProp prop) { return parents; }
-                    @Override public ReactiveCache<?, ?> createAssociatedIdListCache(ImmutableProp prop) { return children; }
+                    @Override
+                    public ReactiveCache<?, ?> createAssociatedIdCache(ImmutableProp prop) {
+                        return parents;
+                    }
+
+                    @Override
+                    public ReactiveCache<?, ?> createAssociatedIdListCache(ImmutableProp prop) {
+                        return children;
+                    }
                 }).build();
     }
 
@@ -89,7 +98,8 @@ class PostgresPropertyCacheTest extends PostgresTestSupport {
         for (int i = 0; i < 2; i++) {
             var rows = await(query.execute());
             assertEquals(2, rows.size());
-            for (var row : rows) assertEquals("root", row.parent().parent().name());
+            for (var row : rows)
+                assertEquals("root", row.parent().parent().name());
         }
         assertEquals(2, parents.writes);
     }
@@ -135,14 +145,15 @@ class PostgresPropertyCacheTest extends PostgresTestSupport {
                 .setDialect(new VertxPostgresDialect())
                 .setConnectionManager(VertxReactiveConnection.manager(pool))
                 .setCacheFactory(new ReactiveCacheFactory() {
-                    @Override public ReactiveCache<?, ?> createResolverCache(ImmutableProp prop) {
+                    @Override
+                    public ReactiveCache<?, ?> createResolverCache(ImmutableProp prop) {
                         return prop.equals(ResolverNodeProps.LABEL.unwrap()) ? cache : null;
                     }
                 })
                 .setTransientResolverProvider(new ReactiveTransientResolverProvider() {
-                    @Override public ReactiveTransientResolver<?, ?> get(
-                            Class<? extends ReactiveTransientResolver<?, ?>> type, ReactiveJSqlClient client
-                    ) {
+                    @Override
+                    public ReactiveTransientResolver<?, ?> get(
+                            Class<? extends ReactiveTransientResolver<?, ?>> type, ReactiveJSqlClient client) {
                         return label;
                     }
                 }).build();
@@ -168,7 +179,8 @@ class PostgresPropertyCacheTest extends PostgresTestSupport {
         var calls = new ArrayList<List<Long>>();
         ReactiveTransientResolver<Long, List<Long>> related = (ids, bound) -> {
             calls.add(List.copyOf(ids));
-            if (calls.size() == 1) return failedFuture(new IllegalStateException("resolver failed"));
+            if (calls.size() == 1)
+                return failedFuture(new IllegalStateException("resolver failed"));
             return completedFuture(Map.of(1L, List.of(3L, 2L), 2L, List.of(3L)));
         };
         var prop = ResolverNodeProps.RELATED.unwrap();
@@ -177,12 +189,14 @@ class PostgresPropertyCacheTest extends PostgresTestSupport {
                 .setDialect(new VertxPostgresDialect())
                 .setConnectionManager(VertxReactiveConnection.manager(pool))
                 .setCacheFactory(new ReactiveCacheFactory() {
-                    @Override public ReactiveCache<?, ?> createResolverCache(ImmutableProp p) {
+                    @Override
+                    public ReactiveCache<?, ?> createResolverCache(ImmutableProp p) {
                         return p.equals(prop) ? cache : null;
                     }
                 })
                 .setTransientResolverProvider(new ReactiveTransientResolverProvider() {
-                    @Override public ReactiveTransientResolver<?, ?> get(String ref, ReactiveJSqlClient client) {
+                    @Override
+                    public ReactiveTransientResolver<?, ?> get(String ref, ReactiveJSqlClient client) {
                         return related;
                     }
                 }).build();

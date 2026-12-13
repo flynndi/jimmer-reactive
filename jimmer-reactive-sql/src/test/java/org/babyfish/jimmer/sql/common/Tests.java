@@ -7,8 +7,7 @@ public abstract class Tests {
 
     public static void assertContentEquals(
             String expected,
-            Object actual
-    ) {
+            Object actual) {
         String normalizedExpected = expected.replace("--->", "").replace("\r", "").replace("\n", "");
         String actualString = actual.toString();
 

@@ -1,12 +1,9 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
-import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.junit.TestProfile;
-import io.smallrye.mutiny.Uni;
-import io.vertx.core.Context;
-import jakarta.inject.Inject;
-import org.junit.jupiter.api.Test;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.onContext;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.safeContext;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.HashMap;
 import java.util.List;
@@ -14,16 +11,23 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 
-import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.onContext;
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.safeContext;
-import static org.junit.jupiter.api.Assertions.*;
+import jakarta.inject.Inject;
+
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.TestProfile;
+import io.smallrye.mutiny.Uni;
+import io.vertx.core.Context;
 
 @QuarkusTest
 @TestProfile(ConcurrentTransactionTest.Concurrent.class)
 class ConcurrentTransactionTest extends TransactionRowsTestSupport {
-    @Inject MutinyJSqlClient sql;
-    @Inject TransactionTestSupport.Boundary boundary;
+    @Inject
+    MutinyJSqlClient sql;
+    @Inject
+    TransactionTestSupport.Boundary boundary;
 
     public static class Concurrent extends Strict {
         @Override

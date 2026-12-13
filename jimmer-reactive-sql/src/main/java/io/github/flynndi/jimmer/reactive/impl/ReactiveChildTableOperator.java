@@ -1,5 +1,9 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
@@ -18,22 +22,18 @@ import org.babyfish.jimmer.sql.filter.impl.LogicalDeletedFilterProvider;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
 import org.babyfish.jimmer.sql.runtime.*;
 
-import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-
 /** Child-table operations for entity deletion and for bigint collection saves. */
-record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, ImmutableProp list, DissociateAction action, boolean trigger) {
+record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, ImmutableProp list, DissociateAction action,
+        boolean trigger) {
 
     static DissociateAction dissociation(ReactiveJSqlClientImplementor client, DissociateAction action) {
-        return action != DissociateAction.NONE ? action :
-                client.isDefaultDissociationActionCheckable() ? DissociateAction.CHECK : DissociateAction.LAX;
+        return action != DissociateAction.NONE ? action
+                : client.isDefaultDissociationActionCheckable() ? DissociateAction.CHECK : DissociateAction.LAX;
     }
 
     static QueryPlan<Object> findDisconnectingIds(
             ReactiveJSqlClientImplementor client, ImmutableProp backProp, List<Object> parentIds,
-            boolean checking, boolean logical, boolean lock
-    ) {
+            boolean checking, boolean logical, boolean lock) {
         var query = new MutableRootQueryImpl<Table<?>>(client, backProp.getDeclaringType(),
                 ExecutionPurpose.delete(checking ? QueryReason.CHECKING : QueryReason.NONE),
                 FilterLevel.IGNORE_ALL);
@@ -43,15 +43,15 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
         }
         var fk = table.getAssociatedId(backProp);
         query.where(parentIds.size() == 1 ? fk.eq(parentIds.getFirst()) : fk.in(parentIds));
-        var ids = query.select(table.<Object>getId());
-        if (checking) return QueryPlan.prepare(ids.limit(1));
+        var ids = query.select(table.<Object> getId());
+        if (checking)
+            return QueryPlan.prepare(ids.limit(1));
         return QueryPlan.prepare(lock ? ids.forUpdate() : ids);
     }
 
     static SqlBuilder setNull(
             ReactiveJSqlClientImplementor client, ImmutableProp backProp, List<Object> parentIds, boolean parentLogical,
-            List<Object> lockedIds
-    ) {
+            List<Object> lockedIds) {
         if (!backProp.isNullable() || backProp.isInputNotNull()) {
             throw new IllegalArgumentException("SET_NULL requires a nullable reference accepting null input: " + backProp);
         }
@@ -59,7 +59,8 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
         var fk = ValueGetter.valueGetters(client, backProp);
         var sql = SqlBuilder.withVariablePositions(new AstContext(client));
         sql.sql("update ").sql(type.getTableName(client.getMetadataStrategy())).enter(SqlBuilder.ScopeType.SET);
-        for (var column : fk) sql.separator().sql(column).sql(" = null");
+        for (var column : fk)
+            sql.separator().sql(column).sql(" = null");
         sql.leave().enter(SqlBuilder.ScopeType.WHERE);
         ComparisonPredicates.renderIn(false, false, fk, parentIds, sql);
         if (lockedIds != null) {
@@ -75,10 +76,11 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
     }
 
     CompletionStage<Set<Long>> existingChildren(StatementExecution statements, long owner, Set<Long> retained,
-                                               boolean replace) {
+            boolean replace) {
         // After a competing replacement commits, READ COMMITTED needs a fresh statement to see its changes.
-        var lock = (replace || !retained.isEmpty()) && statements.connection().isTransactionActive() ?
-                lockOwner(statements, owner) : CompletableFuture.<Void>completedFuture(null);
+        var lock = (replace || !retained.isEmpty()) && statements.connection().isTransactionActive()
+                ? lockOwner(statements, owner)
+                : CompletableFuture.<Void> completedFuture(null);
         boolean readAll = action == DissociateAction.CHECK || action != DissociateAction.LAX && selectIdsFirst();
         if (!readAll && retained.isEmpty()) {
             return lock.thenApply(ignored -> Set.of());
@@ -86,8 +88,8 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
         return lock.thenCompose(ignored -> {
             var query = ownershipQuery(list.getTargetType());
             Table<?> table = query.getTable();
-            var id = table.<Long>getId();
-            query.where(table.<Long>getAssociatedId(list.getMappedBy()).eq(owner));
+            var id = table.<Long> getId();
+            query.where(table.<Long> getAssociatedId(list.getMappedBy()).eq(owner));
             if (!readAll) {
                 query.where(id.in(retained));
             }
@@ -106,7 +108,7 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
     private CompletionStage<Void> lockOwner(StatementExecution statements, long owner) {
         var query = ownershipQuery(list.getDeclaringType());
         Table<?> table = query.getTable();
-        var id = table.<Long>getId();
+        var id = table.<Long> getId();
         var plan = QueryPlan.prepare(query.where(id.eq(owner)).select(id).forUpdate());
         return statements.select(plan).thenAccept(rows -> {
             if (rows.rows().size() != 1) {
@@ -128,21 +130,24 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
             var query = new MutableRootQueryImpl<Table<?>>(client, list.getTargetType(), ExecutionPurpose.MUTATE,
                     FilterLevel.IGNORE_USER_FILTERS);
             Table<?> table = query.getTable();
-            var id = table.<Long>getId();
+            var id = table.<Long> getId();
             var plan = QueryPlan.prepare(query.where(id.in(moved)).select(id).limit(1));
             return statements.select(plan).thenApply(result -> {
                 if (!result.rows().isEmpty()) {
-                    throw new SaveException.TargetIsNotTransferable(path, "Cannot move child " + result.rows().getFirst().get(0) + " to " + list);
+                    throw new SaveException.TargetIsNotTransferable(path,
+                            "Cannot move child " + result.rows().getFirst().get(0) + " to " + list);
                 }
                 return Set.of();
             });
         }
-        if (!trigger) return move(statements, owner, moved);
+        if (!trigger)
+            return move(statements, owner, moved);
         return ReactiveMutationTrigger.readRows(statements, client, list.getTargetType(), moved, true).thenCompose(before -> {
             moved.retainAll(before.keySet());
-            if (moved.isEmpty()) return CompletableFuture.completedFuture(Set.of());
-            return move(statements, owner, moved).thenCompose(ids ->
-                    ReactiveMutationTrigger.fireChanges(statements, client, list.getTargetType(), before, ids)
+            if (moved.isEmpty())
+                return CompletableFuture.completedFuture(Set.of());
+            return move(statements, owner, moved).thenCompose(
+                    ids -> ReactiveMutationTrigger.fireChanges(statements, client, list.getTargetType(), before, ids)
                             .thenApply(ignored -> ids));
         });
     }
@@ -152,9 +157,10 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
         var sql = SqlBuilder.withVariablePositions(new AstContext(client));
         var type = list.getTargetType();
         var strategy = client.getMetadataStrategy();
-        sql.sql("update ").sql(type.getTableName(strategy)).sql(" set ").sql(fkColumn()).sql(" = ").rawVariable(owner).sql(" where ");
+        sql.sql("update ").sql(type.getTableName(strategy)).sql(" set ").sql(fkColumn()).sql(" = ").rawVariable(owner)
+                .sql(" where ");
         renderIds(sql, moved, false);
-        sql.sql(" returning ").sql(type.getIdProp().<SingleColumn>getStorage(strategy).getName());
+        sql.sql(" returning ").sql(type.getIdProp().<SingleColumn> getStorage(strategy).getName());
         var plan = sql.build();
         return statements.select(plan.get_1(), plan.get_3(), plan.get_2()).thenApply(result -> {
             Set<Long> transferred = new LinkedHashSet<>();
@@ -194,7 +200,8 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
             sql.sql(" and ").logicalDeleteFilter(info, null);
         }
         var plan = sql.build();
-        if (!trigger) return statements.update(plan.get_1(), plan.get_3(), plan.get_2());
+        if (!trigger)
+            return statements.update(plan.get_1(), plan.get_3(), plan.get_2());
         return ReactiveMutationTrigger.disconnect(statements, client, type, stale,
                 action == DissociateAction.DELETE && !logically,
                 () -> statements.update(plan.get_1(), plan.get_3(), plan.get_2()));
@@ -206,7 +213,7 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
     }
 
     private String fkColumn() {
-        return list.getMappedBy().<SingleColumn>getStorage(client.getMetadataStrategy()).getName();
+        return list.getMappedBy().<SingleColumn> getStorage(client.getMetadataStrategy()).getName();
     }
 
     private void renderIds(SqlBuilder sql, Collection<?> ids, boolean negative) {

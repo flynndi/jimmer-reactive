@@ -1,5 +1,9 @@
 package org.babyfish.jimmer.sql.dialect;
 
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.UUID;
+
 import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
 import org.babyfish.jimmer.sql.ast.impl.Ast;
 import org.babyfish.jimmer.sql.ast.impl.query.ForUpdate;
@@ -7,10 +11,6 @@ import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.query.LockMode;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
 import org.jetbrains.annotations.Nullable;
-
-import java.math.BigDecimal;
-import java.time.*;
-import java.util.UUID;
 
 public class SqlServerDialect extends DefaultDialect {
 
@@ -104,8 +104,7 @@ public class SqlServerDialect extends DefaultDialect {
             int currentPrecedence,
             Ast expression,
             Ast length,
-            Ast padString
-    ) {
+            Ast padString) {
         //right(replicate(padding, length) + expression, length)
         builder
                 .sql("right(replicate(")
@@ -125,8 +124,7 @@ public class SqlServerDialect extends DefaultDialect {
             int currentPrecedence,
             Ast expression,
             Ast length,
-            Ast padString
-    ) {
+            Ast padString) {
         //left(expression + replicate(padding, length), length)
         builder.sql("left(")
                 .ast(expression, currentPrecedence)
@@ -145,8 +143,7 @@ public class SqlServerDialect extends DefaultDialect {
             int currentPrecedence,
             Ast subStrAst,
             Ast expressionAst,
-            @Nullable Ast startAst
-    ) {
+            @Nullable Ast startAst) {
         builder.sql("charindex(")
                 .ast(subStrAst, currentPrecedence)
                 .sql(", ")
@@ -159,7 +156,8 @@ public class SqlServerDialect extends DefaultDialect {
     }
 
     @Override
-    public void renderTimeDiff(AbstractSqlBuilder<?> builder, int currentPrecedence, Ast expressionAst, Ast otherAst, SqlTimeUnit timeUnit) {
+    public void renderTimeDiff(AbstractSqlBuilder<?> builder, int currentPrecedence, Ast expressionAst, Ast otherAst,
+            SqlTimeUnit timeUnit) {
         String op;
         switch (timeUnit) {
             case NANOSECONDS:
@@ -207,8 +205,7 @@ public class SqlServerDialect extends DefaultDialect {
                                 timeUnit +
                                 "\" is not supported by \"" +
                                 this.getClass().getName() +
-                                "\""
-                );
+                                "\"");
         }
         builder.sql("datediff(millisecond, ");
         builder.ast(expressionAst, 0);

@@ -1,8 +1,8 @@
 package org.babyfish.jimmer.sql.model.middle;
 
-import org.babyfish.jimmer.sql.meta.LogicalDeletedValueGenerator;
-
 import java.util.concurrent.atomic.AtomicLong;
+
+import org.babyfish.jimmer.sql.meta.LogicalDeletedValueGenerator;
 
 public class LDValueGenerator implements LogicalDeletedValueGenerator<Long> {
 

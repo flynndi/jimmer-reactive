@@ -1,5 +1,10 @@
 package org.babyfish.jimmer.sql.fetcher.compiler;
 
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+
 import org.antlr.v4.runtime.*;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.TargetLevel;
@@ -8,16 +13,12 @@ import org.babyfish.jimmer.sql.fetcher.*;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherImpl;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherImplementor;
 
-import java.util.List;
-import java.util.Objects;
-import java.util.function.Consumer;
-import java.util.stream.Collectors;
-
 public class FetcherCompiler {
 
     private static final Object JAVA_CODE_VALUE = new Object();
 
-    private FetcherCompiler() {}
+    private FetcherCompiler() {
+    }
 
     public static Fetcher<?> compile(String code) {
         return compile(code, null, null);
@@ -32,20 +33,17 @@ public class FetcherCompiler {
         return (Fetcher<T>) compile(
                 code,
                 null,
-                Objects.requireNonNull(type, "The argument `type` cannot be null")
-        );
+                Objects.requireNonNull(type, "The argument `type` cannot be null"));
     }
 
     @SuppressWarnings("unchecked")
     private static Fetcher<?> compile(String code, ClassLoader classLoader, Class<?> type) {
         FetcherLexer lexer = new FetcherLexer(
-                new ANTLRInputStream(code)
-        );
+                new ANTLRInputStream(code));
         lexer.removeErrorListeners();
         lexer.addErrorListener(new ErrorListenerImpl());
         FetcherParser parser = new FetcherParser(
-                new CommonTokenStream(lexer)
-        );
+                new CommonTokenStream(lexer));
         parser.removeErrorListeners();
         parser.addErrorListener(new ErrorListenerImpl());
 
@@ -62,15 +60,13 @@ public class FetcherCompiler {
                 throw new FetcherCompileException(
                         "The argument `type` must be specified for fetcher code without javaType name prefix",
                         ctx.start.getLine(),
-                        ctx.start.getCharPositionInLine()
-                );
+                        ctx.start.getCharPositionInLine());
             }
             if (!type.isInterface() || !type.isAnnotationPresent(Entity.class)) {
                 throw new IllegalArgumentException(
                         "The argument `type` is \"" +
                                 type.getName() +
-                                "\" which is not entity java type"
-                );
+                                "\" which is not entity java type");
             }
             return type;
         }
@@ -83,9 +79,7 @@ public class FetcherCompiler {
             javaType = type;
         } else {
             try {
-                javaType = classLoader != null ?
-                        Class.forName(typeName, true, classLoader) :
-                        Class.forName(typeName);
+                javaType = classLoader != null ? Class.forName(typeName, true, classLoader) : Class.forName(typeName);
             } catch (ClassNotFoundException ex) {
                 throw new FetcherCompileException(
                         "There is no javaType \"" +
@@ -93,8 +87,7 @@ public class FetcherCompiler {
                                 "\"",
                         ex,
                         parts.get(0).getLine(),
-                        parts.get(0).getCharPositionInLine()
-                );
+                        parts.get(0).getCharPositionInLine());
             }
             if (type != null && !type.isAssignableFrom(javaType)) {
                 throw new FetcherCompileException(
@@ -104,8 +97,7 @@ public class FetcherCompiler {
                                 type.getName() +
                                 "\"",
                         parts.get(0).getLine(),
-                        parts.get(1).getCharPositionInLine()
-                );
+                        parts.get(1).getCharPositionInLine());
             }
         }
         if (!javaType.isInterface() || !javaType.isAnnotationPresent(Entity.class)) {
@@ -114,8 +106,7 @@ public class FetcherCompiler {
                             typeName +
                             "\" is not entity java type",
                     parts.get(0).getLine(),
-                    parts.get(0).getCharPositionInLine()
-            );
+                    parts.get(0).getCharPositionInLine());
         }
         return javaType;
     }
@@ -142,8 +133,7 @@ public class FetcherCompiler {
                             fetcher.getImmutableType() +
                             "\"",
                     field.prop.getLine(),
-                    field.prop.getCharPositionInLine()
-            );
+                    field.prop.getCharPositionInLine());
         }
         if (prop.isId()) {
             return fetcher;
@@ -160,8 +150,7 @@ public class FetcherCompiler {
                         "Illegal value expression \"" +
                                 argument.value.getText(),
                         argument.value.getLine(),
-                        argument.value.getCharPositionInLine()
-                );
+                        argument.value.getCharPositionInLine());
             }
             switch (argument.name.getText()) {
                 case "batchSize":
@@ -169,40 +158,36 @@ public class FetcherCompiler {
                         throw new FetcherCompileException(
                                 "Illegal value of `batchSize` must be integer",
                                 argument.value.getLine(),
-                                argument.value.getCharPositionInLine()
-                        );
+                                argument.value.getCharPositionInLine());
                     }
-                    batchSize = (Integer)value;
+                    batchSize = (Integer) value;
                     break;
                 case "limit":
                     if (!(value instanceof Integer)) {
                         throw new FetcherCompileException(
                                 "Illegal value of `limit` must be integer",
                                 argument.value.getLine(),
-                                argument.value.getCharPositionInLine()
-                        );
+                                argument.value.getCharPositionInLine());
                     }
-                    limit = (Integer)value;
+                    limit = (Integer) value;
                     break;
                 case "offset":
                     if (!(value instanceof Integer)) {
                         throw new FetcherCompileException(
                                 "Illegal value of `offset` must be integer",
                                 argument.value.getLine(),
-                                argument.value.getCharPositionInLine()
-                        );
+                                argument.value.getCharPositionInLine());
                     }
-                    offset = (Integer)value;
+                    offset = (Integer) value;
                     break;
                 case "depth":
                     if (!(value instanceof Integer)) {
                         throw new FetcherCompileException(
                                 "Illegal value of `depth` must be integer",
                                 argument.value.getLine(),
-                                argument.value.getCharPositionInLine()
-                        );
+                                argument.value.getCharPositionInLine());
                     }
-                    depth = (Integer)value;
+                    depth = (Integer) value;
                     break;
                 case "recursive":
                     if (value == JAVA_CODE_VALUE) {
@@ -210,15 +195,13 @@ public class FetcherCompiler {
                                 "For fetcher which will be serialized and sent to remote microservice, " +
                                         "argument value of `recursive` cannot be java code",
                                 argument.value.getLine(),
-                                argument.value.getCharPositionInLine()
-                        );
+                                argument.value.getCharPositionInLine());
                     }
                     if (!(value instanceof Boolean)) {
                         throw new FetcherCompileException(
                                 "Illegal value of `recursive` must be integer",
                                 argument.value.getLine(),
-                                argument.value.getCharPositionInLine()
-                        );
+                                argument.value.getCharPositionInLine());
                     }
                     recursive = (Boolean) value;
                     break;
@@ -227,16 +210,14 @@ public class FetcherCompiler {
                             "For fetcher which will be serialized and sent to remote microservice, " +
                                     "argument `filter` is not supported",
                             argument.value.getLine(),
-                            argument.value.getCharPositionInLine()
-                    );
+                            argument.value.getCharPositionInLine());
                 default:
                     throw new FetcherCompileException(
                             "Unsupported fetcher field argument \"" +
                                     argument.name.getText() +
                                     "\"",
                             argument.value.getLine(),
-                            argument.value.getCharPositionInLine()
-                    );
+                            argument.value.getCharPositionInLine());
             }
         }
         if ((batchSize != 0 || limit != Integer.MAX_VALUE || offset != 0) &&
@@ -247,8 +228,7 @@ public class FetcherCompiler {
                             prop +
                             "\"",
                     field.prop.getLine(),
-                    field.prop.getCharPositionInLine()
-            );
+                    field.prop.getCharPositionInLine());
         }
         if ((depth != 0 || recursive) && prop.getTargetType() != prop.getDeclaringType()) {
             throw new FetcherCompileException(
@@ -256,8 +236,7 @@ public class FetcherCompiler {
                             prop +
                             "\"",
                     field.prop.getLine(),
-                    field.prop.getCharPositionInLine()
-            );
+                    field.prop.getCharPositionInLine());
         }
         FetcherImplementor<?> childFetcher = null;
         FetcherParser.FetchBodyContext body = field.body;
@@ -268,8 +247,7 @@ public class FetcherCompiler {
                                 prop +
                                 "\"",
                         field.prop.getLine(),
-                        field.prop.getCharPositionInLine()
-                );
+                        field.prop.getCharPositionInLine());
             }
             childFetcher = new FetcherImpl<>((Class<Object>) prop.getTargetType().getJavaClass());
             childFetcher = addFields(childFetcher, body);
@@ -285,9 +263,7 @@ public class FetcherCompiler {
                         limit,
                         offset,
                         depth,
-                        recursive
-                )
-        );
+                        recursive));
     }
 
     private static Object parseValue(String value) {
@@ -312,8 +288,7 @@ public class FetcherCompiler {
             int limit,
             int offset,
             int depth,
-            boolean recursive
-    ) {
+            boolean recursive) {
         if (batchSize == 0 && limit == Integer.MAX_VALUE && offset == 0 && depth == 0 && !recursive) {
             return null;
         }
@@ -322,17 +297,17 @@ public class FetcherCompiler {
                 cfg.batch(batchSize);
             }
             if (limit != Integer.MAX_VALUE || offset != 0) {
-                if ((long)offset + limit > Integer.MAX_VALUE) {
-                    ((ListFieldConfig<?, ?>)cfg).limit(Integer.MAX_VALUE - offset, offset);
+                if ((long) offset + limit > Integer.MAX_VALUE) {
+                    ((ListFieldConfig<?, ?>) cfg).limit(Integer.MAX_VALUE - offset, offset);
                 } else {
                     ((ListFieldConfig<?, ?>) cfg).limit(limit, offset);
                 }
             }
             if (depth != 0) {
-                ((RecursiveFieldConfig<?, ?>)cfg).depth(depth);
+                ((RecursiveFieldConfig<?, ?>) cfg).depth(depth);
             }
             if (recursive) {
-                ((RecursiveFieldConfig<?, ?>)cfg).depth(Integer.MAX_VALUE);
+                ((RecursiveFieldConfig<?, ?>) cfg).depth(Integer.MAX_VALUE);
             }
         };
     }
@@ -346,14 +321,12 @@ public class FetcherCompiler {
                 int line,
                 int charPositionInLine,
                 String msg,
-                RecognitionException ex
-        ) {
+                RecognitionException ex) {
             throw new FetcherCompileException(
                     msg,
                     ex,
                     line,
-                    charPositionInLine
-            );
+                    charPositionInLine);
         }
     }
 }

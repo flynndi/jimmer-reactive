@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.dto;
 
+import static org.babyfish.jimmer.jackson.codec.JsonCodec.jsonCodec;
+
 import org.babyfish.jimmer.sql.common.Tests;
 import org.babyfish.jimmer.sql.model.Book;
 import org.babyfish.jimmer.sql.model.dto.DynamicBookInput;
@@ -7,8 +9,6 @@ import org.babyfish.jimmer.sql.model.dto.DynamicBookInput2;
 import org.babyfish.jimmer.sql.model.dto.DynamicBookStoreInput;
 import org.babyfish.jimmer.sql.model.dto.FuzzyBookInput;
 import org.junit.jupiter.api.Test;
-
-import static org.babyfish.jimmer.jackson.codec.JsonCodec.jsonCodec;
 
 public class DynamicAndFuzzyInputTest extends Tests {
 
@@ -19,15 +19,13 @@ public class DynamicAndFuzzyInputTest extends Tests {
         String json = "{\"name\":\"SQL in Action\"}";
         assertContentEquals(
                 json,
-                input.toEntity()
-        );
+                input.toEntity());
         Book book = jsonCodec().readerFor(DynamicBookInput.class)
                 .read(json)
                 .toEntity();
         assertContentEquals(
                 json,
-                book
-        );
+                book);
     }
 
     @Test
@@ -41,8 +39,7 @@ public class DynamicAndFuzzyInputTest extends Tests {
                 .toEntity();
         assertContentEquals(
                 "{\"store\":{\"name\":\"MANNING\"}}",
-                book
-        );
+                book);
     }
 
     @Test
@@ -52,16 +49,14 @@ public class DynamicAndFuzzyInputTest extends Tests {
         String json = "{\"name\":\"MANNING\"}";
         assertContentEquals(
                 json,
-                input.toEntity()
-        );
+                input.toEntity());
         Book book = jsonCodec()
                 .readerFor(DynamicBookInput.class)
                 .read(json)
                 .toEntity();
         assertContentEquals(
                 json,
-                book
-        );
+                book);
     }
 
     @Test
@@ -71,16 +66,14 @@ public class DynamicAndFuzzyInputTest extends Tests {
         String json = jsonCodec().writer().writeAsString(input);
         assertContentEquals(
                 "{\"name\":\"MANNING\"}",
-                json
-        );
+                json);
         Book book = jsonCodec()
                 .readerFor(DynamicBookInput.class)
                 .read(json)
                 .toEntity();
         assertContentEquals(
                 "{\"name\":\"MANNING\"}",
-                book
-        );
+                book);
     }
 
     @Test
@@ -98,15 +91,13 @@ public class DynamicAndFuzzyInputTest extends Tests {
         assertContentEquals(fuzzyJson, json);
         assertContentEquals(
                 "{\"name\":\"SQL in Action\"}",
-                input.toEntity().toString()
-        );
+                input.toEntity().toString());
         Book book = jsonCodec()
                 .readerFor(FuzzyBookInput.class)
                 .read(fuzzyJson)
                 .toEntity();
         assertContentEquals(
                 "{\"name\":\"SQL in Action\"}",
-                book
-        );
+                book);
     }
 }

@@ -1,6 +1,11 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.ast.impl.value;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.function.Predicate;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.PropId;
@@ -8,11 +13,6 @@ import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.function.Predicate;
 
 public interface PropertyGetter extends ValueGetter {
 
@@ -25,8 +25,7 @@ public interface PropertyGetter extends ValueGetter {
             ReactiveJSqlClientImplementor sqlClient,
             ImmutableType type,
             ImmutableSpi entity,
-            Predicate<ImmutableProp> propFilter
-    ) {
+            Predicate<ImmutableProp> propFilter) {
         List<PropertyGetter> propertyGetters = new ArrayList<>();
 
         ImmutableProp idProp = type.getIdProp();
@@ -38,9 +37,7 @@ public interface PropertyGetter extends ValueGetter {
                         ScalarPropertyGetter.getters(
                                 null,
                                 idProp,
-                                AbstractValueGetter.createValueGetters(sqlClient, idProp, value)
-                        )
-                );
+                                AbstractValueGetter.createValueGetters(sqlClient, idProp, value)));
             }
         }
         for (ImmutableProp prop : type.getProps().values()) {
@@ -67,21 +64,14 @@ public interface PropertyGetter extends ValueGetter {
                                     AbstractValueGetter.createValueGetters(
                                             sqlClient,
                                             prop,
-                                            value != null ?
-                                                    ((ImmutableSpi) value).__get(targetIdPropId) :
-                                                    null
-                                    )
-                            )
-                    );
+                                            value != null ? ((ImmutableSpi) value).__get(targetIdPropId) : null)));
                 }
             } else {
                 propertyGetters.addAll(
                         ScalarPropertyGetter.getters(
                                 null,
                                 prop,
-                                AbstractValueGetter.createValueGetters(sqlClient, prop, value)
-                        )
-                );
+                                AbstractValueGetter.createValueGetters(sqlClient, prop, value)));
             }
         }
         return propertyGetters;
@@ -92,27 +82,22 @@ public interface PropertyGetter extends ValueGetter {
             return ReferencePropertyGetter.getters(
                     null,
                     prop,
-                    AbstractValueGetter.createValueGetters(sqlClient, prop, null)
-            );
+                    AbstractValueGetter.createValueGetters(sqlClient, prop, null));
         }
         return ScalarPropertyGetter.getters(
                 null,
                 prop,
-                AbstractValueGetter.createValueGetters(sqlClient, prop, null)
-        );
+                AbstractValueGetter.createValueGetters(sqlClient, prop, null));
     }
 
     static List<PropertyGetter> discriminatorGetters(
             ReactiveJSqlClientImplementor sqlClient,
             ImmutableProp prop,
-            String columnName
-    ) {
+            String columnName) {
         return ScalarPropertyGetter.getters(
                 null,
                 prop,
                 Collections.singletonList(
-                        new SimpleValueGetter(sqlClient, prop, prop, null, false, columnName, false)
-                )
-        );
+                        new SimpleValueGetter(sqlClient, prop, prop, null, false, columnName, false)));
     }
 }

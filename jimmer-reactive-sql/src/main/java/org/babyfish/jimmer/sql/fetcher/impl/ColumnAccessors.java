@@ -1,23 +1,24 @@
 // Jimmer Reactive: Expose raw projection access before the final tuple mapping.
 package org.babyfish.jimmer.sql.fetcher.impl;
 
+import java.util.Map;
+
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ast.impl.TupleImplementor;
 import org.babyfish.jimmer.sql.ast.tuple.*;
 import org.babyfish.jimmer.sql.runtime.TupleCreator;
 
-import java.util.Map;
-
 public final class ColumnAccessors {
 
-    private ColumnAccessors() {}
+    private ColumnAccessors() {
+    }
 
     public static Object get(Object row, int index, TupleCreator<?> tupleCreator) {
         if (row == null) {
             return null;
         }
         if (tupleCreator != null) {
-            return ((Object[])row)[index];
+            return ((Object[]) row)[index];
         }
         if (row instanceof ImmutableSpi) {
             if (index != 0) {
@@ -202,16 +203,14 @@ public final class ColumnAccessors {
                 Tuple2<?, ?> tuple = (Tuple2<?, ?>) row;
                 return new Tuple2<>(
                         indexValueMap.containsKey(0) ? indexValueMap.get(0) : tuple.get_1(),
-                        indexValueMap.containsKey(1) ? indexValueMap.get(1) : tuple.get_2()
-                );
+                        indexValueMap.containsKey(1) ? indexValueMap.get(1) : tuple.get_2());
             }
             if (row instanceof Tuple3<?, ?, ?>) {
                 Tuple3<?, ?, ?> tuple = (Tuple3<?, ?, ?>) row;
                 return new Tuple3<>(
                         indexValueMap.containsKey(0) ? indexValueMap.get(0) : tuple.get_1(),
                         indexValueMap.containsKey(1) ? indexValueMap.get(1) : tuple.get_2(),
-                        indexValueMap.containsKey(2) ? indexValueMap.get(2) : tuple.get_3()
-                );
+                        indexValueMap.containsKey(2) ? indexValueMap.get(2) : tuple.get_3());
             }
             if (row instanceof Tuple4<?, ?, ?, ?>) {
                 Tuple4<?, ?, ?, ?> tuple = (Tuple4<?, ?, ?, ?>) row;
@@ -219,8 +218,7 @@ public final class ColumnAccessors {
                         indexValueMap.containsKey(0) ? indexValueMap.get(0) : tuple.get_1(),
                         indexValueMap.containsKey(1) ? indexValueMap.get(1) : tuple.get_2(),
                         indexValueMap.containsKey(2) ? indexValueMap.get(2) : tuple.get_3(),
-                        indexValueMap.containsKey(3) ? indexValueMap.get(3) : tuple.get_4()
-                );
+                        indexValueMap.containsKey(3) ? indexValueMap.get(3) : tuple.get_4());
             }
             if (row instanceof Tuple5<?, ?, ?, ?, ?>) {
                 Tuple5<?, ?, ?, ?, ?> tuple = (Tuple5<?, ?, ?, ?, ?>) row;
@@ -229,8 +227,7 @@ public final class ColumnAccessors {
                         indexValueMap.containsKey(1) ? indexValueMap.get(1) : tuple.get_2(),
                         indexValueMap.containsKey(2) ? indexValueMap.get(2) : tuple.get_3(),
                         indexValueMap.containsKey(3) ? indexValueMap.get(3) : tuple.get_4(),
-                        indexValueMap.containsKey(4) ? indexValueMap.get(4) : tuple.get_5()
-                );
+                        indexValueMap.containsKey(4) ? indexValueMap.get(4) : tuple.get_5());
             }
             if (row instanceof Tuple6<?, ?, ?, ?, ?, ?>) {
                 Tuple6<?, ?, ?, ?, ?, ?> tuple = (Tuple6<?, ?, ?, ?, ?, ?>) row;
@@ -240,8 +237,7 @@ public final class ColumnAccessors {
                         indexValueMap.containsKey(2) ? indexValueMap.get(2) : tuple.get_3(),
                         indexValueMap.containsKey(3) ? indexValueMap.get(3) : tuple.get_4(),
                         indexValueMap.containsKey(4) ? indexValueMap.get(4) : tuple.get_5(),
-                        indexValueMap.containsKey(5) ? indexValueMap.get(5) : tuple.get_6()
-                );
+                        indexValueMap.containsKey(5) ? indexValueMap.get(5) : tuple.get_6());
             }
             if (row instanceof Tuple7<?, ?, ?, ?, ?, ?, ?>) {
                 Tuple7<?, ?, ?, ?, ?, ?, ?> tuple = (Tuple7<?, ?, ?, ?, ?, ?, ?>) row;
@@ -252,8 +248,7 @@ public final class ColumnAccessors {
                         indexValueMap.containsKey(3) ? indexValueMap.get(3) : tuple.get_4(),
                         indexValueMap.containsKey(4) ? indexValueMap.get(4) : tuple.get_5(),
                         indexValueMap.containsKey(5) ? indexValueMap.get(5) : tuple.get_6(),
-                        indexValueMap.containsKey(6) ? indexValueMap.get(6) : tuple.get_7()
-                );
+                        indexValueMap.containsKey(6) ? indexValueMap.get(6) : tuple.get_7());
             }
             if (row instanceof Tuple8<?, ?, ?, ?, ?, ?, ?, ?>) {
                 Tuple8<?, ?, ?, ?, ?, ?, ?, ?> tuple = (Tuple8<?, ?, ?, ?, ?, ?, ?, ?>) row;
@@ -265,8 +260,7 @@ public final class ColumnAccessors {
                         indexValueMap.containsKey(4) ? indexValueMap.get(4) : tuple.get_5(),
                         indexValueMap.containsKey(5) ? indexValueMap.get(5) : tuple.get_6(),
                         indexValueMap.containsKey(6) ? indexValueMap.get(6) : tuple.get_7(),
-                        indexValueMap.containsKey(7) ? indexValueMap.get(7) : tuple.get_8()
-                );
+                        indexValueMap.containsKey(7) ? indexValueMap.get(7) : tuple.get_8());
             }
             if (row instanceof Tuple9<?, ?, ?, ?, ?, ?, ?, ?, ?>) {
                 Tuple9<?, ?, ?, ?, ?, ?, ?, ?, ?> tuple = (Tuple9<?, ?, ?, ?, ?, ?, ?, ?, ?>) row;
@@ -279,8 +273,7 @@ public final class ColumnAccessors {
                         indexValueMap.containsKey(5) ? indexValueMap.get(5) : tuple.get_6(),
                         indexValueMap.containsKey(6) ? indexValueMap.get(6) : tuple.get_7(),
                         indexValueMap.containsKey(7) ? indexValueMap.get(7) : tuple.get_8(),
-                        indexValueMap.containsKey(8) ? indexValueMap.get(8) : tuple.get_9()
-                );
+                        indexValueMap.containsKey(8) ? indexValueMap.get(8) : tuple.get_9());
             }
         }
         throw new AssertionError("Internal bug");

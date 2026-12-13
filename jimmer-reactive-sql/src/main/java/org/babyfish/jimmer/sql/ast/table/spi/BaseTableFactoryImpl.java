@@ -1,8 +1,8 @@
 package org.babyfish.jimmer.sql.ast.table.spi;
 
-import org.babyfish.jimmer.sql.ast.table.BaseTable;
-
 import java.util.function.Function;
+
+import org.babyfish.jimmer.sql.ast.table.BaseTable;
 
 final class BaseTableFactoryImpl<T extends TableLike<?>, NT extends TableLike<?>> implements BaseTableFactory<T, NT> {
 
@@ -12,8 +12,7 @@ final class BaseTableFactoryImpl<T extends TableLike<?>, NT extends TableLike<?>
 
     BaseTableFactoryImpl(
             Function<BaseTable, T> nonNullCreator,
-            Function<BaseTable, NT> nullableCreator
-    ) {
+            Function<BaseTable, NT> nullableCreator) {
         this.nonNullCreator = nonNullCreator;
         this.nullableCreator = nullableCreator;
     }

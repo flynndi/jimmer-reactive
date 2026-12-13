@@ -1,21 +1,21 @@
 package org.babyfish.jimmer.sql.dto;
 
+import static org.babyfish.jimmer.jackson.codec.JsonCodec.jsonCodec;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.math.BigDecimal;
+
 import org.babyfish.jimmer.sql.common.Constants;
 import org.babyfish.jimmer.sql.common.Tests;
 import org.babyfish.jimmer.sql.model.Book;
 import org.babyfish.jimmer.sql.model.BookDraft;
 import org.babyfish.jimmer.sql.model.dto.BookFoldInsideFlatView;
-import org.babyfish.jimmer.sql.model.dto.BookNullableFoldInput;
-import org.babyfish.jimmer.sql.model.dto.BookNullableFoldView;
 import org.babyfish.jimmer.sql.model.dto.BookFoldView;
 import org.babyfish.jimmer.sql.model.dto.BookNestedFoldView;
+import org.babyfish.jimmer.sql.model.dto.BookNullableFoldInput;
+import org.babyfish.jimmer.sql.model.dto.BookNullableFoldView;
 import org.babyfish.jimmer.sql.model.dto.BookViewForIssue843;
 import org.junit.jupiter.api.Test;
-
-import java.math.BigDecimal;
-
-import static org.babyfish.jimmer.jackson.codec.JsonCodec.jsonCodec;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 public class BookVIewTest extends Tests {
 
@@ -32,8 +32,7 @@ public class BookVIewTest extends Tests {
                         "--->\"name\":\"Programming TypeScript\"," +
                         "--->\"price\":59.99" +
                         "}",
-                jsonCodec().writer().writeAsString(view)
-        );
+                jsonCodec().writer().writeAsString(view));
     }
 
     @Test
@@ -49,8 +48,7 @@ public class BookVIewTest extends Tests {
                         "--->\"id\":\"058ecfd0-047b-4979-a7dc-46ee24d08f08\"," +
                         "--->\"summary\":{\"name\":\"Programming TypeScript\",\"edition\":2}" +
                         "}",
-                jsonCodec().writer().writeAsString(view)
-        );
+                jsonCodec().writer().writeAsString(view));
     }
 
     @Test
@@ -62,8 +60,7 @@ public class BookVIewTest extends Tests {
                         "--->\"id\":\"058ecfd0-047b-4979-a7dc-46ee24d08f08\"," +
                         "--->\"summary\":null" +
                         "}",
-                jsonCodec().writer().writeAsString(view)
-        );
+                jsonCodec().writer().writeAsString(view));
     }
 
     @Test
@@ -73,8 +70,7 @@ public class BookVIewTest extends Tests {
         view.setName("GraphQL in Action");
         BookNestedFoldView.TargetOf_summary summary = new BookNestedFoldView.TargetOf_summary();
         summary.setName("GraphQL in Action");
-        BookNestedFoldView.TargetOf_summary.TargetOf_detail detail =
-                new BookNestedFoldView.TargetOf_summary.TargetOf_detail();
+        BookNestedFoldView.TargetOf_summary.TargetOf_detail detail = new BookNestedFoldView.TargetOf_summary.TargetOf_detail();
         detail.setName("GraphQL in Action");
         detail.setEdition(3);
         summary.setDetail(detail);
@@ -88,16 +84,14 @@ public class BookVIewTest extends Tests {
                         "--->--->\"detail\":{\"name\":\"GraphQL in Action\",\"edition\":3}" +
                         "--->}" +
                         "}",
-                jsonCodec().writer().writeAsString(view)
-        );
+                jsonCodec().writer().writeAsString(view));
     }
 
     @Test
     public void testFoldInsideFlatView() throws Exception {
         BookFoldInsideFlatView view = new BookFoldInsideFlatView();
         view.setId(Constants.programmingTypeScriptId2);
-        BookFoldInsideFlatView.TargetOf_storeKey storeKey =
-                new BookFoldInsideFlatView.TargetOf_storeKey();
+        BookFoldInsideFlatView.TargetOf_storeKey storeKey = new BookFoldInsideFlatView.TargetOf_storeKey();
         storeKey.setName("MANNING");
         view.setStoreKey(storeKey);
         assertContentEquals(
@@ -105,8 +99,7 @@ public class BookVIewTest extends Tests {
                         "--->\"id\":\"058ecfd0-047b-4979-a7dc-46ee24d08f08\"," +
                         "--->\"storeKey\":{\"name\":\"MANNING\"}" +
                         "}",
-                jsonCodec().writer().writeAsString(view)
-        );
+                jsonCodec().writer().writeAsString(view));
     }
 
     @Test
@@ -131,7 +124,6 @@ public class BookVIewTest extends Tests {
                 "{" +
                         "--->\"id\":\"058ecfd0-047b-4979-a7dc-46ee24d08f08\"" +
                         "}",
-                input.toEntity()
-        );
+                input.toEntity());
     }
 }

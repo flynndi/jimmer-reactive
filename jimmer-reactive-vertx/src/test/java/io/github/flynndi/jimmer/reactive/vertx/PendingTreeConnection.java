@@ -1,8 +1,7 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.*;
-import org.babyfish.jimmer.sql.model.TreeNode;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -10,8 +9,10 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.model.TreeNode;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+
+import io.github.flynndi.jimmer.reactive.*;
 
 /** One pending statement per lease. Tests complete it on the calling thread. */
 final class PendingTreeConnection implements ReactiveConnection {
@@ -35,8 +36,7 @@ final class PendingTreeConnection implements ReactiveConnection {
                             assertTrue(connection.pending.isDone(), "Released with a query in flight");
                             available.add(connection);
                             return completedFuture(null);
-                        }
-                ));
+                        }));
     }
 
     @Override

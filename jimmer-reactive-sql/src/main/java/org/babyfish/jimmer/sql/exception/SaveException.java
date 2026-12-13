@@ -1,10 +1,11 @@
 // Jimmer Reactive: Retain the driver failure when diagnosing a unique constraint.
 package org.babyfish.jimmer.sql.exception;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
+import java.util.*;
+
+import org.babyfish.jimmer.ClientException;
 import org.babyfish.jimmer.client.ApiIgnore;
 import org.babyfish.jimmer.error.CodeBasedRuntimeException;
-import org.babyfish.jimmer.ClientException;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.meta.TypedProp;
@@ -14,37 +15,34 @@ import org.babyfish.jimmer.sql.runtime.ExportedSavePath;
 import org.babyfish.jimmer.sql.runtime.MutationPath;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.*;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 /**
  * The exception for save command
  */
-@ClientException(
-        family = "SAVE_COMMAND",
-        subTypes = {
-                SaveException.ReadonlyMiddleTable.class,
-                SaveException.NullTarget.class,
-                SaveException.CannotDissociateTarget.class,
-                SaveException.NoIdGenerator.class,
-                SaveException.IllegalIdGenerator.class,
-                SaveException.IllegalGeneratedId.class,
-                SaveException.IllegalInterceptorBehavior.class,
-                SaveException.NoKeyProp.class,
-                SaveException.NoVersion.class,
-                SaveException.OptimisticLockError.class,
-                SaveException.NeitherIdNorKey.class,
-                SaveException.ReversedRemoteAssociation.class,
-                SaveException.LongRemoteAssociation.class,
-                SaveException.FailedRemoteValidation.class,
-                SaveException.UnstructuredAssociation.class,
-                SaveException.TargetIsNotTransferable.class,
-                SaveException.IncompleteProperty.class,
-                SaveException.InconsistentMappedId.class,
-                SaveException.NotUnique.class,
-                SaveException.IllegalTargetId.class,
-                SaveException.UnloadedFrozenBackReference.class
-        }
-)
+@ClientException(family = "SAVE_COMMAND", subTypes = {
+        SaveException.ReadonlyMiddleTable.class,
+        SaveException.NullTarget.class,
+        SaveException.CannotDissociateTarget.class,
+        SaveException.NoIdGenerator.class,
+        SaveException.IllegalIdGenerator.class,
+        SaveException.IllegalGeneratedId.class,
+        SaveException.IllegalInterceptorBehavior.class,
+        SaveException.NoKeyProp.class,
+        SaveException.NoVersion.class,
+        SaveException.OptimisticLockError.class,
+        SaveException.NeitherIdNorKey.class,
+        SaveException.ReversedRemoteAssociation.class,
+        SaveException.LongRemoteAssociation.class,
+        SaveException.FailedRemoteValidation.class,
+        SaveException.UnstructuredAssociation.class,
+        SaveException.TargetIsNotTransferable.class,
+        SaveException.IncompleteProperty.class,
+        SaveException.InconsistentMappedId.class,
+        SaveException.NotUnique.class,
+        SaveException.IllegalTargetId.class,
+        SaveException.UnloadedFrozenBackReference.class
+})
 public abstract class SaveException extends CodeBasedRuntimeException {
 
     private final ExportedSavePath exportedPath;
@@ -57,11 +55,9 @@ public abstract class SaveException extends CodeBasedRuntimeException {
 
     private SaveException(@NotNull MutationPath path, String message, Throwable cause) {
         super(
-                message == null || message.isEmpty() ?
-                        "Save error caused by the path: \"" + path + "\"" :
-                        "Save error caused by the path: \"" + path + "\": " + message,
-                cause
-        );
+                message == null || message.isEmpty() ? "Save error caused by the path: \"" + path + "\""
+                        : "Save error caused by the path: \"" + path + "\": " + message,
+                cause);
         this.path = path;
         this.exportedPath = path.export();
     }
@@ -451,8 +447,7 @@ public abstract class SaveException extends CodeBasedRuntimeException {
                 @NotNull MutationPath path,
                 String message,
                 Set<ImmutableProp> props,
-                Object value
-        ) {
+                Object value) {
             this(path, message, props, value, null);
         }
 
@@ -461,8 +456,7 @@ public abstract class SaveException extends CodeBasedRuntimeException {
                 String message,
                 Set<ImmutableProp> props,
                 Object value,
-                Throwable cause
-        ) {
+                Throwable cause) {
             super(path, message, cause);
             Tuple2<Map<String, Object>, List<ImmutableProp>> data = data(props, value);
             this.valueMap = data.get_1();
@@ -473,8 +467,7 @@ public abstract class SaveException extends CodeBasedRuntimeException {
                 @NotNull ExportedSavePath path,
                 String message,
                 Set<ImmutableProp> props,
-                Object value
-        ) {
+                Object value) {
             super(path, message);
             Tuple2<Map<String, Object>, List<ImmutableProp>> data = data(props, value);
             this.valueMap = data.get_1();
@@ -495,7 +488,7 @@ public abstract class SaveException extends CodeBasedRuntimeException {
         @ApiIgnore
         @SuppressWarnings("unchecked")
         public <T> T getValue(TypedProp.Single<?, T> prop) {
-            return (T)getValue(prop.unwrap());
+            return (T) getValue(prop.unwrap());
         }
 
         @ApiIgnore
@@ -507,8 +500,7 @@ public abstract class SaveException extends CodeBasedRuntimeException {
                                 prop +
                                 "\" is not assignable from \"" +
                                 type +
-                                "\""
-                );
+                                "\"");
             }
             Object value = valueMap.get(prop.getName());
             if (value == null && !valueMap.containsKey(prop.getName())) {
@@ -516,8 +508,7 @@ public abstract class SaveException extends CodeBasedRuntimeException {
                         "Not value of \"" +
                                 prop.getName() +
                                 "\", it must be one of " +
-                                valueMap.keySet()
-                );
+                                valueMap.keySet());
             }
             return value;
         }
@@ -529,7 +520,7 @@ public abstract class SaveException extends CodeBasedRuntimeException {
         }
 
         @ApiIgnore
-        public boolean isMatched(TypedProp.Single<?, ?> ... props) {
+        public boolean isMatched(TypedProp.Single<?, ?>... props) {
             ImmutableProp[] unwrappedProps = new ImmutableProp[props.length];
             for (int i = props.length - 1; i >= 0; --i) {
                 unwrappedProps[i] = props[i].unwrap();
@@ -538,7 +529,7 @@ public abstract class SaveException extends CodeBasedRuntimeException {
         }
 
         @ApiIgnore
-        public boolean isMatched(ImmutableProp ... props) {
+        public boolean isMatched(ImmutableProp... props) {
             ImmutableType type = getPath().getType();
             Set<String> propNames = new LinkedHashSet<>((props.length * 4 + 2) / 3);
             for (ImmutableProp prop : props) {
@@ -552,20 +543,17 @@ public abstract class SaveException extends CodeBasedRuntimeException {
 
         private static Tuple2<Map<String, Object>, List<ImmutableProp>> data(
                 Set<ImmutableProp> props,
-                Object value
-        ) {
+                Object value) {
             if (props.size() == 1) {
                 ImmutableProp prop = props.iterator().next();
                 return new Tuple2<>(
                         Collections.singletonMap(prop.getName(), value),
-                        Collections.singletonList(prop)
-                );
+                        Collections.singletonList(prop));
             }
             if (!(value instanceof TupleImplementor)) {
                 throw new IllegalArgumentException(
                         "When the size of \"props\" is greater than 1, " +
-                                "the value must be an tuple"
-                );
+                                "the value must be an tuple");
             }
             TupleImplementor tuple = (TupleImplementor) value;
             if (props.size() != tuple.size()) {
@@ -573,8 +561,7 @@ public abstract class SaveException extends CodeBasedRuntimeException {
                         "When property count is " +
                                 props.size() +
                                 ", but the value count is " +
-                                tuple.size()
-                );
+                                tuple.size());
             }
             Map<String, Object> map = new LinkedHashMap<>((props.size() * 4 + 2) / 3);
             List<ImmutableProp> list = new ArrayList<>();
@@ -585,8 +572,7 @@ public abstract class SaveException extends CodeBasedRuntimeException {
             }
             return new Tuple2<>(
                     Collections.unmodifiableMap(map),
-                    Collections.unmodifiableList(list)
-            );
+                    Collections.unmodifiableList(list));
         }
     }
 

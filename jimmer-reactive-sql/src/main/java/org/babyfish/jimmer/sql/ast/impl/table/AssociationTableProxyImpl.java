@@ -1,5 +1,7 @@
 package org.babyfish.jimmer.sql.ast.impl.table;
 
+import java.util.function.Function;
+
 import org.babyfish.jimmer.impl.util.TypeCache;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.JoinType;
@@ -14,23 +16,21 @@ import org.babyfish.jimmer.sql.ast.table.TableEx;
 import org.babyfish.jimmer.sql.ast.table.spi.AbstractTypedTable;
 import org.babyfish.jimmer.sql.ast.table.spi.TableProxy;
 
-import java.util.function.Function;
-
 public class AssociationTableProxyImpl<SE, ST extends Table<SE>, TE, TT extends Table<TE>>
         extends AbstractTypedTable<Association<SE, TE>> implements
         AssociationTable<SE, ST, TE, TT>, TableProxy<Association<SE, TE>> {
 
-    private static final TypeCache<AssociationTableProxyImpl<?, ?, ?, ?>> CACHE =
-            new TypeCache<>(type -> new AssociationTableProxyImpl<>((AssociationType) type), false);
+    private static final TypeCache<AssociationTableProxyImpl<?, ?, ?, ?>> CACHE = new TypeCache<>(
+            type -> new AssociationTableProxyImpl<>((AssociationType) type), false);
 
     AssociationTableProxyImpl(AssociationType type) {
         super(type);
     }
 
     @SuppressWarnings("unchecked")
-    public static <SE, ST extends Table<SE>, TE, TT extends Table<TE>>
-    AssociationTable<SE, ST, TE, TT> table(AssociationType associationType) {
-        return (AssociationTableProxyImpl<SE, ST, TE, TT>)CACHE.get(associationType);
+    public static <SE, ST extends Table<SE>, TE, TT extends Table<TE>> AssociationTable<SE, ST, TE, TT> table(
+            AssociationType associationType) {
+        return (AssociationTableProxyImpl<SE, ST, TE, TT>) CACHE.get(associationType);
     }
 
     @Override
@@ -54,7 +54,7 @@ public class AssociationTableProxyImpl<SE, ST extends Table<SE>, TE, TT extends 
     }
 
     @Override
-    public TableProxy<Association<SE, TE>>  __baseTableOwner(BaseTableOwner baseTableOwner) {
+    public TableProxy<Association<SE, TE>> __baseTableOwner(BaseTableOwner baseTableOwner) {
         throw new UnsupportedOperationException();
     }
 

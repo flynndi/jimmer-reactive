@@ -1,12 +1,12 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Date;
+
 import org.babyfish.jimmer.sql.ast.DateExpression;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Date;
 
 class DataPlusExpression<T extends Date & Comparable<Date>>
         extends AbstractExpression<T>
@@ -49,8 +49,7 @@ class DataPlusExpression<T extends Date & Comparable<Date>>
                 precedence(),
                 (Ast) raw,
                 (Ast) value,
-                timeUnit
-        );
+                timeUnit);
     }
 
     @SuppressWarnings("unchecked")

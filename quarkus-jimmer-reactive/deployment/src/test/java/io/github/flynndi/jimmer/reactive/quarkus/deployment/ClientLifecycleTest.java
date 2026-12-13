@@ -1,5 +1,23 @@
 package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 
+import static io.github.flynndi.jimmer.reactive.quarkus.deployment.ClientLifecycleEvents.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.Optional;
+
+import jakarta.annotation.PreDestroy;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.Dependent;
+import jakarta.enterprise.inject.Instance;
+import jakarta.enterprise.inject.Produces;
+import jakarta.enterprise.inject.Typed;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
@@ -10,22 +28,6 @@ import io.quarkus.reactive.datasource.spi.ReactiveDataSourceBuildItem;
 import io.quarkus.runtime.util.ExceptionUtil;
 import io.quarkus.test.QuarkusExtensionTest;
 import io.vertx.sqlclient.Pool;
-import jakarta.annotation.PreDestroy;
-import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.enterprise.context.Dependent;
-import jakarta.enterprise.inject.Instance;
-import jakarta.enterprise.inject.Produces;
-import jakarta.enterprise.inject.Typed;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-
-import java.util.List;
-import java.util.Optional;
-
-import static io.github.flynndi.jimmer.reactive.quarkus.deployment.ClientLifecycleEvents.*;
-import static org.junit.jupiter.api.Assertions.*;
 
 class ClientLifecycleTest {
     @RegisterExtension
@@ -42,8 +44,10 @@ class ClientLifecycleTest {
                 assertEquals(1, sharedReleased.get());
             });
 
-    @Inject Instance<ReactiveJSqlClient> clients;
-    @Inject Shared shared;
+    @Inject
+    Instance<ReactiveJSqlClient> clients;
+    @Inject
+    Shared shared;
 
     @Test
     void releasesOnlyOwnedProvidersOnFailureExplicitDestructionAndShutdown() {
@@ -67,14 +71,23 @@ class ClientLifecycleTest {
     @Dependent
     static class Ids implements ReactiveUserIdGeneratorProvider {
         private final int id = created.incrementAndGet();
-        @PreDestroy void close() { released.add(id); }
+
+        @PreDestroy
+        void close() {
+            released.add(id);
+        }
     }
 
     @ApplicationScoped
     @Typed(Shared.class)
     static class Shared implements ReactiveLogicalDeletedValueGeneratorProvider {
-        void initialize() {} // Materialize the normal-scoped bean behind its CDI proxy.
-        @PreDestroy void close() { sharedReleased.incrementAndGet(); }
+        void initialize() {
+        } // Materialize the normal-scoped bean behind its CDI proxy.
+
+        @PreDestroy
+        void close() {
+            sharedReleased.incrementAndGet();
+        }
     }
 
     @Singleton
@@ -83,10 +96,15 @@ class ClientLifecycleTest {
 
         // Destroying the dependent producer must not destroy the application proxy it returned.
         @Produces
-        ReactiveLogicalDeletedValueGeneratorProvider deletion(Shared shared) { return shared; }
+        ReactiveLogicalDeletedValueGeneratorProvider deletion(Shared shared) {
+            return shared;
+        }
 
-        @Produces @ApplicationScoped
-        Pool pool() { throw new AssertionError("Client construction must not access the database"); }
+        @Produces
+        @ApplicationScoped
+        Pool pool() {
+            throw new AssertionError("Client construction must not access the database");
+        }
 
         @Produces
         ReactiveExecutor executor() {

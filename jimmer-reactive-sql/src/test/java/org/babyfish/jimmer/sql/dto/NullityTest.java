@@ -1,5 +1,8 @@
 package org.babyfish.jimmer.sql.dto;
 
+import java.math.BigDecimal;
+import java.util.Collections;
+
 import org.babyfish.jimmer.sql.common.Constants;
 import org.babyfish.jimmer.sql.common.Tests;
 import org.babyfish.jimmer.sql.model.Book;
@@ -13,9 +16,6 @@ import org.babyfish.jimmer.sql.model.enumeration.Gender;
 import org.babyfish.jimmer.sql.model.enumeration.dto.ArticleNullableIdInput;
 import org.babyfish.jimmer.sql.model.enumeration.dto.ArticleNullableInput;
 import org.junit.jupiter.api.Test;
-
-import java.math.BigDecimal;
-import java.util.Collections;
 
 public class NullityTest extends Tests {
 
@@ -43,8 +43,7 @@ public class NullityTest extends Tests {
                         "--->--->\"version\":1" +
                         "--->}" +
                         "}",
-                entity
-        );
+                entity);
         assertContentEquals(
                 "BookNullableInput(" +
                         "--->id=null, " +
@@ -58,8 +57,7 @@ public class NullityTest extends Tests {
                         "--->--->version=1" +
                         "--->)" +
                         ")",
-                new BookNullableInput(entity)
-        );
+                new BookNullableInput(entity));
     }
 
     @Test
@@ -77,8 +75,7 @@ public class NullityTest extends Tests {
                         "--->\"price\":10," +
                         "--->\"store\":null" +
                         "}",
-                entity
-        );
+                entity);
         assertContentEquals(
                 "BookNullableInput(" +
                         "--->id=null, " +
@@ -87,8 +84,7 @@ public class NullityTest extends Tests {
                         "--->price=10, " +
                         "--->store=null" +
                         ")",
-                new BookNullableInput(entity)
-        );
+                new BookNullableInput(entity));
     }
 
     @Test
@@ -114,8 +110,7 @@ public class NullityTest extends Tests {
                         "--->--->\"gender\":\"MALE\"" +
                         "--->}" +
                         "}",
-                entity
-        );
+                entity);
         assertContentEquals(
                 "ArticleNullableInput(" +
                         "--->id=1, " +
@@ -126,8 +121,7 @@ public class NullityTest extends Tests {
                         "--->--->gender=MALE" +
                         "--->)" +
                         ")",
-                new ArticleNullableInput(entity)
-        );
+                new ArticleNullableInput(entity));
     }
 
     @Test
@@ -139,16 +133,14 @@ public class NullityTest extends Tests {
         Article entity = input.toEntity();
         assertContentEquals(
                 "{\"id\":1,\"name\":\"Introduce Jimmer\"}",
-                entity
-        );
+                entity);
         assertContentEquals(
                 "ArticleNullableInput(" +
                         "--->id=1, " +
                         "--->name=Introduce Jimmer, " +
                         "--->writer=null" +
                         ")",
-                new ArticleNullableInput(entity)
-        );
+                new ArticleNullableInput(entity));
     }
 
     @Test
@@ -166,8 +158,7 @@ public class NullityTest extends Tests {
                         "--->\"version\":1," +
                         "--->\"books\":[]" +
                         "}",
-                entity
-        );
+                entity);
         assertContentEquals(
                 "BookStoreNullableInput(" +
                         "--->id=null, " +
@@ -176,8 +167,7 @@ public class NullityTest extends Tests {
                         "--->version=1, " +
                         "--->books=[]" +
                         ")",
-                new BookStoreNullableInput(entity)
-        );
+                new BookStoreNullableInput(entity));
     }
 
     @Test
@@ -194,8 +184,7 @@ public class NullityTest extends Tests {
                         "--->\"version\":1," +
                         "--->\"books\":[]" +
                         "}",
-                entity
-        );
+                entity);
         assertContentEquals(
                 "BookStoreNullableInput(" +
                         "--->id=null, " +
@@ -204,8 +193,7 @@ public class NullityTest extends Tests {
                         "--->version=1, " +
                         "--->books=[]" +
                         ")",
-                new BookStoreNullableInput(entity)
-        );
+                new BookStoreNullableInput(entity));
     }
 
     //////////////////////////////////////////////////
@@ -228,8 +216,7 @@ public class NullityTest extends Tests {
                         "--->--->\"id\":\"" + Constants.manningId + "\"" +
                         "--->}" +
                         "}",
-                entity
-        );
+                entity);
         assertContentEquals(
                 "BookNullableIdInput(" +
                         "--->id=null, " +
@@ -238,8 +225,7 @@ public class NullityTest extends Tests {
                         "--->price=10, " +
                         "--->storeId=" + Constants.manningId +
                         ")",
-                new BookNullableIdInput(entity)
-        );
+                new BookNullableIdInput(entity));
     }
 
     @Test
@@ -257,8 +243,7 @@ public class NullityTest extends Tests {
                         "--->\"price\":10," +
                         "--->\"store\":null" +
                         "}",
-                entity
-        );
+                entity);
         assertContentEquals(
                 "BookNullableIdInput(" +
                         "--->id=null, " +
@@ -267,8 +252,7 @@ public class NullityTest extends Tests {
                         "--->price=10, " +
                         "--->storeId=null" +
                         ")",
-                new BookNullableIdInput(entity)
-        );
+                new BookNullableIdInput(entity));
     }
 
     @Test
@@ -287,16 +271,14 @@ public class NullityTest extends Tests {
                         "--->--->\"id\":2" +
                         "--->}" +
                         "}",
-                entity
-        );
+                entity);
         assertContentEquals(
                 "ArticleNullableIdInput(" +
                         "--->id=1, " +
                         "--->name=Introduce Jimmer, " +
                         "--->writerId=2" +
                         ")",
-                new ArticleNullableIdInput(entity)
-        );
+                new ArticleNullableIdInput(entity));
     }
 
     @Test
@@ -308,16 +290,14 @@ public class NullityTest extends Tests {
         Article entity = input.toEntity();
         assertContentEquals(
                 "{\"id\":1,\"name\":\"Introduce Jimmer\"}",
-                entity
-        );
+                entity);
         assertContentEquals(
                 "ArticleNullableIdInput(" +
                         "--->id=1, " +
                         "--->name=Introduce Jimmer, " +
                         "--->writerId=null" +
                         ")",
-                new ArticleNullableIdInput(entity)
-        );
+                new ArticleNullableIdInput(entity));
     }
 
     @Test
@@ -335,8 +315,7 @@ public class NullityTest extends Tests {
                         "--->\"version\":1," +
                         "--->\"books\":[]" +
                         "}",
-                entity
-        );
+                entity);
         assertContentEquals(
                 "BookStoreNullableIdInput(" +
                         "--->id=null, " +
@@ -345,8 +324,7 @@ public class NullityTest extends Tests {
                         "--->version=1, " +
                         "--->bookIds=[]" +
                         ")",
-                new BookStoreNullableIdInput(entity)
-        );
+                new BookStoreNullableIdInput(entity));
     }
 
     @Test
@@ -363,8 +341,7 @@ public class NullityTest extends Tests {
                         "--->\"version\":1," +
                         "--->\"books\":[]" +
                         "}",
-                entity
-        );
+                entity);
         assertContentEquals(
                 "BookStoreNullableIdInput(" +
                         "--->id=null, " +
@@ -373,7 +350,6 @@ public class NullityTest extends Tests {
                         "--->version=1, " +
                         "--->bookIds=[]" +
                         ")",
-                new BookStoreNullableIdInput(entity)
-        );
+                new BookStoreNullableIdInput(entity));
     }
 }

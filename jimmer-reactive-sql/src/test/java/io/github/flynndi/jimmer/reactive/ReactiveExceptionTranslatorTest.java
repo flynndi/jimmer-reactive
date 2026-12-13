@@ -1,11 +1,6 @@
 package io.github.flynndi.jimmer.reactive;
 
-import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
-import org.babyfish.jimmer.sql.model.hr.Department;
-import org.babyfish.jimmer.sql.model.hr.Employee;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,7 +8,13 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.model.hr.Department;
+import org.babyfish.jimmer.sql.model.hr.Employee;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 
 class ReactiveExceptionTranslatorTest {
 
@@ -47,7 +48,9 @@ class ReactiveExceptionTranslatorTest {
         assertEquals(List.of("A", "B", "A", "B", "fallback"), calls);
         assertThrows(IllegalArgumentException.class, () -> ReactiveExceptionTranslator.of(List.of(
                 new ReactiveExceptionTranslator<RuntimeException>() {
-                    public Exception translate(RuntimeException e, Args args) { return e; }
+                    public Exception translate(RuntimeException e, Args args) {
+                        return e;
+                    }
                 })));
     }
 
@@ -76,12 +79,15 @@ class ReactiveExceptionTranslatorTest {
                         calls.incrementAndGet();
                         assertSame(failure, e);
                         assertSame(ExecutionPurpose.LOAD, args.purpose());
-                        assertEquals(ReactiveExceptionTranslatorTest.class.getName(), args.ctx().getPrimaryElement().getClassName());
+                        assertEquals(ReactiveExceptionTranslatorTest.class.getName(),
+                                args.ctx().getPrimaryElement().getClassName());
                         return new IllegalStateException("business");
                     }
                 })
                 .addExceptionTranslator(new ReactiveExceptionTranslator<CancellationException>() {
-                    public Exception translate(CancellationException e, Args args) { return fail("Cancellation was translated"); }
+                    public Exception translate(CancellationException e, Args args) {
+                        return fail("Cancellation was translated");
+                    }
                 })
                 .build();
         var first = client.withConnection(connection, c -> c.findById(Department.class, 1L));

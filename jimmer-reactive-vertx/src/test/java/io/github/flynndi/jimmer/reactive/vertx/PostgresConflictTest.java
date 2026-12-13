@@ -1,10 +1,12 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItem;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItemDraft;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItemProps;
-import io.vertx.pgclient.PgException;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.exception.SaveException;
@@ -12,12 +14,11 @@ import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItem;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItemDraft;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItemProps;
+import io.vertx.pgclient.PgException;
 
 class PostgresConflictTest extends PostgresTestSupport {
     private final AtomicInteger investigations = new AtomicInteger();
@@ -107,8 +108,9 @@ class PostgresConflictTest extends PostgresTestSupport {
             await(raw.query("insert into stock_item(sku) values ('other-work')").execute());
             var conn = new VertxReactiveConnection(raw);
             var duplicate = StockItemDraft.$.produce(d -> d.setSku("existing"));
-            var conflict = assertThrows(ExecutionException.class, () -> await(client.withConnection(conn, bound ->
-                    bound.saveCommand(duplicate).setMode(SaveMode.INSERT_ONLY).execute()))).getCause();
+            var conflict = assertThrows(ExecutionException.class, () -> await(
+                    client.withConnection(conn, bound -> bound.saveCommand(duplicate).setMode(SaveMode.INSERT_ONLY).execute())))
+                    .getCause();
             var unique = assertInstanceOf(SaveException.NotUnique.class, conflict);
             assertTrue(unique.isMatched(StockItemProps.SKU));
             assertEquals("existing", unique.getValue(StockItemProps.SKU));
@@ -118,10 +120,12 @@ class PostgresConflictTest extends PostgresTestSupport {
             assertEquals(1, investigations.get());
             // Description also has a unique constraint, but it is not the mapped natural key.
             var other = StockItemDraft.$.produce(d -> d.setSku("available").setDescription("used"));
-            var unrelated = assertThrows(ExecutionException.class, () -> await(client.withConnection(conn, bound ->
-                    bound.saveCommand(other).setMode(SaveMode.INSERT_ONLY)
-                            .setConstraintViolationTranslatable(true).execute()))).getCause();
-            assertEquals("inventory_description_unique", assertInstanceOf(UniqueConstraintViolation.class, unrelated).getConstraint());
+            var unrelated = assertThrows(ExecutionException.class,
+                    () -> await(client.withConnection(conn, bound -> bound.saveCommand(other).setMode(SaveMode.INSERT_ONLY)
+                            .setConstraintViolationTranslatable(true).execute())))
+                    .getCause();
+            assertEquals("inventory_description_unique",
+                    assertInstanceOf(UniqueConstraintViolation.class, unrelated).getConstraint());
             assertEquals(2, investigations.get());
             assertEquals(2, await(raw.query("select count(*)::int from stock_item").execute()).iterator().next().getInteger(0));
             await(tx.rollback());
@@ -142,12 +146,14 @@ class PostgresConflictTest extends PostgresTestSupport {
             for (var mode : List.of(SaveMode.UPDATE_ONLY, SaveMode.UPSERT)) {
                 var error = assertThrows(ExecutionException.class, () -> await(client.withConnection(conn,
                         bound -> bound.saveCommand(ownKey).setMode(mode).execute()))).getCause();
-                assertEquals("inventory_description_unique", assertInstanceOf(UniqueConstraintViolation.class, error).getConstraint());
+                assertEquals("inventory_description_unique",
+                        assertInstanceOf(UniqueConstraintViolation.class, error).getConstraint());
             }
             var upsertByKey = StockItemDraft.$.produce(d -> d.setSku("existing").setDescription("busy"));
             var byKey = assertThrows(ExecutionException.class, () -> await(client.withConnection(conn,
                     bound -> bound.save(upsertByKey)))).getCause();
-            assertEquals("inventory_description_unique", assertInstanceOf(UniqueConstraintViolation.class, byKey).getConstraint());
+            assertEquals("inventory_description_unique",
+                    assertInstanceOf(UniqueConstraintViolation.class, byKey).getConstraint());
 
             var otherKey = StockItemDraft.$.produce(d -> d.setId(1L).setSku("second"));
             var other = assertThrows(ExecutionException.class, () -> await(client.withConnection(conn,
@@ -172,15 +178,27 @@ class PostgresConflictTest extends PostgresTestSupport {
             var tx = await(raw.begin());
             var driver = new VertxReactiveConnection(raw);
             var connection = new ReactiveConnection() {
-                public boolean isTransactionActive() { return driver.isTransactionActive(); }
-                public UniqueConstraintViolation uniqueConstraintViolation(Throwable error) { return driver.uniqueConstraintViolation(error); }
-                public String renderSql(String sql, List<Integer> positions, int count) { return driver.renderSql(sql, positions, count); }
-                public CompletionStage<ReactiveResultSet> select(String sql, List<Object> args) { return driver.select(sql, args); }
+                public boolean isTransactionActive() {
+                    return driver.isTransactionActive();
+                }
+
+                public UniqueConstraintViolation uniqueConstraintViolation(Throwable error) {
+                    return driver.uniqueConstraintViolation(error);
+                }
+
+                public String renderSql(String sql, List<Integer> positions, int count) {
+                    return driver.renderSql(sql, positions, count);
+                }
+
+                public CompletionStage<ReactiveResultSet> select(String sql, List<Object> args) {
+                    return driver.select(sql, args);
+                }
             };
             var item = StockItemDraft.$.produce(d -> d.setSku("existing"));
             var failure = assertThrows(ExecutionException.class, () -> await(client.withConnection(connection,
                     bound -> bound.saveCommand(item).setMode(SaveMode.INSERT_ONLY)
-                            .setConstraintViolationTranslatable(true).execute()))).getCause();
+                            .setConstraintViolationTranslatable(true).execute())))
+                    .getCause();
             assertEquals("23505", assertInstanceOf(UniqueConstraintViolation.class, failure).getSqlState());
             assertEquals(0, investigations.get());
             var probe = assertThrows(ExecutionException.class, () -> await(raw.query("select 1").execute()));
@@ -198,9 +216,11 @@ class PostgresConflictTest extends PostgresTestSupport {
         try {
             var tx = await(raw.begin());
             var item = StockItemDraft.$.produce(d -> d.setSku("existing"));
-            var failure = assertThrows(ExecutionException.class, () -> await(client.withConnection(new VertxReactiveConnection(raw),
-                    bound -> bound.saveCommand(item).setMode(SaveMode.INSERT_ONLY)
-                            .setConstraintViolationTranslatable(true).execute()))).getCause();
+            var failure = assertThrows(ExecutionException.class,
+                    () -> await(client.withConnection(new VertxReactiveConnection(raw),
+                            bound -> bound.saveCommand(item).setMode(SaveMode.INSERT_ONLY)
+                                    .setConstraintViolationTranslatable(true).execute())))
+                    .getCause();
             var unique = assertInstanceOf(UniqueConstraintViolation.class, failure);
             assertEquals("23505", assertInstanceOf(PgException.class, unique.getCause()).getSqlState());
             assertEquals("42703", assertInstanceOf(PgException.class, unique.getSuppressed()[0]).getSqlState());

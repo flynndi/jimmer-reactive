@@ -1,6 +1,11 @@
 // Jimmer Reactive: Bind literals once using the reactive client metadata.
 package org.babyfish.jimmer.sql.ast.impl;
 
+import static org.babyfish.jimmer.sql.ScalarProviderUtils.toSql;
+
+import java.time.temporal.Temporal;
+import java.util.*;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.ast.*;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
@@ -11,14 +16,10 @@ import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.jetbrains.annotations.NotNull;
 
-import java.time.temporal.Temporal;
-import java.util.*;
-
-import static org.babyfish.jimmer.sql.ScalarProviderUtils.toSql;
-
 public class Literals {
 
-    private Literals() {}
+    private Literals() {
+    }
 
     public static StringExpression string(String value) {
         return new Str(value);
@@ -36,16 +37,16 @@ public class Literals {
         return new Tp<>(value);
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     public static <T extends Comparable<?>> ComparableExpression<T> comparable(T value) {
         if (value instanceof String) {
-            return (ComparableExpression<T>) string((String)value);
+            return (ComparableExpression<T>) string((String) value);
         }
         if (value instanceof Number) {
-            return (ComparableExpression<T>) number((Number & Comparable)value);
+            return (ComparableExpression<T>) number((Number & Comparable) value);
         }
         if (value instanceof Date) {
-            return (ComparableExpression<T>) date((Date)value);
+            return (ComparableExpression<T>) date((Date) value);
         }
         if (value instanceof Temporal) {
             return (ComparableExpression<T>) temporal((Temporal & Comparable<?>) value);
@@ -53,22 +54,22 @@ public class Literals {
         return new Cmp<>(value);
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     public static <T> Expression<T> any(T value) {
         if (value instanceof String) {
-            return (Expression<T>) string((String)value);
+            return (Expression<T>) string((String) value);
         }
         if (value instanceof Number) {
-            return (Expression<T>) number((Number & Comparable)value);
+            return (Expression<T>) number((Number & Comparable) value);
         }
         if (value instanceof Date) {
-            return (Expression<T>) date((Date)value);
+            return (Expression<T>) date((Date) value);
         }
         if (value instanceof Temporal) {
             return (Expression<T>) temporal((Temporal & Comparable<?>) value);
         }
         if (value instanceof Comparable<?>) {
-            return (Expression<T>) comparable((Comparable)value);
+            return (Expression<T>) comparable((Comparable) value);
         }
         if (value instanceof Expression<?>) {
             return (Expression<T>) value;
@@ -81,7 +82,7 @@ public class Literals {
             return;
         }
         if (expression instanceof PropExpression<?>) {
-            ((LiteralExpressionImplementor<?>)mayBeLiteral).bindProp(((PropExpressionImplementor<?>)expression).getProp());
+            ((LiteralExpressionImplementor<?>) mayBeLiteral).bindProp(((PropExpressionImplementor<?>) expression).getProp());
         } else if (expression instanceof TupleExpressionImplementor<?>) {
             TupleExpressionImplementor<?> tupleExpr = (TupleExpressionImplementor<?>) expression;
             int size = tupleExpr.size();
@@ -90,7 +91,7 @@ public class Literals {
             for (int i = 0; i < size; i++) {
                 Selection<?> expr = tupleExpr.get(i);
                 if (expr instanceof PropExpression<?>) {
-                    props[i] = ((PropExpressionImplementor<?>)expr).getProp();
+                    props[i] = ((PropExpressionImplementor<?>) expr).getProp();
                     hasProp = true;
                 }
             }
@@ -101,12 +102,13 @@ public class Literals {
     }
 
     @SuppressWarnings("unchecked")
-    public static Collection<?> convert(Collection<?> literals, Expression<?> expression, ReactiveJSqlClientImplementor sqlClient) {
+    public static Collection<?> convert(Collection<?> literals, Expression<?> expression,
+            ReactiveJSqlClientImplementor sqlClient) {
         if (literals == null || literals.isEmpty()) {
             return literals;
         }
         if (expression instanceof PropExpression<?>) {
-            ImmutableProp prop = ((PropExpressionImplementor<?>)expression).getProp();
+            ImmutableProp prop = ((PropExpressionImplementor<?>) expression).getProp();
             ScalarProvider<Object, Object> scalarProvider = sqlClient.getScalarProvider(prop);
             if (scalarProvider == null) {
                 return literals;
@@ -124,8 +126,7 @@ public class Literals {
                                     "\" by scalar provider \"" +
                                     scalarProvider.getClass().getName() +
                                     "\"",
-                            ex
-                    );
+                            ex);
                 }
             }
             return newLiterals;
@@ -138,7 +139,7 @@ public class Literals {
             for (int i = 0; i < size; i++) {
                 Selection<?> expr = tupleExpr.get(i);
                 if (expr instanceof PropExpression<?>) {
-                    ImmutableProp prop = ((PropExpressionImplementor<?>)expr).getProp();
+                    ImmutableProp prop = ((PropExpressionImplementor<?>) expr).getProp();
                     ScalarProvider<Object, Object> scalarProvider = sqlClient.getScalarProvider(prop);
                     if (scalarProvider != null) {
                         props[i] = prop;
@@ -153,7 +154,7 @@ public class Literals {
             List<Object> newLiterals = new ArrayList<>(literals.size());
             for (Object literal : literals) {
                 newLiterals.add(
-                        ((TupleImplementor)literal).convert((value, index) -> {
+                        ((TupleImplementor) literal).convert((value, index) -> {
                             if (value != null) {
                                 ScalarProvider<Object, Object> scalarProvider = scalarProviders[index];
                                 if (scalarProvider != null) {
@@ -168,14 +169,12 @@ public class Literals {
                                                         "\" by scalar provider \"" +
                                                         scalarProvider.getClass().getName() +
                                                         "\"",
-                                                ex
-                                        );
+                                                ex);
                                     }
                                 }
                             }
                             return value;
-                        })
-                );
+                        }));
             }
             return newLiterals;
         } else {
@@ -202,8 +201,7 @@ public class Literals {
                                 "- java users can\n" +
                                 "   Change `whereIf(<cond>, <expression>)` to whereIf(<cond>, () -> <expression>)\n" +
                                 "- kotlin users can\n" +
-                                "   Change `if (value !== null) where(<expression>)` to `value?.let { where(<expression>) }`"
-                );
+                                "   Change `if (value !== null) where(<expression>)` to `value?.let { where(<expression>) }`");
             }
             this.value = value;
         }
@@ -216,7 +214,7 @@ public class Literals {
         @SuppressWarnings("unchecked")
         @Override
         public Class<T> getType() {
-            return (Class<T>)value.getClass();
+            return (Class<T>) value.getClass();
         }
 
         @Override
@@ -269,8 +267,7 @@ public class Literals {
             if (this.matchedProp != null && this.matchedProp != matchedProp) {
                 throw new IllegalStateException(
                         "The matched property of current literal expression has been configured, " +
-                                "is the current literal expression is shared by difference parts of SQL DSL?"
-                );
+                                "is the current literal expression is shared by difference parts of SQL DSL?");
             }
             this.matchedProp = matchedProp;
         }
@@ -280,18 +277,20 @@ public class Literals {
             if (this.matchedProps != null && this.matchedProps != matchedProps) {
                 throw new IllegalStateException(
                         "The matched properties of current literal expression has been configured, " +
-                                "is the current literal expression is shared by difference parts of SQL DSL?"
-                );
+                                "is the current literal expression is shared by difference parts of SQL DSL?");
             }
             this.matchedProps = matchedProps;
         }
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             Any<?> any = (Any<?>) o;
-            return value.equals(any.value) && Objects.equals(matchedProp, any.matchedProp) && Arrays.equals(matchedProps, any.matchedProps);
+            return value.equals(any.value) && Objects.equals(matchedProp, any.matchedProp)
+                    && Arrays.equals(matchedProps, any.matchedProps);
         }
 
         @Override

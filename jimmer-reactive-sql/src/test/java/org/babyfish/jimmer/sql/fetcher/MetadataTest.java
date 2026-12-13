@@ -16,20 +16,17 @@ public class MetadataTest {
     public void testBookFetcher() {
         Assertions.assertEquals(
                 "org.babyfish.jimmer.sql.model.Book { id, name, edition, price }",
-                BookFetcher.$.allScalarFields().toString()
-        );
+                BookFetcher.$.allScalarFields().toString());
         Assertions.assertEquals(
                 "org.babyfish.jimmer.sql.model.Book { id, name, edition, price, storeId, @implicit store }",
-                BookFetcher.$.allTableFields().toString()
-        );
+                BookFetcher.$.allTableFields().toString());
         Assertions.assertEquals(
                 "org.babyfish.jimmer.sql.model.Book { id, name, edition, store { id } }",
                 BookFetcher.$
                         .allScalarFields()
                         .store().store(false).store()
                         .price(false).price().price(false)
-                        .toString()
-        );
+                        .toString());
         Assertions.assertEquals(
                 "org.babyfish.jimmer.sql.model.Book { " +
                         "id, " +
@@ -39,8 +36,7 @@ public class MetadataTest {
                 BookFetcher.$
                         .store(BookStoreFetcher.$.name(), it -> it.batch(128))
                         .authors(AuthorFetcher.$.firstName().lastName(), it -> it.batch(1).limit(100))
-                        .toString()
-        );
+                        .toString());
     }
 
     @Test
@@ -56,8 +52,7 @@ public class MetadataTest {
                         .name()
                         .recursiveParent(it -> it.depth(5))
                         .recursiveChildNodes(it -> it.depth(10))
-                        .toString()
-        );
+                        .toString());
         Assertions.assertEquals(
                 "org.babyfish.jimmer.sql.model.TreeNode { " +
                         "id, " +
@@ -69,41 +64,34 @@ public class MetadataTest {
                         .name()
                         .recursiveParent()
                         .recursiveChildNodes()
-                        .toString()
-        );
+                        .toString());
     }
 
     @Test
     public void testMultiPropFetcherFields() {
-        Fetcher<TreeNode> fetcher =
-                TreeNodeFetcher.$
-                        .name()
-                        .recursiveParent()
-                        .recursiveChildNodes();
+        Fetcher<TreeNode> fetcher = TreeNodeFetcher.$
+                .name()
+                .recursiveParent()
+                .recursiveChildNodes();
         Assertions.assertEquals(
                 "{id=id, name=name, parent=parent(recursive: true), childNodes=childNodes(recursive: true)}",
-                fetcher.getFieldMap().toString()
-        );
+                fetcher.getFieldMap().toString());
         Assertions.assertEquals(
                 "org.babyfish.jimmer.sql.model.TreeNode { id, name, parent }",
-                        fetcher.getFieldMap().get("parent").getChildFetcher().toString()
-        );
+                fetcher.getFieldMap().get("parent").getChildFetcher().toString());
         Assertions.assertEquals(
                 "org.babyfish.jimmer.sql.model.TreeNode { id, name }",
-                fetcher.getFieldMap().get("childNodes").getChildFetcher().toString()
-        );
+                fetcher.getFieldMap().get("childNodes").getChildFetcher().toString());
     }
 
     @Test
     public void testFormulaBaseOnEmbeddable() {
-        Fetcher<Machine> fetcher =
-                MachineFetcher.$
-                        .factoryCount()
-                        .factoryNames()
-                        .detail(
-                                MachineDetailFetcher.$
-                                        .patents()
-                        );
+        Fetcher<Machine> fetcher = MachineFetcher.$
+                .factoryCount()
+                .factoryNames()
+                .detail(
+                        MachineDetailFetcher.$
+                                .patents());
         Tests.assertContentEquals(
                 "org.babyfish.jimmer.sql.model.embedded.Machine { " +
                         "--->id, " +
@@ -114,20 +102,17 @@ public class MetadataTest {
                         "--->--->@implicit factories " +
                         "--->} " +
                         "}",
-                fetcher.toString()
-        );
+                fetcher.toString());
     }
 
     @Test
     public void testFormulaBaseOnEmbeddableAndDuplicatedFetching() {
-        Fetcher<Machine> fetcher =
-                MachineFetcher.$
-                        .factoryCount()
-                        .detail(
-                                MachineDetailFetcher.$
-                                        .patents()
-                                        .factories()
-                        );
+        Fetcher<Machine> fetcher = MachineFetcher.$
+                .factoryCount()
+                .detail(
+                        MachineDetailFetcher.$
+                                .patents()
+                                .factories());
         Tests.assertContentEquals(
                 "org.babyfish.jimmer.sql.model.embedded.Machine { " +
                         "--->id, " +
@@ -137,22 +122,18 @@ public class MetadataTest {
                         "--->--->factories " +
                         "--->} " +
                         "}",
-                fetcher.toString()
-        );
+                fetcher.toString());
     }
 
     @Test
     public void testFormulaInEmbeddable() {
-        Fetcher<Transform> fetcher =
-                TransformFetcher.$
-                        .source(
-                                RectFetcher.$
-                                        .area()
-                        )
-                        .target(
-                                RectFetcher.$
-                                        .area()
-                        );
+        Fetcher<Transform> fetcher = TransformFetcher.$
+                .source(
+                        RectFetcher.$
+                                .area())
+                .target(
+                        RectFetcher.$
+                                .area());
         Tests.assertContentEquals(
                 "org.babyfish.jimmer.sql.model.embedded.Transform { " +
                         "--->id, " +
@@ -179,24 +160,20 @@ public class MetadataTest {
                         "--->--->} " +
                         "--->} " +
                         "}",
-                fetcher.toString()
-        );
+                fetcher.toString());
     }
 
     @Test
     public void testFormulaInEmbeddableAndDuplicatedFetching() {
-        Fetcher<Transform> fetcher =
-                TransformFetcher.$
-                        .source(
-                                RectFetcher.$
-                                        .area()
-                                        .leftTop(PointFetcher.$.x())
-                        )
-                        .target(
-                                RectFetcher.$
-                                        .area()
-                                        .rightBottom(PointFetcher.$.y())
-                        );
+        Fetcher<Transform> fetcher = TransformFetcher.$
+                .source(
+                        RectFetcher.$
+                                .area()
+                                .leftTop(PointFetcher.$.x()))
+                .target(
+                        RectFetcher.$
+                                .area()
+                                .rightBottom(PointFetcher.$.y()));
         Tests.assertContentEquals(
                 "org.babyfish.jimmer.sql.model.embedded.Transform { " +
                         "--->id, " +
@@ -223,8 +200,7 @@ public class MetadataTest {
                         "--->--->} " +
                         "--->} " +
                         "}",
-                fetcher.toString()
-        );
+                fetcher.toString());
     }
 
     @Test
@@ -243,8 +219,7 @@ public class MetadataTest {
                         "--->--->@implicit lastName " +
                         "--->} " +
                         "}",
-                fetcher.toString()
-        );
+                fetcher.toString());
     }
 
     @Test
@@ -253,8 +228,7 @@ public class MetadataTest {
                 .name()
                 .authorFullNames()
                 .authors(
-                        AuthorFetcher.$.lastName().gender()
-                );
+                        AuthorFetcher.$.lastName().gender());
         Tests.assertContentEquals(
                 "org.babyfish.jimmer.sql.model.Book { " +
                         "--->id, " +
@@ -267,8 +241,7 @@ public class MetadataTest {
                         "--->--->lastName " +
                         "--->} " +
                         "}",
-                fetcher.toString()
-        );
+                fetcher.toString());
     }
 
     @Test
@@ -281,8 +254,7 @@ public class MetadataTest {
                         "--->name, " +
                         "--->nickName " +
                         "}",
-                userFetcher
-        );
+                userFetcher);
 
         Tests.assertContentEquals(
                 "org.babyfish.jimmer.sql.model.exclude.User { " +
@@ -290,8 +262,7 @@ public class MetadataTest {
                         "--->name, " +
                         "--->nickName " +
                         "}",
-                ExcludedUserView.METADATA.getFetcher()
-        );
+                ExcludedUserView.METADATA.getFetcher());
 
         java.lang.reflect.Field name;
         try {

@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.model;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.*;
 import org.jspecify.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * The entity of recursive tree node

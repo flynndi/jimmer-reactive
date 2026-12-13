@@ -1,5 +1,23 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
+import jakarta.enterprise.inject.Instance;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+import jakarta.transaction.Transactional;
+
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.babyfish.jimmer.sql.ast.query.Example;
+import org.babyfish.jimmer.sql.event.AssociationEvent;
+import org.babyfish.jimmer.sql.event.EntityEvent;
+import org.eclipse.microprofile.config.ConfigProvider;
+
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.quarkus.arc.properties.IfBuildProperty;
 import io.quarkus.runtime.QuarkusApplication;
@@ -9,30 +27,18 @@ import io.smallrye.common.vertx.VertxContext;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Vertx;
 import io.vertx.sqlclient.Pool;
-import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.enterprise.event.Observes;
-import jakarta.enterprise.inject.Instance;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import jakarta.transaction.Transactional;
-import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
-import org.babyfish.jimmer.sql.ast.query.Example;
-import org.babyfish.jimmer.sql.event.AssociationEvent;
-import org.babyfish.jimmer.sql.event.EntityEvent;
-import org.eclipse.microprofile.config.ConfigProvider;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 
 @QuarkusMain(name = "native-smoke")
 public class NativeSmoke implements QuarkusApplication {
 
-    @Inject Instance<Pool> pools;
-    @Inject Vertx vertx;
-    @Inject Writer writer;
-    @Inject Instance<Events> events;
+    @Inject
+    Instance<Pool> pools;
+    @Inject
+    Vertx vertx;
+    @Inject
+    Writer writer;
+    @Inject
+    Instance<Events> events;
 
     @Singleton
     @IfBuildProperty(name = "quarkus.package.main-class", stringValue = "native-smoke")
@@ -70,7 +76,8 @@ public class NativeSmoke implements QuarkusApplication {
                 VertxContextSafetyToggle.setContextSafe(context, true);
                 context.runOnContext(ignored -> Uni.createFrom().deferred(writer::writeAndFail)
                         .onItem().failWith(unused -> new AssertionError("Expected rollback failure"))
-                        .onItem().failWith(ignoredItem -> new AssertionError("Expected the transaction to propagate its failure"))
+                        .onItem()
+                        .failWith(ignoredItem -> new AssertionError("Expected the transaction to propagate its failure"))
                         .onFailure(ExpectedRollback.class).recoverWithNull()
                         .subscribe().with(completed::complete, completed::completeExceptionally));
                 completed.get(30, TimeUnit.SECONDS);
@@ -95,12 +102,14 @@ public class NativeSmoke implements QuarkusApplication {
 
     @ApplicationScoped
     public static class Writer {
-        @Inject Instance<MutinyJSqlClient> clients;
+        @Inject
+        Instance<MutinyJSqlClient> clients;
 
         @Transactional
         public Uni<Void> writeAndFail() {
             var sql = clients.get();
-            var model = TxEntryDraft.$.produce(draft -> {});
+            var model = TxEntryDraft.$.produce(draft -> {
+            });
             var table = TxEntryTable.$;
             return sql.deleteById(TxEntry.class, 300L)
                     .invoke(deleted -> {
@@ -119,17 +128,21 @@ public class NativeSmoke implements QuarkusApplication {
                         }
                     }))
                     .call(row -> sql.findMapByIds(TxEntryFetcher.$, List.of(row.id())).invoke(rows -> {
-                        if (!rows.containsKey(row.id())) throw new AssertionError("Missing entry in ID map");
+                        if (!rows.containsKey(row.id()))
+                            throw new AssertionError("Missing entry in ID map");
                     }))
                     .call(row -> sql.getAssociations(ReadingMemberProps.FOLLOWING)
                             .insertIfAbsent(1L, 7L).invoke(count -> {
-                                if (count != 1) throw new AssertionError("Missing link insert");
+                                if (count != 1)
+                                    throw new AssertionError("Missing link insert");
                             }))
                     .chain(row -> row.id() == 301L && row.label().equals("entry-301")
                             ? Uni.createFrom().failure(new ExpectedRollback())
-                            : Uni.createFrom().failure(new IllegalStateException("Unexpected generated ID or transient label")));
+                            : Uni.createFrom()
+                                    .failure(new IllegalStateException("Unexpected generated ID or transient label")));
         }
     }
 
-    private static class ExpectedRollback extends RuntimeException {}
+    private static class ExpectedRollback extends RuntimeException {
+    }
 }

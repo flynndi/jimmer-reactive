@@ -1,30 +1,32 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookProps;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItem;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItemProps;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItemTable;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
-import org.babyfish.jimmer.sql.ast.Expression;
-import org.babyfish.jimmer.sql.ast.Predicate;
-import org.babyfish.jimmer.sql.filter.Filter;
-import org.babyfish.jimmer.sql.filter.FilterArgs;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.StreamSupport;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.ast.Expression;
+import org.babyfish.jimmer.sql.ast.Predicate;
+import org.babyfish.jimmer.sql.filter.Filter;
+import org.babyfish.jimmer.sql.filter.FilterArgs;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItem;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItemProps;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItemTable;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookProps;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
 
 class PostgresDirectUpdateTest extends PostgresSaveSupport {
 
     @Test
     void updatesOnlyMatchingRowsAndUsesOldValuesInAssignments() throws Exception {
         await(observer.query("create table stock_item(id bigint primary key, sku text not null, description text)").execute());
-        await(observer.query("insert into stock_item values (101,'a','keep'),(102,'b','keep'),(103,'protected','keep')").execute());
+        await(observer.query("insert into stock_item values (101,'a','keep'),(102,'b','keep'),(103,'protected','keep')")
+                .execute());
         var client = clientBuilder(false, StockItem.class).addFilters(new Filter<StockItemProps>() {
             @Override
             public void filter(FilterArgs<StockItemProps> args) {

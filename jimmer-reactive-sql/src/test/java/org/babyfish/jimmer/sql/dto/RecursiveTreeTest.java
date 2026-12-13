@@ -1,14 +1,14 @@
 // Jimmer Reactive: Exercise shared model and metadata behavior independently of JDBC.
 package org.babyfish.jimmer.sql.dto;
 
+import java.util.Arrays;
+import java.util.Collections;
+
 import org.babyfish.jimmer.sql.common.Tests;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeDraft;
 import org.babyfish.jimmer.sql.model.dto.RecursiveTree;
 import org.junit.jupiter.api.Test;
-
-import java.util.Arrays;
-import java.util.Collections;
 
 public class RecursiveTreeTest extends Tests {
 
@@ -19,9 +19,7 @@ public class RecursiveTreeTest extends Tests {
                 tree(
                         "drinks",
                         tree("cocacola"),
-                        tree("fenta")
-                )
-        );
+                        tree("fenta")));
         assertContentEquals(
                 "{" +
                         "--->\"name\":\"food\"," +
@@ -40,22 +38,21 @@ public class RecursiveTreeTest extends Tests {
                         "--->--->}" +
                         "--->]" +
                         "}",
-                tree.toEntity().toString()
-        );
+                tree.toEntity().toString());
     }
 
     @Test
     public void testEntityToDto() {
         TreeNode treeNode = TreeNodeDraft.$.produce(food -> {
-           food.setName("food").addIntoChildNodes(drinks -> {
-               drinks.setName("drinks");
-               drinks.addIntoChildNodes(cocacola -> {
-                   cocacola.setName("Cococla");
-               });
-               drinks.addIntoChildNodes(fenta -> {
-                   fenta.setName("Fenta");
-               });
-           });
+            food.setName("food").addIntoChildNodes(drinks -> {
+                drinks.setName("drinks");
+                drinks.addIntoChildNodes(cocacola -> {
+                    cocacola.setName("Cococla");
+                });
+                drinks.addIntoChildNodes(fenta -> {
+                    fenta.setName("Fenta");
+                });
+            });
         });
         assertContentEquals(
                 "RecursiveTree(" +
@@ -76,8 +73,7 @@ public class RecursiveTreeTest extends Tests {
                         "--->--->)" +
                         "--->]" +
                         ")",
-                new RecursiveTree(treeNode)
-        );
+                new RecursiveTree(treeNode));
     }
 
     @Test
@@ -114,11 +110,10 @@ public class RecursiveTreeTest extends Tests {
                         "--->--->)" +
                         "--->]" +
                         ")",
-                new RecursiveTree(treeNode)
-        );
+                new RecursiveTree(treeNode));
     }
 
-    private static RecursiveTree root(String name, RecursiveTree ...childNodes) {
+    private static RecursiveTree root(String name, RecursiveTree... childNodes) {
         RecursiveTree tree = new RecursiveTree();
         tree.setName(name);
         if (childNodes.length > 0) {
@@ -127,7 +122,7 @@ public class RecursiveTreeTest extends Tests {
         return tree;
     }
 
-    private static RecursiveTree tree(String name, RecursiveTree ...childNodes) {
+    private static RecursiveTree tree(String name, RecursiveTree... childNodes) {
         RecursiveTree tree = new RecursiveTree();
         tree.setName(name);
         if (childNodes.length > 0) {

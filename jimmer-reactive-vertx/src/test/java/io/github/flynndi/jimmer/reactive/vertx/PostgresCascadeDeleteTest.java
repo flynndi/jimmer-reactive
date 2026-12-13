@@ -1,11 +1,14 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookProps;
-import io.vertx.pgclient.PgException;
-import io.vertx.sqlclient.SqlConnection;
+import static org.babyfish.jimmer.sql.DissociateAction.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+
 import org.babyfish.jimmer.sql.exception.CircularDeletionException;
 import org.babyfish.jimmer.sql.exception.SaveException;
 import org.babyfish.jimmer.sql.filter.Filter;
@@ -14,14 +17,12 @@ import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.flat.*;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ExecutionException;
-
-import static org.babyfish.jimmer.sql.DissociateAction.*;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookProps;
+import io.vertx.pgclient.PgException;
+import io.vertx.sqlclient.SqlConnection;
 
 class PostgresCascadeDeleteTest extends PostgresSaveSupport {
 

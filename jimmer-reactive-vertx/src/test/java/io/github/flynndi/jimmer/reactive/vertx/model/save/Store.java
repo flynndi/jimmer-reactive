@@ -1,9 +1,9 @@
 package io.github.flynndi.jimmer.reactive.vertx.model.save;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.*;
 import org.jspecify.annotations.Nullable;
-
-import java.util.List;
 
 @Entity
 public interface Store {

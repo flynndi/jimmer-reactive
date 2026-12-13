@@ -1,5 +1,8 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.transaction.TransactionDefinition.*;
+
 import org.babyfish.jimmer.sql.exception.EmptyResultException;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.junit.jupiter.api.Test;
@@ -8,10 +11,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.r2dbc.connection.R2dbcTransactionManager;
 import org.springframework.transaction.reactive.TransactionalOperator;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
-import reactor.core.scheduler.Schedulers;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.springframework.transaction.TransactionDefinition.*;
+import reactor.core.scheduler.Schedulers;
 
 class PostgresPropagationTest extends PostgresTestSupport {
 
@@ -31,7 +32,7 @@ class PostgresPropagationTest extends PostgresTestSupport {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {PROPAGATION_REQUIRED, PROPAGATION_REQUIRES_NEW, PROPAGATION_NOT_SUPPORTED})
+    @ValueSource(ints = { PROPAGATION_REQUIRED, PROPAGATION_REQUIRES_NEW, PROPAGATION_NOT_SUPPORTED })
     void respectsPropagationAndRestoresOuterConnection(int propagation) {
         var nested = TransactionalOperator.create(new R2dbcTransactionManager(factory),
                 new DefaultTransactionDefinition(propagation));

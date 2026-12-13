@@ -1,6 +1,15 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
+
 import org.babyfish.jimmer.meta.EmbeddedLevel;
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
@@ -13,23 +22,15 @@ import org.babyfish.jimmer.sql.fetcher.impl.ColumnAccessors;
 import org.babyfish.jimmer.sql.fetcher.impl.FetchTarget;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherImpl;
 import org.babyfish.jimmer.sql.fetcher.impl.FetcherSelection;
+import org.babyfish.jimmer.sql.fetcher.impl.FetcherUtil;
 import org.babyfish.jimmer.sql.fetcher.impl.Ids;
 import org.babyfish.jimmer.sql.fetcher.impl.JoinFetchFieldVisitor;
 import org.babyfish.jimmer.sql.fetcher.impl.Shapes;
-import org.babyfish.jimmer.sql.fetcher.impl.FetcherUtil;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.babyfish.jimmer.sql.runtime.Readers;
 import org.jspecify.annotations.Nullable;
 
-import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.function.Function;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 
 final class QueryRows {
 
@@ -69,26 +70,27 @@ final class QueryRows {
     }
 
     CompletionStage<List<?>> byIds(StatementExecution statements, QueryPlan<?> plan, ImmutableType type,
-                                   Collection<?> ids, Function<List<Object>, QueryPlan<?>> replan) {
+            Collection<?> ids, Function<List<Object>, QueryPlan<?>> replan) {
         if (!cacheable || type.getInheritanceInfo() != null || client.getCaches().getObjectCache(type) == null) {
             return resolve(statements, plan, null);
         }
-        var fetcher = plan.selections().getFirst() instanceof FetcherSelection<?> selection ?
-                selection.getFetcher() : new FetcherImpl<>(type.getJavaClass()).allTableFields();
+        var fetcher = plan.selections().getFirst() instanceof FetcherSelection<?> selection ? selection.getFetcher()
+                : new FetcherImpl<>(type.getJavaClass()).allTableFields();
         // JOINs and SQL formulas can depend on other rows. Embedded projections require nested shapes.
-        if (fetcher.getFieldMap().values().stream().anyMatch(field ->
-                JoinFetchFieldVisitor.isJoinField(field, client) ||
-                        field.getProp().isFormula() && field.getProp().getSqlTemplate() != null ||
-                        field.getChildFetcher() != null && field.getProp().isEmbedded(EmbeddedLevel.SCALAR))) {
+        if (fetcher.getFieldMap().values().stream().anyMatch(field -> JoinFetchFieldVisitor.isJoinField(field, client) ||
+                field.getProp().isFormula() && field.getProp().getSqlTemplate() != null ||
+                field.getChildFetcher() != null && field.getProp().isEmbedded(EmbeddedLevel.SCALAR))) {
             return resolve(statements, plan, null);
         }
         var cache = ReactiveCacheLoader.object(client, statements, type);
-        if (cache == null) return resolve(statements, plan, null);
+        if (cache == null)
+            return resolve(statements, plan, null);
         return cache.load(ids, missing -> {
             var batch = missing.size() == ids.size() ? plan : replan.apply(missing);
             return statements.select(batch).thenApply(result -> {
                 var loaded = new HashMap<Object, Object>();
-                for (var row : raw(client, batch, result)) loaded.put(Ids.idOf((ImmutableSpi) row), row);
+                for (var row : raw(client, batch, result))
+                    loaded.put(Ids.idOf((ImmutableSpi) row), row);
                 return loaded;
             });
         }, Shapes.projector(fetcher)).thenCompose(values -> {
@@ -102,12 +104,13 @@ final class QueryRows {
     }
 
     private CompletionStage<List<?>> resolve(
-            StatementExecution statements, QueryPlan<?> plan, @Nullable List<?> rawRows, int column
-    ) {
+            StatementExecution statements, QueryPlan<?> plan, @Nullable List<?> rawRows, int column) {
         var rows = selectResolved(statements, plan, rawRows);
-        if (fetch == null) return rows;
+        if (fetch == null)
+            return rows;
         return rows.thenCompose(values -> {
-            if (values.isEmpty()) return CompletableFuture.completedFuture(values);
+            if (values.isEmpty())
+                return CompletableFuture.completedFuture(values);
             var cache = cacheable ? ReactiveCacheLoader.property(client, statements, fetch.field()) : null;
             var loader = new AssociationLoader(fetch, cache, (ids, byTargetId) -> {
                 var batch = queries.prepare(ids, byTargetId);
@@ -115,23 +118,23 @@ final class QueryRows {
                 var type = field.getProp().getTargetType();
                 if (cacheable && byTargetId && field.getFilter() == null &&
                         client.getCaches().getObjectCache(type) != null) {
-                    var targets = continuation != null ? continuation :
-                            new QueryRows(client, (AssociationFetch) null).forRead(true);
+                    var targets = continuation != null ? continuation
+                            : new QueryRows(client, (AssociationFetch) null).forRead(true);
                     return targets.byIds(statements, batch, type, ids, missing -> queries.prepare(missing, true));
                 }
                 // A grouped association batch projects (owner id, target).
-                return continuation != null ?
-                        continuation.resolve(statements, batch, null, batch.selections().size() - 1) :
-                        selectResolved(statements, batch, null);
+                return continuation != null ? continuation.resolve(statements, batch, null, batch.selections().size() - 1)
+                        : selectResolved(statements, batch, null);
             });
             return load(plan, values, column, loader::load);
         });
     }
 
-    private CompletionStage<List<?>> selectResolved(StatementExecution statements, QueryPlan<?> plan, @Nullable List<?> rawRows) {
+    private CompletionStage<List<?>> selectResolved(StatementExecution statements, QueryPlan<?> plan,
+            @Nullable List<?> rawRows) {
         var targets = FetchTarget.transientFields(client, plan.selections());
-        CompletionStage<List<?>> rows = rawRows != null ? CompletableFuture.completedFuture(rawRows) :
-                statements.select(plan).thenApply(result -> raw(client, plan, result));
+        CompletionStage<List<?>> rows = rawRows != null ? CompletableFuture.completedFuture(rawRows)
+                : statements.select(plan).thenApply(result -> raw(client, plan, result));
         for (var target : targets) {
             rows = rows.thenCompose(values -> load(plan, values, target.selectionIndex(),
                     entities -> resolve(statements, target, entities)));
@@ -142,15 +145,17 @@ final class QueryRows {
     private CompletionStage<List<?>> resolve(StatementExecution statements, FetchTarget target, List<?> entities) {
         var index = new AssociationIndex(target, entities);
         var keys = index.keys();
-        if (keys.isEmpty()) return CompletableFuture.completedFuture(entities);
+        if (keys.isEmpty())
+            return CompletableFuture.completedFuture(entities);
         var values = new HashMap<Object, Object>();
         CompletionStage<Void> done = CompletableFuture.completedFuture(null);
-        for (int start = 0; start < keys.size(); ) {
+        for (int start = 0; start < keys.size();) {
             int end = start + Math.min(target.batchSize(), keys.size() - start);
             var batch = keys.subList(start, end);
             done = done.thenCompose(ignored -> {
                 statements.checkCancelled();
-                return client.resolveTransient(target.field(), batch, statements.connection(), statements.cancelled(), cacheable)
+                return client
+                        .resolveTransient(target.field(), batch, statements.connection(), statements.cancelled(), cacheable)
                         .thenAccept(values::putAll);
             });
             start = end;
@@ -166,7 +171,7 @@ final class QueryRows {
     }
 
     private static CompletionStage<List<?>> load(QueryPlan<?> plan, List<?> rows, int column,
-                                                  Function<List<?>, CompletionStage<List<?>>> loader) {
+            Function<List<?>, CompletionStage<List<?>>> loader) {
         if (plan.tupleCreator() == null && plan.selections().size() == 1) {
             return loader.apply(rows);
         }
@@ -188,8 +193,7 @@ final class QueryRows {
         for (var selection : plan.selections()) {
             if (selection instanceof FetcherSelection<?> fetch && fetch.getConverter() != null) {
                 return rows.stream().map(row -> (R) FetcherUtil.convert(
-                        plan.selections(), plan.tupleCreator(), row
-                )).toList();
+                        plan.selections(), plan.tupleCreator(), row)).toList();
             }
         }
         // FetcherUtil.convert above invokes the tuple creator when it replaces a DTO column.

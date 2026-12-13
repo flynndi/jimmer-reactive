@@ -1,39 +1,44 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
-import io.github.flynndi.jimmer.reactive.vertx.VertxPostgresDialect;
-import org.babyfish.jimmer.sql.ScalarProviderManager;
-import org.babyfish.jimmer.sql.Serialized;
-import org.babyfish.jimmer.sql.runtime.ScalarProvider;
-import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
-import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.Book;
-import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
-import io.github.flynndi.jimmer.reactive.vertx.model.BookProps;
-import org.babyfish.jimmer.sql.filter.FilterArgs;
-import org.babyfish.jimmer.sql.filter.CacheableFilter;
-import org.babyfish.jimmer.sql.event.EntityEvent;
-import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.SortedMap;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.ScalarProviderManager;
+import org.babyfish.jimmer.sql.Serialized;
+import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
+import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.event.EntityEvent;
+import org.babyfish.jimmer.sql.filter.CacheableFilter;
+import org.babyfish.jimmer.sql.filter.FilterArgs;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.ScalarProvider;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.VertxPostgresDialect;
+import io.github.flynndi.jimmer.reactive.vertx.model.Book;
+import io.github.flynndi.jimmer.reactive.vertx.model.BookProps;
+import io.github.flynndi.jimmer.reactive.vertx.model.BookTable;
 
 class DataSourceFreeQueryTest {
 
     static final ReactiveConnectionManager NO_CONNECTION = ReactiveConnectionManager.of(
-            () -> { throw new AssertionError("Unexpected acquisition"); },
-            connection -> { throw new AssertionError("Unexpected release"); }
-    );
+            () -> {
+                throw new AssertionError("Unexpected acquisition");
+            },
+            connection -> {
+                throw new AssertionError("Unexpected release");
+            });
 
     @Test
     void rendersCacheableFilterPredicateWithoutCacheInfrastructure() {
-        var client = (ReactiveJSqlClientImplementor) ReactiveJSqlClient.newBuilder().setEntityManager(new EntityManager(Book.class))
+        var client = (ReactiveJSqlClientImplementor) ReactiveJSqlClient.newBuilder()
+                .setEntityManager(new EntityManager(Book.class))
                 .addFilters(new CacheableFilter<BookProps>() {
                     @Override
                     public void filter(FilterArgs<BookProps> args) {
@@ -56,7 +61,8 @@ class DataSourceFreeQueryTest {
     }
 
     @Serialized
-    record Payload(String name) {}
+    record Payload(String name) {
+    }
 
     @Test
     @SuppressWarnings("unchecked")
@@ -76,8 +82,7 @@ class DataSourceFreeQueryTest {
         for (String name : List.of(
                 "org.postgresql.util.PGobject",
                 "com.fasterxml.jackson.databind.ObjectMapper",
-                "tools.jackson.databind.ObjectMapper"
-        )) {
+                "tools.jackson.databind.ObjectMapper")) {
             assertThrows(ClassNotFoundException.class, () -> Class.forName(name), name);
         }
 

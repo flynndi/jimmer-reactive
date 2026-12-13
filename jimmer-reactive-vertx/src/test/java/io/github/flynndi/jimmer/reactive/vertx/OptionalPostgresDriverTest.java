@@ -1,22 +1,23 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.vertx.sqlclient.DatabaseException;
-import io.vertx.sqlclient.SqlConnection;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.reflect.Proxy;
 import java.net.URL;
 import java.net.URLClassLoader;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.vertx.sqlclient.DatabaseException;
+import io.vertx.sqlclient.SqlConnection;
 
 class OptionalPostgresDriverTest {
     @Test
     void anotherDriverCanReport23505WithoutThePostgresExceptionClass() throws Exception {
         var adapter = VertxReactiveConnection.class;
         URL classes = adapter.getProtectionDomain().getCodeSource().getLocation();
-        try (var loader = new URLClassLoader(new URL[]{classes}, adapter.getClassLoader()) {
+        try (var loader = new URLClassLoader(new URL[] { classes }, adapter.getClassLoader()) {
             @Override
             protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
                 if (name.startsWith("io.vertx.pgclient.")) {
@@ -37,10 +38,11 @@ class OptionalPostgresDriverTest {
         }) {
             assertThrows(ClassNotFoundException.class, () -> loader.loadClass("io.vertx.pgclient.PgException"));
             var sql = (SqlConnection) Proxy.newProxyInstance(adapter.getClassLoader(),
-                    new Class<?>[]{SqlConnection.class}, (proxy, method, args) -> fail(method.getName()));
+                    new Class<?>[] { SqlConnection.class }, (proxy, method, args) -> fail(method.getName()));
             var connection = (ReactiveConnection) loader.loadClass(adapter.getName())
                     .getConstructor(SqlConnection.class).newInstance(sql);
-            var error = new DatabaseException("duplicate", 0, "23505") {};
+            var error = new DatabaseException("duplicate", 0, "23505") {
+            };
             assertNull(connection.uniqueConstraintViolation(error));
         }
     }

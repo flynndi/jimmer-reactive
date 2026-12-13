@@ -1,9 +1,9 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.*;
 import org.jspecify.annotations.Nullable;
-
-import java.util.List;
 
 @Entity
 @Table(name = "jr_filter_folder", schema = "pg_temp")
@@ -13,7 +13,8 @@ public interface FilterFolder {
 
     String name();
 
-    @Nullable @ManyToOne
+    @Nullable
+    @ManyToOne
     FilterFolder parent();
 
     @OneToMany(mappedBy = "parent")

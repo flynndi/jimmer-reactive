@@ -1,22 +1,20 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.util.*;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.ast.impl.base.BaseTableOwner;
 import org.babyfish.jimmer.sql.ast.impl.base.BaseTableSymbol;
 import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.*;
-
 final class BaseQueryExportUsages {
 
-    static final BaseQueryExportUsages EMPTY =
-            new BaseQueryExportUsages(
-                    Collections.emptySet(),
-                    Collections.emptySet(),
-                    Collections.emptyMap(),
-                    Collections.emptyMap()
-            );
+    static final BaseQueryExportUsages EMPTY = new BaseQueryExportUsages(
+            Collections.emptySet(),
+            Collections.emptySet(),
+            Collections.emptyMap(),
+            Collections.emptyMap());
 
     private final Set<BaseTableOwner> fullRowExports;
 
@@ -30,8 +28,7 @@ final class BaseQueryExportUsages {
             Set<BaseTableOwner> fullRowExports,
             Set<BaseTableOwner> expressionExports,
             Map<BaseTableOwner, List<TableReferenceUsage>> tableReferenceUsageMap,
-            Map<BaseTableSymbol, BaseTableSymbol> canonicalBaseTableMap
-    ) {
+            Map<BaseTableSymbol, BaseTableSymbol> canonicalBaseTableMap) {
         this.fullRowExports = fullRowExports;
         this.expressionExports = expressionExports;
         this.tableReferenceUsageMap = tableReferenceUsageMap;
@@ -84,9 +81,7 @@ final class BaseQueryExportUsages {
                 owners.add(
                         new BaseTableOwner(
                                 mergedBy.itemBaseTable(itemQuery, cte),
-                                baseTableOwner.getIndex()
-                        )
-                );
+                                baseTableOwner.getIndex()));
             }
             return owners;
         }
@@ -115,8 +110,7 @@ final class BaseQueryExportUsages {
                 BaseTableOwner baseTableOwner,
                 RealTable table,
                 ImmutableProp prop,
-                Collection<String> columnNames
-        ) {
+                Collection<String> columnNames) {
             requireTableReference(baseTableOwner, table, prop, false, columnNames);
         }
 
@@ -125,8 +119,7 @@ final class BaseQueryExportUsages {
                 RealTable table,
                 ImmutableProp prop,
                 boolean rawId,
-                @Nullable Collection<String> columnNames
-        ) {
+                @Nullable Collection<String> columnNames) {
             TableReferenceUsage usage = new TableReferenceUsage(table, prop, rawId, columnNames);
             Map<BaseTableOwner, List<TableReferenceUsage>> tableReferenceUsageMap = state().tableReferenceUsageMap;
             for (BaseTableOwner owner : expandedOwners(baseTableOwner)) {
@@ -143,8 +136,7 @@ final class BaseQueryExportUsages {
             }
             Set<BaseTableOwner> fullRowExports = state.fullRowExports;
             Set<BaseTableOwner> expressionExports = state.expressionExports;
-            Map<BaseTableOwner, List<TableReferenceUsage>> sourceTableReferenceUsageMap =
-                    state.tableReferenceUsageMap;
+            Map<BaseTableOwner, List<TableReferenceUsage>> sourceTableReferenceUsageMap = state.tableReferenceUsageMap;
             Map<BaseTableOwner, List<TableReferenceUsage>> tableReferenceUsageMap = new LinkedHashMap<>();
             for (Map.Entry<BaseTableOwner, List<TableReferenceUsage>> e : sourceTableReferenceUsageMap.entrySet()) {
                 tableReferenceUsageMap.put(e.getKey(), new ArrayList<>(e.getValue()));
@@ -153,8 +145,7 @@ final class BaseQueryExportUsages {
                     new LinkedHashSet<>(fullRowExports),
                     new LinkedHashSet<>(expressionExports),
                     tableReferenceUsageMap,
-                    state.canonicalBaseTableMap
-            );
+                    state.canonicalBaseTableMap);
         }
 
         private State state() {
@@ -192,8 +183,7 @@ final class BaseQueryExportUsages {
                 RealTable table,
                 @Nullable ImmutableProp prop,
                 boolean rawId,
-                @Nullable Collection<String> columnNames
-        ) {
+                @Nullable Collection<String> columnNames) {
             this.table = table;
             this.prop = prop;
             this.rawId = rawId;

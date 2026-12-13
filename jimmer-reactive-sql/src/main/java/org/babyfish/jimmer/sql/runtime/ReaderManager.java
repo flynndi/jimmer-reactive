@@ -1,6 +1,18 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.runtime;
 
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.nio.ByteBuffer;
+import java.sql.Blob;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.*;
+import java.util.*;
+
 import org.babyfish.jimmer.DraftConsumerUncheckedException;
 import org.babyfish.jimmer.impl.util.CollectionUtils;
 import org.babyfish.jimmer.impl.util.PropCache;
@@ -21,18 +33,6 @@ import org.babyfish.jimmer.sql.meta.SqlTemplate;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.reflect.ParameterizedType;
-import java.lang.reflect.Type;
-import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.nio.ByteBuffer;
-import java.sql.Blob;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Timestamp;
-import java.time.*;
-import java.util.*;
-
 public class ReaderManager {
 
     private static final Map<Class<?>, Reader<?>> BASE_READER_MAP;
@@ -41,11 +41,9 @@ public class ReaderManager {
 
     private final ReactiveJSqlClientImplementor sqlClient;
 
-    private final TypeCache<Reader<?>> typeReaderCache =
-            new TypeCache<>(this::createTypeReader, true);
+    private final TypeCache<Reader<?>> typeReaderCache = new TypeCache<>(this::createTypeReader, true);
 
-    private final PropCache<Reader<?>> propReaderCache =
-            new PropCache<>(this::createPropReader, true);
+    private final PropCache<Reader<?>> propReaderCache = new PropCache<>(this::createPropReader, true);
 
     private final ClassValue<Reader<?>> viewReaderCache = new ClassValue<Reader<?>>() {
         @Override
@@ -75,12 +73,11 @@ public class ReaderManager {
         return propReaderCache.get(prop);
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
+    @SuppressWarnings({ "rawtypes", "unchecked" })
     private Reader<?> createViewReader(Class<?> viewType) {
         return Readers.createFetcherReader(
                 sqlClient,
-                DtoMetadata.of((Class) viewType).getFetcher()
-        );
+                DtoMetadata.of((Class) viewType).getFetcher());
     }
 
     private Reader<?> createPropReader(ImmutableProp prop) {
@@ -140,8 +137,7 @@ public class ReaderManager {
                 ObjectReader.discriminatorReader(sqlClient, immutableType),
                 null,
                 null,
-                null
-        );
+                null);
     }
 
     private Reader<?> scalarReader(ImmutableProp prop) {
@@ -155,7 +151,8 @@ public class ReaderManager {
         }
         if (sqlClient.getDialect().isArraySupported()) {
             Class<?> returnClass = prop.getReturnClass();
-            if (prop.getAnnotation(Serialized.class) == null && (returnClass == List.class || returnClass == Collection.class)) {
+            if (prop.getAnnotation(Serialized.class) == null
+                    && (returnClass == List.class || returnClass == Collection.class)) {
                 Type genericType = prop.getGenericType();
                 if (genericType instanceof ParameterizedType) {
                     Type argumentType = ((ParameterizedType) genericType).getActualTypeArguments()[0];
@@ -185,8 +182,7 @@ public class ReaderManager {
             throw new IllegalArgumentException(
                     "No scalar provider for customized scalar type \"" +
                             type.getName() +
-                            "\""
-            );
+                            "\"");
         }
         return reader;
     }
@@ -208,15 +204,12 @@ public class ReaderManager {
         }
         return new CustomizedScalarReader<>(
                 (ScalarProvider<Object, Object>) scalarProvider,
-                (Reader<Object>) reader, prop
-        );
+                (Reader<Object>) reader, prop);
     }
 
     private Reader<?> baseReader(Class<?> type) {
         if (type.isArray()) {
-            return type == byte[].class || sqlClient.getDialect().isArraySupported() ?
-                    BASE_READER_MAP.get(type) :
-                    null;
+            return type == byte[].class || sqlClient.getDialect().isArraySupported() ? BASE_READER_MAP.get(type) : null;
         }
         return BASE_READER_MAP.get(type);
     }
@@ -224,8 +217,7 @@ public class ReaderManager {
     private static Reader<?> unknownSqlTypeReader(
             Class<?> sqlType,
             ScalarProvider<?, ?> provider,
-            Dialect dialect
-    ) {
+            Dialect dialect) {
         Reader<?> reader = provider.reader();
         if (reader == null) {
             reader = dialect.unknownReader(sqlType);
@@ -237,8 +229,7 @@ public class ReaderManager {
                                 ScalarProvider.class.getName() +
                                 "\" and \"" +
                                 dialect.getClass().getName() +
-                                "\""
-                );
+                                "\"");
             }
         }
         return reader;
@@ -599,9 +590,7 @@ public class ReaderManager {
         @Override
         public java.util.Date read(ResultSet rs, Context ctx) throws SQLException {
             Timestamp timestamp = ctx.getDialect().getTimestamp(rs, ctx.col());
-            return timestamp != null ?
-                    java.util.Date.from(timestamp.toInstant()) :
-                    null;
+            return timestamp != null ? java.util.Date.from(timestamp.toInstant()) : null;
         }
     }
 
@@ -635,9 +624,7 @@ public class ReaderManager {
         @Override
         public OffsetDateTime read(ResultSet rs, Context ctx) throws SQLException {
             Timestamp timestamp = ctx.getDialect().getTimestamp(rs, ctx.col());
-            return timestamp != null ?
-                    OffsetDateTime.ofInstant(timestamp.toInstant(), ctx.getZoneId()) :
-                    null;
+            return timestamp != null ? OffsetDateTime.ofInstant(timestamp.toInstant(), ctx.getZoneId()) : null;
         }
     }
 
@@ -646,9 +633,7 @@ public class ReaderManager {
         @Override
         public ZonedDateTime read(ResultSet rs, Context ctx) throws SQLException {
             Timestamp timestamp = ctx.getDialect().getTimestamp(rs, ctx.col());
-            return timestamp != null ?
-                    ZonedDateTime.ofInstant(timestamp.toInstant(), ctx.getZoneId()) :
-                    null;
+            return timestamp != null ? ZonedDateTime.ofInstant(timestamp.toInstant(), ctx.getZoneId()) : null;
         }
     }
 
@@ -674,8 +659,7 @@ public class ReaderManager {
 
         @Override
         public String read(ResultSet rs, Context ctx) throws SQLException {
-            Object base = baseReader != null ?
-                    baseReader.read(rs, ctx) : rs.getObject(ctx.col(), dialect.getJsonBaseType());
+            Object base = baseReader != null ? baseReader.read(rs, ctx) : rs.getObject(ctx.col(), dialect.getJsonBaseType());
             return dialect.baseValueToJson(base);
         }
     }
@@ -702,8 +686,8 @@ public class ReaderManager {
             } catch (Exception ex) {
                 throw new ExecutionException(
                         "Cannot read " + (prop != null ? prop : scalarProvider.getScalarType()) +
-                                " with scalar provider " + scalarProvider, ex
-                );
+                                " with scalar provider " + scalarProvider,
+                        ex);
             }
         }
 
@@ -751,8 +735,7 @@ public class ReaderManager {
 
         private ReferenceIdViewReader(ImmutableProp prop, ReaderManager readerManager) {
             this.foreignKeyReader = readerManager.scalarReader(
-                    prop.getIdViewBaseProp().getTargetType().getIdProp()
-            );
+                    prop.getIdViewBaseProp().getTargetType().getIdProp());
         }
 
         @Override

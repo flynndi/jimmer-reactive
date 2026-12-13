@@ -1,16 +1,17 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.tuple.Tuple3;
 import org.babyfish.jimmer.sql.model.SysUserTable;
 import org.babyfish.jimmer.sql.runtime.TupleMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
 import reactor.core.publisher.Mono;
-
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresReactorInsertTest extends PostgresTestSupport {
 
@@ -69,8 +70,15 @@ class PostgresReactorInsertTest extends PostgresTestSupport {
     void mapperRunsOnlyForReturnedRows() {
         var sql = client(factory, true);
         var mapped = copies(sql).returning(new TupleMapper<String>() {
-            @Override public List<Selection<?>> getSelections() { return List.of(user.id(), user.account()); }
-            @Override public String createTuple(Object[] args) { return args[0] + "/" + args[1]; }
+            @Override
+            public List<Selection<?>> getSelections() {
+                return List.of(user.id(), user.account());
+            }
+
+            @Override
+            public String createTuple(Object[] args) {
+                return args[0] + "/" + args[1];
+            }
         }).execute();
         assertEquals(List.of("12/b-copy"), await(tx.transactional(mapped)));
         assertEquals(List.of(), await(tx.transactional(mapped)));

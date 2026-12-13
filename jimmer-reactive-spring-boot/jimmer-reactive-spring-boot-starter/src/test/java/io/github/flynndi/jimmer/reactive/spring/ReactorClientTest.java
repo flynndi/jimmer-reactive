@@ -1,18 +1,19 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import org.babyfish.jimmer.sql.event.TriggerType;
-import org.babyfish.jimmer.sql.model.SysUser;
-import org.babyfish.jimmer.sql.model.SysUserFetcher;
-import org.babyfish.jimmer.sql.model.SysUserTable;
-import org.junit.jupiter.api.Test;
-import reactor.core.publisher.Mono;
-import reactor.test.StepVerifier;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.event.TriggerType;
+import org.babyfish.jimmer.sql.model.SysUser;
+import org.babyfish.jimmer.sql.model.SysUserFetcher;
+import org.babyfish.jimmer.sql.model.SysUserTable;
+import org.junit.jupiter.api.Test;
+
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 
 class ReactorClientTest {
 
@@ -29,7 +30,9 @@ class ReactorClientTest {
         StepVerifier.create(read).expectNext(2).verifyComplete();
 
         var error = new IllegalArgumentException("callback");
-        StepVerifier.create(sql.execute(client -> { throw error; })).expectErrorMatches(ex -> ex == error).verify();
+        StepVerifier.create(sql.execute(client -> {
+            throw error;
+        })).expectErrorMatches(ex -> ex == error).verify();
         StepVerifier.create(sql.execute(client -> CompletableFuture.failedFuture(error)))
                 .expectErrorMatches(ex -> ex == error).verify();
         StepVerifier.create(sql.execute(client -> null)).expectError(NullPointerException.class).verify();
@@ -42,7 +45,8 @@ class ReactorClientTest {
     void exposesTheConfiguredFiltersTriggersCachesAndBinLog() {
         var core = connection.builder(SysUser.class).setTriggerType(TriggerType.BOTH).build();
         var client = ReactorJSqlClient.create(new JimmerReactiveAutoConfigurationTest.Factory(), core);
-        assertSame(client, client.filters(config -> {}));
+        assertSame(client, client.filters(config -> {
+        }));
         assertSame(core.getFilters(), client.getFilters());
         assertSame(core.getTriggerType(), client.getTriggerType());
         assertSame(core.getTriggers(), client.getTriggers());

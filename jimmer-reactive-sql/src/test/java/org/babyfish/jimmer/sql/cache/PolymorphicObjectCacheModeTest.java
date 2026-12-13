@@ -1,16 +1,16 @@
 // Jimmer Reactive: Exercise shared model and metadata behavior independently of JDBC.
 package org.babyfish.jimmer.sql.cache;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.*;
+
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.sql.model.inheritance.enumdiscriminator.ClientType;
 import org.babyfish.jimmer.sql.model.inheritance.enumdiscriminator.EnumOrganization;
 import org.babyfish.jimmer.sql.model.inheritance.enumdiscriminator.EnumOrganizationDraft;
 import org.babyfish.jimmer.sql.model.inheritance.singletable.*;
 import org.junit.jupiter.api.Test;
-
-import java.util.*;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 public class PolymorphicObjectCacheModeTest {
 

@@ -1,17 +1,18 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactivePageSource;
-import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
-import org.babyfish.jimmer.sql.model.SysUserTable;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.model.SysUserTable;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactivePageSource;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
 
 class PostgresReactorPageTest extends PostgresTestSupport {
 
@@ -59,7 +60,8 @@ class PostgresReactorPageTest extends PostgresTestSupport {
             configured.incrementAndGet();
             return root.select(user.id());
         }).execute();
-        record CustomPage(List<String> names, long count, ReactivePageSource source) {}
+        record CustomPage(List<String> names, long count, ReactivePageSource source) {
+        }
         var page = query.fetchPage(1, 2, CustomPage::new);
         var slice = query.fetchSlice(2, 0);
         var total = query.limit(1).fetchUnlimitedCount();

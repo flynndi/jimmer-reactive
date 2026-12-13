@@ -12,10 +12,12 @@ import org.babyfish.jimmer.sql.ast.table.spi.TableLike;
  * Conflicts fail by default. Call {@link #onConflictDoNothing()} or its explicit-key
  * overload to skip conflicts for a selected key.
  *
- * <p>Execution requires native support for a single statement. Per-row ID generation
+ * <p>
+ * Execution requires native support for a single statement. Per-row ID generation
  * and transaction listeners on the target are rejected before acquiring a connection.
  *
- * <p>Returning selections contain physical target values of newly inserted rows,
+ * <p>
+ * Returning selections contain physical target values of newly inserted rows,
  * including generated and default values. Skipped conflicts are excluded and
  * return order is not guaranteed. The affected-row count returned by {@code execute}
  * follows database conventions and is not normalized across dialects.
@@ -30,7 +32,7 @@ public interface ReactiveMutableInsert<S extends TableLike<?>>
      *
      * @param target a physical property of the mutation target
      * @param source the value to insert, independent of existing target rows
-     * @param <T>    the value type
+     * @param <T> the value type
      * @return this command
      */
     @OldChain
@@ -43,7 +45,8 @@ public interface ReactiveMutableInsert<S extends TableLike<?>>
      * The id is preferred, followed by key groups in metadata order. For an
      * association table, the source-id/target-id pair is used.
      *
-     * <p>This selects one conflict key, not every unique constraint of the table.
+     * <p>
+     * This selects one conflict key, not every unique constraint of the table.
      * If no eligible group exists, execution fails before mutation. A later call
      * to either overload replaces the previous conflict-key configuration.
      *
@@ -60,13 +63,14 @@ public interface ReactiveMutableInsert<S extends TableLike<?>>
      * or metadata-declared key group, and have insert assignments for every column.
      * For association tables, specify both source id and target id.
      *
-     * <p>Only conflicts for the selected key are skipped. A later call to either
+     * <p>
+     * Only conflicts for the selected key are skipped. A later call to either
      * overload replaces the previous conflict-key configuration.
      *
      * @param targetProps the non-empty, duplicate-free physical conflict key
      * @return this command
      * @throws IllegalArgumentException if the array is null or empty, or a property
-     *                                  does not belong to the target or is not backed by physical columns
+     *         does not belong to the target or is not backed by physical columns
      */
     @OldChain
     ReactiveMutableInsert<S> onConflictDoNothing(PropExpression<?>... targetProps);

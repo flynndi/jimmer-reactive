@@ -1,5 +1,9 @@
 package org.babyfish.jimmer.sql.ast.impl.query;
 
+import java.time.temporal.Temporal;
+import java.util.Date;
+import java.util.List;
+
 import org.babyfish.jimmer.sql.ast.*;
 import org.babyfish.jimmer.sql.ast.impl.*;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
@@ -11,10 +15,6 @@ import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.time.temporal.Temporal;
-import java.util.Date;
-import java.util.List;
-
 public class ConfigurableSubQueryImpl<R>
         extends AbstractConfigurableTypedQueryImpl
         implements ConfigurableSubQuery<R>, ExpressionImplementor<R> {
@@ -24,17 +24,16 @@ public class ConfigurableSubQueryImpl<R>
     @SuppressWarnings("unchecked")
     ConfigurableSubQueryImpl(
             TypedQueryData data,
-            MutableSubQueryImpl baseQuery
-    ) {
+            MutableSubQueryImpl baseQuery) {
         super(data, baseQuery);
         List<Selection<?>> selections = data.selections;
         switch (selections.size()) {
             case 1:
                 Selection<?> selection = selections.get(0);
                 if (selection instanceof TableTypeProvider) {
-                    type = (Class<R>) ((TableTypeProvider)selection).getImmutableType().getJavaClass();
+                    type = (Class<R>) ((TableTypeProvider) selection).getImmutableType().getJavaClass();
                 } else {
-                    type = (Class<R>)((ExpressionImplementor<?>)selection).getType();
+                    type = (Class<R>) ((ExpressionImplementor<?>) selection).getType();
                 }
                 break;
             case 2:
@@ -69,8 +68,7 @@ public class ConfigurableSubQueryImpl<R>
     @SuppressWarnings("unchecked")
     static <R> TypedSubQuery<R> of(
             TypedQueryData data,
-            MutableSubQueryImpl baseQuery
-    ) {
+            MutableSubQueryImpl baseQuery) {
         if (data.selections.size() == 1) {
             Selection<?> selection = data.selections.get(0);
             if (selection instanceof ExpressionImplementor<?>) {
@@ -144,10 +142,9 @@ public class ConfigurableSubQueryImpl<R>
         if (offset < 0) {
             throw new IllegalArgumentException("'offset' can not be less than 0");
         }
-        return (ConfigurableSubQuery<R>) ConfigurableSubQueryImpl.<R>of(
+        return (ConfigurableSubQuery<R>) ConfigurableSubQueryImpl.<R> of(
                 data.limit(limit, offset),
-                getMutableQuery()
-        );
+                getMutableQuery());
     }
 
     @Override
@@ -158,17 +155,15 @@ public class ConfigurableSubQueryImpl<R>
         }
         return new ConfigurableSubQueryImpl<>(
                 data.distinct(),
-                getMutableQuery()
-        );
+                getMutableQuery());
     }
 
     @Override
     public ConfigurableSubQuery<R> hint(@Nullable String hint) {
         TypedQueryData data = getData();
-        return (ConfigurableSubQuery<R>) ConfigurableSubQueryImpl.<R>of(
+        return (ConfigurableSubQuery<R>) ConfigurableSubQueryImpl.<R> of(
                 data.hint(hint),
-                getMutableQuery()
-        );
+                getMutableQuery());
     }
 
     @Override
@@ -209,8 +204,7 @@ public class ConfigurableSubQueryImpl<R>
         SqlBuilder sqlBuilder = builder.assertSimple();
         sqlBuilder.usingQueryAnalysisIfAbsent(
                 () -> QueryAnalyzer.analyze(sqlBuilder.getAstContext(), this, false),
-                () -> renderWithCurrentQueryAnalysis(builder)
-        );
+                () -> renderWithCurrentQueryAnalysis(builder));
     }
 
     private void renderWithCurrentQueryAnalysis(AbstractSqlBuilder<?> builder) {
@@ -227,35 +221,40 @@ public class ConfigurableSubQueryImpl<R>
         return 0;
     }
 
-    private static class Str extends ConfigurableSubQueryImpl<String> implements ConfigurableSubQuery.Str, StringExpressionImplementor {
+    private static class Str extends ConfigurableSubQueryImpl<String>
+            implements ConfigurableSubQuery.Str, StringExpressionImplementor {
 
         Str(TypedQueryData data, MutableSubQueryImpl baseQuery) {
             super(data, baseQuery);
         }
     }
 
-    private static class Num<N extends Number & Comparable<N>> extends ConfigurableSubQueryImpl<N> implements ConfigurableSubQuery.Num<N>, NumericExpressionImplementor<N> {
+    private static class Num<N extends Number & Comparable<N>> extends ConfigurableSubQueryImpl<N>
+            implements ConfigurableSubQuery.Num<N>, NumericExpressionImplementor<N> {
 
         Num(TypedQueryData data, MutableSubQueryImpl baseQuery) {
             super(data, baseQuery);
         }
     }
 
-    private static class Cmp<T extends Comparable<?>> extends ConfigurableSubQueryImpl<T> implements ConfigurableSubQuery.Cmp<T>, ComparableExpressionImplementor<T> {
+    private static class Cmp<T extends Comparable<?>> extends ConfigurableSubQueryImpl<T>
+            implements ConfigurableSubQuery.Cmp<T>, ComparableExpressionImplementor<T> {
 
         Cmp(TypedQueryData data, MutableSubQueryImpl baseQuery) {
             super(data, baseQuery);
         }
     }
 
-    private static class Dt<T extends Date> extends ConfigurableSubQueryImpl<T> implements ConfigurableSubQuery.Dt<T>, DateExpressionImplementor<T> {
+    private static class Dt<T extends Date> extends ConfigurableSubQueryImpl<T>
+            implements ConfigurableSubQuery.Dt<T>, DateExpressionImplementor<T> {
 
         Dt(TypedQueryData data, MutableSubQueryImpl baseQuery) {
             super(data, baseQuery);
         }
     }
 
-    private static class Tp<T extends Temporal & Comparable<?>> extends ConfigurableSubQueryImpl<T> implements ConfigurableSubQuery.Tp<T>, TemporalExpressionImplementor<T> {
+    private static class Tp<T extends Temporal & Comparable<?>> extends ConfigurableSubQueryImpl<T>
+            implements ConfigurableSubQuery.Tp<T>, TemporalExpressionImplementor<T> {
 
         Tp(TypedQueryData data, MutableSubQueryImpl baseQuery) {
             super(data, baseQuery);

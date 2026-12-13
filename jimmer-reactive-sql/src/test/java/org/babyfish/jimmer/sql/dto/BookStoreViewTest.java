@@ -1,16 +1,15 @@
 package org.babyfish.jimmer.sql.dto;
 
-import org.babyfish.jimmer.sql.model.BookStore;
-import org.babyfish.jimmer.sql.model.BookStoreDraft;
-import org.babyfish.jimmer.sql.model.dto.BookStoreView;
-import org.jetbrains.annotations.NotNull;
-import org.junit.jupiter.api.Test;
+import static org.babyfish.jimmer.sql.common.Tests.assertContentEquals;
 
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.UUID;
 
-import static org.babyfish.jimmer.sql.common.Tests.assertContentEquals;
+import org.babyfish.jimmer.sql.model.BookStore;
+import org.babyfish.jimmer.sql.model.BookStoreDraft;
+import org.babyfish.jimmer.sql.model.dto.BookStoreView;
+import org.junit.jupiter.api.Test;
 
 public class BookStoreViewTest {
     @Test
@@ -36,10 +35,8 @@ public class BookStoreViewTest {
                         "--->--->\"" + uuid + "\"" +
                         "--->]" +
                         "}",
-                view.toEntity()
-        );
+                view.toEntity());
     }
-
 
     @Test
     public void testEntityToDto() {
@@ -67,7 +64,6 @@ public class BookStoreViewTest {
                         "--->--->" + uuid +
                         "--->]" +
                         ")",
-                view
-        );
+                view);
     }
 }

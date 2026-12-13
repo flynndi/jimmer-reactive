@@ -1,11 +1,10 @@
 package org.babyfish.jimmer.sql.ast.impl.util;
 
-import org.jetbrains.annotations.NotNull;
-
 import java.util.Iterator;
 import java.util.NoSuchElementException;
 import java.util.function.BiPredicate;
-import java.util.function.Predicate;
+
+import org.jetbrains.annotations.NotNull;
 
 public abstract class AbstractDataManager<K, V> extends DmNode<K, V> implements Iterable<V> {
 
@@ -84,10 +83,12 @@ public abstract class AbstractDataManager<K, V> extends DmNode<K, V> implements 
 
     private class Itr implements Iterator<V> {
         private DmNode<K, V> node = AbstractDataManager.this;
+
         @Override
         public boolean hasNext() {
             return node.after != AbstractDataManager.this;
         }
+
         @Override
         public final V next() {
             DmNode<K, V> after = node.after;
@@ -113,7 +114,7 @@ class DmNode<K, V> {
     final int hash;
     final K key;
     V value;
-    DmNode<K,V> next;
+    DmNode<K, V> next;
     DmNode<K, V> before;
     DmNode<K, V> after;
 

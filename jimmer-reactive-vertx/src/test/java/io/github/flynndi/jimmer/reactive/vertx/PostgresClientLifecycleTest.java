@@ -1,5 +1,13 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.babyfish.jimmer.sql.exception.ExecutionException;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
@@ -7,13 +15,6 @@ import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookFetcher;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookTable;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreFetcher;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreTable;
-import org.babyfish.jimmer.sql.exception.ExecutionException;
-import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresClientLifecycleTest extends PostgresSaveSupport {
 
@@ -77,11 +78,15 @@ class PostgresClientLifecycleTest extends PostgresSaveSupport {
     void callbackFailuresStopConstructionAndRetainTheCause() {
         var failure = new Exception("failed");
         var customizing = clientBuilder(false)
-                .addCustomizers(builder -> { throw failure; }, builder -> fail("Later customizer ran"))
+                .addCustomizers(builder -> {
+                    throw failure;
+                }, builder -> fail("Later customizer ran"))
                 .addInitializers(sql -> fail("Unexpected initialization"));
         assertSame(failure, assertThrows(ExecutionException.class, customizing::build).getCause());
         var initializing = clientBuilder(false)
-                .addInitializers(sql -> { throw failure; }, sql -> fail("Later initializer ran"));
+                .addInitializers(sql -> {
+                    throw failure;
+                }, sql -> fail("Later initializer ran"));
         assertSame(failure, assertThrows(ExecutionException.class, initializing::build).getCause());
         assertTrue(statements.isEmpty());
     }

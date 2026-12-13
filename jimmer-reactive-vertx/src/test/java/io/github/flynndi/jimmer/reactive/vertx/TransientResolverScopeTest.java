@@ -1,19 +1,19 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
-
-import io.github.flynndi.jimmer.reactive.*;
-import org.babyfish.jimmer.sql.model.provider.*;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.model.provider.*;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
 
 class TransientResolverScopeTest {
 
@@ -50,7 +50,8 @@ class TransientResolverScopeTest {
             var leaked = new AtomicReference<ReactiveJSqlClient>();
             var client = db.client((ids, scoped) -> {
                 leaked.set(scoped);
-                if (synchronous) throw failure;
+                if (synchronous)
+                    throw failure;
                 return CompletableFuture.failedFuture(failure);
             });
             assertSame(failure, client.findById(RELATED, 1L).toCompletableFuture().exceptionNow());
@@ -73,9 +74,10 @@ class TransientResolverScopeTest {
         var calls = new ArrayList<List<Long>>();
         var nested = db.client((ids, scoped) -> {
             calls.add(List.copyOf(ids));
-            if (ids.contains(2L)) return completedFuture(Map.of());
-            return scoped.findById(RELATED, 2L).thenCompose(other ->
-                    scoped.findById(ResolverNodeFetcher.$, 1L)).thenApply(row -> Map.of(1L, List.of(row.id())));
+            if (ids.contains(2L))
+                return completedFuture(Map.of());
+            return scoped.findById(RELATED, 2L).thenCompose(other -> scoped.findById(ResolverNodeFetcher.$, 1L))
+                    .thenApply(row -> Map.of(1L, List.of(row.id())));
         });
         var root = nested.findById(RELATED, 1L).toCompletableFuture().join();
         assertEquals(List.of(1L), root.related().stream().map(ResolverNode::id).toList());
@@ -101,15 +103,20 @@ class TransientResolverScopeTest {
                         return completedFuture(null);
                     }))
                     .setTransientResolverProvider(new ReactiveTransientResolverProvider() {
-                        @Override public ReactiveTransientResolver<?, ?> get(String ref, ReactiveJSqlClient sqlClient) {
+                        @Override
+                        public ReactiveTransientResolver<?, ?> get(String ref, ReactiveJSqlClient sqlClient) {
                             return related;
                         }
                     }).build();
         }
 
-        @Override public boolean isTransactionActive() { return false; }
+        @Override
+        public boolean isTransactionActive() {
+            return false;
+        }
 
-        @Override public CompletionStage<ReactiveResultSet> select(String statement, List<Object> ids) {
+        @Override
+        public CompletionStage<ReactiveResultSet> select(String statement, List<Object> ids) {
             sql++;
             return completedFuture(new ReactiveResultSet(ids.stream()
                     .map(id -> (ReactiveResultSet.Row) column -> id).toList()));

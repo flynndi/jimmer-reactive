@@ -1,17 +1,18 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.UUID;
+
 import org.babyfish.jimmer.sql.association.meta.AssociationType;
 import org.babyfish.jimmer.sql.ast.table.AssociationTable;
 import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
 import org.babyfish.jimmer.sql.model.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
 import reactor.core.publisher.Mono;
-
-import java.util.List;
-import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresReactorAssociationTest extends PostgresTestSupport {
 
@@ -39,7 +40,7 @@ class PostgresReactorAssociationTest extends PostgresTestSupport {
     void preparedAssociationQuerySeesReplacementAndReverseDeletesInTheOwningTransaction() {
         var links = client.getAssociations(BookProps.AUTHORS);
         var mapping = AssociationTable.of(BookTableEx.class, BookTableEx::authors);
-        var names = client.createQuery(mapping).where(mapping.<UUID>sourceId().eq(book))
+        var names = client.createQuery(mapping).where(mapping.<UUID> sourceId().eq(book))
                 .orderBy(mapping.target().firstName()).select(mapping.target().firstName()).execute();
         var add = links.ignoreConflict().saveCommand(book, first);
         var keep = add.deleteUnnecessary(false).execute();

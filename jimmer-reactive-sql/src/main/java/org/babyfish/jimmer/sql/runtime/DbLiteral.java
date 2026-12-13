@@ -1,9 +1,9 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.runtime;
 
-import org.babyfish.jimmer.meta.ImmutableProp;
-
 import java.util.Objects;
+
+import org.babyfish.jimmer.meta.ImmutableProp;
 
 public interface DbLiteral {
 
@@ -51,8 +51,10 @@ public interface DbLiteral {
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             DbNull dbNull = (DbNull) o;
             return type.equals(dbNull.type);
         }
@@ -106,13 +108,17 @@ public interface DbLiteral {
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
 
             DbValue dbValue = (DbValue) o;
 
-            if (converted != dbValue.converted) return false;
-            if (!prop.equals(dbValue.prop)) return false;
+            if (converted != dbValue.converted)
+                return false;
+            if (!prop.equals(dbValue.prop))
+                return false;
             return value.equals(dbValue.value);
         }
 
@@ -139,9 +145,8 @@ public interface DbLiteral {
             return null;
         }
         if (value instanceof DbValue) {
-            return ((DbValue)value).value;
+            return ((DbValue) value).value;
         }
         return value;
     }
 }
-

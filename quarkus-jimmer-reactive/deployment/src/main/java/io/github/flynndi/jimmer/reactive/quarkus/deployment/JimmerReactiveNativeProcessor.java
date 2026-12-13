@@ -1,5 +1,13 @@
 package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 
+import java.util.List;
+
+import org.babyfish.jimmer.Draft;
+import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
+import org.babyfish.jimmer.sql.ast.table.spi.AbstractTypedTable;
+import org.jboss.jandex.ClassType;
+import org.jboss.jandex.DotName;
+
 import io.quarkus.deployment.annotations.BuildProducer;
 import io.quarkus.deployment.annotations.BuildStep;
 import io.quarkus.deployment.builditem.AdditionalApplicationArchiveMarkerBuildItem;
@@ -9,13 +17,6 @@ import io.quarkus.deployment.builditem.nativeimage.ReflectiveClassBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.ReflectiveFieldBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.ReflectiveMethodBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.RuntimeInitializedClassBuildItem;
-import org.babyfish.jimmer.Draft;
-import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
-import org.babyfish.jimmer.sql.ast.table.spi.AbstractTypedTable;
-import org.jboss.jandex.ClassType;
-import org.jboss.jandex.DotName;
-
-import java.util.List;
 
 final class JimmerReactiveNativeProcessor {
     private static final String ENTITIES = "META-INF/jimmer/entities";
@@ -39,7 +40,7 @@ final class JimmerReactiveNativeProcessor {
 
     @BuildStep
     void registerModels(CombinedIndexBuildItem combined, BuildProducer<ReflectiveClassBuildItem> types,
-                        BuildProducer<ReflectiveFieldBuildItem> fields, BuildProducer<ReflectiveMethodBuildItem> methods) {
+            BuildProducer<ReflectiveFieldBuildItem> fields, BuildProducer<ReflectiveMethodBuildItem> methods) {
         var index = combined.getIndex();
         for (var draft : index.getAllKnownSubinterfaces(DotName.createSimple(Draft.class))) {
             String name = draft.name().toString();

@@ -1,6 +1,12 @@
 // Jimmer Reactive: Track parameter ends independently of SQL formatting, including nested builders.
 package org.babyfish.jimmer.sql.runtime;
 
+import static org.babyfish.jimmer.sql.ScalarProviderUtils.getSqlType;
+
+import java.util.*;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.lang.Ref;
 import org.babyfish.jimmer.meta.EmbeddedLevel;
 import org.babyfish.jimmer.meta.ImmutableProp;
@@ -8,20 +14,14 @@ import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
+import org.babyfish.jimmer.sql.ast.impl.TupleImplementor;
 import org.babyfish.jimmer.sql.ast.impl.Variables;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryAnalysis;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryRenderContext;
-import org.babyfish.jimmer.sql.ast.impl.TupleImplementor;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.table.RealTable;
 import org.babyfish.jimmer.sql.ast.tuple.*;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.*;
-import java.util.function.Function;
-import java.util.function.Supplier;
-
-import static org.babyfish.jimmer.sql.ScalarProviderUtils.getSqlType;
 
 public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
 
@@ -74,8 +74,7 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
     private SqlBuilder(SqlBuilder parent, boolean isAbortingSupported, boolean nonNullVariableOnly) {
         if (nonNullVariableOnly && !isAbortingSupported) {
             throw new IllegalArgumentException(
-                    "`isAbortingSupported` must be true when `nonNullVariableOnly` is true"
-            );
+                    "`isAbortingSupported` must be true when `nonNullVariableOnly` is true");
         }
         this.ctx = parent.ctx;
         this.temporary = false;
@@ -163,8 +162,7 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
         String alias = middleTableAlias(table);
         if (alias == null) {
             throw new IllegalStateException(
-                    "Middle-table alias is not available for \"" + table + "\""
-            );
+                    "Middle-table alias is not available for \"" + table + "\"");
         }
         return sql(alias);
     }
@@ -206,11 +204,7 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
         preAppend();
         builder.append(
                 sqlClient().getDialect().jdbcParameter(
-                        value instanceof DbLiteral ?
-                                ((DbLiteral)value).getType() :
-                                value.getClass()
-                )
-        );
+                        value instanceof DbLiteral ? ((DbLiteral) value).getType() : value.getClass()));
         addVariable(value);
         if (variablePositions != null) {
             variablePositions.add(builder.length());
@@ -228,16 +222,16 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
     public SqlBuilder variable(Object value) {
         validate();
         if (value instanceof TupleImplementor) {
-            if (value instanceof Tuple2<?,?>) {
-                Tuple2<?,?> tuple = (Tuple2<?,?>)value;
+            if (value instanceof Tuple2<?, ?>) {
+                Tuple2<?, ?> tuple = (Tuple2<?, ?>) value;
                 this
                         .enter(ScopeType.TUPLE)
                         .nonTupleVariable(Objects.requireNonNull(tuple.get_1(), "tuple.get_1 cannot be null"))
                         .separator()
                         .nonTupleVariable(Objects.requireNonNull(tuple.get_2(), "tuple.get_2 cannot be null"))
                         .leave();
-            } else if (value instanceof Tuple3<?,?,?>) {
-                Tuple3<?,?,?> tuple = (Tuple3<?,?,?>)value;
+            } else if (value instanceof Tuple3<?, ?, ?>) {
+                Tuple3<?, ?, ?> tuple = (Tuple3<?, ?, ?>) value;
                 this
                         .enter(ScopeType.TUPLE)
                         .nonTupleVariable(Objects.requireNonNull(tuple.get_1(), "tuple.get_1 cannot be null"))
@@ -246,8 +240,8 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
                         .separator()
                         .nonTupleVariable(Objects.requireNonNull(tuple.get_3(), "tuple.get_3 cannot be null"))
                         .leave();
-            } else if (value instanceof Tuple4<?,?,?,?>) {
-                Tuple4<?,?,?,?> tuple = (Tuple4<?,?,?,?>)value;
+            } else if (value instanceof Tuple4<?, ?, ?, ?>) {
+                Tuple4<?, ?, ?, ?> tuple = (Tuple4<?, ?, ?, ?>) value;
                 this
                         .enter(ScopeType.TUPLE)
                         .nonTupleVariable(Objects.requireNonNull(tuple.get_1(), "tuple.get_1 cannot be null"))
@@ -258,8 +252,8 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
                         .separator()
                         .nonTupleVariable(Objects.requireNonNull(tuple.get_4(), "tuple.get_4 cannot be null"))
                         .leave();
-            } else if (value instanceof Tuple5<?,?,?,?,?>) {
-                Tuple5<?,?,?,?,?> tuple = (Tuple5<?,?,?,?,?>)value;
+            } else if (value instanceof Tuple5<?, ?, ?, ?, ?>) {
+                Tuple5<?, ?, ?, ?, ?> tuple = (Tuple5<?, ?, ?, ?, ?>) value;
                 this
                         .enter(ScopeType.TUPLE)
                         .nonTupleVariable(Objects.requireNonNull(tuple.get_1(), "tuple.get_1 cannot be null"))
@@ -272,8 +266,8 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
                         .separator()
                         .nonTupleVariable(Objects.requireNonNull(tuple.get_5(), "tuple.get_5 cannot be null"))
                         .leave();
-            } else if (value instanceof Tuple6<?,?,?,?,?,?>) {
-                Tuple6<?,?,?,?,?,?> tuple = (Tuple6<?,?,?,?,?,?>)value;
+            } else if (value instanceof Tuple6<?, ?, ?, ?, ?, ?>) {
+                Tuple6<?, ?, ?, ?, ?, ?> tuple = (Tuple6<?, ?, ?, ?, ?, ?>) value;
                 this
                         .enter(ScopeType.TUPLE)
                         .nonTupleVariable(Objects.requireNonNull(tuple.get_1(), "tuple.get_1 cannot be null"))
@@ -288,8 +282,8 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
                         .separator()
                         .nonTupleVariable(Objects.requireNonNull(tuple.get_6(), "tuple.get_6 cannot be null"))
                         .leave();
-            } else if (value instanceof Tuple7<?,?,?,?,?,?,?>) {
-                Tuple7<?,?,?,?,?,?,?> tuple = (Tuple7<?,?,?,?,?,?,?>)value;
+            } else if (value instanceof Tuple7<?, ?, ?, ?, ?, ?, ?>) {
+                Tuple7<?, ?, ?, ?, ?, ?, ?> tuple = (Tuple7<?, ?, ?, ?, ?, ?, ?>) value;
                 this
                         .enter(ScopeType.TUPLE)
                         .nonTupleVariable(Objects.requireNonNull(tuple.get_1(), "tuple.get_1 cannot be null"))
@@ -306,8 +300,8 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
                         .separator()
                         .nonTupleVariable(Objects.requireNonNull(tuple.get_7(), "tuple.get_7 cannot be null"))
                         .leave();
-            } else if (value instanceof Tuple8<?,?,?,?,?,?,?,?>) {
-                Tuple8<?,?,?,?,?,?,?,?> tuple = (Tuple8<?,?,?,?,?,?,?,?>)value;
+            } else if (value instanceof Tuple8<?, ?, ?, ?, ?, ?, ?, ?>) {
+                Tuple8<?, ?, ?, ?, ?, ?, ?, ?> tuple = (Tuple8<?, ?, ?, ?, ?, ?, ?, ?>) value;
                 this
                         .enter(ScopeType.TUPLE)
                         .nonTupleVariable(Objects.requireNonNull(tuple.get_1(), "tuple.get_1 cannot be null"))
@@ -326,8 +320,8 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
                         .separator()
                         .nonTupleVariable(Objects.requireNonNull(tuple.get_8(), "tuple.get_8 cannot be null"))
                         .leave();
-            } else if (value instanceof Tuple9<?,?,?,?,?,?,?,?,?>) {
-                Tuple9<?,?,?,?,?,?,?,?,?> tuple = (Tuple9<?,?,?,?,?,?,?,?,?>)value;
+            } else if (value instanceof Tuple9<?, ?, ?, ?, ?, ?, ?, ?, ?>) {
+                Tuple9<?, ?, ?, ?, ?, ?, ?, ?, ?> tuple = (Tuple9<?, ?, ?, ?, ?, ?, ?, ?, ?>) value;
                 this
                         .enter(ScopeType.TUPLE)
                         .nonTupleVariable(Objects.requireNonNull(tuple.get_1(), "tuple.get_1 cannot be null"))
@@ -362,7 +356,7 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
         }
         if (value instanceof DbLiteral) {
             preAppend();
-            ((DbLiteral)value).render(builder, getAstContext().getSqlClient());
+            ((DbLiteral) value).render(builder, getAstContext().getSqlClient());
             addVariable(value);
             if (variablePositions != null) {
                 variablePositions.add(builder.length());
@@ -370,7 +364,7 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
             return this;
         }
         if (value instanceof ImmutableSpi) {
-            ImmutableSpi spi = (ImmutableSpi)value;
+            ImmutableSpi spi = (ImmutableSpi) value;
             ImmutableType type = spi.__type();
             if (type.isEntity()) {
                 nonTupleVariable(spi.__get(type.getIdProp().getId()));
@@ -382,16 +376,12 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
         } else {
             Converter<?, ?> arrayConverter = ARRAY_CONVERTER_MAP.get(value.getClass());
             if (arrayConverter != null) {
-                value = ((Converter<Object, Object>)arrayConverter).convert(value);
+                value = ((Converter<Object, Object>) arrayConverter).convert(value);
             }
             preAppend();
             builder.append(
                     sqlClient().getDialect().jdbcParameter(
-                            value instanceof DbLiteral ?
-                                    ((DbLiteral)value).getType() :
-                                    value.getClass()
-                    )
-            );
+                            value instanceof DbLiteral ? ((DbLiteral) value).getType() : value.getClass()));
             addVariable(value);
             if (variablePositions != null) {
                 variablePositions.add(builder.length());
@@ -416,8 +406,7 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
                 throw new IllegalArgumentException(
                         "Embedded object must loaded, the property path \"" +
                                 path +
-                                "\" is unloaded"
-                );
+                                "\" is unloaded");
             }
             Object value = spi.__get(prop.getId());
             if (value == null) {
@@ -495,8 +484,7 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
     @SuppressWarnings("unchecked")
     private void nullSingeVariable(Class<?> type) {
         validate();
-        ScalarProvider<Object, Object> scalarProvider =
-                ctx.getSqlClient().getScalarProvider((Class<Object>)type);
+        ScalarProvider<Object, Object> scalarProvider = ctx.getSqlClient().getScalarProvider((Class<Object>) type);
         DbLiteral.DbNull finalValue;
         if (scalarProvider != null) {
             finalValue = new DbLiteral.DbNull(getSqlType(scalarProvider, ctx.getSqlClient().getDialect()));
@@ -553,11 +541,7 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
     }
 
     public Tuple3<String, List<Object>, List<Integer>> build(
-            Function<
-                    Tuple3<String, List<Object>, List<Integer>>,
-                    Tuple3<String, List<Object>, List<Integer>>
-                    > transformer
-    ) {
+            Function<Tuple3<String, List<Object>, List<Integer>>, Tuple3<String, List<Object>, List<Integer>>> transformer) {
         if (parent == null && scopeManager.current != null) {
             throw new IllegalStateException("Internal bug: Did not leave all scopes");
         }
@@ -575,8 +559,7 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
         Tuple3<String, List<Object>, List<Integer>> result = new Tuple3<>(
                 builder.toString(),
                 variables,
-                variablePositions
-        );
+                variablePositions);
         if (transformer != null) {
             result = transformer.apply(result);
         }
@@ -603,13 +586,11 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
     private void validate() {
         if (childBuilderCount != 0) {
             throw new IllegalStateException(
-                    "Internal bug: Cannot change sqlbuilder because there are some child builders"
-            );
+                    "Internal bug: Cannot change sqlbuilder because there are some child builders");
         }
         if (terminated) {
             throw new IllegalStateException(
-                    "Internal bug: Current build has been terminated"
-            );
+                    "Internal bug: Current build has been terminated");
         }
     }
 
@@ -640,5 +621,6 @@ public class SqlBuilder extends AbstractSqlBuilder<SqlBuilder> {
         }
     }
 
-    public static class NullVariableException extends RuntimeException {}
+    public static class NullVariableException extends RuntimeException {
+    }
 }

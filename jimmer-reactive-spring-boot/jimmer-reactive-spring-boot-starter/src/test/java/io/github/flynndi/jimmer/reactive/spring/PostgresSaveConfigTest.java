@@ -1,5 +1,12 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.REPLACE;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+
 import org.babyfish.jimmer.sql.exception.SaveException;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserDraft;
@@ -15,18 +22,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataIntegrityViolationException;
 
-import java.util.List;
-
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.REPLACE;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
-
 class PostgresSaveConfigTest extends PostgresConfigTestSupport {
 
     @Test
     void requiresASpringTransactionAndAllowsCommandLevelConflictTranslation() {
-        try (var context = application(new Class<?>[]{SysUser.class},
+        try (var context = application(new Class<?>[] { SysUser.class },
                 "constraint-violation-translatable", "false", "mutation-transaction-required", "true")) {
             var client = context.getBean(ReactorJSqlClient.class);
             var first = client.save(user(1L));
@@ -49,7 +49,7 @@ class PostgresSaveConfigTest extends PostgresConfigTestSupport {
                 insert into issue888_structure values (1,'old'), (2,'new');
                 insert into issue888_item values (10,1)
                 """).then());
-        try (var context = application(new Class<?>[]{Structure.class, Item.class},
+        try (var context = application(new Class<?>[] { Structure.class, Item.class },
                 "default-dissociation-action-checkable", "false",
                 "id-only-target-checking-level", "ALL", "target-transferable", "true")) {
             var client = context.getBean(ReactorJSqlClient.class);
@@ -68,7 +68,7 @@ class PostgresSaveConfigTest extends PostgresConfigTestSupport {
     }
 
     @ParameterizedTest
-    @CsvSource({"0,true", "2,false"})
+    @CsvSource({ "0,true", "2,false" })
     void controlsChildIdSelectionAndLogicalDeletion(int joinCount, boolean logical) {
         await(db.sql("""
                 create table dissociation_parent(id bigint primary key, name text);
@@ -77,7 +77,7 @@ class PostgresSaveConfigTest extends PostgresConfigTestSupport {
                 insert into dissociation_parent values (1,'one');
                 insert into dissociation_child values (10,1,false), (11,1,true)
                 """).then());
-        try (var context = application(new Class<?>[]{DissociationParent.class, DissociationChild.class},
+        try (var context = application(new Class<?>[] { DissociationParent.class, DissociationChild.class },
                 "max-command-join-count", Integer.toString(joinCount),
                 "dissociation-logical-delete-enabled", Boolean.toString(logical))) {
             var client = context.getBean(ReactorJSqlClient.class);

@@ -1,5 +1,6 @@
 package io.github.flynndi.jimmer.reactive.kt.model
 
+import kotlin.reflect.KProperty1
 import org.babyfish.jimmer.UnloadedException
 import org.babyfish.jimmer.kt.isLoaded
 import org.babyfish.jimmer.kt.new
@@ -9,7 +10,6 @@ import org.babyfish.jimmer.sql.kt.ast.table.KNonNullTable
 import org.babyfish.jimmer.sql.kt.fetcher.newFetcher
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
-import kotlin.reflect.KProperty1
 
 class KotlinBookModelTest {
 
@@ -20,20 +20,22 @@ class KotlinBookModelTest {
         val subtitleExpression: KProperty1<KNonNullTable<Book>, KNullablePropExpression<String>> = KNonNullTable<Book>::subtitle
 
         val summary = newFetcher(Book::class).by { name() }
-        val details = newFetcher(Book::class).by {
-            name()
-            subtitle()
-        }
+        val details =
+            newFetcher(Book::class).by {
+                name()
+                subtitle()
+            }
         assertEquals(setOf(idExpression.name, nameExpression.name), summary.fieldMap.keys)
         assertEquals(setOf(idExpression.name, nameExpression.name, subtitleExpression.name), details.fieldMap.keys)
     }
 
     @Test
     fun assigningNullLoadsTheSubtitleOnTheNewBook() {
-        val summary = new(Book::class).by {
-            id = 1L
-            name = "Jimmer"
-        }
+        val summary =
+            new(Book::class).by {
+                id = 1L
+                name = "Jimmer"
+            }
         val details = new(Book::class).by(summary) { subtitle = null }
 
         assertFalse(isLoaded(summary, Book::subtitle))

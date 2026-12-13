@@ -1,14 +1,15 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletionStage;
+
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 
 abstract class PostgresConfigTestSupport extends PostgresTestSupport {
 

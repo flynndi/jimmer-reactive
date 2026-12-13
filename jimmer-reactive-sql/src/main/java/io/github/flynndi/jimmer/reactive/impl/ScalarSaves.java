@@ -1,6 +1,10 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.runtime.DraftSpi;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.runtime.Internal;
@@ -14,10 +18,7 @@ import org.babyfish.jimmer.sql.runtime.MutationPath;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 
 final class ScalarSaves<E> {
 
@@ -32,8 +33,8 @@ final class ScalarSaves<E> {
     }
 
     static <E> ScalarSaves<E> prepare(
-            ReactiveJSqlClientImplementor client, E entity, ReactiveSaveOptions options, @Nullable SaveResultFetch<E> projection
-    ) {
+            ReactiveJSqlClientImplementor client, E entity, ReactiveSaveOptions options,
+            @Nullable SaveResultFetch<E> projection) {
         var plan = new ScalarSaveSql(client, (ImmutableSpi) entity, options,
                 projection != null ? projection.returning() : List.of());
         return new ScalarSaves<>(entity, plan, projection);
@@ -61,15 +62,16 @@ final class ScalarSaves<E> {
     }
 
     CompletionStage<SimpleSaveResult<E>> executeIntercepted(StatementExecution statements, SaveInterceptors.Change<E> change) {
-        return change.rejected() ? CompletableFuture.completedFuture(rejected()) :
-                executeResolved(statements, change.existingId());
+        return change.rejected() ? CompletableFuture.completedFuture(rejected())
+                : executeResolved(statements, change.existingId());
     }
 
     // Once a callback has seen an original, a concurrent change cannot silently switch the operation.
     private CompletionStage<SimpleSaveResult<E>> executeResolved(StatementExecution statements, @Nullable Object id) {
         if (id == null) {
             if (plan.mode == SaveMode.UPDATE_ONLY) {
-                if (plan.expectedVersion != null) throw optimisticLock();
+                if (plan.expectedVersion != null)
+                    throw optimisticLock();
                 return CompletableFuture.completedFuture(rejected());
             }
             // A declared unique constraint lets PostgreSQL resolve a concurrent insert atomically.
@@ -83,22 +85,25 @@ final class ScalarSaves<E> {
         }
         var update = plan.update(id);
         if (!plan.returning.isEmpty()) {
-            return statements.select(update.sql(), update.positions(), update.args()).thenCompose(rows ->
-                    optionalRow(rows) == null ? missedUpdate(statements) : CompletableFuture.completedFuture(returned(rows)));
+            return statements.select(update.sql(), update.positions(), update.args())
+                    .thenCompose(rows -> optionalRow(rows) == null ? missedUpdate(statements)
+                            : CompletableFuture.completedFuture(returned(rows)));
         }
         return statements.update(update.sql(), update.positions(), update.args()).thenCompose(count -> {
-            if (count == 0) return missedUpdate(statements);
-            if (count != 1) throw new ExecutionException("Single-row UPDATE affected " + count + " rows");
+            if (count == 0)
+                return missedUpdate(statements);
+            if (count != 1)
+                throw new ExecutionException("Single-row UPDATE affected " + count + " rows");
             return CompletableFuture.completedFuture(
-                    result(id, plan.expectedVersion != null ? Math.incrementExact(plan.expectedVersion) : null, 1)
-            );
+                    result(id, plan.expectedVersion != null ? Math.incrementExact(plan.expectedVersion) : null, 1));
         });
     }
 
     private CompletionStage<SimpleSaveResult<E>> missedUpdate(StatementExecution statements) {
-        if (plan.expectedVersion != null) throw optimisticLock();
-        return plan.mode == SaveMode.UPDATE_ONLY ? CompletableFuture.completedFuture(rejected()) :
-                write(statements, plan.hasConflictTarget());
+        if (plan.expectedVersion != null)
+            throw optimisticLock();
+        return plan.mode == SaveMode.UPDATE_ONLY ? CompletableFuture.completedFuture(rejected())
+                : write(statements, plan.hasConflictTarget());
     }
 
     private SimpleSaveResult<E> returned(ReactiveResultSet rows) {
@@ -112,17 +117,22 @@ final class ScalarSaves<E> {
         return statements.select(sql.sql(), sql.positions(), sql.args()).thenApply(result -> {
             var row = optionalRow(result);
             if (row == null) {
-                if (upsert && plan.mode == SaveMode.INSERT_IF_ABSENT) return rejected();
-                if (upsert && plan.expectedVersion != null) throw optimisticLock();
-                if (upsert && plan.discriminatorGuard != null) return rejected();
+                if (upsert && plan.mode == SaveMode.INSERT_IF_ABSENT)
+                    return rejected();
+                if (upsert && plan.expectedVersion != null)
+                    throw optimisticLock();
+                if (upsert && plan.discriminatorGuard != null)
+                    return rejected();
                 if (upsert && plan.hasId && !plan.hasAssignments()) {
                     return result(plan.entity.__get(plan.id.prop().getId()), null, 0);
                 }
                 throw new ExecutionException("Single-row INSERT ... RETURNING returned no row");
             }
-            if (!plan.returning.isEmpty()) return returned(result);
+            if (!plan.returning.isEmpty())
+                return returned(result);
             Integer version = plan.version == null ? null : (Integer) row.get(1);
-            if (plan.version != null && version == null) throw new ExecutionException("Expected a non-null version");
+            if (plan.version != null && version == null)
+                throw new ExecutionException("Expected a non-null version");
             return result(requiredId(row), version, 1);
         });
     }
@@ -142,7 +152,8 @@ final class ScalarSaves<E> {
         E modified = Internal.requiresNewDraftContext(ctx -> {
             DraftSpi draft = ctx.toDraftObject(original);
             draft.__set(plan.id.prop().getId(), id);
-            if (version != null) draft.__set(plan.version.prop().getId(), version);
+            if (version != null)
+                draft.__set(plan.version.prop().getId(), version);
             return ctx.resolveObject(original);
         });
         return new SimpleSaveResult<>(count == 0 ? Map.of() : Map.of(AffectedTable.of(plan.entity.__type()), count),
@@ -150,7 +161,8 @@ final class ScalarSaves<E> {
     }
 
     private static ReactiveResultSet.@Nullable Row optionalRow(ReactiveResultSet result) {
-        if (result.rows().size() > 1) throw new ExecutionException("Single-row save matched multiple rows");
+        if (result.rows().size() > 1)
+            throw new ExecutionException("Single-row save matched multiple rows");
         return result.rows().isEmpty() ? null : result.rows().getFirst();
     }
 

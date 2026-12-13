@@ -1,19 +1,19 @@
 package org.babyfish.jimmer.sql.loader;
 
-import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 class Utils {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(Utils.class);
 
     @SafeVarargs
-    static <K, V> Map<K, V> mergeMap(Map<K, V> ... maps) {
+    static <K, V> Map<K, V> mergeMap(Map<K, V>... maps) {
         List<Map<K, V>> nonNullMaps = Arrays
                 .stream(maps)
                 .filter(Objects::nonNull)
@@ -47,8 +47,7 @@ class Utils {
     static <K, T, V> Map<K, List<V>> joinMultiMapAndMap(
             Map<K, List<T>> map1,
             Map<T, V> map2,
-            Comparator<?> comparator
-    ) {
+            Comparator<?> comparator) {
         Map<K, List<V>> map = new LinkedHashMap<>((map1.size() * 4 + 2) / 3);
         for (Map.Entry<K, List<T>> e : map1.entrySet()) {
             List<T> originalValues = e.getValue();
@@ -69,8 +68,7 @@ class Utils {
     static <K, T, V> Map<K, V> joinCollectionAndMap(
             Collection<K> c,
             Function<K, T> middleKeyExtractor,
-            Map<T, V> map
-    ) {
+            Map<T, V> map) {
         Map<K, V> resultMap = new LinkedHashMap<>((c.size() * 4 + 2) / 3);
         for (K k : c) {
             T t = middleKeyExtractor.apply(k);
@@ -84,8 +82,7 @@ class Utils {
 
     static <K, V> Map<K, V> toMap(
             Function<V, K> keyExtractor,
-            Collection<V> values
-    ) {
+            Collection<V> values) {
         Map<K, V> map = new LinkedHashMap<>((values.size() * 4 + 2) / 3);
         for (V value : values) {
             K key = keyExtractor.apply(value);
@@ -99,14 +96,11 @@ class Utils {
 
     static <K, V> Map<K, List<V>> toMultiMap(
             Function<V, K> keyExtractor,
-            Collection<V> values
-    ) {
+            Collection<V> values) {
         return values.stream().collect(
                 Collectors.groupingBy(
                         keyExtractor,
-                        Collectors.toList()
-                )
-        );
+                        Collectors.toList()));
     }
 
     static <K, V> List<Tuple2<K, V>> toTuples(K key, Collection<V> values) {

@@ -1,16 +1,16 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import org.babyfish.jimmer.sql.exception.EmptyResultException;
-import org.babyfish.jimmer.sql.model.TreeNode;
-import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
-import org.junit.jupiter.api.Test;
+import static java.util.concurrent.CompletableFuture.completedFuture;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 
-import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.*;
+import org.babyfish.jimmer.sql.exception.EmptyResultException;
+import org.babyfish.jimmer.sql.model.TreeNode;
+import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
+import org.junit.jupiter.api.Test;
 
 class IdQueryTest {
 
@@ -61,7 +61,8 @@ class IdQueryTest {
     @Test
     void emptyLookupStillChecksTheConnectionScope() {
         var client = PendingTreeConnection.client();
-        var bound = client.withConnection(new PendingTreeConnection(), boundClient -> completedFuture(boundClient.getEntities()))
+        var bound = client
+                .withConnection(new PendingTreeConnection(), boundClient -> completedFuture(boundClient.getEntities()))
                 .toCompletableFuture().resultNow();
         assertInstanceOf(IllegalStateException.class,
                 bound.findByIds(TreeNode.class, List.of()).toCompletableFuture().exceptionNow());

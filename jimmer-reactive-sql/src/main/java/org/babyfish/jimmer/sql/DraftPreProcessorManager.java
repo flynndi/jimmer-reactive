@@ -1,6 +1,9 @@
 // Jimmer Reactive: Expose the manager to the reactive client and inspect callback types through AopProxyProvider.
 package org.babyfish.jimmer.sql;
 
+import java.lang.reflect.Type;
+import java.util.*;
+
 import org.babyfish.jimmer.Draft;
 import org.babyfish.jimmer.impl.util.TypeCache;
 import org.babyfish.jimmer.lang.Generics;
@@ -9,35 +12,31 @@ import org.babyfish.jimmer.meta.KeyMatcher;
 import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.jetbrains.annotations.NotNull;
 
-import java.lang.reflect.Type;
-import java.util.*;
-
 public final class DraftPreProcessorManager {
 
     private final Map<ImmutableType, List<DraftPreProcessor<?>>> processorMap;
 
-    private final TypeCache<DraftPreProcessor<?>> cache =
-            new TypeCache<>(this::create, true);
+    private final TypeCache<DraftPreProcessor<?>> cache = new TypeCache<>(this::create, true);
 
     public DraftPreProcessorManager(Collection<DraftPreProcessor<?>> processors, AopProxyProvider aopProxyProvider) {
         Map<ImmutableType, List<DraftPreProcessor<?>>> processorMap = new HashMap<>();
         for (DraftPreProcessor<?> processor : processors) {
             if (processor != null) {
-                Class<?> targetClass = Objects.requireNonNullElse(aopProxyProvider.getTargetClass(processor), processor.getClass());
+                Class<?> targetClass = Objects.requireNonNullElse(aopProxyProvider.getTargetClass(processor),
+                        processor.getClass());
                 Type[] argTypes = Generics.getTypeArguments(targetClass, DraftPreProcessor.class);
                 if (argTypes.length == 0) {
                     throw new IllegalArgumentException(
                             "Illegal draft processor type \"" +
                                     targetClass.getName() +
                                     "\", it extends \"" +
-                                   DraftPreProcessor.class.getName() +
-                                    "\" but the generic type arguments are not specified"
-                    );
+                                    DraftPreProcessor.class.getName() +
+                                    "\" but the generic type arguments are not specified");
                 }
                 Type draftType = argTypes[0];
                 if (!(draftType instanceof Class<?>) ||
-                        !(((Class<?>)draftType).isInterface()) ||
-                        !Draft.class.isAssignableFrom((Class<?>)draftType)) {
+                        !(((Class<?>) draftType).isInterface()) ||
+                        !Draft.class.isAssignableFrom((Class<?>) draftType)) {
                     throw new IllegalArgumentException(
                             "Illegal draft processor type \"" +
                                     targetClass.getName() +
@@ -48,16 +47,12 @@ public final class DraftPreProcessorManager {
                                     "\" is not non-generic interface type extends " +
                                     "\"" +
                                     Draft.class.getName() +
-                                    "\""
-                    );
+                                    "\"");
                 }
                 ImmutableType immutableType = ImmutableType.get((Class<?>) draftType);
                 Class<?> entityType = immutableType.getJavaClass();
-                if (!entityType.isInterface() || (
-                                entityType.getAnnotation(Entity.class) == null &&
-                                        entityType.getAnnotation(MappedSuperclass.class) == null
-                        )
-                ) {
+                if (!entityType.isInterface() || (entityType.getAnnotation(Entity.class) == null &&
+                        entityType.getAnnotation(MappedSuperclass.class) == null)) {
                     throw new IllegalArgumentException(
                             "Illegal draft processor type \"" +
                                     targetClass.getName() +
@@ -69,8 +64,7 @@ public final class DraftPreProcessorManager {
                                     Entity.class.getName() +
                                     "\" or \"@" +
                                     MappedSuperclass.class.getName() +
-                                    "\""
-                    );
+                                    "\"");
                 }
                 processorMap
                         .computeIfAbsent(immutableType, it -> new ArrayList<>())
@@ -107,7 +101,7 @@ public final class DraftPreProcessorManager {
             @Override
             public void beforeSave(@NotNull Draft draft) {
                 for (DraftPreProcessor<?> processor : processors) {
-                    ((DraftPreProcessor<Draft>)processor).beforeSave(draft);
+                    ((DraftPreProcessor<Draft>) processor).beforeSave(draft);
                 }
             }
 

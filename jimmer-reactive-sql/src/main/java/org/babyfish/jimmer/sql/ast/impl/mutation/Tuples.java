@@ -1,17 +1,16 @@
 package org.babyfish.jimmer.sql.ast.impl.mutation;
 
+import java.util.Arrays;
+import java.util.Objects;
+import java.util.function.BiFunction;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.Selection;
 import org.babyfish.jimmer.sql.ast.impl.*;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
-import org.babyfish.jimmer.sql.ast.impl.render.BatchSqlBuilder;
 import org.babyfish.jimmer.sql.ast.tuple.*;
 import org.babyfish.jimmer.sql.runtime.SqlBuilder;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Arrays;
-import java.util.Objects;
-import java.util.function.BiFunction;
 
 class Tuples {
 
@@ -58,11 +57,14 @@ class Tuples {
             case 6:
                 return (Expression<Object>) (Expression<?>) Expression.tuple(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5]);
             case 7:
-                return (Expression<Object>) (Expression<?>) Expression.tuple(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5], arr[6]);
+                return (Expression<Object>) (Expression<?>) Expression.tuple(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5],
+                        arr[6]);
             case 8:
-                return (Expression<Object>) (Expression<?>) Expression.tuple(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5], arr[6], arr[7]);
+                return (Expression<Object>) (Expression<?>) Expression.tuple(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5],
+                        arr[6], arr[7]);
             case 9:
-                return (Expression<Object>) (Expression<?>) Expression.tuple(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5], arr[6], arr[7], arr[8]);
+                return (Expression<Object>) (Expression<?>) Expression.tuple(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5],
+                        arr[6], arr[7], arr[8]);
             default:
                 return (Expression<Object>) (Expression<?>) new LongTupleExpression(arr);
         }
@@ -183,7 +185,7 @@ class Tuples {
         @Override
         public void accept(@NotNull AstVisitor visitor) {
             for (Selection<?> selection : arr) {
-                ((Ast)selection).accept(visitor);
+                ((Ast) selection).accept(visitor);
             }
         }
 

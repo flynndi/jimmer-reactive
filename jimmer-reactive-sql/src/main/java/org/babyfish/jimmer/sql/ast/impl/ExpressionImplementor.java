@@ -1,16 +1,16 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.util.Collection;
+
+import org.babyfish.jimmer.meta.NullOrderMode;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.NumericExpression;
 import org.babyfish.jimmer.sql.ast.Predicate;
-import org.babyfish.jimmer.meta.NullOrderMode;
 import org.babyfish.jimmer.sql.ast.query.Order;
 import org.babyfish.jimmer.sql.ast.query.OrderMode;
 import org.babyfish.jimmer.sql.ast.query.TypedSubQuery;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Collection;
 
 public interface ExpressionImplementor<T> extends Expression<T> {
 
@@ -75,8 +75,7 @@ public interface ExpressionImplementor<T> extends Expression<T> {
                 this,
                 ParameterUtils.validate("in", "values", values),
                 false,
-                false
-        );
+                false);
     }
 
     @Override
@@ -85,8 +84,7 @@ public interface ExpressionImplementor<T> extends Expression<T> {
                 this,
                 ParameterUtils.validate("notIn", "values", values),
                 false,
-                true
-        );
+                true);
     }
 
     @Override
@@ -95,8 +93,7 @@ public interface ExpressionImplementor<T> extends Expression<T> {
                 this,
                 ParameterUtils.validate("in", "values", values),
                 true,
-                false
-        );
+                false);
     }
 
     @Override
@@ -105,8 +102,7 @@ public interface ExpressionImplementor<T> extends Expression<T> {
                 this,
                 ParameterUtils.validate("in", "values", values),
                 true,
-                true
-        );
+                true);
     }
 
     @Override
@@ -114,8 +110,7 @@ public interface ExpressionImplementor<T> extends Expression<T> {
         return new InSubQueryPredicate(
                 this,
                 ParameterUtils.validate("in", "subQuery", subQuery),
-                false
-        );
+                false);
     }
 
     @Override
@@ -123,8 +118,7 @@ public interface ExpressionImplementor<T> extends Expression<T> {
         return new InSubQueryPredicate(
                 this,
                 ParameterUtils.validate("notIn", "subQuery", subQuery),
-                true
-        );
+                true);
     }
 
     @Override

@@ -1,38 +1,43 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
-import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
-import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.junit.TestProfile;
-import io.quarkus.transaction.annotations.Rollback;
-import io.smallrye.mutiny.Uni;
-import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.enterprise.inject.Alternative;
-import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
-import org.junit.jupiter.api.Test;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.onContext;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.safeContext;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Supplier;
 
-import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.onContext;
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.safeContext;
-import static org.junit.jupiter.api.Assertions.*;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Alternative;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
+
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.TestProfile;
+import io.quarkus.transaction.annotations.Rollback;
+import io.smallrye.mutiny.Uni;
 
 @QuarkusTest
 @TestProfile(TransactionRowsTestSupport.Strict.class)
 class TransactionRollbackRulesTest extends TransactionRowsTestSupport {
-    @Inject Rules rules;
+    @Inject
+    Rules rules;
 
     @Rollback(false)
-    static final class CheckedFailure extends IOException {}
+    static final class CheckedFailure extends IOException {
+    }
 
     @Alternative
     @ApplicationScoped
     public static class Rules {
-        @Inject MutinyJSqlClient sql;
+        @Inject
+        MutinyJSqlClient sql;
 
         @Transactional
         public Uni<Void> useExceptionRule(long id, IOException failure) {

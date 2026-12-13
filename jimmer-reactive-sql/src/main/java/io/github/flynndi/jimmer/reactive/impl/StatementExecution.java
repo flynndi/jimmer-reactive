@@ -1,9 +1,13 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnection;
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
-import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
+import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionStage;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.ast.impl.mutation.GeneratedIds;
 import org.babyfish.jimmer.sql.ast.impl.mutation.InsertPlan;
@@ -14,21 +18,18 @@ import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
-import java.util.List;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletionStage;
-import java.util.function.BiFunction;
-import java.util.function.BooleanSupplier;
-import java.util.function.Function;
-import java.util.function.Supplier;
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
 
 /** All statements of one operation share the same connection and cancellation signal. */
 record StatementExecution(ReactiveConnection connection, ReactiveExecutor executor, BooleanSupplier cancelled,
-                          @Nullable ReactiveSqlLog log, @Nullable FailureTranslation translation,
-                          @Nullable ReactiveTriggersImpl cacheTriggers) {
+        @Nullable ReactiveSqlLog log, @Nullable FailureTranslation translation,
+        @Nullable ReactiveTriggersImpl cacheTriggers) {
 
     StatementExecution(ReactiveConnection connection, ReactiveExecutor executor, BooleanSupplier cancelled,
-                       @Nullable ReactiveSqlLog log, @Nullable FailureTranslation translation) {
+            @Nullable ReactiveSqlLog log, @Nullable FailureTranslation translation) {
         this(connection, executor, cancelled, log, translation, null);
     }
 
@@ -40,7 +41,8 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
     <R> CompletionStage<R> mutate(ReactiveJSqlClientImplementor client, Supplier<CompletionStage<R>> work) {
         checkCancelled();
         var operator = client.getTransactionCacheOperator();
-        if (operator == null) return work.get();
+        if (operator == null)
+            return work.get();
         // Cancellation or a listener failure can occur after the driver has changed a row.
         return operator.recordAll(connection).thenCompose(ignored -> {
             checkCancelled();
@@ -50,8 +52,7 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
 
     CompletionStage<Integer> mutateObserved(
             ReactiveJSqlClientImplementor client, @Nullable ImmutableProp source,
-            Function<StatementExecution, CompletionStage<Integer>> work
-    ) {
+            Function<StatementExecution, CompletionStage<Integer>> work) {
         checkCancelled();
         var operator = client.getTransactionCacheOperator();
         if (operator == null || source == null || client.getCaches().isEmpty() || client.getCaches().hasResolverCaches() ||
@@ -68,8 +69,10 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
 
     private static boolean keysKnown(ReactiveJSqlClientImplementor client, ImmutableProp source) {
         var type = source.getDeclaringType();
-        if (!type.isEntity() || type.getInheritanceInfo() != null) return false;
-        if (!source.isId()) return source.getTargetType().getInheritanceInfo() == null;
+        if (!type.isEntity() || type.getInheritanceInfo() != null)
+            return false;
+        if (!source.isId())
+            return source.getTargetType().getInheritanceInfo() == null;
         // Changing a sort key or a logical-delete flag can change lists without any FK event.
         var entities = client.getEntityManager();
         return type.getLogicalDeletedInfo() == null && entities.getAllTypes(null).contains(type) &&

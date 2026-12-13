@@ -1,20 +1,22 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.Map;
+
+import jakarta.enterprise.inject.Instance;
+import jakarta.inject.Inject;
+
+import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Test;
+
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.quarkus.reactive.transaction.runtime.ReactiveResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
-import jakarta.enterprise.inject.Instance;
-import jakarta.inject.Inject;
-import org.babyfish.jimmer.meta.ImmutableType;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.Test;
-
-import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 @QuarkusTest
 @TestProfile(DisabledExtensionTest.Disabled.class)
@@ -27,9 +29,12 @@ class DisabledExtensionTest {
         }
     }
 
-    @Inject Instance<ReactiveJSqlClient> clients;
-    @Inject Instance<MutinyJSqlClient> mutinyClients;
-    @Inject Instance<ReactiveResource> resources;
+    @Inject
+    Instance<ReactiveJSqlClient> clients;
+    @Inject
+    Instance<MutinyJSqlClient> mutinyClients;
+    @Inject
+    Instance<ReactiveResource> resources;
 
     @Test
     void manualClientsCanStillDiscoverEntities() {

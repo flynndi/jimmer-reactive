@@ -1,7 +1,8 @@
 package io.github.flynndi.jimmer.reactive.quarkus;
 
-import io.github.flynndi.jimmer.reactive.ReactiveEntities;
-import io.smallrye.mutiny.Uni;
+import java.util.List;
+import java.util.Map;
+
 import org.babyfish.jimmer.View;
 import org.babyfish.jimmer.meta.TypedProp;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
@@ -14,8 +15,8 @@ import org.babyfish.jimmer.sql.ast.query.Example;
 import org.babyfish.jimmer.sql.fetcher.Fetcher;
 import org.jspecify.annotations.Nullable;
 
-import java.util.List;
-import java.util.Map;
+import io.github.flynndi.jimmer.reactive.ReactiveEntities;
+import io.smallrye.mutiny.Uni;
 
 /**
  * Entity operations in the owning client's connection scope.
@@ -83,14 +84,12 @@ public final class MutinyEntities {
     }
 
     public <E> Uni<List<E>> findByExample(
-            Example<E> example, Fetcher<E> fetcher, TypedProp.Scalar<?, ?>... sortedProps
-    ) {
+            Example<E> example, Fetcher<E> fetcher, TypedProp.Scalar<?, ?>... sortedProps) {
         return Uni.createFrom().completionStage(() -> delegate.findByExample(example, fetcher, sortedProps));
     }
 
     public <E, V extends View<E>> Uni<List<V>> findExample(
-            Class<V> viewType, Example<E> example, TypedProp.Scalar<?, ?>... sortedProps
-    ) {
+            Class<V> viewType, Example<E> example, TypedProp.Scalar<?, ?>... sortedProps) {
         return Uni.createFrom().completionStage(() -> delegate.findExample(viewType, example, sortedProps));
     }
 

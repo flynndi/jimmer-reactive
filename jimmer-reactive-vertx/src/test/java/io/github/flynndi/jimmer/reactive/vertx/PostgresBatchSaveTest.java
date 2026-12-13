@@ -1,21 +1,22 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
-import io.vertx.core.Future;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletionStage;
+
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
-import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.CompletionException;
-
-import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
-import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
-import static org.junit.jupiter.api.Assertions.*;
+import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.*;
+import io.vertx.core.Future;
 
 class PostgresBatchSaveTest extends PostgresSaveSupport {
 
@@ -49,7 +50,8 @@ class PostgresBatchSaveTest extends PostgresSaveSupport {
             }
 
             @Override
-            public CompletionStage<List<ReactiveResultSet>> selectBatch(ReactiveConnection c, String sql, List<List<Object>> args) {
+            public CompletionStage<List<ReactiveResultSet>> selectBatch(ReactiveConnection c, String sql,
+                    List<List<Object>> args) {
                 sizes.add(args.size());
                 connections.add(c);
                 return ReactiveExecutor.super.selectBatch(c, sql, args);
@@ -102,12 +104,13 @@ class PostgresBatchSaveTest extends PostgresSaveSupport {
                 throw new AssertionError("Expected a batch");
             }
 
-            public CompletionStage<List<ReactiveResultSet>> selectBatch(ReactiveConnection c, String sql, List<List<Object>> args) {
+            public CompletionStage<List<ReactiveResultSet>> selectBatch(ReactiveConnection c, String sql,
+                    List<List<Object>> args) {
                 return CompletableFuture.completedFuture(rows);
             }
         });
-        var failure = assertThrows(CompletionException.class, () ->
-                client.saveEntitiesCommand(entities).setMode(INSERT_ONLY).execute().toCompletableFuture().join());
+        var failure = assertThrows(CompletionException.class,
+                () -> client.saveEntitiesCommand(entities).setMode(INSERT_ONLY).execute().toCompletableFuture().join());
         var error = assertInstanceOf(ExecutionException.class, failure.getCause());
         assertTrue(error.getMessage().contains(reason), error::getMessage);
         return error;
@@ -117,8 +120,8 @@ class PostgresBatchSaveTest extends PostgresSaveSupport {
     void rejectsRepeatedAssignedIdsBeforeTheFirstShapeWrites() throws Exception {
         var sameId = StoreDraft.$.produce(d -> d.setId(500L).setName("duplicate"));
         var differentShape = StoreDraft.$.produce(sameId, d -> d.setWebsite(null));
-        var duplicate = assertThrows(CompletionException.class, () ->
-                client(false).saveEntities(List.of(sameId, differentShape), INSERT_ONLY, APPEND).toCompletableFuture().join());
+        var duplicate = assertThrows(CompletionException.class, () -> client(false)
+                .saveEntities(List.of(sameId, differentShape), INSERT_ONLY, APPEND).toCompletableFuture().join());
         assertInstanceOf(IllegalArgumentException.class, duplicate.getCause());
         assertEquals(0, await(observer.query("select id from store").execute()).size());
     }
@@ -132,24 +135,26 @@ class PostgresBatchSaveTest extends PostgresSaveSupport {
         var batch = List.of(fresh, conflict, last);
         var client = client(false);
 
-        assertThrows(java.util.concurrent.ExecutionException.class, () -> await(pool.withTransaction(raw ->
-                Future.fromCompletionStage(client.withConnection(new VertxReactiveConnection(raw),
-                        bound -> bound.saveEntities(batch, INSERT_ONLY, APPEND))))));
+        assertThrows(java.util.concurrent.ExecutionException.class,
+                () -> await(pool.withTransaction(
+                        raw -> Future.fromCompletionStage(client.withConnection(new VertxReactiveConnection(raw),
+                                bound -> bound.saveEntities(batch, INSERT_ONLY, APPEND))))));
         assertEquals(1, await(observer.query("select id from store").execute()).size());
 
         var tx = await(observer.begin());
         try {
-            var translated = assertThrows(CompletionException.class, () ->
-                    client.withConnection(new VertxReactiveConnection(observer), bound -> bound.saveEntitiesCommand(batch)
-                            .setMode(INSERT_ONLY).setConstraintViolationTranslatable(true).execute()).toCompletableFuture().join());
+            var translated = assertThrows(CompletionException.class,
+                    () -> client.withConnection(new VertxReactiveConnection(observer), bound -> bound.saveEntitiesCommand(batch)
+                            .setMode(INSERT_ONLY).setConstraintViolationTranslatable(true).execute()).toCompletableFuture()
+                            .join());
             assertInstanceOf(UniqueConstraintViolation.class, translated.getCause());
             assertEquals(1, await(observer.query("select id from store").execute()).size());
         } finally {
             await(tx.rollback());
         }
 
-        var error = assertThrows(CompletionException.class, () ->
-                client.saveEntities(batch, INSERT_ONLY, APPEND).toCompletableFuture().join());
+        var error = assertThrows(CompletionException.class,
+                () -> client.saveEntities(batch, INSERT_ONLY, APPEND).toCompletableFuture().join());
         assertTrue(error.getCause().getMessage().contains("23505"), error::getMessage);
         assertEquals(List.of("existing", "first"), await(observer.query("select name from store order by name")
                 .execute()).stream().map(r -> r.getString(0)).toList());

@@ -6,8 +6,6 @@ import org.babyfish.jimmer.sql.*;
 import org.babyfish.jimmer.sql.model.Gender;
 import org.jspecify.annotations.Nullable;
 
-import java.util.UUID;
-
 @Entity
 @KeyUniqueConstraint(noMoreUniqueConstraints = true)
 public interface Employee {

@@ -1,12 +1,12 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
+import java.time.temporal.Temporal;
+
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.NumericExpression;
 import org.babyfish.jimmer.sql.ast.SqlTimeUnit;
 import org.babyfish.jimmer.sql.ast.TemporalExpression;
 import org.jetbrains.annotations.NotNull;
-
-import java.time.temporal.Temporal;
 
 public interface TemporalExpressionImplementor<T extends Temporal & Comparable<?>>
         extends ComparableExpressionImplementor<T>, TemporalExpression<T> {

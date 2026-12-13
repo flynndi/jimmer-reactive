@@ -1,9 +1,9 @@
 package org.babyfish.jimmer.sql.model.issue1252;
 
+import java.util.List;
+
 import org.babyfish.jimmer.sql.*;
 import org.jspecify.annotations.Nullable;
-
-import java.util.List;
 
 @Entity
 @Table(name = "TREE_NODE_2")

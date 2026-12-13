@@ -1,16 +1,16 @@
 package org.babyfish.jimmer.sql.ast.impl;
 
-import org.babyfish.jimmer.impl.util.Classes;
-import org.babyfish.jimmer.sql.ast.*;
-import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
-import org.babyfish.jimmer.sql.runtime.SqlBuilder;
-import org.jetbrains.annotations.NotNull;
-
 import java.time.temporal.Temporal;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+
+import org.babyfish.jimmer.impl.util.Classes;
+import org.babyfish.jimmer.sql.ast.*;
+import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
+import org.babyfish.jimmer.sql.runtime.SqlBuilder;
+import org.jetbrains.annotations.NotNull;
 
 public class CoalesceBuilder<T> {
 
@@ -23,8 +23,7 @@ public class CoalesceBuilder<T> {
     public CoalesceBuilder<T> or(Expression<T> expr) {
         if (!Classes.matches(
                 ((ExpressionImplementor<?>) expressions.get(0)).getType(),
-                ((ExpressionImplementor<?>)expr).getType()
-        )) {
+                ((ExpressionImplementor<?>) expr).getType())) {
             throw new IllegalArgumentException("The branches of coalesce must belong to same type");
         }
         expressions.add(expr);
@@ -39,7 +38,7 @@ public class CoalesceBuilder<T> {
     public Expression<T> build() {
         List<Expression<?>> clonedList;
         if (expressions.get(0) instanceof Expr<?>) {
-            clonedList = new ArrayList<>(((Expr<?>)expressions.get(0)).expressions);
+            clonedList = new ArrayList<>(((Expr<?>) expressions.get(0)).expressions);
             clonedList.addAll(expressions.subList(1, expressions.size()));
         } else {
             clonedList = new ArrayList<>(expressions);
@@ -177,7 +176,7 @@ public class CoalesceBuilder<T> {
 
         @Override
         public Class<T> getType() {
-            return ((ExpressionImplementor<T>)expressions.get(0)).getType();
+            return ((ExpressionImplementor<T>) expressions.get(0)).getType();
         }
 
         @Override
@@ -200,7 +199,7 @@ public class CoalesceBuilder<T> {
 
         @Override
         public void renderTo(@NotNull AbstractSqlBuilder<?> builder) {
-            if  (expressions.size() == 1) {
+            if (expressions.size() == 1) {
                 renderChild((Ast) expressions.get(0), builder);
             } else {
                 builder.sql("coalesce").enter(SqlBuilder.ScopeType.LIST);
@@ -225,8 +224,10 @@ public class CoalesceBuilder<T> {
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o)
+                return true;
+            if (o == null || getClass() != o.getClass())
+                return false;
             Expr<?> expr = (Expr<?>) o;
             return expressions.equals(expr.expressions);
         }
@@ -251,7 +252,8 @@ public class CoalesceBuilder<T> {
         }
     }
 
-    private static class TpExpr<T extends Temporal & Comparable<?>> extends Expr<T> implements TemporalExpressionImplementor<T> {
+    private static class TpExpr<T extends Temporal & Comparable<?>> extends Expr<T>
+            implements TemporalExpressionImplementor<T> {
 
         public TpExpr(List<Expression<?>> expressions) {
             super(expressions);

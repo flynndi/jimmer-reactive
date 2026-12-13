@@ -1,28 +1,25 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.vertx.sqlclient.DatabaseException;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.vertx.sqlclient.DatabaseException;
 
 class VertxConnectionManagerTest extends PostgresTestSupport {
 
     @Test
     void aFailedStatementReturnsTheOnlyConnectionToThePool() throws Exception {
         var manager = VertxReactiveConnection.manager(pool);
-        var failed = manager.execute(c ->
-                ReactiveExecutor.DEFAULT.select(c, "select 1 / $1::integer", List.of(0))
-        );
+        var failed = manager.execute(c -> ReactiveExecutor.DEFAULT.select(c, "select 1 / $1::integer", List.of(0)));
         var error = assertThrows(ExecutionException.class, () -> await(failed));
         assertEquals("22012", assertInstanceOf(DatabaseException.class, error.getCause()).getSqlState());
 
-        var result = await(manager.execute(c ->
-                ReactiveExecutor.DEFAULT.select(c, "select $1::integer", List.of(42))
-        ));
+        var result = await(manager.execute(c -> ReactiveExecutor.DEFAULT.select(c, "select $1::integer", List.of(42))));
         assertEquals(42, result.rows().getFirst().get(0));
         assertEquals(1, await(pool.query("select 1").execute()).iterator().next().getInteger(0));
     }

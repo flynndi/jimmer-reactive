@@ -1,6 +1,12 @@
 // Jimmer Reactive: Use the shared query and metadata contract.
 package org.babyfish.jimmer.sql.runtime;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
 import org.babyfish.jimmer.DraftConsumerUncheckedException;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -9,12 +15,6 @@ import org.babyfish.jimmer.meta.PropId;
 import org.babyfish.jimmer.runtime.DraftSpi;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.jetbrains.annotations.Nullable;
-
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
 
 class ObjectReader implements Reader<Object> {
 
@@ -58,8 +58,7 @@ class ObjectReader implements Reader<Object> {
             @Nullable Reader<?> discriminatorReader,
             @Nullable List<TypeBranchReader> typeBranchReaders,
             @Nullable List<PropId> shownPropIds,
-            @Nullable List<PropId> hiddenPropsIds
-    ) {
+            @Nullable List<PropId> hiddenPropsIds) {
         Reader<?> actualDiscriminatorReader = discriminatorReader(type, discriminatorReader);
         List<PropId> idViewPropIds = new ArrayList<>();
         List<PropId> idViewBasePropIds = new ArrayList<>();
@@ -89,12 +88,10 @@ class ObjectReader implements Reader<Object> {
         this.idViewBasePropIds = idViewBasePropIds.toArray(EMPTY_PROP_IDS);
         this.discriminatorReader = actualDiscriminatorReader;
         this.discriminatorPropId = discriminatorPropId;
-        this.discriminatorTypeMap = actualDiscriminatorReader != null ?
-                type.getInheritanceInfo().getDiscriminatorTypeMap() :
-                null;
-        this.typeBranchReaders = typeBranchReaders != null ?
-                typeBranchReaders.toArray(new TypeBranchReader[0]) :
-                new TypeBranchReader[0];
+        this.discriminatorTypeMap = actualDiscriminatorReader != null ? type.getInheritanceInfo().getDiscriminatorTypeMap()
+                : null;
+        this.typeBranchReaders = typeBranchReaders != null ? typeBranchReaders.toArray(new TypeBranchReader[0])
+                : new TypeBranchReader[0];
         this.shownPropIds = shownPropIds;
         this.hiddenPropsIds = hiddenPropsIds;
     }
@@ -195,8 +192,7 @@ class ObjectReader implements Reader<Object> {
                             type +
                             "\" because there is no type mapped by discriminator value \"" +
                             discriminatorValue +
-                            "\""
-            );
+                            "\"");
         }
         return actualType;
     }
@@ -259,8 +255,7 @@ class ObjectReader implements Reader<Object> {
                 ImmutableType type,
                 Map<ImmutableProp, Reader<?>> nonIdReaders,
                 @Nullable List<PropId> shownPropIds,
-                @Nullable List<PropId> hiddenPropsIds
-        ) {
+                @Nullable List<PropId> hiddenPropsIds) {
             List<PropId> idViewPropIds = new ArrayList<>();
             List<PropId> idViewBasePropIds = new ArrayList<>();
             List<PropId> nonIdPropIds = new ArrayList<>();

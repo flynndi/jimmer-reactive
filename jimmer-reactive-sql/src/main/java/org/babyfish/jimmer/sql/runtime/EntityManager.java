@@ -1,5 +1,13 @@
 package org.babyfish.jimmer.sql.runtime;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.URL;
+import java.util.*;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+
 import org.babyfish.jimmer.lang.Lazy;
 import org.babyfish.jimmer.meta.*;
 import org.babyfish.jimmer.meta.impl.AbstractImmutableTypeImpl;
@@ -14,14 +22,6 @@ import org.babyfish.jimmer.sql.meta.impl.MetaCache;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.net.URL;
-import java.util.*;
-import java.util.function.Predicate;
-import java.util.stream.Collectors;
 
 public class EntityManager {
 
@@ -44,8 +44,7 @@ public class EntityManager {
                         "Multiple classes with the same qualified name \"" +
                                 clazz.getName() +
                                 "\" but belonging to different class loaders " +
-                                "cannot be registered into the entity manager"
-                );
+                                "cannot be registered into the entity manager");
             }
         }
         Map<ImmutableType, ImmutableTypeInfo> map = new LinkedHashMap<>();
@@ -56,8 +55,7 @@ public class EntityManager {
                     throw new IllegalArgumentException(
                             "\"" +
                                     immutableType +
-                                    "\" is not entity"
-                    );
+                                    "\" is not entity");
                 }
                 for (ImmutableType type : immutableType.getAllTypes()) {
                     map.put(type, new ImmutableTypeInfo());
@@ -92,8 +90,7 @@ public class EntityManager {
                                             targetType +
                                             "\" of the non-remote property \"" +
                                             prop +
-                                            "\" is not manged by the current entity manager"
-                            );
+                                            "\" is not manged by the current entity manager");
                         }
                         for (Map.Entry<ImmutableType, ImmutableTypeInfo> targetEntry : map.entrySet()) {
                             ImmutableType backPropOwnerType = targetEntry.getKey();
@@ -139,8 +136,7 @@ public class EntityManager {
             if (!props.isEmpty() || !backProps.isEmpty()) {
                 e.getValue().dissociationInfo = new DissociationInfo(
                         Collections.unmodifiableList(props),
-                        Collections.unmodifiableList(backProps)
-                );
+                        Collections.unmodifiableList(backProps));
             }
         }
         for (ImmutableTypeInfo info : map.values()) {
@@ -148,13 +144,11 @@ public class EntityManager {
             info.directDerivedTypes = Collections.unmodifiableList(info.directDerivedTypes);
             info.allDerivedTypes = Collections.unmodifiableList(info.allDerivedTypes);
             info.backProps = Collections.unmodifiableList(
-                    info
-                            .backProps
+                    info.backProps
                             .stream()
                             // sort is important, that means the order of cascade sql operations is fixed
                             .sorted(Comparator.comparing(ImmutableProp::toString))
-                            .collect(Collectors.toList())
-            );
+                            .collect(Collectors.toList()));
         }
         map = Collections.unmodifiableMap(map);
         Map<String, ImmutableType> typeMapByClassName = new HashMap<>((map.size() * 4 + 2) / 3);
@@ -184,8 +178,7 @@ public class EntityManager {
 
     public static EntityManager fromResources(
             @Nullable ClassLoader classLoader,
-            @Nullable Predicate<Class<?>> predicate
-    ) {
+            @Nullable Predicate<Class<?>> predicate) {
         if (classLoader == null) {
             classLoader = Thread.currentThread().getContextClassLoader();
             if (classLoader == null) {
@@ -214,8 +207,7 @@ public class EntityManager {
                                         "Cannot parse class name \"" +
                                                 className +
                                                 "\" in \"META-INF/jimmer/entities\"",
-                                        ex
-                                );
+                                        ex);
                             }
                             if (predicate == null || predicate.test(clazz)) {
                                 classes.add(clazz);
@@ -236,9 +228,8 @@ public class EntityManager {
         if (microServiceName == null) {
             return data.map.keySet();
         }
-        Set<ImmutableType> set = microServiceName.isEmpty() ?
-                new LinkedHashSet<>((data.map.size() * 4 + 2) / 3) :
-                new LinkedHashSet<>();
+        Set<ImmutableType> set = microServiceName.isEmpty() ? new LinkedHashSet<>((data.map.size() * 4 + 2) / 3)
+                : new LinkedHashSet<>();
         for (ImmutableType type : data.map.keySet()) {
             if (type.getMicroServiceName().equals(microServiceName)) {
                 set.add(type);
@@ -281,8 +272,7 @@ public class EntityManager {
                 LOGGER.info(
                         "You seem to be using spring-dev-tools (or other multi-ClassLoader technology), " +
                                 "so that some entity metadata changes but the ORM's entire metadata graph " +
-                                "is not updated, now try to reload the EntityManager."
-                );
+                                "is not updated, now try to reload the EntityManager.");
                 try {
                     reload(type);
                 } catch (RuntimeException | Error ex) {
@@ -290,15 +280,13 @@ public class EntityManager {
                             "You seem to be using spring-dev-tools (or other multi-ClassLoader technology), " +
                                     "so that some entity metadata changes but the ORM's entire metadata graph " +
                                     "is not updated, jimmer try to reload the EntityManager but meet some problem.",
-                            ex
-                    );
+                            ex);
                 }
                 info = this.data.map.get(type);
             }
             if (info == null) {
                 throw new IllegalArgumentException(
-                        "\"" + type + "\" is not managed by current EntityManager"
-                );
+                        "\"" + type + "\" is not managed by current EntityManager");
             }
         }
         return info;
@@ -310,8 +298,7 @@ public class EntityManager {
         }
         EntityManager newEntityManager = EntityManager.fromResources(
                 immutableType.getJavaClass().getClassLoader(),
-                null
-        );
+                null);
         data = newEntityManager.data;
     }
 
@@ -375,12 +362,10 @@ public class EntityManager {
     public Map<List<Object>, ImmutableType> getTypeMapByServiceAndTable(
             String microServiceName,
             String tableName,
-            MetadataStrategy strategy
-    ) {
+            MetadataStrategy strategy) {
         Objects.requireNonNull(microServiceName, "`microServiceName` cannot be null");
         tableName = DatabaseIdentifiers.comparableIdentifier(
-                Objects.requireNonNull(tableName, "`tableName` cannot be null")
-        );
+                Objects.requireNonNull(tableName, "`tableName` cannot be null"));
         while (true) {
             Map<List<Object>, ImmutableType> type = data.getTypeMap(strategy).get(new Key(microServiceName, tableName));
             if (type != null) {
@@ -403,9 +388,8 @@ public class EntityManager {
     }
 
     private static void tableSharedBy(Key key, ImmutableType type1, ImmutableType type2, List<Object> filteredValues) {
-        String microServiceDescription = key.microServiceName.isEmpty() ?
-                "" :
-                "in the microservice \"" + key.microServiceName + "\", ";
+        String microServiceDescription = key.microServiceName.isEmpty() ? ""
+                : "in the microservice \"" + key.microServiceName + "\", ";
         if (type1 instanceof AssociationType && type2 instanceof AssociationType) {
             AssociationType associationType1 = (AssociationType) type1;
             AssociationType associationType2 = (AssociationType) type2;
@@ -427,8 +411,7 @@ public class EntityManager {
                                 OneToOne.class.getName() +
                                 "\", \"@" + OneToMany.class.getName() +
                                 "\" or \"" + ManyToMany.class.getName() +
-                                "\")"
-                );
+                                "\")");
             }
         }
         throw new IllegalArgumentException(
@@ -441,8 +424,7 @@ public class EntityManager {
                         "\" and \"" +
                         type2 +
                         "\"" +
-                        (filteredValues != null ? " with the same join table filtered values: " + filteredValues : "")
-        );
+                        (filteredValues != null ? " with the same join table filtered values: " + filteredValues : ""));
     }
 
     @Nullable
@@ -463,34 +445,33 @@ public class EntityManager {
             AssociationType type1,
             AssociationType type2,
             String microServiceName,
-            MetadataStrategy strategy
-    ) {
+            MetadataStrategy strategy) {
         MiddleTable middleTable1 = type1.getBaseProp().getStorage(strategy);
         MiddleTable middleTable2 = type2.getBaseProp().getStorage(strategy);
-        Lazy<String> prefix = new Lazy<>(() ->
-                "The middle table \"" +
-                        middleTable1.getTableName() +
-                        "\"" +
-                        (microServiceName.isEmpty() ? "" : " in the microservice \"" + microServiceName + "\" ") +
-                        "cannot be shared by \"" +
-                        type1 +
-                        "\" and \"" +
-                        type2 +
-                        "\" by different filter values, "
-        );
-        boolean sameColumns = middleTable1.getColumnDefinition().toColumnNames().equals(middleTable2.getColumnDefinition().toColumnNames()) &&
-                middleTable1.getTargetColumnDefinition().toColumnNames().equals(middleTable2.getTargetColumnDefinition().toColumnNames());
-        boolean inverseJoinColumns = middleTable1.getColumnDefinition().toColumnNames().equals(middleTable2.getTargetColumnDefinition().toColumnNames()) &&
-                middleTable1.getTargetColumnDefinition().toColumnNames().equals(middleTable2.getColumnDefinition().toColumnNames());
+        Lazy<String> prefix = new Lazy<>(() -> "The middle table \"" +
+                middleTable1.getTableName() +
+                "\"" +
+                (microServiceName.isEmpty() ? "" : " in the microservice \"" + microServiceName + "\" ") +
+                "cannot be shared by \"" +
+                type1 +
+                "\" and \"" +
+                type2 +
+                "\" by different filter values, ");
+        boolean sameColumns = middleTable1.getColumnDefinition().toColumnNames()
+                .equals(middleTable2.getColumnDefinition().toColumnNames()) &&
+                middleTable1.getTargetColumnDefinition().toColumnNames()
+                        .equals(middleTable2.getTargetColumnDefinition().toColumnNames());
+        boolean inverseJoinColumns = middleTable1.getColumnDefinition().toColumnNames()
+                .equals(middleTable2.getTargetColumnDefinition().toColumnNames()) &&
+                middleTable1.getTargetColumnDefinition().toColumnNames()
+                        .equals(middleTable2.getColumnDefinition().toColumnNames());
         if (!sameColumns && !inverseJoinColumns) {
             throw new ModelException(
-                    prefix.get() + "the foreign columns are not same"
-            );
+                    prefix.get() + "the foreign columns are not same");
         }
         if ((middleTable1.getLogicalDeletedInfo() == null) != (middleTable2.getLogicalDeletedInfo() == null)) {
             throw new ModelException(
-                    prefix.get() + "one of them declares the logical deleted filter and the other one does not"
-            );
+                    prefix.get() + "one of them declares the logical deleted filter and the other one does not");
         }
         if (middleTable1.getLogicalDeletedInfo() != null) {
             if (!DatabaseIdentifiers.comparableIdentifier(middleTable1.getLogicalDeletedInfo().getColumnName()).equals(
@@ -505,8 +486,7 @@ public class EntityManager {
                                 type2 +
                                 "\" is \"" +
                                 middleTable2.getLogicalDeletedInfo().getColumnName() +
-                                "\""
-                );
+                                "\"");
             }
             if (middleTable1.getLogicalDeletedInfo().getType() != middleTable2.getLogicalDeletedInfo().getType()) {
                 throw new ModelException(
@@ -519,10 +499,10 @@ public class EntityManager {
                                 type2 +
                                 "\" is \"" +
                                 middleTable2.getLogicalDeletedInfo().getType().getName() +
-                                "\""
-                );
+                                "\"");
             }
-            if (middleTable1.getLogicalDeletedInfo().getGeneratorType() != middleTable2.getLogicalDeletedInfo().getGeneratorType()) {
+            if (middleTable1.getLogicalDeletedInfo().getGeneratorType() != middleTable2.getLogicalDeletedInfo()
+                    .getGeneratorType()) {
                 throw new ModelException(
                         prefix.get() +
                                 "the generator type of the logical deleted column of \"" +
@@ -533,10 +513,10 @@ public class EntityManager {
                                 type2 +
                                 "\" is \"" +
                                 middleTable2.getLogicalDeletedInfo().getGeneratorType().getName() +
-                                "\""
-                );
+                                "\"");
             }
-            if (!Objects.equals(middleTable1.getLogicalDeletedInfo().getGeneratorRef(), middleTable2.getLogicalDeletedInfo().getGeneratorRef())) {
+            if (!Objects.equals(middleTable1.getLogicalDeletedInfo().getGeneratorRef(),
+                    middleTable2.getLogicalDeletedInfo().getGeneratorRef())) {
                 throw new ModelException(
                         prefix.get() +
                                 "the generator ref of the logical deleted column of \"" +
@@ -547,8 +527,7 @@ public class EntityManager {
                                 type2 +
                                 "\" is \"" +
                                 middleTable2.getLogicalDeletedInfo().getGeneratorRef() +
-                                "\""
-                );
+                                "\"");
             }
         }
         if (middleTable1.getFilterInfo() != null && middleTable2.getFilterInfo() != null) {
@@ -564,8 +543,7 @@ public class EntityManager {
                                 type2 +
                                 "\" is \"" +
                                 middleTable2.getFilterInfo().getColumnName() +
-                                "\""
-                );
+                                "\"");
             }
             if (middleTable1.getFilterInfo().getType() != middleTable2.getFilterInfo().getType()) {
                 throw new ModelException(
@@ -578,8 +556,7 @@ public class EntityManager {
                                 type2 +
                                 "\" is \"" +
                                 middleTable2.getFilterInfo().getType().getName() +
-                                "\""
-                );
+                                "\"");
             }
         }
         return inverseJoinColumns;
@@ -598,8 +575,10 @@ public class EntityManager {
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof Key)) return false;
+            if (this == o)
+                return true;
+            if (!(o instanceof Key))
+                return false;
             Key key = (Key) o;
             return microServiceName.equals(key.microServiceName) && tableName.equals(key.tableName);
         }
@@ -626,8 +605,7 @@ public class EntityManager {
 
         final Set<String> microServiceNamesWithLogicalDeletedTypes;
 
-        final MetaCache<Map<Key, Map<List<Object>, ImmutableType>>> typeMapCache =
-                new MetaCache<>(this::createTypeMap, 128);
+        final MetaCache<Map<Key, Map<List<Object>, ImmutableType>>> typeMapCache = new MetaCache<>(this::createTypeMap, 128);
 
         final Set<ImmutableProp> activeMiddleTableProps = new HashSet<>();
 
@@ -643,9 +621,9 @@ public class EntityManager {
                     microServiceNamesWithLogicalDeletedTypes.add(type.getMicroServiceName());
                 }
             }
-            this.microServiceNamesWithLogicalDeletedTypes = microServiceNamesWithLogicalDeletedTypes != null ?
-                    microServiceNamesWithLogicalDeletedTypes :
-                    Collections.emptySet();
+            this.microServiceNamesWithLogicalDeletedTypes = microServiceNamesWithLogicalDeletedTypes != null
+                    ? microServiceNamesWithLogicalDeletedTypes
+                    : Collections.emptySet();
         }
 
         public Map<Key, Map<List<Object>, ImmutableType>> getTypeMap(MetadataStrategy strategy) {
@@ -662,7 +640,8 @@ public class EntityManager {
                     activeAssociationType(uniqueEntry.getValue(), strategy);
                 } else {
                     AssociationType associationType = (AssociationType) subMap.get(null);
-                    if (associationType != null && !associationType.getBaseProp().<MiddleTable>getStorage(strategy).isReadonly()) {
+                    if (associationType != null
+                            && !associationType.getBaseProp().<MiddleTable> getStorage(strategy).isReadonly()) {
                         throw new ModelException(
                                 "Illegal property \"" +
                                         associationType.getBaseProp() +
@@ -672,8 +651,7 @@ public class EntityManager {
                                                 .stream()
                                                 .filter(it -> it.getKey() != null)
                                                 .map(it -> "\"" + ((AssociationType) it.getValue()).getBaseProp() + "\"")
-                                                .collect(Collectors.joining(", "))
-                        );
+                                                .collect(Collectors.joining(", ")));
                     }
                     for (Map.Entry<List<Object>, ImmutableType> nestedEntry : subMap.entrySet()) {
                         List<Object> filteredValues = nestedEntry.getKey();
@@ -683,7 +661,8 @@ public class EntityManager {
                                 activeAssociationType(nestedEntry.getValue(), strategy);
                             } else {
                                 for (Object filteredValue : filteredValues) {
-                                    AssociationType singleFilteredValueType = (AssociationType) subMap.get(Collections.singletonList(filteredValue));
+                                    AssociationType singleFilteredValueType = (AssociationType) subMap
+                                            .get(Collections.singletonList(filteredValue));
                                     if (singleFilteredValueType == null) {
                                         throw new IllegalArgumentException(
                                                 "Illegal property \"" +
@@ -692,8 +671,7 @@ public class EntityManager {
                                                         filteredValue +
                                                         "\" is one of them " +
                                                         "but there is no other association based on the same middle table " +
-                                                        "with that single filter value."
-                                        );
+                                                        "with that single filter value.");
                                     }
                                 }
                             }
@@ -730,9 +708,9 @@ public class EntityManager {
                     if (prop.isMiddleTableDefinition()) {
                         AssociationType associationType = AssociationType.of(prop);
                         MiddleTable middleTable = prop.getStorage(strategy);
-                        List<Object> filteredValues = middleTable.getFilterInfo() != null ?
-                                middleTable.getFilterInfo().getValues() :
-                                null;
+                        List<Object> filteredValues = middleTable.getFilterInfo() != null
+                                ? middleTable.getFilterInfo().getValues()
+                                : null;
                         String middleTableName = DatabaseIdentifiers.comparableIdentifier(middleTable.getTableName());
                         key = new Key(microServiceName, middleTableName);
                         subTypeMap = typeMap.computeIfAbsent(key, it -> new LinkedHashMap<>());
@@ -751,8 +729,7 @@ public class EntityManager {
                                     (AssociationType) subTypeMap.values().iterator().next(),
                                     associationType,
                                     microServiceName,
-                                    strategy
-                            );
+                                    strategy);
                         }
                         subTypeMap.put(filteredValues, associationType);
                     }
@@ -773,12 +750,8 @@ public class EntityManager {
                                             "\", it must be nullable because it is remote association" +
                                             ". If you only want let user cannot save null reference, " +
                                             "please specify the `inputNotNull` of " +
-                                            (
-                                                    prop.getAssociationAnnotation().annotationType() == OneToOne.class ?
-                                                            OneToOne.class :
-                                                            ManyToOne.class
-                                            ).getName()
-                            );
+                                            (prop.getAssociationAnnotation().annotationType() == OneToOne.class ? OneToOne.class
+                                                    : ManyToOne.class).getName());
                         } else if (storage instanceof ColumnDefinition) {
                             boolean isForeignKey = ((ColumnDefinition) storage).isForeignKey();
                             if (!isForeignKey) {
@@ -788,12 +761,9 @@ public class EntityManager {
                                                 "\", it must be nullable because it is based on FAKE foreign key" +
                                                 ". If you only want let user cannot save null reference, " +
                                                 "please specify the `inputNotNull` of " +
-                                                (
-                                                        prop.getAssociationAnnotation().annotationType() == OneToOne.class ?
-                                                                OneToOne.class :
-                                                                ManyToOne.class
-                                                ).getName()
-                                );
+                                                (prop.getAssociationAnnotation().annotationType() == OneToOne.class
+                                                        ? OneToOne.class
+                                                        : ManyToOne.class).getName());
                             }
                         } else if (storage instanceof MiddleTable) {
                             boolean isForeignKey = ((MiddleTable) storage).getTargetColumnDefinition().isForeignKey();
@@ -805,12 +775,9 @@ public class EntityManager {
                                                 "whose target column is FAKE foreign key" +
                                                 ". If you only want let user cannot save null reference, " +
                                                 "please specify the `inputNotNull` of " +
-                                                (
-                                                        prop.getAssociationAnnotation().annotationType() == OneToOne.class ?
-                                                                OneToOne.class :
-                                                                ManyToOne.class
-                                                ).getName()
-                                );
+                                                (prop.getAssociationAnnotation().annotationType() == OneToOne.class
+                                                        ? OneToOne.class
+                                                        : ManyToOne.class).getName());
                             }
                         }
                     }
@@ -836,8 +803,7 @@ public class EntityManager {
                                                     "\", the storage of the first one is " +
                                                     storage1 +
                                                     " but the storage of the second one is " +
-                                                    storage2
-                                    );
+                                                    storage2);
                                 }
                             }
                         }
@@ -861,8 +827,7 @@ public class EntityManager {
     }
 
     private static Map<Key, Map<List<Object>, ImmutableType>> createAliasTypeMap(
-            Map<Key, Map<List<Object>, ImmutableType>> rawTypeMap
-    ) {
+            Map<Key, Map<List<Object>, ImmutableType>> rawTypeMap) {
         Map<Key, Map<List<Object>, ImmutableType>> aliasTypeMap = new LinkedHashMap<>();
         Set<Key> ambiguousAliasKeys = new HashSet<>();
         for (Map.Entry<Key, Map<List<Object>, ImmutableType>> e : rawTypeMap.entrySet()) {
@@ -876,8 +841,7 @@ public class EntityManager {
             Map<List<Object>, ImmutableType> subMap,
             Map<Key, Map<List<Object>, ImmutableType>> rawTypeMap,
             Map<Key, Map<List<Object>, ImmutableType>> aliasTypeMap,
-            Set<Key> ambiguousAliasKeys
-    ) {
+            Set<Key> ambiguousAliasKeys) {
         String tableName = rawKey.tableName;
         int index;
         while ((index = tableName.indexOf('.')) != -1) {
