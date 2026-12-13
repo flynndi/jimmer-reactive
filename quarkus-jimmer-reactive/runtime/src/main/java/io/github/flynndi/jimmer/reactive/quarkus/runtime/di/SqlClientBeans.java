@@ -43,7 +43,7 @@ public final class SqlClientBeans {
         return dataSourceQualifier.value();
     }
 
-    /** Resolve the same concrete Event<T> and qualifiers that ArC would use at an injection point. */
+    /** Resolve the same concrete {@code Event<T>} and qualifiers that ArC would use at an injection point. */
     public <T> @Nullable Event<T> event(Type payload) {
         Annotation[] qualifiers = DataSourceUtil.isDefault(dataSourceName())
                 ? new Annotation[] { Any.Literal.INSTANCE, Default.Literal.INSTANCE, dataSourceQualifier }

@@ -68,13 +68,15 @@ JDK 21 兼容性改动位于 [AbstractWeakJoinLambdaFactory](../jimmer-reactive-
 
 所有主模块和测试辅助模块统一使用 JDK 21 工具链。运行 `./gradlew build` 构建工程，`./gradlew :jimmer-reactive-sql:test` 验证 SQL 规则、客户端与连接作用域，`./gradlew :jimmer-reactive-vertx:test` 验证适配器。需要使用 PostgreSQL 的测试见[真库运行方式](QUARKUS-TASKS.md#postgresql-真库测试)。
 
-| Gradle 子项目 | 目标 artifactId | Java 包前缀 | 职责 |
+| Gradle 子项目 | 发布 artifactId | Java 包前缀 | 职责 |
 | --- | --- | --- | --- |
 | `jimmer-reactive-sql` | `jimmer-reactive-sql` | `io.github.flynndi.jimmer.reactive`、`org.babyfish.jimmer.sql` | Java 客户端、实体与命令、异步调度、连接作用域、查询准备、映射和生成模型所需的类型 |
 | `jimmer-reactive-sql-kotlin` | `jimmer-reactive-sql-kotlin` | `io.github.flynndi.jimmer.reactive.kt` | 用 KSP 模型、官方 Kotlin 表达式和协程执行响应式查询 |
 | `jimmer-reactive-vertx` | `jimmer-reactive-vertx` | `io.github.flynndi.jimmer.reactive.vertx` | 适配 Vert.x SQL Client 的连接、参数、结果行、批处理和数据库错误 |
 | `jimmer-reactive-r2dbc` | `jimmer-reactive-r2dbc` | `io.github.flynndi.jimmer.reactive.r2dbc` | 已接通 PostgreSQL 单连接查询、写入和返回主键，见 [R2DBC 适配](SPRING-BOOT-DESIGN.md#r2dbc-驱动适配) |
 | `:jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter` | `jimmer-reactive-spring-boot-starter` | `io.github.flynndi.jimmer.reactive.spring` | 提供 Reactor Java 与 Kotlin 客户端、Spring 事务和自动配置，见 [Spring 模块结构](SPRING-BOOT-DESIGN.md#模块和命名) |
+| `:quarkus-jimmer-reactive:runtime` | `quarkus-jimmer-reactive` | `io.github.flynndi.jimmer.reactive.quarkus` | 应用直接引入的扩展，提供 Mutiny 客户端与 CDI 集成 |
+| `:quarkus-jimmer-reactive:deployment` | `quarkus-jimmer-reactive-deployment` | `io.github.flynndi.jimmer.reactive.quarkus.deployment` | Quarkus 按扩展描述符自动解析的构建期处理器 |
 
 驱动模块沿用短名，具体数据库驱动由应用或框架选择。同仓的 `quarkus-jimmer-reactive` 扩展包含 runtime、deployment 和两个独立的消费端 integration-tests-java、integration-tests-kotlin。扩展在 runtime 模块的 `io.github.flynndi.jimmer.reactive.quarkus` 包公开 Mutiny 客户端、DSL 和协程扩展函数 `ReactiveKSqlClient.uni`，`.quarkus.runtime` 子包负责配置、CDI 客户端创建和事务接入。下图箭头从使用方指向依赖项。
 
@@ -98,6 +100,22 @@ flowchart BT
     jdbc["现有项目 quarkus-jimmer"] --> official["官方 jimmer-sql"]
     official --> core
 ```
+
+### 格式化与发布
+
+根目录使用 JDK 21。`./gradlew spotlessApply` 统一格式化 Java、Kotlin 和 Gradle Kotlin DSL，`./gradlew spotlessCheck` 只检查。Java 采用 [Eclipse 配置](../gradle/formatting/eclipse-format.xml)，Kotlin 采用 ktfmt Kotlinlang 风格，统一使用四个空格缩进和 128 列行宽。生成目录不参与格式化。
+
+[根构建脚本](../build.gradle.kts) 只为上表七个模块配置 Vanniktech。聚合项目、测试模型和示例应用都不单独发布。[项目属性](../gradle.properties) 定义 `GROUP_ID`、`VERSION` 和公共 POM 元数据。发布插件使用与 Kotlin 2.1.20 兼容的 0.35.0。构建使用本机 `~/.gradle/gradle.properties` 中的 `signing.keyId`、`signing.password` 和 `signing.secretKeyRingFile` 签名。远端凭据 `mavenCentralUsername`、`mavenCentralPassword` 也放在用户级配置或 CI 密钥中。
+
+在临时本地仓库验证二进制、源码、Javadoc、POM、Gradle 模块元数据和签名，可在根目录运行以下命令。
+
+```sh
+repo=$(mktemp -d)
+./gradlew -Dmaven.repo.local="$repo" publishToMavenLocal
+ls "$repo/io/github/flynndi"
+```
+
+`./gradlew publishToMavenCentral` 会上传到 Central Portal，默认保留手动发布步骤。上传前核对版本，可通过 `-PVERSION=...` 覆盖默认值。普通 `build`、`check`、本地发布和 Git 推送都不会上传到 Central。
 
 ### SQL 模块的依赖边界
 

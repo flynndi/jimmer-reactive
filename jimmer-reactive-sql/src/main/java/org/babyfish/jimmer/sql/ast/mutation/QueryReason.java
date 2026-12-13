@@ -446,7 +446,7 @@ public enum QueryReason {
      * as the error has already become a fact.
      * </p>
      *
-     * @see org.babyfish.jimmer.sql.runtime.ExceptionTranslator
+     * @see io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator
      */
     INVESTIGATE_CONSTRAINT_VIOLATION_ERROR,
 

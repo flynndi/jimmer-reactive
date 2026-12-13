@@ -20,7 +20,7 @@
 
 沿用上游 `jimmer-spring-boot-starter` 的组织方式，按 [Spring Boot 第三方扩展命名约定](https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html) 提供一个 starter。当前只有一套 Spring R2DBC 集成，依赖聚合、自动配置和业务入口归同一模块。R2DBC 适配器保留独立模块，方便非 Spring 应用复用。WebFlux、定时任务和消息消费者都可以使用相同的客户端。
 
-[jimmer-reactive-spring-boot](../jimmer-reactive-spring-boot/build.gradle.kts) 是 Spring 集成的父项目。四个子项目的 Gradle 路径均以 `:jimmer-reactive-spring-boot:` 开头。目录调整后，应用仍使用 `io.github.flynndi:jimmer-reactive-spring-boot-starter` 坐标。
+[jimmer-reactive-spring-boot](../jimmer-reactive-spring-boot/build.gradle.kts) 是 Spring 集成的父项目。四个子项目的 Gradle 路径均以 `:jimmer-reactive-spring-boot:` 开头。目录调整后，应用仍使用 `io.github.flynndi:jimmer-reactive-spring-boot-starter` 坐标。见[格式化与发布](QUARKUS-DESIGN.md#格式化与发布)。
 
 - [jimmer-reactive-spring-boot-starter](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter) 提供客户端和自动配置。[jimmer-reactive-spring-boot-starter-test-kotlin](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter-test-kotlin) 在独立类路径上测试 Kotlin DSL 和协程。
 - [integration-tests-java](../jimmer-reactive-spring-boot/integration-tests-java) 与 [integration-tests-kotlin](../jimmer-reactive-spring-boot/integration-tests-kotlin) 分别使用 APT 和 KSP 生成模型。父项目统一配置两个集成测试应用的构建，共享 [HTTP 测试](../jimmer-reactive-spring-boot/src/test/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java) 和 [Native 资源](../jimmer-reactive-spring-boot/src/native/resources)。两个应用各自启动、运行测试和构建原生程序。

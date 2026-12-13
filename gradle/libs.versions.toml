@@ -1,4 +1,6 @@
 [versions]
+# 0.36 requires Kotlin 2.2. Keep the compiler aligned with KSP 2.1.20.
+vanniktech-maven-publish = "0.35.0"
 spotless = "8.10.2"
 eclipse-formatter = "4.35"
 ktfmt = "0.63"
@@ -73,6 +75,7 @@ vertx-sql-client = { module = "io.vertx:vertx-sql-client", version.ref = "vertx"
 jackson-databind = ["jackson3-databind", "jackson2-databind"]
 
 [plugins]
+maven-publish = { id = "com.vanniktech.maven.publish", version.ref = "vanniktech-maven-publish" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
 graalvm-native = { id = "org.graalvm.buildtools.native", version.ref = "graalvmNative" }
 spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }

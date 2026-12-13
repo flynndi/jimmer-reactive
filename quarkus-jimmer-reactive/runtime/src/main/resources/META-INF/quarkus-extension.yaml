@@ -1,4 +1,5 @@
 name: "Jimmer Reactive"
+artifactId: "quarkus-jimmer-reactive"
 description: "Reactive Jimmer SQL client for Quarkus"
 metadata:
   categories:

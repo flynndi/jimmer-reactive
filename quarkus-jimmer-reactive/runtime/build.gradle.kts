@@ -5,8 +5,7 @@ plugins {
 }
 
 quarkusExtension {
-    val deployment = project(":quarkus-jimmer-reactive:deployment")
-    deploymentArtifact.set("${deployment.group}:${deployment.name}:${deployment.version}")
+    deploymentModule.set(":quarkus-jimmer-reactive:deployment")
 }
 
 dependencies {
