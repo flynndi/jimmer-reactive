@@ -3,7 +3,11 @@ package io.github.flynndi.jimmer.reactive.r2dbc;
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
 import io.github.flynndi.jimmer.reactive.runtime.ParameterMarkers;
+import io.github.flynndi.jimmer.reactive.runtime.PostgresJsonDialect.Jsonb;
+import io.github.flynndi.jimmer.reactive.runtime.PostgresParameters;
+import io.r2dbc.postgresql.codec.Json;
 import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.Result;
@@ -62,16 +66,42 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
     }
 
     @Override
+    public CompletionStage<@Nullable Savepoint> createSavepoint() {
+        return isTransactionActive() ?
+                PostgresSavepoint.create(connection, context) :
+                ReactiveConnection.super.createSavepoint();
+    }
+
+    @Override
+    public @Nullable UniqueConstraintViolation uniqueConstraintViolation(Throwable error) {
+        return PostgresErrors.uniqueViolation(error);
+    }
+
+    @Override
     public String renderSql(String sql, @Nullable List<Integer> variablePositions, int parameterCount) {
         return ParameterMarkers.POSTGRES.render(sql, variablePositions, parameterCount);
     }
 
     @Override
     public CompletionStage<ReactiveResultSet> select(String sql, List<@Nullable Object> args) {
+        return rows(sql, args).contextWrite(context).toFuture();
+    }
+
+    @Override
+    public CompletionStage<List<ReactiveResultSet>> selectBatch(String sql, List<List<@Nullable Object>> batch) {
+        if (batch.size() == 1) {
+            return select(sql, batch.getFirst()).thenApply(List::of);
+        }
+        // Keep each RETURNING result with its tuple, even when ON CONFLICT returns no row.
+        return Flux.fromIterable(batch)
+                .concatMap(args -> rows(sql, args), 1)
+                .collectList().contextWrite(context).toFuture();
+    }
+
+    private Mono<ReactiveResultSet> rows(String sql, List<@Nullable Object> args) {
         return execute(sql, args)
                 .concatMap(result -> result.map(R2dbcReactiveConnection::snapshot), 1)
-                .collectList().map(ReactiveResultSet::new)
-                .contextWrite(context).toFuture();
+                .collectList().map(ReactiveResultSet::new);
     }
 
     @Override
@@ -90,7 +120,10 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
         return Flux.defer(() -> {
             var statement = connection.createStatement(sql);
             for (int i = 0; i < args.size(); i++) {
-                Object value = args.get(i);
+                Object arg = args.get(i);
+                Object value = arg instanceof Jsonb json ?
+                        Json.of((String) json.value()) :
+                        PostgresParameters.convert(arg);
                 if (value != null) {
                     statement.bind(i, value);
                 } else {

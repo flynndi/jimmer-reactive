@@ -609,10 +609,7 @@ public class ReaderManager {
 
         @Override
         public LocalDate read(ResultSet rs, Context ctx) throws SQLException {
-            Timestamp timestamp = ctx.getDialect().getTimestamp(rs, ctx.col());
-            return timestamp != null ?
-                    LocalDateTime.ofInstant(timestamp.toInstant(), ctx.getZoneId()).toLocalDate() :
-                    null;
+            return rs.getObject(ctx.col(), LocalDate.class);
         }
     }
 
@@ -620,10 +617,7 @@ public class ReaderManager {
 
         @Override
         public LocalTime read(ResultSet rs, Context ctx) throws SQLException {
-            Timestamp timestamp = ctx.getDialect().getTimestamp(rs, ctx.col());
-            return timestamp != null ?
-                    LocalDateTime.ofInstant(timestamp.toInstant(), ctx.getZoneId()).toLocalTime() :
-                    null;
+            return rs.getObject(ctx.col(), LocalTime.class);
         }
     }
 

@@ -1,7 +1,11 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
 import io.r2dbc.spi.ConnectionFactory;
+import org.babyfish.jimmer.sql.exception.SaveException;
 import org.babyfish.jimmer.sql.model.SysUser;
+import org.babyfish.jimmer.sql.model.SysUserDraft;
+import org.babyfish.jimmer.sql.model.SysUserProps;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -33,6 +37,20 @@ class PostgresTransactionTest extends PostgresTestSupport {
                     .then(db.sql("insert into sys_user(id) values ($1)").bind(0, secondId).then())
                     .then(sql.findOneById(SysUser.class, 1L));
         }
+    }
+
+    @Test
+    void recoveredUniqueConflictLeavesSpringTransactionUsable() {
+        var client = client(factory, true);
+        var conflict = SysUserDraft.$.produce(user(2L), draft -> draft.setAccount("user1"));
+        var work = client.save(user(1L)).then(client.save(conflict))
+                .onErrorResume(SaveException.NotUnique.class, error -> {
+                    assertTrue(error.isMatched(SysUserProps.ACCOUNT));
+                    return client.save(user(3L));
+                });
+        assertEquals(3L, await(tx.transactional(work)).getModifiedEntity().id());
+        assertEquals(List.of(1L, 3L), await(db.sql("select id from sys_user order by id")
+                .mapValue(Long.class).all().collectList()));
     }
 
     @ParameterizedTest

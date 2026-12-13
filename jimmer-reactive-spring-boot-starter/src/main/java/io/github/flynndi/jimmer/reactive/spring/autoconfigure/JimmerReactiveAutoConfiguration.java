@@ -1,11 +1,11 @@
 package io.github.flynndi.jimmer.reactive.spring.autoconfigure;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcPostgresDialect;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.spring.ReactorJSqlClient;
 import io.r2dbc.spi.ConnectionFactory;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -28,7 +28,7 @@ public final class JimmerReactiveAutoConfiguration {
             ConnectionFactory factory, JimmerReactiveProperties properties, @Nullable EntityManager entities
     ) {
         var builder = ReactiveJSqlClient.newBuilder()
-                .setDialect(new PostgresDialect())
+                .setDialect(new R2dbcPostgresDialect())
                 .setConnectionManager(R2dbcReactiveConnection.manager(factory))
                 .setExecutor(R2dbcReactiveExecutor.INSTANCE)
                 .setMutationTransactionRequired(properties.mutationTransactionRequired());

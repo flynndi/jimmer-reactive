@@ -6,6 +6,7 @@ dependencies {
     api(project(":jimmer-reactive-sql"))
     api(libs.r2dbc.spi)
     api(libs.reactor.core)
+    compileOnly(libs.r2dbc.postgresql)
 
     testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
     testImplementation(platform(libs.junit.bom))

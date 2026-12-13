@@ -5,12 +5,10 @@ import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.FilterArgs;
 import org.babyfish.jimmer.sql.model.*;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -22,20 +20,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresOrmTest extends PostgresTestSupport {
 
-    private R2dbcReactiveConnection db;
     private ReactiveJSqlClient client;
     private int borrowed;
     private int released;
 
     @BeforeEach
     void createClient() {
-        db = new R2dbcReactiveConnection(connection);
-        client = ReactiveJSqlClient.newBuilder()
-                .setDialect(new PostgresDialect())
-                .setExecutor(R2dbcReactiveExecutor.INSTANCE)
-                .setEntityManager(new EntityManager(
-                        Book.class, BookStore.class, Author.class, Country.class, SysUser.class
-                ))
+        client = clientBuilder(Book.class, BookStore.class, Author.class, Country.class, SysUser.class)
                 .addFilters(new Filter<BookProps>() {
                     @Override
                     public void filter(FilterArgs<BookProps> args) {

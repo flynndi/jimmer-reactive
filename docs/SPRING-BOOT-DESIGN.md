@@ -12,9 +12,9 @@
 
 ## 当前进度
 
-**ST01–ST10 已实现。** 现在可以注入 [ReactorJSqlClient](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorJSqlClient.java)。`findById` 和 `findOneById` 接收实体类型或 Fetcher，`save(entity)` 返回原有 `SimpleSaveResult`，`withConnection` 提供显式回调。以上操作均按订阅执行。已验证 [Spring 事务和取消](#连接所有权) 以及 [独立 R2DBC 使用方式](#r2dbc-驱动适配)。
+**ST01–ST10、RP01–RP06 已实现。** 现在可以注入 [ReactorJSqlClient](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorJSqlClient.java)。`findById` 和 `findOneById` 接收实体类型或 Fetcher，`save(entity)` 返回原有 `SimpleSaveResult`，`withConnection` 提供显式回调。以上操作均按订阅执行。已验证 [Spring 事务和取消](#连接所有权) 以及 [独立 R2DBC 使用方式](#r2dbc-驱动适配)。
 
-**后续边界**　RP 完成 PostgreSQL 扩展类型和写入，RJ 补齐 Java DSL 和命令，RK 提供 Kotlin 入口。预建查询的执行作用域和单行 SQL NULL 的表示仍需按 [SP 实验](#sp-阶段验证结果) 验证。涉及核心行为的调整须先提供复现用例，单列评审。
+**后续边界**　[PostgreSQL 类型与写入](#postgresql-类型与写入)已接通。RJ 补齐 Java DSL 和命令，SC 接入方言等配置，RK 提供 Kotlin 入口。预建查询的执行作用域和单行 SQL NULL 的表示仍需按 [SP 实验](#sp-阶段验证结果) 验证。涉及核心行为的调整须先提供复现用例，单列评审。
 
 ## 模块和命名
 
@@ -22,7 +22,7 @@
 
 | 模块 | 当前生产依赖 | 计划职责 |
 | --- | --- | --- |
-| [jimmer-reactive-r2dbc](../jimmer-reactive-r2dbc/build.gradle.kts) | `jimmer-reactive-sql`、R2DBC SPI、Reactor Core | 已实现 PostgreSQL 单连接、单组绑定、结果快照与更新计数。无 Spring 依赖。扩展类型和异常翻译见 RP 阶段 |
+| [jimmer-reactive-r2dbc](../jimmer-reactive-r2dbc/build.gradle.kts) | `jimmer-reactive-sql`、R2DBC SPI、Reactor Core | 支持 PostgreSQL 类型绑定、结果快照、批量返回主键、保存点和结构化异常。PG 驱动只作 `compileOnly` 和测试运行时依赖。无 Spring 依赖 |
 | [jimmer-reactive-spring-boot-starter](../jimmer-reactive-spring-boot-starter/build.gradle.kts) | `jimmer-reactive-r2dbc`、Reactor Core、`spring-boot-starter-r2dbc`，按 Boot BOM 对齐 | 已提供 `ReactorJSqlClient` 基础操作、事务桥接和自动配置，`ReactorKSqlClient` 留到 RK |
 
 沿用 `io.github.flynndi`、JDK 21 和普通库 JAR。驱动包为 `io.github.flynndi.jimmer.reactive.r2dbc`，公开 Spring API 放在 `io.github.flynndi.jimmer.reactive.spring`，内部按 `autoconfigure`、`transaction` 等职责分包。模块名不进入 Java 类型名。`Reactor` 加完整的 `JSqlClient` 或 `KSqlClient`，与 Quarkus 的 `MutinyJSqlClient`、`MutinyKSqlClient` 一致。
@@ -71,7 +71,7 @@ ST01 采纳了 SP03 的结论。`withConnection` 要求先有实际连接，且 
 
 ### 独立消费验证
 
-用临时 Gradle 应用通过 `--include-build` 引用 starter，额外声明官方 `jimmer-apt:0.12.6` 和 PostgreSQL R2DBC 驱动。只定义一个 `Book` 实体，未提供 `EntityManager` 和连接池。Boot 自动创建连接工厂，开启严格写入后，在 `TransactionalOperator` 内保存并通过 APT 生成的 `BookFetcher` 读回同一名称。WebFlux HTTP、发布坐标和 Maven 消费留到 SX。
+用临时 Gradle 应用通过 `--include-build` 引用 starter，额外声明官方 `jimmer-apt:0.12.6` 和 PostgreSQL R2DBC 驱动。只定义一个 `Book` 实体，未提供 `EntityManager` 和连接池。Boot 自动创建连接工厂，开启严格写入后，在 `TransactionalOperator` 内保存并通过 APT 生成的 `BookFetcher` 读回同一名称。RP03 在模型中增加 `@Serialized` 属性，确认类路径没有 Jackson 2/3 Databind、JDBC 驱动和 Vert.x。默认模型扫描、普通字段保存和查询均通过。实际读写序列化字段仍需提供可用的 JSON 编解码器。独立 R2DBC 消费端也验证了无 PG 驱动时的类加载和普通参数绑定。WebFlux HTTP、发布坐标和 Maven 消费留到 SX。
 
 ## 业务 API 与空值
 
@@ -130,7 +130,7 @@ RD01–RD06 沿用 Quarkus 已验证的 `ReactiveJSqlClient`、`ReactiveConnecti
 
 ```java
 ReactiveJSqlClient client = ReactiveJSqlClient.newBuilder()
-        .setDialect(new PostgresDialect())
+        .setDialect(new R2dbcPostgresDialect())
         .setConnectionManager(R2dbcReactiveConnection.manager(factory))
         .setExecutor(R2dbcReactiveExecutor.INSTANCE)
         .build();
@@ -145,8 +145,19 @@ ReactiveJSqlClient client = ReactiveJSqlClient.newBuilder()
 | SQL | 沿用 Jimmer 方言和 [ParameterMarkers](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/ParameterMarkers.java) 中的纯渲染逻辑。Vert.x 和 R2DBC 共用这一份实现。`variablePositions` 是片段末尾，`?::jsonb` 改为 `$1::jsonb`，保留字面量与运算符中的问号。R2DBC 索引从 0 开始 |
 | 参数 | [ReactiveExecutor](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveExecutor.java) 的默认路径会将 `DbLiteral.DbNull` 解成 Java null。SP04 已验证执行器可在 `select`、`update`、`selectBatch` 解包前保留类型。RD03 通过 [Statement](https://r2dbc.io/spec/1.0.0.RELEASE/api/io/r2dbc/spi/Statement.html) 绑定 `Parameters.in(type)`，普通值仍走默认解包。缓存直接传入的 Java null 由目标列推断类型。属性级 `ScalarProvider` 见 RP01 |
 | 结果 | [Row](https://r2dbc.io/spec/1.0.0.RELEASE/api/io/r2dbc/spi/Row.html) 仅在映射回调中可读。按索引顺序快照值，复制二进制内容，在回调内把 PG 的 JSON 和 JSONB 读成文本。`@Serialized` 的映射与绑定在 RP03 验证。保留重复列名和 SQL NULL。复用 `ReactiveResultSet`、`MemoryResultSet` 和 Jimmer Reader |
-| 批次 | 每个 [Result](https://r2dbc.io/spec/1.0.0.RELEASE/api/io/r2dbc/spi/Result.html) 只消费一次。RD06 顺序消费单次执行产生的多份结果，更新数累加检查溢出，`RETURNING` 读行。RP04 再做多组参数，`Statement.add()` 只在两组参数之间调用。不能保证输入与结果逐组对应时，在同一连接按顺序执行 |
+| 批次 | 每个 [Result](https://r2dbc.io/spec/1.0.0.RELEASE/api/io/r2dbc/spi/Result.html) 只消费一次。RD06 顺序消费单次执行产生的多份结果，更新数累加检查溢出，`RETURNING` 读行。RP04 逐组消费返回值，连零行结果也保留原位置。首次失败后停止后续提交 |
 | 类型与错误 | 复用 `PostgresDialect`、`ScalarProvider` 和 `SaveErrors`。适配 [PostgreSQL 驱动的 Json](https://github.com/pgjdbc/r2dbc-postgresql)、时间、数组、UUID 和二进制类型。保留 SQLSTATE、表、约束名和 cause，先按核心规则恢复保存点并翻译冲突。避免丢失原始诊断或引入 JDBC 的 `PGobject` |
+
+### PostgreSQL 类型与写入
+
+RP 与 Vert.x 共用 [PostgresParameters](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresParameters.java) 和 [PostgresJsonDialect](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresJsonDialect.java)。前者从 `TypedList` 恢复驱动数组的元素类型，转换日期和时间。后者沿用 `PostgresDialect`，统一 JSONB 类型标记、`?::jsonb` 后缀和行读取。Vert.x 保留原生 JSON 对象和 `Tuple.JSON_NULL`。R2DBC 通过 [R2dbcPostgresDialect](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcPostgresDialect.java) 在 ORM 内保留 JSON 文本，绑定时才包装为驱动的 `Json`。数据库 NULL 与 JSON 文本 `null`、`"null"` 保持可区分。
+
+| 需要单独评审的行为 | 复用与适配 |
+| --- | --- |
+| 标量与时区 | `ByteArrayReader` 调用 `getBytes(int)`，原先即使驱动已复制二进制列，投影仍会失败。[MemoryResultSet](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/MemoryResultSet.java) 补齐原生 Reader 所需的按列读取。日期、时间和不带时区的本地时间直接按本地类型读取，避免夏令时跳跃。ORM 的 `java.util.Date` 和 `java.sql.Timestamp` 写入 `timestamp` 时按客户端时区转换，与读取使用同一时区。独立低层连接没有客户端配置，直接绑定旧类型时沿用 JVM 默认时区 |
+| 数组与 IN | [ComparisonPredicates](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/render/ComparisonPredicates.java) 调用 `Dialect.isAnyEqualityOfArraySupported(Class<?>)`，默认沿用无参版本。PG R2DBC 的 JSONB 多值比较实测报 `jsonb = text`，二进制集合比较漏行。只对这两种元素沿用已有标量 IN 分支。UUID 根查询保留 `ANY`，关联批量加载沿用 `ExecutionPurpose.LOAD` 的标量参数，复合键保留元组。Vert.x 的 JSONB 集合仍用 `ANY` |
+| 返回主键与取消 | R2DBC 的 `Statement.add()` 无法保证每组参数和返回行一一对应。沿用上游 `Operator` 的 `isBatchDumb()` 判断，在 [批量命令](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveBatchEntitySaveCommandImpl.java) 中按形状复用 SQL 模板，按输入顺序逐行提交，交给原有 `StatementExecution` 检查取消。代价是每行一次驱动调用。已经执行的写入仍需外层事务保证回滚。Vert.x 继续使用原生批处理 |
+| 保存点与冲突 | `PostgresSavepoint` 将 R2DBC 保存点操作绑定到同一订阅上下文。两端共用 PostgreSQL 唯一冲突 SQLSTATE，分别读取驱动结构化诊断。[SaveErrors](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/SaveErrors.java) 先恢复保存点，再交给 [ReactiveEntityInvestigator](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveEntityInvestigator.java) 通过 Jimmer 查询定位冲突属性。关闭翻译时 R2DBC 层保留驱动异常，提交与回滚由外层事务决定 |
 
 ## Spring 自动配置
 
@@ -154,11 +165,13 @@ ReactiveJSqlClient client = ReactiveJSqlClient.newBuilder()
 
 自动配置在 `R2dbcAutoConfiguration` 之后生效。参照 Boot 的 `R2dbcTransactionManagerAutoConfiguration`，使用 [`@ConditionalOnSingleCandidate(ConnectionFactory.class)`](https://docs.spring.io/spring-boot/api/java/org/springframework/boot/autoconfigure/condition/ConditionalOnSingleCandidate.html)。Spring 能确定唯一候选时直接注入，包括存在明确 `@Primary` 的情况。没有候选或无法消歧时跳过自动装配。应用已提供对应类型的客户端时，`@ConditionalOnMissingBean` 让用户定义优先。Kotlin 模式在同一个 `ReactorJSqlClient` 上提供 `ReactorKSqlClient`。
 
-[自动配置](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerReactiveAutoConfiguration.java) 接受可选的原生 `EntityManager` Bean，沿用上游 `JSpringSqlClient` 和 Quarkus 的 `JimmerMetadataBeans`。缺省时按 APT 资源扫描。共享测试模型包含多个应用和 `@Serialized` 属性，测试应用只注册自身使用的实体。当前 PG 方言对 `@Serialized` 的元数据初始化仍有限制，RP03 负责接通并回归默认扫描。
+[自动配置](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerReactiveAutoConfiguration.java) 接受可选的原生 `EntityManager` Bean，沿用上游 `JSpringSqlClient` 和 Quarkus 的 `JimmerMetadataBeans`。缺省时按 APT 资源扫描。共享测试模型包含多个应用和 `@Serialized` 属性，测试应用只注册自身使用的实体。RP03 已用未注册 `EntityManager` 的 Boot 上下文验证 `@Serialized` 属性的元数据初始化。
 
 ### Jimmer 配置
 
-ST 已接入 `enabled` 和 `mutation-transaction-required`。其余选项留到 SC，全部沿用默认值时无需配置。
+ST 已接入 `enabled` 和 `mutation-transaction-required`。RP03 将自动配置中的默认方言切换为 `R2dbcPostgresDialect`。当前仍由自动配置直接创建方言，`ReactorJSqlClient` 不负责方言选择。
+
+**SC02 的方言优先级**　参照 [Quarkus 的 JimmerMetadataBeans](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/di/JimmerMetadataBeans.java)，依次选择 `jimmer.reactive.dialect` 指定的类、应用提供的 `Dialect` Bean、默认的 `R2dbcPostgresDialect`。显式配置通用 `PostgresDialect` 类名时映射到 R2DBC 实现，应用自定义 Bean 保持原实例。其他数据库还需单独适配参数、类型与错误诊断。
 
 ```yaml
 jimmer:

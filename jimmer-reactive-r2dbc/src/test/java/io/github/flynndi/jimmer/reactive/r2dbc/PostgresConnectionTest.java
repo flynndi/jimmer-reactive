@@ -18,7 +18,6 @@ class PostgresConnectionTest extends PostgresTestSupport {
 
     @Test
     void bindsEachOccurrenceByIndexAndPreservesNullTypeThroughCustomExecutor() throws Exception {
-        var db = new R2dbcReactiveConnection(connection);
         var id = UUID.randomUUID();
         var prop = ImmutableType.get(SysUser.class).getIdProp();
         var executor = new R2dbcReactiveExecutor((c, sql, args) -> {
@@ -40,8 +39,19 @@ class PostgresConnectionTest extends PostgresTestSupport {
     }
 
     @Test
+    void usesTheSameDriverTypesForTemporalNulls() throws Exception {
+        var row = await(R2dbcReactiveExecutor.INSTANCE.select(db,
+                "select pg_typeof($1)::text, pg_typeof($2)::text, pg_typeof($3)::text", List.of(
+                        new DbLiteral.DbNull(java.sql.Date.class), new DbLiteral.DbNull(java.sql.Time.class),
+                        new DbLiteral.DbNull(java.sql.Timestamp.class)
+                ))).rows().getFirst();
+        assertEquals("date", row.get(0));
+        assertEquals("time without time zone", row.get(1));
+        assertEquals("timestamp without time zone", row.get(2));
+    }
+
+    @Test
     void postgresInfersBareNullsForCacheLogAndMarkerReplacement() throws Exception {
-        var db = new R2dbcReactiveConnection(connection);
         var cache = new ReactiveTransactionCacheOperator("pg_temp", 1, () -> completedFuture(null));
         var type = ImmutableType.get(SysUser.class);
         assertFalse(db.isTransactionActive());
@@ -90,7 +100,6 @@ class PostgresConnectionTest extends PostgresTestSupport {
 
     @Test
     void sumsAllUpdateCountsIncludingZero() throws Exception {
-        var db = new R2dbcReactiveConnection(connection);
         assertEquals(0, await(db.update("create temporary table item(id int)", List.of())));
         assertEquals(3, await(db.update("""
                 insert into pg_temp.item values (1), (2);

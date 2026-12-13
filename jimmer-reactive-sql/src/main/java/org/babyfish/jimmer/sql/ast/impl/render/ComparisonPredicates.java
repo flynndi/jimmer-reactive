@@ -342,9 +342,9 @@ public class ComparisonPredicates {
         // ANY compares scalar elements, not whole arrays. Keep array-valued operands
         // as separate IN parameters, which also allows arrays of different lengths.
         AstContext ctx = builder.getAstContext();
-        if (getters.size() == 1 && dialect.isAnyEqualityOfArraySupported() &&
-                (ctx == null || !ctx.isScalarInListRequired()) &&
-                !isArraySqlType(getters.get(0).metadata().getSqlType())) {
+        Class<?> elementType = getters.size() == 1 ? getters.get(0).metadata().getSqlType() : null;
+        if (elementType != null && (ctx == null || !ctx.isScalarInListRequired()) &&
+                !isArraySqlType(elementType) && dialect.isAnyEqualityOfArraySupported(elementType)) {
             ValueGetter getter = getters.get(0);
             String sqlType = getter.metadata().getSqlTypeName();
             Object[] arr = new Object[values.size()];

@@ -104,6 +104,11 @@ public interface Dialect extends SqlTypeStrategy {
         return isArraySupported();
     }
 
+    /** Drivers may support scalar parameters without an array codec for the same type. */
+    default boolean isAnyEqualityOfArraySupported(Class<?> elementType) {
+        return isAnyEqualityOfArraySupported();
+    }
+
     /**
      * Appends an array literal for inline SQL logging.
      *

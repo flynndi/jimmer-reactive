@@ -19,6 +19,8 @@ import java.util.function.IntSupplier;
 
 public class PostgresDialect extends DefaultDialect {
 
+    public static final String UNIQUE_VIOLATION_SQL_STATE = "23505";
+
     @Override
     public InsertFromSelectRenderer getInsertFromSelectRenderer() {
         return InsertFromSelectRenderers.POSTGRES;
@@ -127,7 +129,7 @@ public class PostgresDialect extends DefaultDialect {
 
     private static UnsupportedOperationException unsupportedJson() {
         return new UnsupportedOperationException(
-                "PostgreSQL JSON requires a driver-specific dialect. Configure VertxPostgresDialect for Vert.x."
+                "PostgreSQL JSON requires a driver-specific dialect. Configure VertxPostgresDialect or R2dbcPostgresDialect."
         );
     }
 

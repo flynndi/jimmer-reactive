@@ -202,8 +202,9 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
         var type = ((ImmutableSpi) entities.getFirst()).__type();
         var full = Shape.fullOf(client, type.getJavaClass());
         var groups = new LinkedHashMap<Shape, Batch<E>>();
-        // With listeners a failure must prevent the next write, including across different shapes.
-        var ordered = trigger ? new ArrayList<Batch<E>>() : null;
+        // Check cancellation between driver calls, and run listeners before submitting the next row.
+        boolean oneByOne = trigger || client.getDialect().isBatchDumb();
+        var ordered = oneByOne ? new ArrayList<Batch<E>>() : null;
         var assignedIds = new HashSet<>();
         for (int i = 0; i < entities.size(); i++) {
             E entity = processed.get(i);
@@ -220,17 +221,17 @@ record ReactiveBatchEntitySaveCommandImpl<E>(
                     key -> new Batch<>(InsertPlan.batchTemplate(client, key,
                             projection != null ? projection.returning() : List.of()), new ArrayList<>()));
             var row = new Row<>(i, entity, spi, batch.template().mapper().variables(spi));
-            if (trigger) ordered.add(new Batch<>(batch.template(), List.of(row)));
+            if (oneByOne) ordered.add(new Batch<>(batch.template(), List.of(row)));
             else batch.rows().add(row);
         }
         return statements -> {
             List<BatchSaveResult.Item<E>> items = new ArrayList<>(Collections.nCopies(entities.size(), null));
             CompletionStage<Void> stage = CompletableFuture.completedFuture(null);
-            for (var batch : trigger ? ordered : groups.values()) {
+            for (var batch : oneByOne ? ordered : groups.values()) {
                 var group = batch.rows();
                 stage = stage.thenCompose(ignored -> statements.insertBatch(batch.template(),
                         group.stream().map(Row::variables).toList()).thenAccept(rows -> {
-                    // Vert.x supplies one result set per tuple. Keep input positions across shape groups.
+                    // Keep input positions across shape groups.
                     if (rows.size() != group.size()) {
                         throw new ExecutionException("Expected one batch result for each input");
                     }

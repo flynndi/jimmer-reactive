@@ -4,7 +4,7 @@
 
 **每轮第一项检查是[最大限度复用已有基础设施](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施)。** 开工前对照 Quarkus、Vert.x、SQL 核心与上游 Jimmer 的同一调用链。优先直接复用，其次共享纯逻辑。无法复用或有更好的设计时，先提出具体差异、取舍与验证方法。评审记录须列出复用的实现、必要新增和回归证据。
 
-**SP、RD、ST 已完成，下一步从 RP01 开始。** 已可注入 `ReactorJSqlClient`，在 Spring 事务内与 `DatabaseClient` 混用，写入失败时由 Spring 回滚。后续依次补齐 PostgreSQL 类型、Java API、Spring 配置和 Kotlin 入口。`ReactorKSqlClient` 将复用同一执行和事务路径。
+**SP、RD、ST、RP 已完成，下一步从 RJ01 开始。** 已可注入 `ReactorJSqlClient`，在 Spring 事务内与 `DatabaseClient` 混用，写入失败时由 Spring 回滚。PostgreSQL 类型和写入已接入，后续依次补齐 Java API、Spring 配置和 Kotlin 入口。`ReactorKSqlClient` 将复用同一执行和事务路径。
 
 勾选项附有可检查的测试或实验记录。每项括号是实现与构建配置行数 + 测试与夹具行数，按[通用评审预算规则](QUARKUS-TASKS.md#如何控制每次-review-的大小)计算。每项独立可编译，先测内部路径再公开能力。超过 180 行先拆分。每次附上游复用点、必要差异和实测结果。涉及 PostgreSQL 的任务不能用跳过测试或仅编译通过代替。
 
@@ -65,14 +65,23 @@
 
 ## RP · PostgreSQL 类型和写入
 
-依赖 RD。RP01–RP05 可与 ST 独立验证。保留核心 `PostgresDialect`、保存规则和异常分类。
+依赖 RD、ST。评审时建议先看共享 JSONB 标记（RP03a）和参数提取（RP02a–b），再看 R2DBC 方言接入（RP03b）。复用点及驱动差异见[适配说明](SPRING-BOOT-DESIGN.md#postgresql-类型与写入)。提取代码时两端的增删均计入行数。
 
-- [ ] **RP01 标量和时间**（45 + 65 = 110 行） 覆盖精确数值、枚举、二进制、日期时间、时区和属性级 `ScalarProvider`。二进制先用 ORM 投影复现 `ByteArrayReader` 调用 `getBytes(int)` 时的缺口，再单独评审共享 `MemoryResultSet` 的实现。RD04 只验证驱动快照。
-- [ ] **RP02 数组**（45 + 65 = 110 行） 接入 `TypedList` 和数组，验证 `ANY`、空数组、含 NULL 数组、复合键 IN 与关联批量加载。
-- [ ] **RP03 JSONB**（50 + 65 = 115 行） 适配 PG `Json` 和现有 `JsonCodec`。区分 SQL NULL、JSON null、对象和字符串。缺少 Databind 时普通查询可用。回归 ST03 发现的含 `@Serialized` 实体的默认扫描启动问题。
-- [ ] **RP04 批量返回主键**（50 + 65 = 115 行） 逐组关联结果，覆盖零行、单行、不同批次和失败停止。不能保证映射时同一连接串行执行。
-- [ ] **RP05 保存点与唯一冲突**（50 + 65 = 115 行） 复用 `SaveErrors`，从结构化异常读表名和约束，恢复保存点后验证后续查询。翻译开关关闭时保留原异常。
-- [ ] **RP06 写入回归**（15 + 95 = 110 行） 用真实关联、级联、乐观锁及逻辑删除验证已有 ORM 在 R2DBC 上的 SQL 顺序与失败状态。
+- [x] **RP01a 共享读取入口**（59 + 32 = 91 行） ORM 投影先复现 `ByteArrayReader` 调用 `getBytes(int)` 失败，再给 [MemoryResultSet](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/MemoryResultSet.java) 补齐字节、数字及日期时间读取。[ReaderManager](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/runtime/ReaderManager.java) 直接读本地日期和时间。统一[真库夹具](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/PostgresTestSupport.java)的客户端和连接。
+- [x] **RP01b 标量映射**（0 + 86 = 86 行） [标量测试](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/PostgresScalarTypeTest.java) 使用已有 APT 模型验证二进制、超过 long 范围的整数、高精度小数、数值空值、枚举和属性级 `ScalarProvider`，覆盖谓词与投影。
+- [x] **RP01c 客户端时区**（14 + 53 = 67 行） [Variables](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/Variables.java) 按客户端时区绑定旧日期类型。以 `TimeRow` 验证时间戳读写、微秒、夏令时跳跃区间以及客户端、会话和 JVM 时区不同的情况。
+- [x] **RP02a 共享时间转换**（75 + 0 = 75 行） 把 Vert.x 的时间值和组件类型转换移到 [PostgresParameters](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresParameters.java)。时间数组和带类型 NULL 共用类型选择，SQL 模块保持无驱动依赖。
+- [x] **RP02b 共享数组绑定**（101 + 0 = 101 行） 从 [VertxReactiveConnection](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 提取 `TypedList` 解包及数组转换。保留空数组的组件类型，处理含 NULL 的数组与 `Object[]` 形式的 IN 值。
+- [x] **RP02c 数组与关联**（1 + 111 = 112 行） [数组测试](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/PostgresArrayTest.java) 验证原始类型数组、包装类型数组、列表、UUID 根查询的 `ANY`、复合键元组和一次批量关联加载。[类型测试](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/PostgresConnectionTest.java) 用 `pg_typeof` 核对空日期和时间的绑定类型。
+- [x] **RP03a 共享 JSONB 语义**（93 + 0 = 93 行） 从 Vert.x 方言提取 [PostgresJsonDialect](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresJsonDialect.java)，共享标记、SQL 类型和 Reader。[VertxPostgresDialect](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxPostgresDialect.java) 保留自身的 JSON 值与 `Tuple.JSON_NULL` 转换。
+- [x] **RP03b R2DBC 方言与默认扫描**（54 + 79 = 133 行） [R2dbcPostgresDialect](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcPostgresDialect.java) 配合现有 `JsonCodec` 和 PG `Json`，通过 [Dialect](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/dialect/Dialect.java) 的按类型重载仅让 JSONB、bytea 退回标量 IN。[真库](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/PostgresJsonbTest.java) 区分 SQL NULL、JSON null、字符串和对象。[Boot 默认扫描](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/JimmerReactiveAutoConfigurationTest.java) 覆盖含 `@Serialized` 的模型。
+- [x] **RP04a 批量返回主键**（15 + 63 = 78 行） [驱动](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveConnection.java) 按输入在同一连接串行消费 `RETURNING`。[批量测试](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/PostgresBatchSaveTest.java) 验证空批次、零行、单行、不同插入列、主键回填和遇错即停。
+- [x] **RP04b 取消后停止下一次写入**（20 + 42 = 62 行） 复用 `Dialect.isBatchDumb()` 和 [批量命令](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveBatchEntitySaveCommandImpl.java) 原有的逐行执行路径。第一项执行中取消，等它结束后才归还连接，同形状第二项不会提交给驱动。
+- [x] **RP05a 唯一冲突诊断**（34 + 62 = 96 行） [驱动异常](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/PostgresErrors.java) 只取结构化字段。两端共用 PostgreSQL 唯一冲突 SQLSTATE，沿用 `SaveErrors` 的翻译开关。[冲突测试](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/PostgresConflictTest.java) 覆盖表、schema、约束、原异常和其他完整性错误。
+- [x] **RP05b 保存点与外层事务**（36 + 36 = 72 行） [保存点](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/PostgresSavepoint.java) 使用 R2DBC SPI，复用 [SaveErrors](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/SaveErrors.java) 的恢复、调查和释放顺序。[Spring 真库](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresTransactionTest.java) 捕获 `NotUnique` 后继续保存并提交。独立连接验证恢复后仍能由外层回滚。
+- [x] **RP06 写入回归**（0 + 135 = 135 行） [写入测试](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/PostgresMutationTest.java) 使用 Worker、Task、BookStore、Department 和 Employee 验证父子主键、子项失败停止、乐观锁冲突、级联逻辑删除以及 SQL 顺序。沿用已有保存、关联与删除实现。
+
+**RP 验收结果**　JDK 21、PostgreSQL 17.12 下强制重跑全仓 `check`，962 项通过，零跳过。R2DBC 模块 35 项，31 项使用真库。starter 40 项，14 项使用真库。另用[独立消费端](SPRING-BOOT-DESIGN.md#独立消费验证)验证默认实体扫描、无 Databind 的普通读写和驱动依赖隔离。
 
 ## RJ · ReactorJSqlClient 的业务 API
 
@@ -99,7 +108,7 @@
 依赖 ST03。按[配置表](SPRING-BOOT-DESIGN.md#jimmer-配置)核对 `jimmer.reactive` 下的开关、语言、校验模式、26 个运行选项、事件来源和 Builder 补充项。每项核对默认值及应用覆盖后的行为。连接工厂与事务管理器沿用 Spring 配置。
 
 - [ ] **SC01 全局配置**（50 + 60 = 110 行） 绑定 `enabled`、`language`、`database-validation-mode`。校验语言大小写、未知值和 Kotlin 依赖缺失。生成 IDE 配置元数据。
-- [ ] **SC02 映射配置**（45 + 60 = 105 行） 方言、schema、枚举与外键策略传到 Builder，验证方言类和 Bean 优先级。
+- [ ] **SC02 映射配置**（45 + 60 = 105 行） 方言、schema、枚举与外键策略传到 Builder，按[方言优先级](SPRING-BOOT-DESIGN.md#jimmer-配置)验证显式类名、应用 Bean、默认 `R2dbcPostgresDialect` 以及通用 `PostgresDialect` 类名的映射。
 - [ ] **SC03 Fetcher 配置**（45 + 60 = 105 行） 引用策略、两种批次大小、JOIN 深度分别验证实际 SQL 和非法范围。
 - [ ] **SC04 查询优化**（40 + 60 = 100 行） 两种 IN 填充、offset 阈值、反向分页，验证适用与不适用的方言路径。
 - [ ] **SC05 保存约束**（45 + 60 = 105 行） 补齐约束翻译、严格事务、仅 ID 校验、解关联检查、转移、逻辑删除和命令 JOIN 上限。
@@ -143,7 +152,7 @@
 
 ## 运行本轮测试
 
-沿用[一次性 PostgreSQL 的启动和清理脚本](QUARKUS-TASKS.md#postgresql-真库测试)，配置 `JIMMER_TEST_PG_URI` 和可选的 `JIMMER_TEST_PG_PASSWORD` 后执行以下命令。未配置 URI 且没有 `-PrequirePostgres` 时，可运行离线上下文、可控连接及更新数测试。R2DBC 的 7 项和 starter 的 13 项真库用例会跳过。ST 使用的账号需要能创建测试 schema。
+沿用[一次性 PostgreSQL 的启动和清理脚本](QUARKUS-TASKS.md#postgresql-真库测试)，配置 `JIMMER_TEST_PG_URI` 和可选的 `JIMMER_TEST_PG_PASSWORD` 后执行以下命令。未配置 URI 且没有 `-PrequirePostgres` 时，可运行离线上下文、可控连接及更新数测试。R2DBC 的 31 项和 starter 的 14 项真库用例会跳过。测试账号需要能创建临时表和测试 schema。
 
 ```sh
 ./gradlew :jimmer-reactive-sql:test :jimmer-reactive-vertx:test :jimmer-reactive-r2dbc:test :jimmer-reactive-spring-boot-starter:test -PrequirePostgres

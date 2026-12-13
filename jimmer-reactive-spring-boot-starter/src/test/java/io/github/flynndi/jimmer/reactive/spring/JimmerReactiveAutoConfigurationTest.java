@@ -6,7 +6,10 @@ import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.ConnectionFactoryMetadata;
 import org.babyfish.jimmer.sql.model.SysUser;
+import org.babyfish.jimmer.sql.model.pg.JsonWrapper;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.r2dbc.ConnectionFactoryDecorator;
 import org.springframework.boot.r2dbc.autoconfigure.R2dbcAutoConfiguration;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -22,6 +25,22 @@ import static org.junit.jupiter.api.Assertions.*;
 class JimmerReactiveAutoConfigurationTest {
 
     private final Factory selected = new Factory();
+
+    @EnableAutoConfiguration
+    static class ScanningApplication {}
+
+    @Test
+    void scansSerializedPropertiesWithoutAnEntityManagerBean() {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(ConnectionFactory.class, () -> selected);
+            context.register(ScanningApplication.class);
+            context.refresh();
+            assertTrue(context.getBeansOfType(EntityManager.class).isEmpty());
+            var client = context.getBean(ReactorJSqlClient.class);
+            StepVerifier.create(client.findById(JsonWrapper.class, 1L)).expectErrorSatisfies(error ->
+                    assertSame(selected.failure, NestedExceptionUtils.getMostSpecificCause(error))).verify();
+        }
+    }
 
     @Test
     void bootFactoryIsUsedWithStrictTransactions() {

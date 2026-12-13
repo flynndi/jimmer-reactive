@@ -88,7 +88,7 @@ class MemoryResultSetTest {
             assertTrue(rows.next());
             assertThrows(IllegalStateException.class, () -> rows.getInt(0));
             assertThrows(UnsupportedOperationException.class, () -> rows.getString("name"));
-            assertThrows(UnsupportedOperationException.class, () -> rows.getDouble(1));
+            assertThrows(UnsupportedOperationException.class, () -> rows.getDouble("price"));
             assertThrows(UnsupportedOperationException.class, () -> rows.getObject(1, Map.of()));
             assertThrows(UnsupportedOperationException.class, () -> rows.getObject("id", UUID.class));
         }

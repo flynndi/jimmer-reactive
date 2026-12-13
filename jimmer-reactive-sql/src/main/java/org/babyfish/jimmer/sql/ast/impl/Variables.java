@@ -16,6 +16,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Array;
+import java.time.LocalDateTime;
 import java.util.Collection;
 
 import static org.babyfish.jimmer.sql.ScalarProviderUtils.getSqlType;
@@ -99,6 +100,14 @@ public class Variables {
                 }
             }
         }
+        return timestamp(value, sqlClient);
+    }
+
+    private static Object timestamp(Object value, ReactiveJSqlClientImplementor client) {
+        // Match MemoryResultSet.getTimestamp when the client zone differs from the JVM default.
+        if (value instanceof java.util.Date date && !(date instanceof java.sql.Date || date instanceof java.sql.Time)) {
+            return LocalDateTime.ofInstant(date.toInstant(), client.getZoneId());
+        }
         return value;
     }
 
@@ -124,13 +133,14 @@ public class Variables {
         if (scalarProvider != null) {
             try {
                 Object sqlValue = toSql(value, (ScalarProvider<Object, Object>) scalarProvider, sqlClient.getDialect());
-                return sqlValue != null ? sqlValue : new DbLiteral.DbNull(getSqlType(scalarProvider, sqlClient.getDialect()));
+                return sqlValue != null ? timestamp(sqlValue, sqlClient) :
+                        new DbLiteral.DbNull(getSqlType(scalarProvider, sqlClient.getDialect()));
             } catch (Exception e) {
                 throw new ExecutionException(
                         "Cannot convert " + type.getName() + " to SQL with " + scalarProvider, e
                 );
             }
         }
-        return value;
+        return timestamp(value, sqlClient);
     }
 }

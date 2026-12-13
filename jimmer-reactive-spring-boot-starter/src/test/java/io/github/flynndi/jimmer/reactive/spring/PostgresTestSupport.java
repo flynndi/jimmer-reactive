@@ -2,13 +2,13 @@ package io.github.flynndi.jimmer.reactive.spring;
 
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcPostgresDialect;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
 import io.r2dbc.spi.ConnectionFactories;
 import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.ConnectionFactoryOptions;
 import io.r2dbc.spi.Option;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserDraft;
 import org.babyfish.jimmer.sql.model.TreeNode;
@@ -78,7 +78,7 @@ abstract class PostgresTestSupport {
         return ReactorJSqlClient.create(factory, ReactiveJSqlClient.newBuilder()
                 .setConnectionManager(R2dbcReactiveConnection.manager(factory))
                 .setEntityManager(new EntityManager(SysUser.class, TreeNode.class))
-                .setDialect(new PostgresDialect())
+                .setDialect(new R2dbcPostgresDialect())
                 .setMutationTransactionRequired(strict)
                 .setExecutor(executor)
                 .build());

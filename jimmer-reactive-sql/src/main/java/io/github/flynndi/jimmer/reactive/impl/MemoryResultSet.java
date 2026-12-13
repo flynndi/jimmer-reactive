@@ -3,10 +3,15 @@ package io.github.flynndi.jimmer.reactive.impl;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import org.jspecify.annotations.Nullable;
 
+import java.math.BigDecimal;
+import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Time;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Iterator;
@@ -70,6 +75,16 @@ final class MemoryResultSet extends AbstractResultSet {
     }
 
     @Override
+    public byte getByte(int index) {
+        return (byte) getInt(index);
+    }
+
+    @Override
+    public short getShort(int index) {
+        return (short) getInt(index);
+    }
+
+    @Override
     public int getInt(int index) {
         var value = (Number) getObject(index);
         return value == null ? 0 : value.intValue();
@@ -82,8 +97,42 @@ final class MemoryResultSet extends AbstractResultSet {
     }
 
     @Override
+    public float getFloat(int index) {
+        var value = (Number) getObject(index);
+        return value == null ? 0F : value.floatValue();
+    }
+
+    @Override
+    public double getDouble(int index) {
+        var value = (Number) getObject(index);
+        return value == null ? 0D : value.doubleValue();
+    }
+
+    @Override
+    public byte @Nullable [] getBytes(int index) throws SQLException {
+        return getObject(index, byte[].class);
+    }
+
+    @Override
+    public @Nullable BigDecimal getBigDecimal(int index) throws SQLException {
+        return getObject(index, BigDecimal.class);
+    }
+
+    @Override
     public @Nullable String getString(int index) {
         return (String) getObject(index);
+    }
+
+    @Override
+    public @Nullable Date getDate(int index) throws SQLException {
+        var date = getObject(index, LocalDate.class);
+        return date == null ? null : Date.valueOf(date);
+    }
+
+    @Override
+    public @Nullable Time getTime(int index) throws SQLException {
+        var time = getObject(index, LocalTime.class);
+        return time == null ? null : Time.valueOf(time);
     }
 
     @Override

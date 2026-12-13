@@ -3,6 +3,9 @@ package io.github.flynndi.jimmer.reactive.r2dbc;
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.runtime.PostgresJsonDialect.Jsonb;
+import io.github.flynndi.jimmer.reactive.runtime.PostgresParameters;
+import io.r2dbc.postgresql.codec.Json;
 import io.r2dbc.spi.Parameters;
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
@@ -48,7 +51,8 @@ public final class R2dbcReactiveExecutor implements ReactiveExecutor {
                 if (copy == null) {
                     copy = new ArrayList<>(args);
                 }
-                copy.set(i, Parameters.in(Classes.boxTypeOf(literal.getType())));
+                Class<?> type = Classes.boxTypeOf(literal.getType());
+                copy.set(i, Parameters.in(type == Jsonb.class ? Json.class : PostgresParameters.nativeType(type)));
             }
         }
         return copy != null ? copy : args;
