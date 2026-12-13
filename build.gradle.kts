@@ -33,12 +33,8 @@ subprojects {
 configure(listOf(
     project(":jimmer-reactive-vertx"),
     project(":jimmer-reactive-r2dbc"),
-    project(":jimmer-reactive-spring-boot-starter"),
-    project(":jimmer-reactive-spring-boot-starter-test-kotlin"),
-    project(":jimmer-reactive-spring-boot-starter-integration-tests-java"),
-    project(":jimmer-reactive-spring-boot-starter-integration-tests-kotlin"),
     project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-kotlin")
-)) {
+) + project(":jimmer-reactive-spring-boot").subprojects) {
     tasks.withType<Test>().configureEach {
         val configured = providers.environmentVariable("JIMMER_TEST_PG_URI").map { it.isNotBlank() }.orElse(false)
         systemProperty("jimmer.test.requirePostgres", providers.gradleProperty("requirePostgres").isPresent)

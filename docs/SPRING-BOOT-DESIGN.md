@@ -12,7 +12,7 @@
 
 ## 当前进度
 
-**SP 至 SX 的 Spring 集成已实现。** Spring 应用可以注入 [ReactorJSqlClient](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorJSqlClient.java)。Java 侧支持查询、分页、实体与关联操作、条件写入和 `RETURNING`。业务方法返回 `Mono`，订阅时参加当前 Spring 事务。见[预建查询与命令](#预建查询与命令)和[独立消费验证](#独立消费验证)。
+**SP 至 SX 的 Spring 集成已实现。** Spring 应用可以注入 [ReactorJSqlClient](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorJSqlClient.java)。Java 侧支持查询、分页、实体与关联操作、条件写入和 `RETURNING`。业务方法返回 `Mono`，订阅时参加当前 Spring 事务。见[预建查询与命令](#预建查询与命令)和[独立消费验证](#独立消费验证)。
 
 **配置范围**　SC 已接入[方言、Builder 选项与 Java 扩展点](#jimmer-配置)。RK 已接入 [ReactorKSqlClient](#kotlin-客户端与协程) 和 Kotlin 扩展点。SX 接入了[事件、启动校验和事务缓存](#事件与启动顺序)，并提供[两个独立 WebFlux 应用](#webflux-应用与消费验证)。
 
@@ -20,10 +20,15 @@
 
 沿用上游 `jimmer-spring-boot-starter` 的组织方式，按 [Spring Boot 第三方扩展命名约定](https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html) 提供一个 starter。当前只有一套 Spring R2DBC 集成，依赖聚合、自动配置和业务入口归同一模块。R2DBC 适配器保留独立模块，方便非 Spring 应用复用。WebFlux、定时任务和消息消费者都可以使用相同的客户端。
 
+[jimmer-reactive-spring-boot](../jimmer-reactive-spring-boot/build.gradle.kts) 是 Spring 集成的父项目。四个子项目的 Gradle 路径均以 `:jimmer-reactive-spring-boot:` 开头。目录调整后，应用仍使用 `io.github.flynndi:jimmer-reactive-spring-boot-starter` 坐标。
+
+- [jimmer-reactive-spring-boot-starter](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter) 提供客户端和自动配置。[jimmer-reactive-spring-boot-starter-test-kotlin](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter-test-kotlin) 在独立类路径上测试 Kotlin DSL 和协程。
+- [integration-tests-java](../jimmer-reactive-spring-boot/integration-tests-java) 与 [integration-tests-kotlin](../jimmer-reactive-spring-boot/integration-tests-kotlin) 分别使用 APT 和 KSP 生成模型。父项目统一配置两个集成测试应用的构建，共享 [HTTP 测试](../jimmer-reactive-spring-boot/src/test/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java) 和 [Native 资源](../jimmer-reactive-spring-boot/src/native/resources)。两个应用各自启动、运行测试和构建原生程序。
+
 | 模块 | 生产依赖 | 职责 |
 | --- | --- | --- |
 | [jimmer-reactive-r2dbc](../jimmer-reactive-r2dbc/build.gradle.kts) | `jimmer-reactive-sql`、R2DBC SPI、Reactor Core | 支持 PostgreSQL 类型绑定、结果快照、批量返回主键、保存点和结构化异常。PG 驱动只作 `compileOnly` 和测试运行时依赖。无 Spring 依赖 |
-| [jimmer-reactive-spring-boot-starter](../jimmer-reactive-spring-boot-starter/build.gradle.kts) | `jimmer-reactive-r2dbc`、Reactor Core、`spring-boot-starter-r2dbc`，按 Boot BOM 对齐 | 提供 `ReactorJSqlClient` 和 `ReactorKSqlClient`，共用事务桥接和配置绑定。Kotlin SQL 模块只作为编译依赖 |
+| [jimmer-reactive-spring-boot-starter](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/build.gradle.kts) | `jimmer-reactive-r2dbc`、Reactor Core、`spring-boot-starter-r2dbc`，按 Boot BOM 对齐 | 提供 `ReactorJSqlClient` 和 `ReactorKSqlClient`，共用事务桥接和配置绑定。Kotlin SQL 模块只作为编译依赖 |
 
 沿用 `io.github.flynndi`、JDK 21 和普通库 JAR。驱动包为 `io.github.flynndi.jimmer.reactive.r2dbc`，公开 Spring API 放在 `io.github.flynndi.jimmer.reactive.spring`，内部按 `autoconfigure`、`transaction` 等职责分包。模块名不进入 Java 类型名。`Reactor` 加完整的 `JSqlClient` 或 `KSqlClient`，与 Quarkus 的 `MutinyJSqlClient`、`MutinyKSqlClient` 一致。
 
@@ -46,7 +51,7 @@
 
 合并后用独立 Gradle 项目通过 `--include-build` 引用本地 starter，未声明其他依赖。消费端成功编译 `ReactiveJSqlClient.newBuilder()`、`ConnectionFactory`、`Mono`、`DatabaseClient` 和 `TransactionalOperator` 的调用。合并前后的 39 个外部运行时依赖及版本一致。[SX10](#webflux-应用与消费验证) 另从临时 Maven 仓库验证了 Gradle 和 Maven 消费。
 
-[R2dbcStarterTest](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/R2dbcStarterTest.java) 在 Boot 自动配置启用的普通 Spring 上下文中运行。该组对照用例直接调用 Spring 和驱动。ST 的 [混合事务测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresTransactionTest.java) 使用自动配置的 Jimmer 客户端。两组都无需启动 HTTP 服务。
+[R2dbcStarterTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/R2dbcStarterTest.java) 在 Boot 自动配置启用的普通 Spring 上下文中运行。该组对照用例直接调用 Spring 和驱动。ST 的 [混合事务测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresTransactionTest.java) 使用自动配置的 Jimmer 客户端。两组都无需启动 HTTP 服务。
 
 | 试验 | PostgreSQL 17.12 或应用上下文中的实际观测 | 对实现的约束 |
 | --- | --- | --- |
@@ -60,10 +65,10 @@
 
 | 评审入口 | 观察到的行为 | 实现选择 |
 | --- | --- | --- |
-| [SP01 查询与 SP02 保存](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SubscriptionScopeTest.java) | 在 `withConnection` 里调用旧查询或旧命令的 `execute()`，仍借用原客户端的连接。每次用回调参数构建操作，两个订阅各自拿到对应连接返回的 ID。`limit(0)` 无借用。回调抛错后，泄漏的命令失效，调用方仍能使用原连接 | 只延迟调用 `execute` 无法更换连接管理器。RJ 复用原 AST 与命令选项，订阅时派生执行环境 |
-| [SP03 过滤与对象缓存](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SubscriptionIsolationTest.java) | 两个订阅共享一个 Mono，使用相同父子 ID，按相反顺序完成根查询。两组根、子 SQL 分别保留各自的过滤值。普通按 ID 查询命中预置缓存，事务和显式连接绕过缓存并向可控连接发送查询 | 用 `filters` 从同一客户端按订阅派生视图，再构造查询。测试用两个预注册的不可变 Filter，尚未验证任意动态租户值。普通读取不能全部包进 `withConnection` |
-| [SP04 SQL NULL](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/ParameterBindingTest.java) | `ReactiveExecutor.DEFAULT` 会丢失 `DbNull` 的类型。自定义执行器在查询、更新、批次解包前转换为 `Parameters.in(type)`，三条路径都保留类型。事务缓存的 `recordKeys` 和 `replaceMarker` 直接传 Java null，绕过执行器 | RD03 已将实验执行器替换为生产实现，另用真实 PG 验证自定义执行器组合和缓存日志的可空列 |
-| [SP05 取消与清理](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SubscriptionCancellationTest.java) | 等待借用时取消，晚到的连接仍会归还。COUNT 在途时取消，等待 COUNT 结束后释放，未发送数据查询。归还中取消不会打断归还。显式连接上，外层取消后回调内的 Stage 要等驱动结束才完成 | 对受管借用，观察释放回调返回的 Stage。对显式连接，观察回调内工作的完成。ST09 必须单独验证 Spring 回滚时点与驱动完成时点的先后关系 |
+| [SP01 查询与 SP02 保存](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SubscriptionScopeTest.java) | 在 `withConnection` 里调用旧查询或旧命令的 `execute()`，仍借用原客户端的连接。每次用回调参数构建操作，两个订阅各自拿到对应连接返回的 ID。`limit(0)` 无借用。回调抛错后，泄漏的命令失效，调用方仍能使用原连接 | 只延迟调用 `execute` 无法更换连接管理器。RJ 复用原 AST 与命令选项，订阅时派生执行环境 |
+| [SP03 过滤与对象缓存](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SubscriptionIsolationTest.java) | 两个订阅共享一个 Mono，使用相同父子 ID，按相反顺序完成根查询。两组根、子 SQL 分别保留各自的过滤值。普通按 ID 查询命中预置缓存，事务和显式连接绕过缓存并向可控连接发送查询 | 用 `filters` 从同一客户端按订阅派生视图，再构造查询。测试用两个预注册的不可变 Filter，尚未验证任意动态租户值。普通读取不能全部包进 `withConnection` |
+| [SP04 SQL NULL](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/ParameterBindingTest.java) | `ReactiveExecutor.DEFAULT` 会丢失 `DbNull` 的类型。自定义执行器在查询、更新、批次解包前转换为 `Parameters.in(type)`，三条路径都保留类型。事务缓存的 `recordKeys` 和 `replaceMarker` 直接传 Java null，绕过执行器 | RD03 已将实验执行器替换为生产实现，另用真实 PG 验证自定义执行器组合和缓存日志的可空列 |
+| [SP05 取消与清理](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SubscriptionCancellationTest.java) | 等待借用时取消，晚到的连接仍会归还。COUNT 在途时取消，等待 COUNT 结束后释放，未发送数据查询。归还中取消不会打断归还。显式连接上，外层取消后回调内的 Stage 要等驱动结束才完成 | 对受管借用，观察释放回调返回的 Stage。对显式连接，观察回调内工作的完成。ST09 必须单独验证 Spring 回滚时点与驱动完成时点的先后关系 |
 
 **核心接口的评审边界**　上游 JDBC 的查询和保存命令有 `execute(Connection)`。本项目的 [查询](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveTypedRootQueryImpl.java) 和 [保存命令](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveSimpleEntitySaveCommandImpl.java) 都固定使用创建时的执行环境。[QueryPlan](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/QueryPlan.java) 首次渲染还会应用过滤器并冻结 AST。对已创建的对象只替换连接，解决不了按订阅选择过滤条件的问题。
 
@@ -77,9 +82,9 @@ RJ 在同一独立应用中使用 APT 生成的 `BookTable` 和 `BookFetcher`。
 
 SC 在独立消费端的三种运行时类路径上用 PostgreSQL 验证。缺少 Databind 和 Kotlin SQL 时，混合大小写的 `language=JaVa` 仍能启动，普通字段读写成功。显式 `PostgresDialect` 类名解析为 `R2dbcPostgresDialect`，`default-list-batch-size=7` 传到实际客户端。只引入 Jackson 2 或只引入 Jackson 3 时，分别注册对应的 Mapper 并通过 APT 生成的 Fetcher 读回 `@Serialized` 的 JSONB 字段。
 
-RK 使用[独立 Kotlin 消费模块](../jimmer-reactive-spring-boot-starter-test-kotlin/build.gradle.kts)读取[官方 KSP 生成的模型](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/main/dto/Book.dto)。仓库编译器 2.1.20 无法读取 Boot BOM 选中的 `kotlin-stdlib` 和 `kotlin-reflect` 2.4.21 元数据。starter 和测试消费端分别在 `compileOnly` 和 `testCompileOnly` 对齐仓库的 Kotlin BOM，未跳过元数据检查。运行时仍由 Boot 选择 2.4.21。DTO 目录已声明为 KSP 输入，单独修改 `.dto` 文件也能重新生成模型。
+RK 使用[独立 Kotlin 消费模块](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter-test-kotlin/build.gradle.kts)读取[官方 KSP 生成的模型](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/main/dto/Book.dto)。仓库编译器 2.1.20 无法读取 Boot BOM 选中的 `kotlin-stdlib` 和 `kotlin-reflect` 2.4.21 元数据。starter 和测试消费端分别在 `compileOnly` 和 `testCompileOnly` 对齐仓库的 Kotlin BOM，未跳过元数据检查。运行时仍由 Boot 选择 2.4.21。DTO 目录已声明为 KSP 输入，单独修改 `.dto` 文件也能重新生成模型。
 
-另用 Kotlin 2.4.21 编译临时 Gradle 应用，直接消费上述 KSP 模型和 starter。Boot 自动创建连接工厂和事务管理器，在严格写入模式下通过 `TransactionalOperator` 保存 `BookInput`、读回书名并验证可空单列投影。类路径未引入 `kotlinx-coroutines-reactor`、上游 `jimmer-sql`、PG JDBC、Spring JDBC、Vert.x 或 Mutiny。SX08 另在 [Kotlin 应用](../jimmer-reactive-spring-boot-starter-integration-tests-kotlin) 内运行 KSP 并验证挂起事务。
+另用 Kotlin 2.4.21 编译临时 Gradle 应用，直接消费上述 KSP 模型和 starter。Boot 自动创建连接工厂和事务管理器，在严格写入模式下通过 `TransactionalOperator` 保存 `BookInput`、读回书名并验证可空单列投影。类路径未引入 `kotlinx-coroutines-reactor`、上游 `jimmer-sql`、PG JDBC、Spring JDBC、Vert.x 或 Mutiny。SX08 另在 [Kotlin 应用](../jimmer-reactive-spring-boot/integration-tests-kotlin) 内运行 KSP 并验证挂起事务。
 
 ## 业务 API 与空值
 
@@ -115,18 +120,18 @@ class BookQueries(private val sql: ReactorKSqlClient) {
 - 查询构造沿用 `MutableQuery`、`Table`、`Predicate`、`Fetcher`、`View` 和子查询。终结方法才订阅执行。每次订阅独立运行，重复订阅写操作会再次写入。禁止隐式 `cache()`、内部提前订阅和默认重试写入。
 - `execute()` 返回 `Mono<List<R>>`。零行发出空列表，列表中保留 SQL NULL。`Page`、`Slice`、保存与删除结果直接包入 `Mono`。现有 [ReactiveResultSet](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveResultSet.java) 已物化结果，逐行背压和游标单独设计。
 - 先由 [SingleResultMode](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/SingleResultMode.java) 判断行数，再将结果转为 [Mono](https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html)。`findById` 未命中返回空完成，`findOneById` 和 `fetchOne` 缺行报 `EmptyResultException`。要求唯一时多行报 `TooManyResultsException`。单行标量的 SQL NULL 转为空完成，`fetchOneOrNull` 无法区分缺行和一行 NULL。需要区分时用列表或投影。`Mono<Void>` 后续步骤用 `then`。
-- [ReactorApiParityTest](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/ReactorApiParityTest.java) 和 [MutinyApiParityTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyApiParityTest.java) 共用 [ReactiveApiParity](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/ReactiveApiParity.java)。逐一对照核心 17 组业务类型的继承泛型、重载、链式返回值和回调。反射只用于测试。
+- [ReactorApiParityTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/ReactorApiParityTest.java) 和 [MutinyApiParityTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyApiParityTest.java) 共用 [ReactiveApiParity](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/ReactiveApiParity.java)。逐一对照核心 17 组业务类型的继承泛型、重载、链式返回值和回调。反射只用于测试。
 - `sql.execute(client -> ...)` 用于已有的 `CompletionStage` 代码。每次订阅都调用一次回调，回调应使用传入的客户端构造操作，返回的 Stage 由外层转换成 `Mono`。普通业务链直接使用 `ReactorJSqlClient`。
 
 ### Kotlin 客户端与协程
 
-引入 `jimmer-reactive-spring-boot-starter` 和 `jimmer-reactive-sql-kotlin`，设置 `jimmer.reactive.language=kotlin`，即可注入 [ReactorKSqlClient](../jimmer-reactive-spring-boot-starter/src/main/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKSqlClient.kt)。它持有同一个 `ReactorJSqlClient`，沿用 Spring 选择的连接工厂、事务和已有的 SQL 配置。仅用 `Mono` 时无需协程桥接。
+引入 `jimmer-reactive-spring-boot-starter` 和 `jimmer-reactive-sql-kotlin`，设置 `jimmer.reactive.language=kotlin`，即可注入 [ReactorKSqlClient](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKSqlClient.kt)。它持有同一个 `ReactorJSqlClient`，沿用 Spring 选择的连接工厂、事务和已有的 SQL 配置。仅用 `Mono` 时无需协程桥接。
 
-**查询与作用域**　[查询终结方法](../jimmer-reactive-spring-boot-starter/src/main/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKConfigurableRootQuery.kt) 通过 `ReactorJSqlClient.execute` 在每次订阅时调用 [createKQuery](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/runtime/KotlinQueries.kt)。同一查询可在事务内读到未提交的数据，回滚后再次订阅会重建查询。`union` 两侧在同一作用域构造。可空列列表保留 `List<String?>`，单行查询的元素类型为 `R & Any`，SQL NULL 对应空完成。`executeKUpdate`、`executeKDelete` 和 `withConnection` 复用已有执行路径，显式连接回调结束后派生对象失效。
+**查询与作用域**　[查询终结方法](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKConfigurableRootQuery.kt) 通过 `ReactorJSqlClient.execute` 在每次订阅时调用 [createKQuery](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/runtime/KotlinQueries.kt)。同一查询可在事务内读到未提交的数据，回滚后再次订阅会重建查询。`union` 两侧在同一作用域构造。可空列列表保留 `List<String?>`，单行查询的元素类型为 `R & Any`，SQL NULL 对应空完成。`executeKUpdate`、`executeKDelete` 和 `withConnection` 复用已有执行路径，显式连接回调结束后派生对象失效。
 
-**Specification 边界**　[查询测试](../jimmer-reactive-spring-boot-starter-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKQueryTest.kt) 在内部语句上实际执行 KSP 生成的 `BookSpecification`、`KSpecificationArgs.subQueries` 和关联谓词。公开查询 DSL 继续遵守 [A10](QUARKUS-TASKS.md#a--查询-api-与类型隔离)，`where` 接受谓词。任意 `KSpecification.applyTo` 可通过 `applier.query` 访问内部语句，因此保留[直接传入 Specification 的编译反例](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinQueryCompilationTest.kt)。
+**Specification 边界**　[查询测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKQueryTest.kt) 在内部语句上实际执行 KSP 生成的 `BookSpecification`、`KSpecificationArgs.subQueries` 和关联谓词。公开查询 DSL 继续遵守 [A10](QUARKUS-TASKS.md#a--查询-api-与类型隔离)，`where` 接受谓词。任意 `KSpecification.applyTo` 可通过 `applier.query` 访问内部语句，因此保留[直接传入 Specification 的编译反例](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinQueryCompilationTest.kt)。
 
-**写入**　[实体操作](../jimmer-reactive-spring-boot-starter/src/main/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKEntities.kt) 复用 [KotlinSaves](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/runtime/KotlinSaves.kt) 和官方的 `KSimpleSaveResult`、`KBatchSaveResult`、`KDeleteResult`。普通 `save(entity)` 沿用命令默认值，显式模式快捷方法默认 `MERGE`，显式模式命令默认 `REPLACE`。批量输入在组装时保存列表快照，每次订阅再转换 Input 并应用命令配置。`deleteById` 和 `deleteByIds` 要求调用方先授权 ID。上游 `KDeleteCommandDslImpl` 持有同步 `DeleteCommand`，因此 [ReactiveKDeleteCommandDsl](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKDeleteCommandDsl.kt) 只公开响应式命令支持的模式、解除关联和事务要求。
+**写入**　[实体操作](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKEntities.kt) 复用 [KotlinSaves](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/runtime/KotlinSaves.kt) 和官方的 `KSimpleSaveResult`、`KBatchSaveResult`、`KDeleteResult`。普通 `save(entity)` 沿用命令默认值，显式模式快捷方法默认 `MERGE`，显式模式命令默认 `REPLACE`。批量输入在组装时保存列表快照，每次订阅再转换 Input 并应用命令配置。`deleteById` 和 `deleteByIds` 要求调用方先授权 ID。上游 `KDeleteCommandDslImpl` 持有同步 `DeleteCommand`，因此 [ReactiveKDeleteCommandDsl](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKDeleteCommandDsl.kt) 只公开响应式命令支持的模式、解除关联和事务要求。
 
 **可选协程**　应用添加 `kotlinx-coroutines-reactor`，使用 [Spring 协程支持](https://docs.spring.io/spring-framework/reference/languages/kotlin/coroutines.html) 和 Reactor 的 `awaitSingle`、`awaitSingleOrNull`。以下示例使用可被 Spring 代理的服务类，`BookInput` 来自 KSP。
 
@@ -141,7 +146,7 @@ open class BookService(private val sql: ReactorKSqlClient) {
 }
 ```
 
-[协程事务测试](../jimmer-reactive-spring-boot-starter-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKCoroutineTest.kt) 覆盖挂起后读取、提交、异常回滚，以及 `@Transactional suspend` 和 `TransactionalOperator.executeAndAwait` 两种取消路径。两者都在 INSERT 返回主键后取消，等待 Spring 确认 `STATUS_ROLLED_BACK`，再用新连接验证查不到该行。
+[协程事务测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKCoroutineTest.kt) 覆盖挂起后读取、提交、异常回滚，以及 `@Transactional suspend` 和 `TransactionalOperator.executeAndAwait` 两种取消路径。两者都在 INSERT 返回主键后取消，等待 Spring 确认 `STATUS_ROLLED_BACK`，再用新连接验证查不到该行。
 
 ## 执行与事务
 
@@ -151,9 +156,9 @@ open class BookService(private val sql: ReactorKSqlClient) {
 
 1. **组装**　`whereIf`、`reselect` 和命令选项交给现有实现。保留子查询与父查询的绑定关系。批量保存和删除沿用核心命令的输入快照，按 ID 查询也保留可重复读取的输入。组装时不借连接。
 2. **订阅**　[ReactiveStatements](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveStatements.java) 是 SQL 模块的内部适配入口。它用原操作的客户端和本次 `SpringConnectionManager` 派生 `QueryExecution`，保留执行器、过滤器、缓存、翻译器和显式连接失效检查。可变写入把本次执行环境传入已有执行方法，`RETURNING` 和中间表删除保留原命令及其执行函数。公共 `Reactive*` 接口保持原样。
-3. **验证**　[同一查询并发订阅](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresReactorQueryTest.java) 分别与 `DatabaseClient` 对照事务 ID 和后端进程。第一次渲染递归 CTE 后，再次执行曾把自连接加入起始分支，触发 PostgreSQL `42P19`。[导出列分析](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/BaseQueryExportAnalysis.java) 现在与 `BaseQueryExportsCollector` 一样使用递归 CTE 自身解析导出列。[回归测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresReactorSetTest.java) 在第二次订阅前增加子节点并验证深度。
+3. **验证**　[同一查询并发订阅](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresReactorQueryTest.java) 分别与 `DatabaseClient` 对照事务 ID 和后端进程。第一次渲染递归 CTE 后，再次执行曾把自连接加入起始分支，触发 PostgreSQL `42P19`。[导出列分析](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/BaseQueryExportAnalysis.java) 现在与 `BaseQueryExportsCollector` 一样使用递归 CTE 自身解析导出列。[回归测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresReactorSetTest.java) 在第二次订阅前增加子节点并验证深度。
 
-**租户条件的作用域**　预建查询第一次渲染时会冻结全局过滤条件。只在同一组过滤条件下复用它。若租户随订阅者变化，在 `deferContextual` 内从预注册的不可变过滤器中选取当前租户，再建查询。直接修改已使用的 Filter 的内部值不会刷新已冻结的条件。[交错订阅测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SubscriptionIsolationTest.java) 覆盖相同 ID、不同租户的根查询与子集合。
+**租户条件的作用域**　预建查询第一次渲染时会冻结全局过滤条件。只在同一组过滤条件下复用它。若租户随订阅者变化，在 `deferContextual` 内从预注册的不可变过滤器中选取当前租户，再建查询。直接修改已使用的 Filter 的内部值不会刷新已冻结的条件。[交错订阅测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SubscriptionIsolationTest.java) 覆盖相同 ID、不同租户的根查询与子集合。
 
 ```java
 Mono<List<String>> names = Mono.deferContextual(context -> {
@@ -174,12 +179,12 @@ Mono<List<String>> names = Mono.deferContextual(context -> {
 
 ### 连接所有权
 
-[SpringConnectionManager](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/transaction/SpringConnectionManager.java) 与 Quarkus 的 [JimmerTransactionalPool](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalPool.java) 都交由框架决定当前事务使用哪条连接。前者在订阅时捕获 Reactor Context，后者使用 Vert.x duplicated context。Spring 只使用注入的一个工厂。
+[SpringConnectionManager](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/transaction/SpringConnectionManager.java) 与 Quarkus 的 [JimmerTransactionalPool](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalPool.java) 都交由框架决定当前事务使用哪条连接。前者在订阅时捕获 Reactor Context，后者使用 Vert.x duplicated context。Spring 只使用注入的一个工厂。
 
 - **借还**　复用 Spring 的 [DatabaseClient.inConnection](https://docs.spring.io/spring-framework/reference/data-access/r2dbc.html)。Spring 7.1 的 `DefaultDatabaseClient` 通过 `ConnectionFactoryUtils.getConnection` 取连接，并保留同步管理中的资源，未加入同步时自行关闭。若在每条语句后手动调用 `releaseConnection`，当引用计数降到零时，`ConnectionHolder.released()` 会清掉当前连接。Jimmer 不再额外释放、提交或回滚。单独配置的从库管理器会绕过此订阅作用域，创建 Reactor 客户端时明确拒绝。
 - **严格写入**　[事务上下文](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/reactive/TransactionSynchronizationManager.html) 需要存在实际事务。`TransactionProbe` 只调用 Spring 的 `doGetTransaction` 和 `isExistingTransaction` 读取当前工厂绑定的事务标志，不注册为 Bean，也不执行事务操作。还要核对连接身份和驱动的自动提交状态。其他工厂的事务、仅同步清理、单独手动关闭自动提交都不满足条件。最终沿用核心 `StatementExecution.checkTransaction`。
-- **连接身份**　接受 holder 持有的连接或直接包住它的 Spring 代理。PG 驱动 1.1.3 的 `PostgresqlConnection.unwrap()` 返回 null，递归解包两条连接再比较会把两个 null 当成相同身份。[显式连接测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresStrictMutationTest.java) 验证同一工厂的另一条手动事务连接也会被拒绝。
-- **取消**　沿用 [ReactiveConnectionManager](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnectionManager.java) 的取消隔离。调用方可以立即取消，正在执行的驱动操作仍会完成。`PendingOperation.beforeCompletion` 等待内部执行及清理结束，再由 [Spring 回滚](https://docs.spring.io/spring-framework/reference/data-access/transaction/programmatic.html)。[单连接池真库测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresCancellationTest.java) 复用 Quarkus 的表锁和序列方案，验证只执行一次写入，回滚后同一后端连接可复用。嵌套保存点的取消时序待单独验证。
+- **连接身份**　接受 holder 持有的连接或直接包住它的 Spring 代理。PG 驱动 1.1.3 的 `PostgresqlConnection.unwrap()` 返回 null，递归解包两条连接再比较会把两个 null 当成相同身份。[显式连接测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresStrictMutationTest.java) 验证同一工厂的另一条手动事务连接也会被拒绝。
+- **取消**　沿用 [ReactiveConnectionManager](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnectionManager.java) 的取消隔离。调用方可以立即取消，正在执行的驱动操作仍会完成。`PendingOperation.beforeCompletion` 等待内部执行及清理结束，再由 [Spring 回滚](https://docs.spring.io/spring-framework/reference/data-access/transaction/programmatic.html)。[单连接池真库测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresCancellationTest.java) 复用 Quarkus 的表锁和序列方案，验证只执行一次写入，回滚后同一后端连接可复用。嵌套保存点的取消时序待单独验证。
 - **显式回调**　参照 `MutinyJSqlClient.withConnection`，保留核心回调的连接归属和失效规则。取消时同时取消用户返回的 Mono。显式 R2DBC 连接会在内部操作的订阅点重新核对身份。其他实现可以读取，Spring 无法确认其事务归属，统一视为未参加事务。客户端和命令级的严格写入都由核心在 SQL 前拒绝。
 
 ### R2DBC 驱动适配
@@ -225,11 +230,11 @@ RP 与 Vert.x 共用 [PostgresParameters](../jimmer-reactive-sql/src/main/java/i
 
 自动配置在 `R2dbcAutoConfiguration` 之后生效。参照 Boot 的 `R2dbcTransactionManagerAutoConfiguration`，使用 [`@ConditionalOnSingleCandidate(ConnectionFactory.class)`](https://docs.spring.io/spring-boot/api/java/org/springframework/boot/autoconfigure/condition/ConditionalOnSingleCandidate.html)。Spring 能确定唯一候选时直接注入，包括存在明确 `@Primary` 的情况。没有候选或无法消歧时跳过自动装配。应用已提供对应类型的客户端时，`@ConditionalOnMissingBean` 让用户定义优先。Kotlin 模式在同一个 `ReactorJSqlClient` 上提供 `ReactorKSqlClient`。
 
-[自动配置](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerReactiveAutoConfiguration.java) 接受可选的原生 `EntityManager` Bean，沿用上游 `JSpringSqlClient` 和 Quarkus 的 `JimmerMetadataBeans`。缺省时按 APT 资源扫描。共享测试模型包含多个应用和 `@Serialized` 属性，测试应用只注册自身使用的实体。RP03 已用未注册 `EntityManager` 的 Boot 上下文验证 `@Serialized` 属性的元数据初始化。
+[自动配置](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerReactiveAutoConfiguration.java) 接受可选的原生 `EntityManager` Bean，沿用上游 `JSpringSqlClient` 和 Quarkus 的 `JimmerMetadataBeans`。缺省时按 APT 资源扫描。共享测试模型包含多个应用和 `@Serialized` 属性，测试应用只注册自身使用的实体。RP03 已用未注册 `EntityManager` 的 Boot 上下文验证 `@Serialized` 属性的元数据初始化。
 
 ### Jimmer 配置
 
-[JimmerReactiveProperties](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerReactiveProperties.java) 在 `jimmer.reactive` 下绑定 34 个配置键，starter JAR 包含 IDE 配置元数据。Spring 和 Quarkus 通过 [ReactiveSqlClientConfig](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/ReactiveSqlClientConfig.java) 共用 16 个同名选项的 Builder 映射和方言选择。两端自行处理属性默认值、可选整数、容器候选和驱动实现。SQL 模块不依赖 Spring、Quarkus 或 R2DBC。
+[JimmerReactiveProperties](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerReactiveProperties.java) 在 `jimmer.reactive` 下绑定 34 个配置键，starter JAR 包含 IDE 配置元数据。Spring 和 Quarkus 通过 [ReactiveSqlClientConfig](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/ReactiveSqlClientConfig.java) 共用 16 个同名选项的 Builder 映射和方言选择。两端自行处理属性默认值、可选整数、容器候选和驱动实现。SQL 模块不依赖 Spring、Quarkus 或 R2DBC。
 
 **方言优先级**　参照 [Quarkus 的 JimmerMetadataBeans](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/di/JimmerMetadataBeans.java)，依次选择 `jimmer.reactive.dialect` 指定的类、应用提供的 `Dialect` Bean、默认的 `R2dbcPostgresDialect`。显式配置通用 `PostgresDialect` 类名时映射到 R2DBC 实现，应用自定义 Bean 保持原实例。其他数据库还需单独适配参数、类型与错误诊断。
 
@@ -259,10 +264,10 @@ jimmer:
 
 ### Bean 装配和执行顺序
 
-1. [SqlClientBeans](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/SqlClientBeans.java) 通过 Spring 的 `getBeanProvider` 解析单值、`@Primary` 和父容器。多个候选无法消歧时阻止启动。集合使用 `orderedStream`，相同实例只注册一次。按名称引用使用 Spring 自身的类型检查。
-2. [JimmerMetadataBeans](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerMetadataBeans.java) 复用原生 `EntityManager`、命名和 schema 策略、`ScalarProvider` 与 `PropScalarProviderFactory`。`DatabaseSchemaStrategy` Bean 优先于 `default-schema`，`ZoneId` Bean 优先于 `zone-id`。未提供 `MetaStringResolver` 时由 Spring 的 `EmbeddedValueResolver` 解析表名、列名和 schema 占位符。
-3. [JimmerJsonBeans](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerJsonBeans.java) 优先使用 `JsonCodec` Bean，再依次查找 Jackson 3 的 `JsonMapper` 和 Jackson 2 的 `ObjectMapper`，缺省时保留核心延迟探测。[JacksonCodecs](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/JacksonCodecs.java) 与 Quarkus 共用，隔离两代可选类，保留应用 Mapper 的原始模块设置。
-4. [ReactiveStrategyProviders](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/di/ReactiveStrategyProviders.java) 优先使用应用提供的主键、逻辑删除值和瞬态解析器 Provider。默认策略按名称或类型解析。具体类没有直接候选时，[Spring 适配](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerProviderBeans.java) 检查接口代理的目标类，仅在确实没有匹配时才回退到 Jimmer 的默认实例化。多个代理目标匹配时显式指定引用名。元数据按目标类验证，业务方法通过原代理调用。
+1. [SqlClientBeans](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/SqlClientBeans.java) 通过 Spring 的 `getBeanProvider` 解析单值、`@Primary` 和父容器。多个候选无法消歧时阻止启动。集合使用 `orderedStream`，相同实例只注册一次。按名称引用使用 Spring 自身的类型检查。
+2. [JimmerMetadataBeans](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerMetadataBeans.java) 复用原生 `EntityManager`、命名和 schema 策略、`ScalarProvider` 与 `PropScalarProviderFactory`。`DatabaseSchemaStrategy` Bean 优先于 `default-schema`，`ZoneId` Bean 优先于 `zone-id`。未提供 `MetaStringResolver` 时由 Spring 的 `EmbeddedValueResolver` 解析表名、列名和 schema 占位符。
+3. [JimmerJsonBeans](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerJsonBeans.java) 优先使用 `JsonCodec` Bean，再依次查找 Jackson 3 的 `JsonMapper` 和 Jackson 2 的 `ObjectMapper`，缺省时保留核心延迟探测。[JacksonCodecs](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/JacksonCodecs.java) 与 Quarkus 共用，隔离两代可选类，保留应用 Mapper 的原始模块设置。
+4. [ReactiveStrategyProviders](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/di/ReactiveStrategyProviders.java) 优先使用应用提供的主键、逻辑删除值和瞬态解析器 Provider。默认策略按名称或类型解析。具体类没有直接候选时，[Spring 适配](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerProviderBeans.java) 检查接口代理的目标类，仅在确实没有匹配时才回退到 Jimmer 的默认实例化。多个代理目标匹配时显式指定引用名。元数据按目标类验证，业务方法通过原代理调用。
 5. `Filter`、`DraftPreProcessor`、`DraftInterceptor` 和 `ReactiveExceptionTranslator` 交由原有核心注册。默认使用 `AopUtils.getTargetClass` 识别目标泛型。应用提供的 `ReactiveExecutor` 由 `R2dbcReactiveExecutor` 保留 NULL 类型，已有 R2DBC 执行器直接使用。`SqlFormatter` Bean 优先于日志格式配置。`inline-sql-variables` 只影响格式化日志，开启后注意敏感信息。
 6. `ReactiveCustomizer` 在元数据创建前执行。最后由自动配置指定注入工厂的主连接管理器并清除从库，保持普通读取和缓存回源一致。核心构建完成后按顺序执行 `ReactiveInitializer`。初始化失败时扩展不会关闭外部连接池，Spring 仍按容器归属处理销毁。
 
@@ -276,8 +281,8 @@ jimmer:
 Spring 负责数据库初始化。Builder 和 `ReactiveInitializer` 完成后，按下列顺序接入校验、缓存和事件。
 
 1. `database-validation-mode=NONE` 跳过校验，默认不会为此借连接。`WARNING` 汇总并记录差异，`ERROR` 归还连接后中止启动。两个模式都在事务缓存建表前完成。R2DBC 与 Vert.x 共用 [PostgreSQL 元数据与校验规则](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresDatabaseValidator.java)，通过 `ReactiveConnection` 读取当前连接能看到的 schema、表、列、主外键及中间表。
-2. 开启自动事务缓存时，[ReactorCacheFlusher](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/cache/ReactorCacheFlusher.java) 在单例就绪后初始化日志表，再安排首轮消费。等待初始化的操作只在容器启动线程上执行。
-3. [SpringEventDispatcher](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/SpringEventDispatcher.java) 在上下文刷新时匹配已有的实体和关联监听器，并按 `trigger-type` 订阅 Jimmer 触发器。这样通用的 Spring 监听器不会让所有写操作都读取旧值。请在刷新前声明具体事件监听器，运行时添加监听器不会重新计算需要订阅的类型。
+2. 开启自动事务缓存时，[ReactorCacheFlusher](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/cache/ReactorCacheFlusher.java) 在单例就绪后初始化日志表，再安排首轮消费。等待初始化的操作只在容器启动线程上执行。
+3. [SpringEventDispatcher](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/SpringEventDispatcher.java) 在上下文刷新时匹配已有的实体和关联监听器，并按 `trigger-type` 订阅 Jimmer 触发器。这样通用的 Spring 监听器不会让所有写操作都读取旧值。请在刷新前声明具体事件监听器，运行时添加监听器不会重新计算需要订阅的类型。
 
 普通 `@EventListener` 在写入期间收到原生 `EntityEvent<T>` 或 `AssociationEvent`。同步监听器抛错会使当前操作失败。事务事件携带本次订阅的 Spring `TransactionContext`，`@TransactionalEventListener` 可选择提交后或回滚后执行。外部变更不会伪造事务。核心仅传递当前连接管理器，Spring 类型和事务发布逻辑留在 starter。
 
@@ -290,7 +295,7 @@ Spring 负责数据库初始化。Builder 和 `ReactiveInitializer` 完成后，
 
 ### WebFlux 应用与消费验证
 
-[Java 应用](../jimmer-reactive-spring-boot-starter-integration-tests-java) 使用 APT、`ReactorJSqlClient` 和 `Mono`。[Kotlin 应用](../jimmer-reactive-spring-boot-starter-integration-tests-kotlin) 独立运行 KSP，选择 `language=kotlin`，使用 `ReactorKSqlClient`、Kotlin DSL 和挂起控制器。两个应用都显式引入 WebFlux、PG 驱动并导入 `ImmutableModuleV3`，共用 [HTTP 测试](../jimmer-reactive-spring-boot-starter-integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java)。测试在随机端口验证 404、提交后的 JSON 读写、409 回滚及数据库最终状态。
+[Java 应用](../jimmer-reactive-spring-boot/integration-tests-java) 使用 APT、`ReactorJSqlClient` 和 `Mono`。[Kotlin 应用](../jimmer-reactive-spring-boot/integration-tests-kotlin) 独立运行 KSP，选择 `language=kotlin`，使用 `ReactorKSqlClient`、Kotlin DSL 和挂起控制器。两个应用都显式引入 WebFlux、PG 驱动并导入 `ImmutableModuleV3`，共用 [HTTP 测试](../jimmer-reactive-spring-boot/src/test/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java)。测试在随机端口验证 404、提交后的 JSON 读写、409 回滚及数据库最终状态。
 
 独立消费验证将 SQL、Kotlin SQL、R2DBC 和 starter 发布到临时文件仓库。Gradle 9.7.0 读取模块元数据，Maven 3.9.3 导入 Boot BOM 并读取 POM。两个 Java 消费者都直接引用 `io.github.flynndi:jimmer-reactive-spring-boot-starter:0.1-preview`，另选 WebFlux、APT 和 PG 驱动。分别比对生产 JAR 和生成类来源，确认未引入上游 SQL、Kotlin SQL、Spring JDBC、PG JDBC、Vert.x、Mutiny 或 Quarkus。此验证不向公共仓库发布。
 
@@ -300,12 +305,12 @@ Spring 负责数据库初始化。Builder 和 `ReactiveInitializer` 完成后，
 
 ```sh
 export SPRING_R2DBC_URL=r2dbc:postgresql://localhost:5432/jimmer
-./gradlew -Pnative :jimmer-reactive-spring-boot-starter-integration-tests-java:nativeCompile
-./gradlew -Pnative :jimmer-reactive-spring-boot-starter-integration-tests-kotlin:nativeCompile
+./gradlew -Pnative :jimmer-reactive-spring-boot:integration-tests-java:nativeCompile
+./gradlew -Pnative :jimmer-reactive-spring-boot:integration-tests-kotlin:nativeCompile
 ```
 
-[JimmerRuntimeHints](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerRuntimeHints.java) 扫描 `META-INF/jimmer/entities`，保留版本资源 `META-INF/jimmer/code_generation`，按 APT 和 KSP 的命名规则注册模型、Draft、表和实现类。仅在 Kotlin SQL 在类路径上时，才为语言检查注册 `ReactiveKSqlClient`。手动提供且未进入实体索引的类型需要应用自行补提示。Netty 4.2.20 的泄漏检测会按方法名扫描排除项，[对应声明](../jimmer-reactive-spring-boot-starter-integration-tests-java/src/native/resources/META-INF/native-image/io.github.flynndi/webflux-it/reachability-metadata.json) 仅供两个示例共用。Kotlin 采用顶层 `main`，使 Boot 生成和查找的 AOT 初始化器名称一致。
+[JimmerRuntimeHints](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerRuntimeHints.java) 扫描 `META-INF/jimmer/entities`，保留版本资源 `META-INF/jimmer/code_generation`，按 APT 和 KSP 的命名规则注册模型、Draft、表和实现类。仅在 Kotlin SQL 在类路径上时，才为语言检查注册 `ReactiveKSqlClient`。手动提供且未进入实体索引的类型需要应用自行补提示。Netty 4.2.20 的泄漏检测会按方法名扫描排除项，[对应声明](../jimmer-reactive-spring-boot/src/native/resources/META-INF/native-image/io.github.flynndi/webflux-it/reachability-metadata.json) 仅供两个示例共用。Kotlin 采用顶层 `main`，使 Boot 生成和查找的 AOT 初始化器名称一致。
 
-运行各模块 `build/native/nativeCompile/` 下与模块同名的程序。通过 `SPRING_R2DBC_URL`、`SPRING_R2DBC_USERNAME`、`SPRING_R2DBC_PASSWORD` 指向独立测试库，预建 `book(id bigint primary key, name text not null)`。按顺序请求 `GET /books/1`、`POST /books/1?name=Jimmer`、`GET /books/1`、`POST /books/2?name=discard&rollback=true` 和 `GET /books/2`。预期状态码依次为 404、200、200、409、404，数据库中只保留第一本书。两个程序分别使用空表。
+分别运行 `jimmer-reactive-spring-boot/integration-tests-java/build/native/nativeCompile/` 和 `jimmer-reactive-spring-boot/integration-tests-kotlin/build/native/nativeCompile/` 下的原生程序。通过 `SPRING_R2DBC_URL`、`SPRING_R2DBC_USERNAME`、`SPRING_R2DBC_PASSWORD` 指向独立测试库，预建 `book(id bigint primary key, name text not null)`。按顺序请求 `GET /books/1`、`POST /books/1?name=Jimmer`、`GET /books/1`、`POST /books/2?name=discard&rollback=true` 和 `GET /books/2`。预期状态码依次为 404、200、200、409、404，数据库中只保留第一本书。两个程序分别使用空表。
 
 Java 与 Kotlin 原生程序均已通过以上请求和数据库断言。测试使用 macOS 回环地址，Netty 提示 macOS 专用 DNS 解析器不可用并回退到系统默认解析。本次未验证自定义 DNS 场景。

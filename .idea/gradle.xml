@@ -10,10 +10,11 @@
           <set>
             <option value="$PROJECT_DIR$" />
             <option value="$PROJECT_DIR$/jimmer-reactive-r2dbc" />
-            <option value="$PROJECT_DIR$/jimmer-reactive-spring-boot-starter" />
-            <option value="$PROJECT_DIR$/jimmer-reactive-spring-boot-starter-integration-tests-java" />
-            <option value="$PROJECT_DIR$/jimmer-reactive-spring-boot-starter-integration-tests-kotlin" />
-            <option value="$PROJECT_DIR$/jimmer-reactive-spring-boot-starter-test-kotlin" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-spring-boot" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-spring-boot/integration-tests-java" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-spring-boot/integration-tests-kotlin" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter" />
+            <option value="$PROJECT_DIR$/jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter-test-kotlin" />
             <option value="$PROJECT_DIR$/jimmer-reactive-sql" />
             <option value="$PROJECT_DIR$/jimmer-reactive-sql-kotlin" />
             <option value="$PROJECT_DIR$/jimmer-reactive-sql-test" />

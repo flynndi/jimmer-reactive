@@ -1021,7 +1021,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 ### PostgreSQL 真库测试
 
-Vert.x、R2DBC、Kotlin 消费模块和 Spring Boot starter 测试都通过 `JIMMER_TEST_PG_URI` 选择独立测试库，密码可通过 `JIMMER_TEST_PG_PASSWORD` 单独提供。未配置 URI 时跳过真库用例，指定 `-PrequirePostgres` 时缺少 URI 会失败。连接信息有效时，每次均重新执行测试。S 阶段用例要求测试账号能创建 schema。每例建立随机命名的独立 schema，保留一条观察连接检查写入结果，结束后清理本例的 schema。
+Vert.x、R2DBC、Kotlin 消费模块和 [Spring Boot 子项目](SPRING-BOOT-TASKS.md#运行本轮测试)都通过 `JIMMER_TEST_PG_URI` 选择独立测试库，密码可通过 `JIMMER_TEST_PG_PASSWORD` 单独提供。未配置 URI 时跳过真库用例，指定 `-PrequirePostgres` 时缺少 URI 会失败。连接信息有效时，每次均重新执行测试。S 阶段用例要求测试账号能创建 schema。每例建立随机命名的独立 schema，保留一条观察连接检查写入结果，结束后清理本例的 schema。
 
 Quarkus 扩展可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-tests-java:test :quarkus-jimmer-reactive:integration-tests-kotlin:test`。可使用 Docker Dev Services，也可将 `QUARKUS_DATASOURCE_REACTIVE_URL`、`QUARKUS_DATASOURCE_USERNAME`、`QUARKUS_DATASOURCE_PASSWORD` 指向现有 PostgreSQL。双库用例的第二个库使用 `QUARKUS_DATASOURCE__INVENTORY__REACTIVE_URL`、`QUARKUS_DATASOURCE__INVENTORY__USERNAME`、`QUARKUS_DATASOURCE__INVENTORY__PASSWORD`，两个 URL 的数据库名须不同。用例使用会话临时表验证连接池隔离。
 
@@ -1040,7 +1040,8 @@ Quarkus 扩展可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-te
   done
   export JIMMER_TEST_PG_URI="postgresql://jr_test@$(docker port "$pg" 5432/tcp)/jr_test"
   export JIMMER_TEST_PG_PASSWORD="$POSTGRES_PASSWORD"
-  ./gradlew :jimmer-reactive-vertx:test :jimmer-reactive-r2dbc:test :jimmer-reactive-spring-boot-starter:test -PrequirePostgres
+  ./gradlew :jimmer-reactive-vertx:test :jimmer-reactive-r2dbc:test \
+    :jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter:test -PrequirePostgres
 )
 ```
 

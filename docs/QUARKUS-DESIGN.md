@@ -74,7 +74,7 @@ JDK 21 兼容性改动位于 [AbstractWeakJoinLambdaFactory](../jimmer-reactive-
 | `jimmer-reactive-sql-kotlin` | `jimmer-reactive-sql-kotlin` | `io.github.flynndi.jimmer.reactive.kt` | 用 KSP 模型、官方 Kotlin 表达式和协程执行响应式查询 |
 | `jimmer-reactive-vertx` | `jimmer-reactive-vertx` | `io.github.flynndi.jimmer.reactive.vertx` | 适配 Vert.x SQL Client 的连接、参数、结果行、批处理和数据库错误 |
 | `jimmer-reactive-r2dbc` | `jimmer-reactive-r2dbc` | `io.github.flynndi.jimmer.reactive.r2dbc` | 已接通 PostgreSQL 单连接查询、写入和返回主键，见 [R2DBC 适配](SPRING-BOOT-DESIGN.md#r2dbc-驱动适配) |
-| `jimmer-reactive-spring-boot-starter` | `jimmer-reactive-spring-boot-starter` | `io.github.flynndi.jimmer.reactive.spring` | 已提供 Reactor Java 客户端的按 ID 查询、保存、显式作用域以及 Spring 事务和自动配置，见 [Spring 设计](SPRING-BOOT-DESIGN.md#执行与事务) |
+| `:jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter` | `jimmer-reactive-spring-boot-starter` | `io.github.flynndi.jimmer.reactive.spring` | 提供 Reactor Java 与 Kotlin 客户端、Spring 事务和自动配置，见 [Spring 模块结构](SPRING-BOOT-DESIGN.md#模块和命名) |
 
 驱动模块沿用短名，具体数据库驱动由应用或框架选择。同仓的 `quarkus-jimmer-reactive` 扩展包含 runtime、deployment 和两个独立的消费端 integration-tests-java、integration-tests-kotlin。扩展在 runtime 模块的 `io.github.flynndi.jimmer.reactive.quarkus` 包公开 Mutiny 客户端、DSL 和协程扩展函数 `ReactiveKSqlClient.uni`，`.quarkus.runtime` 子包负责配置、CDI 客户端创建和事务接入。下图箭头从使用方指向依赖项。
 
