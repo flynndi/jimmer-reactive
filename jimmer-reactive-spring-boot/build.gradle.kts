@@ -4,12 +4,12 @@ plugins {
 }
 
 val starter = project("jimmer-reactive-spring-boot-starter")
-val httpTests = layout.projectDirectory.dir("src/test/java")
-val nativeResources = layout.projectDirectory.dir("src/native/resources")
+val javaApp = project("integration-tests-java")
+val kotlinApp = project("integration-tests-kotlin")
+val sharedSources = javaApp.layout.projectDirectory.dir("src")
 val nativeBuild = providers.gradleProperty("native").isPresent
 
-// Each application compiles the same HTTP contract against its own APT or KSP model.
-configure(listOf(project("integration-tests-java"), project("integration-tests-kotlin"))) {
+configure(listOf(javaApp, kotlinApp)) {
     plugins.withId("java") {
         apply(plugin = "org.springframework.boot")
         if (nativeBuild) {
@@ -17,10 +17,13 @@ configure(listOf(project("integration-tests-java"), project("integration-tests-k
         }
 
         extensions.configure<SourceSetContainer> {
-            named("test") { java.srcDir(httpTests) }
+            if (project == kotlinApp) {
+                // Compile the HTTP test against the Kotlin application and its KSP model.
+                named("test") { java.srcDir(sharedSources.dir("test/java")) }
+            }
             if (nativeBuild) {
                 // Netty's ResourceLeakDetector looks up exclusions with getDeclaredMethods().
-                named("main") { resources.srcDir(nativeResources) }
+                named("main") { resources.srcDir(sharedSources.dir("native/resources")) }
             }
         }
 

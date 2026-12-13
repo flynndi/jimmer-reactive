@@ -180,7 +180,7 @@
 - [x] **SX05c 事务失效**（0 + 146 = 146 行） [真库测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresTransactionCacheTest.java) 覆盖按键失效、可空日志列、提交可见、回滚不可见、独立消费与失败重试。投递尚未结束时取消手动订阅，对比外层事务前后的 PostgreSQL 事务 ID。
 - [x] **SX06 消费与停机**（92 + 72 = 164 行） [ReactorCacheFlusher](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/cache/ReactorCacheFlusher.java) 沿用 Quarkus 的批次和完成后调度策略。用 Spring 独立事务验证定时重试、无重入、订阅取消和停机等待。
 - [x] **SX07 Java WebFlux**（91 + 59 = 150 行） [Java 应用](../jimmer-reactive-spring-boot/integration-tests-java) 独立运行 APT，真实 HTTP 验证 404、保存、读回、失败回滚、依赖隔离和数据库最终状态。
-- [x] **SX08 Kotlin WebFlux**（94 + 0 = 94 行） [Kotlin 应用](../jimmer-reactive-spring-boot/integration-tests-kotlin) 独立运行 KSP，与 SX07 共用父项目的 HTTP 测试。在 `suspend` 方法中验证 Kotlin DSL、序列化和事务。
+- [x] **SX08 Kotlin WebFlux**（94 + 0 = 94 行） [Kotlin 应用](../jimmer-reactive-spring-boot/integration-tests-kotlin) 独立运行 KSP，复用 SX07 Java 应用的 HTTP 测试源码。在 `suspend` 方法中验证 Kotlin DSL、序列化和事务。
 - [x] **SX09 AOT 与 Native**（72 + 44 = 116 行） [模型提示](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerRuntimeHints.java) 对齐 Quarkus 的生成类约定。两个示例共用 Netty 反射声明。见[原生验收](SPRING-BOOT-DESIGN.md#原生验收)。
 - [x] **SX10 消费端与发布检查**（11 + 0 = 11 行） 将模块和测试接入版本目录与统一构建。[独立应用](SPRING-BOOT-DESIGN.md#webflux-应用与消费验证) 从临时仓库分别消费 Gradle 元数据与 Maven POM，校验 BOM、驱动选择和类来源。
 
@@ -190,7 +190,7 @@
 
 ## 运行本轮测试
 
-从仓库根目录运行。Spring 的四个子项目位于 [jimmer-reactive-spring-boot](SPRING-BOOT-DESIGN.md#模块和命名) 下。两个 WebFlux 应用共用父项目的构建配置、[HTTP 测试](../jimmer-reactive-spring-boot/src/test/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java) 和 [Native 资源](../jimmer-reactive-spring-boot/src/native/resources)。上文行数和验收数据保留各阶段完成时的记录。
+从仓库根目录运行。Spring 的四个子项目位于 [jimmer-reactive-spring-boot](SPRING-BOOT-DESIGN.md#模块和命名) 下。父项目统一配置两个 WebFlux 应用的构建，Java 应用提供共用的 [HTTP 测试](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java) 和 [Native 资源](../jimmer-reactive-spring-boot/integration-tests-java/src/native/resources)。上文行数和验收数据保留各阶段完成时的记录。
 
 在仓库根目录运行 `./gradlew -p jimmer-reactive-spring-boot test` 可一次执行四个 Spring 子项目的测试。也可用 `./gradlew :jimmer-reactive-spring-boot:integration-tests-kotlin:test` 单独验证 Kotlin 应用。
 

@@ -23,7 +23,7 @@
 [jimmer-reactive-spring-boot](../jimmer-reactive-spring-boot/build.gradle.kts) 是 Spring 集成的父项目。四个子项目的 Gradle 路径均以 `:jimmer-reactive-spring-boot:` 开头。目录调整后，应用仍使用 `io.github.flynndi:jimmer-reactive-spring-boot-starter` 坐标。见[格式化与发布](QUARKUS-DESIGN.md#格式化与发布)。
 
 - [jimmer-reactive-spring-boot-starter](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter) 提供客户端和自动配置。[jimmer-reactive-spring-boot-starter-test-kotlin](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter-test-kotlin) 在独立类路径上测试 Kotlin DSL 和协程。
-- [integration-tests-java](../jimmer-reactive-spring-boot/integration-tests-java) 与 [integration-tests-kotlin](../jimmer-reactive-spring-boot/integration-tests-kotlin) 分别使用 APT 和 KSP 生成模型。父项目统一配置两个集成测试应用的构建，共享 [HTTP 测试](../jimmer-reactive-spring-boot/src/test/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java) 和 [Native 资源](../jimmer-reactive-spring-boot/src/native/resources)。两个应用各自启动、运行测试和构建原生程序。
+- [integration-tests-java](../jimmer-reactive-spring-boot/integration-tests-java) 与 [integration-tests-kotlin](../jimmer-reactive-spring-boot/integration-tests-kotlin) 分别使用 APT 和 KSP 生成模型。父项目统一配置构建。Kotlin 应用复用 Java 应用中的 [HTTP 测试](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java) 和 [Native 资源](../jimmer-reactive-spring-boot/integration-tests-java/src/native/resources)。两个应用分别用自己的 `BookApplication` 编译并运行测试，只有指定 `-Pnative` 时才加载这份 Native 配置。
 
 | 模块 | 生产依赖 | 职责 |
 | --- | --- | --- |
@@ -295,7 +295,7 @@ Spring 负责数据库初始化。Builder 和 `ReactiveInitializer` 完成后，
 
 ### WebFlux 应用与消费验证
 
-[Java 应用](../jimmer-reactive-spring-boot/integration-tests-java) 使用 APT、`ReactorJSqlClient` 和 `Mono`。[Kotlin 应用](../jimmer-reactive-spring-boot/integration-tests-kotlin) 独立运行 KSP，选择 `language=kotlin`，使用 `ReactorKSqlClient`、Kotlin DSL 和挂起控制器。两个应用都显式引入 WebFlux、PG 驱动并导入 `ImmutableModuleV3`，共用 [HTTP 测试](../jimmer-reactive-spring-boot/src/test/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java)。测试在随机端口验证 404、提交后的 JSON 读写、409 回滚及数据库最终状态。
+[Java 应用](../jimmer-reactive-spring-boot/integration-tests-java) 使用 APT、`ReactorJSqlClient` 和 `Mono`。[Kotlin 应用](../jimmer-reactive-spring-boot/integration-tests-kotlin) 独立运行 KSP，选择 `language=kotlin`，使用 `ReactorKSqlClient`、Kotlin DSL 和挂起控制器。两个应用都显式引入 WebFlux、PG 驱动并导入 `ImmutableModuleV3`，共用 [HTTP 测试](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java)。测试在随机端口验证 404、提交后的 JSON 读写、409 回滚及数据库最终状态。
 
 独立消费验证将 SQL、Kotlin SQL、R2DBC 和 starter 发布到临时文件仓库。Gradle 9.7.0 读取模块元数据，Maven 3.9.3 导入 Boot BOM 并读取 POM。两个 Java 消费者都直接引用 `io.github.flynndi:jimmer-reactive-spring-boot-starter:0.1-preview`，另选 WebFlux、APT 和 PG 驱动。分别比对生产 JAR 和生成类来源，确认未引入上游 SQL、Kotlin SQL、Spring JDBC、PG JDBC、Vert.x、Mutiny 或 Quarkus。此验证不向公共仓库发布。
 
@@ -309,7 +309,7 @@ export SPRING_R2DBC_URL=r2dbc:postgresql://localhost:5432/jimmer
 ./gradlew -Pnative :jimmer-reactive-spring-boot:integration-tests-kotlin:nativeCompile
 ```
 
-[JimmerRuntimeHints](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerRuntimeHints.java) 扫描 `META-INF/jimmer/entities`，保留版本资源 `META-INF/jimmer/code_generation`，按 APT 和 KSP 的命名规则注册模型、Draft、表和实现类。仅在 Kotlin SQL 在类路径上时，才为语言检查注册 `ReactiveKSqlClient`。手动提供且未进入实体索引的类型需要应用自行补提示。Netty 4.2.20 的泄漏检测会按方法名扫描排除项，[对应声明](../jimmer-reactive-spring-boot/src/native/resources/META-INF/native-image/io.github.flynndi/webflux-it/reachability-metadata.json) 仅供两个示例共用。Kotlin 采用顶层 `main`，使 Boot 生成和查找的 AOT 初始化器名称一致。
+[JimmerRuntimeHints](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerRuntimeHints.java) 扫描 `META-INF/jimmer/entities`，保留版本资源 `META-INF/jimmer/code_generation`，按 APT 和 KSP 的命名规则注册模型、Draft、表和实现类。仅在 Kotlin SQL 在类路径上时，才为语言检查注册 `ReactiveKSqlClient`。手动提供且未进入实体索引的类型需要应用自行补提示。Netty 4.2.20 的泄漏检测会按方法名扫描排除项，[对应声明](../jimmer-reactive-spring-boot/integration-tests-java/src/native/resources/META-INF/native-image/io.github.flynndi/webflux-it/reachability-metadata.json) 仅供两个示例共用。Kotlin 采用顶层 `main`，使 Boot 生成和查找的 AOT 初始化器名称一致。
 
 分别运行 `jimmer-reactive-spring-boot/integration-tests-java/build/native/nativeCompile/` 和 `jimmer-reactive-spring-boot/integration-tests-kotlin/build/native/nativeCompile/` 下的原生程序。通过 `SPRING_R2DBC_URL`、`SPRING_R2DBC_USERNAME`、`SPRING_R2DBC_PASSWORD` 指向独立测试库，预建 `book(id bigint primary key, name text not null)`。按顺序请求 `GET /books/1`、`POST /books/1?name=Jimmer`、`GET /books/1`、`POST /books/2?name=discard&rollback=true` 和 `GET /books/2`。预期状态码依次为 404、200、200、409、404，数据库中只保留第一本书。两个程序分别使用空表。
 
