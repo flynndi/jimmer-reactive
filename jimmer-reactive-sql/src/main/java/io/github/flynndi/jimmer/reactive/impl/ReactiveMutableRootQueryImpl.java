@@ -55,6 +55,10 @@ final class ReactiveMutableRootQueryImpl<T extends TableLike<?>> extends Reactiv
 
     @Override
     public CompletionStage<Boolean> exists() {
+        return exists(execution);
+    }
+
+    CompletionStage<Boolean> exists(QueryExecution execution) {
         return execution.exists(query.select(Expression.constant(1)));
     }
 

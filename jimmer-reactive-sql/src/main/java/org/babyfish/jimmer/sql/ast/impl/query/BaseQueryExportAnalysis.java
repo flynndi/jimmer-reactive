@@ -72,7 +72,11 @@ final class BaseQueryExportAnalysis {
             QueryAnalyzer analysis
     ) {
         QueryAnalysisContext ctx = analysis.getAnalysisContext();
-        BaseTableImplementor baseTableImplementor = ctx.resolveBaseTable(baseTableOwner.getBaseTable());
+        // Jimmer Reactive: Resolve recursive exports on the CTE itself. Rejoining its alias
+        // outside the recursive branch would attach a self-join to the anchor on reuse.
+        var symbol = baseTableOwner.getBaseTable();
+        var recursive = symbol.getRecursive();
+        BaseTableImplementor baseTableImplementor = ctx.resolveBaseTable(recursive != null ? recursive : symbol);
         if (baseTableImplementor == null) {
             Selection<?> selection = baseTableOwner
                     .getBaseTable()

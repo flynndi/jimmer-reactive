@@ -16,7 +16,7 @@ import java.util.concurrent.CompletionStage;
 /** Freeze the predicate template and share the execution path with entity deletion. */
 final class ReactiveMutableDeleteImpl<T extends Table<?>> implements ReactiveMutableDelete<T> {
 
-    private final QueryExecution execution;
+    final QueryExecution execution;
     private final MutableRootQueryImpl<T> template;
     private DeleteMode mode = DeleteMode.AUTO;
 
@@ -45,6 +45,10 @@ final class ReactiveMutableDeleteImpl<T extends Table<?>> implements ReactiveMut
 
     @Override
     public CompletionStage<Integer> execute() {
+        return execute(execution);
+    }
+
+    CompletionStage<Integer> execute(QueryExecution execution) {
         try {
             var existing = execution.binding() != null ? execution.binding().get() : null;
             var query = MutationQuerySupport.executionQuery(template);

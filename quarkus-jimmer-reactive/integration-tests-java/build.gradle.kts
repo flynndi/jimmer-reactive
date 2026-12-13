@@ -16,6 +16,7 @@ dependencies {
     testImplementation(project(":jimmer-reactive-vertx"))
     testImplementation(libs.jackson3.databind)
     testImplementation(libs.jackson2.databind)
+    testImplementation(testFixtures(project(":jimmer-reactive-sql")))
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

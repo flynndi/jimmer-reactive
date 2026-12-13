@@ -27,6 +27,10 @@ record ReactiveAssociationsImpl(
         }
     }
 
+    ReactiveAssociationsImpl withExecution(QueryExecution execution) {
+        return new ReactiveAssociationsImpl(execution, type, reversed, defaultIgnoreConflict, defaultDeleteUnnecessary);
+    }
+
     @Override
     public ReactiveAssociations reverse() {
         return new ReactiveAssociationsImpl(execution, type, !reversed, defaultIgnoreConflict, defaultDeleteUnnecessary);
@@ -65,13 +69,13 @@ record ReactiveAssociationsImpl(
     @Override
     public ReactiveExecutable<Integer> deleteAllCommand(Collection<?> sourceIds, Collection<?> targetIds) {
         var pairs = cartesianProduct(sourceIds, targetIds);
-        return () -> execute(pairs, true, false, false);
+        return new ReactiveStatements.Prepared<>(execution, scope -> withExecution(scope).execute(pairs, true, false, false));
     }
 
     @Override
     public ReactiveExecutable<Integer> deleteAllCommand(Collection<Tuple2<?, ?>> tuples) {
         var pairs = pairs(tuples);
-        return () -> execute(pairs, true, false, false);
+        return new ReactiveStatements.Prepared<>(execution, scope -> withExecution(scope).execute(pairs, true, false, false));
     }
 
     private List<Tuple2<Object, Object>> cartesianProduct(Collection<?> sourceIds, Collection<?> targetIds) {

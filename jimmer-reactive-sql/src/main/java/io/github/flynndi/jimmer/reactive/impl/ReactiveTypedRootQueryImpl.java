@@ -19,6 +19,10 @@ class ReactiveTypedRootQueryImpl<R> implements ReactiveTypedRootQuery<R> {
         this.query = (TypedRootQueryImplementor<R>) query;
     }
 
+    ReactiveTypedRootQuery<R> withExecution(QueryExecution execution) {
+        return new ReactiveTypedRootQueryImpl<>(execution, query);
+    }
+
     @Override
     public CompletionStage<List<R>> execute() {
         return execution.execute(query);

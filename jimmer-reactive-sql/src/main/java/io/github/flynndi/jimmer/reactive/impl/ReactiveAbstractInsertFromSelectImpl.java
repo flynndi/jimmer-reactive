@@ -52,7 +52,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
         extends AbstractMutableStatementImpl
         implements ReactiveReturningSelectable, ReactiveExecutable<Integer> {
 
-    private final QueryExecution execution;
+    final QueryExecution execution;
 
     enum Role {KEY, INSERT, UPDATE, MERGE}
 
@@ -218,11 +218,16 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
 
     @Override
     public CompletionStage<Integer> execute() {
-        return execute(null, null, (statements, plan) ->
+        return execute(execution);
+    }
+
+    CompletionStage<Integer> execute(QueryExecution execution) {
+        return execute(execution, null, null, (statements, plan) ->
                 statements.update(plan.sql(), plan.variablePositions(), plan.variables(), plan.purpose()));
     }
 
     private <R, T> CompletionStage<T> execute(
+            QueryExecution execution,
             @Nullable List<Selection<?>> selections,
             @Nullable TupleCreator<R> tupleCreator,
             BiFunction<StatementExecution, QueryPlan<R>, CompletionStage<T>> submit
@@ -231,7 +236,7 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
             var existing = execution.binding() != null ? execution.binding().get() : null;
             var plan = prepare(selections, tupleCreator);
             return execution.onMutationConnection(existing, statements -> {
-                statements.checkTransaction(getSqlClient().isMutationTransactionRequired());
+                statements.checkTransaction(execution.client().isMutationTransactionRequired());
                 return submit.apply(statements, plan);
             });
         } catch (RuntimeException failure) {
@@ -1290,8 +1295,9 @@ abstract class ReactiveAbstractInsertFromSelectImpl<S extends TableLike<?>>
     ) {
         validateMutable();
         List<Selection<?>> immutableSelections = Collections.unmodifiableList(new ArrayList<>(selections));
-        return () -> execute(immutableSelections, tupleCreator, (statements, plan) ->
-                statements.select(plan).thenApply(rows -> QueryRows.read(getSqlClient(), plan, rows)));
+        return new ReactiveStatements.Prepared<>(execution, scope ->
+                execute(scope, immutableSelections, tupleCreator, (statements, plan) ->
+                        statements.select(plan).thenApply(rows -> QueryRows.read(scope.client(), plan, rows))));
     }
 
     static final class Assignment {

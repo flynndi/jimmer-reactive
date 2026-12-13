@@ -69,6 +69,9 @@ class ReactorConnectionScopeTest {
                 .assertNext(user -> assertEquals("open", user.description())).verifyComplete();
         StepVerifier.create(client.withConnection(first, bound -> bound.save(PostgresTestSupport.user(1L))))
                 .expectError(IllegalStateException.class).verify();
+        StepVerifier.create(sql.withConnection(first, bound -> bound.saveCommand(PostgresTestSupport.user(2L))
+                        .setTransactionRequired(true).execute()))
+                .expectError(IllegalStateException.class).verify();
         assertEquals(1, first.statements.size());
     }
 

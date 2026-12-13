@@ -23,7 +23,7 @@ import java.util.function.Function;
 
 final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEntitySaveCommand<E> {
 
-    private final QueryExecution execution;
+    final QueryExecution execution;
     private final E entity;
     private final ReactiveSaveOptions options;
 
@@ -42,6 +42,10 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
         }
         return new ReactiveSimpleEntitySaveCommandImpl<>(execution, entity,
                 ReactiveSaveOptions.defaults(execution.client()));
+    }
+
+    ReactiveSimpleEntitySaveCommand<E> withExecution(QueryExecution execution) {
+        return new ReactiveSimpleEntitySaveCommandImpl<>(execution, entity, options);
     }
 
     @Override

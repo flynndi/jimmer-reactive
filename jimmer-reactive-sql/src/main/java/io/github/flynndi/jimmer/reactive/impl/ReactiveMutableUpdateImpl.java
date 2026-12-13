@@ -16,7 +16,7 @@ import java.util.concurrent.CompletionStage;
 
 final class ReactiveMutableUpdateImpl<T extends Table<?>> implements ReactiveMutableUpdate<T> {
 
-    private final QueryExecution execution;
+    final QueryExecution execution;
     private final UpdatePlan<T> plan;
 
     ReactiveMutableUpdateImpl(QueryExecution execution, MutableRootQueryImpl<T> template) {
@@ -49,6 +49,10 @@ final class ReactiveMutableUpdateImpl<T extends Table<?>> implements ReactiveMut
 
     @Override
     public CompletionStage<Integer> execute() {
+        return execute(execution);
+    }
+
+    CompletionStage<Integer> execute(QueryExecution execution) {
         try {
             var existing = execution.binding() != null ? execution.binding().get() : null;
             if (!plan.hasAssignments()) {

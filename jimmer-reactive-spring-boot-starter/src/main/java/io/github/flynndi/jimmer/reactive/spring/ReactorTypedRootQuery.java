@@ -1,0 +1,53 @@
+package io.github.flynndi.jimmer.reactive.spring;
+
+import io.github.flynndi.jimmer.reactive.ReactiveTypedRootQuery;
+import reactor.core.publisher.Mono;
+
+import java.util.List;
+
+public class ReactorTypedRootQuery<R> implements ReactorExecutable<List<R>> {
+
+    final ReactorJSqlClient owner;
+    private final ReactiveTypedRootQuery<R> query;
+
+    ReactorTypedRootQuery(ReactorJSqlClient owner, ReactiveTypedRootQuery<R> query) {
+        this.owner = owner;
+        this.query = query;
+    }
+
+    @Override
+    public Mono<List<R>> execute() {
+        return owner.submit(scope -> scope.bind(query).execute());
+    }
+
+    public Mono<R> fetchOne() {
+        return owner.submit(scope -> scope.bind(query).fetchOne());
+    }
+
+    public Mono<R> fetchOneOrNull() {
+        return owner.submit(scope -> scope.bind(query).fetchOneOrNull());
+    }
+
+    public Mono<R> fetchFirst() {
+        return owner.submit(scope -> scope.bind(query).fetchFirst());
+    }
+
+    public Mono<R> fetchFirstOrNull() {
+        return owner.submit(scope -> scope.bind(query).fetchFirstOrNull());
+    }
+
+    public ReactorTypedRootQuery<R> union(ReactorTypedRootQuery<R> other) {
+        return new ReactorTypedRootQuery<>(owner, query.union(operand(other)));
+    }
+
+    public ReactorTypedRootQuery<R> unionAll(ReactorTypedRootQuery<R> other) {
+        return new ReactorTypedRootQuery<>(owner, query.unionAll(operand(other)));
+    }
+
+    private ReactiveTypedRootQuery<R> operand(ReactorTypedRootQuery<R> other) {
+        if (other == null || other.owner != owner) {
+            throw new IllegalArgumentException("Merged queries must share the same Reactor client and connection scope");
+        }
+        return other.query;
+    }
+}

@@ -26,6 +26,11 @@ final class ReactiveConfigurableRootQueryImpl<T extends TableLike<?>, R> extends
     }
 
     @Override
+    ReactiveConfigurableRootQuery<R> withExecution(QueryExecution execution) {
+        return new ReactiveConfigurableRootQueryImpl<>(new ReactiveRootSelectableImpl<>(execution, source.query), query);
+    }
+
+    @Override
     public ReactiveConfigurableRootQueryImpl<T, R> limit(int limit) {
         return new ReactiveConfigurableRootQueryImpl<>(source, query.limit(limit));
     }

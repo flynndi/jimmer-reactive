@@ -2,6 +2,8 @@ package io.github.flynndi.jimmer.reactive.spring.transaction;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
 import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactory;
@@ -17,6 +19,7 @@ import org.springframework.transaction.reactive.TransactionSynchronizationManage
 import reactor.core.publisher.Mono;
 import reactor.util.context.ContextView;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.BiFunction;
@@ -69,7 +72,42 @@ public final class SpringConnectionManager implements ReactiveConnectionManager 
             return ReactiveConnectionManager.super.executeCancellable(scoped, (connection, cancelled) ->
                     submit(Mono.fromCompletionStage(() -> work.apply(connection, cancelled))));
         }
-        return ReactiveConnectionManager.super.executeCancellable(existing, work);
+        return ReactiveConnectionManager.super.executeCancellable(
+                existing == null ? null : new UnverifiedConnection(existing), work);
+    }
+
+    // An arbitrary connection cannot prove participation in Spring's transaction. Keep its
+    // driver operations available, but never use its local transaction flag or savepoints.
+    private record UnverifiedConnection(ReactiveConnection delegate) implements ReactiveConnection {
+        @Override
+        public boolean isTransactionActive() {
+            return false;
+        }
+
+        @Override
+        public CompletionStage<ReactiveResultSet> select(String sql, List<@Nullable Object> args) {
+            return delegate.select(sql, args);
+        }
+
+        @Override
+        public CompletionStage<Integer> update(String sql, List<@Nullable Object> args) {
+            return delegate.update(sql, args);
+        }
+
+        @Override
+        public CompletionStage<List<ReactiveResultSet>> selectBatch(String sql, List<List<@Nullable Object>> rows) {
+            return delegate.selectBatch(sql, rows);
+        }
+
+        @Override
+        public String renderSql(String sql, List<Integer> positions, int count) {
+            return delegate.renderSql(sql, positions, count);
+        }
+
+        @Override
+        public @Nullable UniqueConstraintViolation uniqueConstraintViolation(Throwable failure) {
+            return delegate.uniqueConstraintViolation(failure);
+        }
     }
 
     private <R> CompletionStage<R> submit(Mono<R> operation) {

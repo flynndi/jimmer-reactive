@@ -75,13 +75,22 @@ abstract class PostgresTestSupport {
     }
 
     static ReactorJSqlClient client(ConnectionFactory factory, boolean strict, ReactiveExecutor executor) {
-        return ReactorJSqlClient.create(factory, ReactiveJSqlClient.newBuilder()
-                .setConnectionManager(R2dbcReactiveConnection.manager(factory))
-                .setEntityManager(new EntityManager(SysUser.class, TreeNode.class))
-                .setDialect(new R2dbcPostgresDialect())
+        return ReactorJSqlClient.create(factory, clientBuilder(factory, SysUser.class, TreeNode.class)
                 .setMutationTransactionRequired(strict)
                 .setExecutor(executor)
                 .build());
+    }
+
+    ReactiveJSqlClient.Builder clientBuilder(Class<?>... types) {
+        return clientBuilder(factory, types);
+    }
+
+    private static ReactiveJSqlClient.Builder clientBuilder(ConnectionFactory factory, Class<?>... types) {
+        return ReactiveJSqlClient.newBuilder()
+                .setConnectionManager(R2dbcReactiveConnection.manager(factory))
+                .setEntityManager(new EntityManager(types))
+                .setDialect(new R2dbcPostgresDialect())
+                .setExecutor(R2dbcReactiveExecutor.INSTANCE);
     }
 
     static SysUser user(long id) {

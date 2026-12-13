@@ -339,6 +339,10 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         return entities;
     }
 
+    static QueryExecution executionOf(ReactiveJSqlClientImplementor client) {
+        return ((ReactiveJSqlClientImpl) client).execution;
+    }
+
     @Override
     public ReactiveJSqlClientImplementor withConnectionManager(ReactiveConnectionManager manager) {
         Objects.requireNonNull(manager, "manager");

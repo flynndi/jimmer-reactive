@@ -42,7 +42,7 @@ import java.util.function.Function;
 
 final class ReactiveEntitiesImpl implements ReactiveEntities {
 
-    private final QueryExecution execution;
+    final QueryExecution execution;
     private final boolean forUpdate;
 
     ReactiveEntitiesImpl(QueryExecution execution) {
@@ -52,6 +52,10 @@ final class ReactiveEntitiesImpl implements ReactiveEntities {
     private ReactiveEntitiesImpl(QueryExecution execution, boolean forUpdate) {
         this.execution = execution;
         this.forUpdate = forUpdate;
+    }
+
+    ReactiveEntities withExecution(QueryExecution execution) {
+        return new ReactiveEntitiesImpl(execution, forUpdate);
     }
 
     @Override

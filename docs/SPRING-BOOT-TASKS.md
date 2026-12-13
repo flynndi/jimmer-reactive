@@ -4,7 +4,7 @@
 
 **每轮第一项检查是[最大限度复用已有基础设施](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施)。** 开工前对照 Quarkus、Vert.x、SQL 核心与上游 Jimmer 的同一调用链。优先直接复用，其次共享纯逻辑。无法复用或有更好的设计时，先提出具体差异、取舍与验证方法。评审记录须列出复用的实现、必要新增和回归证据。
 
-**SP、RD、ST、RP 已完成，下一步从 RJ01 开始。** 已可注入 `ReactorJSqlClient`，在 Spring 事务内与 `DatabaseClient` 混用，写入失败时由 Spring 回滚。PostgreSQL 类型和写入已接入，后续依次补齐 Java API、Spring 配置和 Kotlin 入口。`ReactorKSqlClient` 将复用同一执行和事务路径。
+**SP、RD、ST、RP、RJ 已完成，下一步从 SC01 开始。** `ReactorJSqlClient` 已覆盖 17 组 Java 业务类型。预建查询和命令在订阅时加入 Spring 事务。后续 SC 补充配置与 Bean 装配，RK 复用同一条执行和事务路径。
 
 勾选项附有可检查的测试或实验记录。每项括号是实现与构建配置行数 + 测试与夹具行数，按[通用评审预算规则](QUARKUS-TASKS.md#如何控制每次-review-的大小)计算。每项独立可编译，先测内部路径再公开能力。超过 180 行先拆分。每次附上游复用点、必要差异和实测结果。涉及 PostgreSQL 的任务不能用跳过测试或仅编译通过代替。
 
@@ -85,23 +85,32 @@
 
 ## RJ · ReactorJSqlClient 的业务 API
 
-依赖 ST、RP。按[业务 API 约定](SPRING-BOOT-DESIGN.md#业务-api-与空值)逐组启用签名测试，已完成的组不允许回退。每项同时覆盖未订阅和重复订阅行为。
+对照[业务 API 约定](SPRING-BOOT-DESIGN.md#业务-api-与空值)和[预建查询与命令](SPRING-BOOT-DESIGN.md#预建查询与命令)评审。建议先看 RJ01c 的订阅执行与 RJ06 的递归 CTE 修复，再按业务类型查阅对应的真库测试。跨项的 `ReactorJSqlClient` 和 `ReactorEntities` 按方法归入各项。共享签名检查和原测试移出的代码均计入测试行数。
 
-- [ ] **RJ01 终结操作和签名对照**（35 + 80 = 115 行） 对照 `ReactiveExecutable` 和 `MutinyApiParityTest` 解析继承泛型，增加 `CompletionStage` 到 `Mono` 映射，先验证 `execute` 和回调异常。
-- [ ] **RJ02 根查询**（70 + 50 = 120 行） 保留 `MutableQuery` 的条件、排序、分组、子查询和 `exists`。预构建查询用订阅时的事务。
-- [ ] **RJ03 投影重载**（100 + 45 = 145 行） 核对 `RootSelectable` 所有列数和泛型，验证元组、Fetcher 与 DTO 的返回类型。
-- [ ] **RJ04 单行基数**（45 + 70 = 115 行） 验证 `fetchOne*`、`fetchFirst*` 的缺行、多行和标量 NULL。列表内 NULL 保留。
-- [ ] **RJ05 分页**（65 + 55 = 120 行） 核对 count、page、slice、自定义页工厂、排序优化和零行分页，计数与数据查询同连接。
-- [ ] **RJ06 集合与派生表**（65 + 55 = 120 行） 验证子查询、CTE、递归表和集合运算使用同一执行作用域，错误组合在 SQL 前失败。
-- [ ] **RJ07 实体查询**（75 + 55 = 130 行） 覆盖 `getEntities`、Class、Fetcher、View、`findByIds` 与 Map，沿用聚合根和关联各自的过滤规则。
-- [ ] **RJ08 单条保存**（75 + 55 = 130 行） 对齐命令选项、模式、结果投影和便捷方法。校验返回字段与影响行数。
-- [ ] **RJ09 批量保存**（75 + 55 = 130 行） 对齐批量命令、输入顺序和结果。空批次不借连接，失败时无隐式重试。
-- [ ] **RJ10 删除命令**（55 + 55 = 110 行） 对齐删除模式、关联清理和批量 ID，检查返回的 `DeleteResult`。
-- [ ] **RJ11 关联操作**（75 + 55 = 130 行） 覆盖关联查询、保存命令、反向关联、替换和解除，检查中间表记录。
-- [ ] **RJ12 条件写入**（65 + 55 = 120 行） 对齐可变 update 和 delete，验证条件、赋值和行数。
-- [ ] **RJ13 插入与冲突写**（75 + 55 = 130 行） 对齐 insert、upsert 和来源表，覆盖冲突分支。
-- [ ] **RJ14 返回投影**（95 + 50 = 145 行） 补齐 `ReturningSelectable` 重载，验证返回多列与无返回行。
-- [ ] **RJ15 客户端完整性**（60 + 70 = 130 行） 对齐派生过滤器、触发器、缓存、翻译器和执行回调。17 组业务类型整体比对，不能从链式调用泄出 Stage 终结方法。
+- [x] **RJ01a 共享签名检查**（3 + 98 = 101 行） 把 Quarkus 的泛型解析提取到 SQL 的 [testFixtures](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/ReactiveApiParity.java)，检查继承方法、类型边界、嵌套返回类型与可变参数。
+- [x] **RJ01b 保留 Mutiny 校验**（1 + 83 = 84 行） [MutinyApiParityTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyApiParityTest.java) 沿用原 17 组类型映射，改用共享检查器。
+- [x] **RJ01c 预建操作的执行环境**（108 + 17 = 125 行） [ReactiveStatements](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveStatements.java) 按订阅派生执行环境，复用 `withConnectionManager`，保留原显式连接的有效期。[真库夹具](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresTestSupport.java) 复用 R2DBC 方言、执行器与连接工厂。
+- [x] **RJ01d 冷执行入口**（71 + 39 = 110 行） [ReactorExecutable](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorExecutable.java) 与 [客户端](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorJSqlClient.java) 统一返回 `Mono`。[回调测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/ReactorClientTest.java) 覆盖延迟调用、二次订阅、同步异常、失败 Stage 和空值。
+- [x] **RJ01e 显式连接**（40 + 18 = 58 行） [SpringConnectionManager](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/transaction/SpringConnectionManager.java) 统一校验事务参与情况。非 R2DBC 连接仍可读，不能靠自报状态通过严格写入。回调外的查询和命令失效，包括 `limit(0)`。
+- [x] **RJ02 根查询**（121 + 54 = 175 行） [ReactorMutableRootQuery](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorMutableRootQuery.java) 实现原生 `MutableQuery`。复用条件、分组、排序和 `exists`。[并发订阅](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresReactorQueryTest.java) 分别核对 Spring 事务 ID 和后端进程，配置回调仅执行一次。
+- [x] **RJ03 投影重载**（81 + 22 = 103 行） [ReactorRootSelectable](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorRootSelectable.java) 对齐所有列数。验证 APT 生成的 Fetcher、DTO、分组元组和 `TupleMapper`。
+- [x] **RJ04 单行基数与集合运算**（57 + 38 = 95 行） [ReactorTypedRootQuery](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorTypedRootQuery.java) 复用核心的基数判断和集合投影校验。验证缺行、多行、标量 NULL、列表中的 NULL，拒绝跨客户端合并。
+- [x] **RJ05 分页**（87 + 82 = 169 行） [分页测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresReactorPageTest.java) 覆盖 `reselect`、计数、自定义页、空页、Slice 和逆序优化。COUNT 和数据查询共享连接。
+- [x] **RJ06 派生表和递归 CTE**（42 + 87 = 129 行） [集合查询测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresReactorSetTest.java) 覆盖子查询、派生表、递归与 `unionAll`。修复 [重复渲染](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/BaseQueryExportAnalysis.java) 时递归自连接被挂到起始分支的问题。
+- [x] **RJ07a 实体查询入口**（113 + 20 = 133 行） [ReactorEntities](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorEntities.java) 沿用核心按 ID 查询，保留 `forUpdate` 和普通查询的差异。一次性 ID 输入在组装时留存。
+- [x] **RJ07b 示例、视图与关联过滤**（28 + 65 = 93 行） [实体真库测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresReactorEntitiesTest.java) 核对 Class、Fetcher、View、Map、Example、逻辑删除和关联过滤器，以及本事务新增的关联。
+- [x] **RJ08 单条保存**（105 + 45 = 150 行） [保存测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresReactorSaveTest.java) 核对预建命令选项、`SaveMode`、`AssociatedSaveMode`、结果投影、回滚和影响行数。
+- [x] **RJ09 批量保存**（91 + 56 = 147 行） [批量命令](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorBatchEntitySaveCommand.java) 保留输入顺序和核心命令快照。验证生成 ID、空批次零借用、失败不重试，以及一次性迭代器在便捷方法中重复订阅。
+- [x] **RJ10 删除命令**（87 + 17 = 104 行） [ReactorDeleteCommand](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorDeleteCommand.java) 保留删除模式、关联清理、严格事务和 `DeleteResult`。用重复 ID 验证去重和逻辑删除。
+- [x] **RJ11a 关联与反向操作**（107 + 61 = 168 行） [关联真库测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresReactorAssociationTest.java) 核对中间表查询、替换、反向解除和同事务内的可见性。
+- [x] **RJ11b 关联命令与清理**（65 + 20 = 85 行） [关联保存命令](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorAssociationSaveCommand.java) 沿用冲突与替换选项，验证删除端点时中间表清理、回滚和再次订阅。
+- [x] **RJ12a 条件更新**（71 + 44 = 115 行） [条件写入测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresReactorDmlTest.java) 覆盖原生 `Filterable`、表达式赋值、条件回调次数、严格事务和更新行数。
+- [x] **RJ12b 条件删除**（64 + 17 = 81 行） [ReactorMutableDelete](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorMutableDelete.java) 委托已有删除计划，验证物理删除、回滚、重新执行与零行。
+- [x] **RJ13 插入与冲突写**（124 + 54 = 178 行） [插入真库测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresReactorInsertTest.java) 验证 insert-select 和 upsert 读取当次事务的数据源表，检查冲突忽略、插入和更新分支。
+- [x] **RJ14 返回投影**（112 + 24 = 136 行） [ReactorReturningSelectable](../jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorReturningSelectable.java) 对齐单列、多列和自定义元组。复用返回行读取，零行不调用映射器。
+- [x] **RJ15 客户端完整性**（30 + 83 = 113 行） [ReactorApiParityTest](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/ReactorApiParityTest.java) 校验全部 17 组类型，链式返回值不泄漏 Stage。[隔离测试](../jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SubscriptionIsolationTest.java) 验证按订阅选择过滤器，另核对缓存、触发器、BinLog 和命令级异常翻译。
+
+**RJ 验收结果**　JDK 21、PostgreSQL 17.12，强制重跑全仓 `check`，989 项通过，零失败、零跳过。starter 67 项，其中 36 项使用 PostgreSQL。独立应用以官方 APT 生成模型，在同一事务内执行预建保存和查询，提交后再次订阅读回原值。动态租户使用 `Mono.deferContextual` 在订阅时选取过滤器和创建查询。
 
 ## SC · Spring Boot 配置与扩展点
 
@@ -152,8 +161,9 @@
 
 ## 运行本轮测试
 
-沿用[一次性 PostgreSQL 的启动和清理脚本](QUARKUS-TASKS.md#postgresql-真库测试)，配置 `JIMMER_TEST_PG_URI` 和可选的 `JIMMER_TEST_PG_PASSWORD` 后执行以下命令。未配置 URI 且没有 `-PrequirePostgres` 时，可运行离线上下文、可控连接及更新数测试。R2DBC 的 31 项和 starter 的 14 项真库用例会跳过。测试账号需要能创建临时表和测试 schema。
+沿用[一次性 PostgreSQL 的启动和清理脚本](QUARKUS-TASKS.md#postgresql-真库测试)，配置 `JIMMER_TEST_PG_URI` 和可选的 `JIMMER_TEST_PG_PASSWORD` 后执行以下命令。未配置 URI 且没有 `-PrequirePostgres` 时，可运行离线上下文、可控连接及更新数测试。R2DBC 的 31 项和 starter 的 36 项真库用例会跳过。测试账号需要能创建临时表和测试 schema。
 
 ```sh
 ./gradlew :jimmer-reactive-sql:test :jimmer-reactive-vertx:test :jimmer-reactive-r2dbc:test :jimmer-reactive-spring-boot-starter:test -PrequirePostgres
+./gradlew :quarkus-jimmer-reactive:integration-tests-java:test --tests "*MutinyApiParityTest"
 ```

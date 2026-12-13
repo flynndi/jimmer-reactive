@@ -38,14 +38,15 @@ class SubscriptionIsolationTest {
         var first = new RecordingConnection();
         var second = new RecordingConnection();
         var pool = new RecordingConnection();
-        var client = pool.builder(TreeNode.class).addDisabledFilters(a, b).build();
+        var client = ReactorJSqlClient.create(new JimmerReactiveAutoConfigurationTest.Factory(),
+                pool.builder(TreeNode.class).addDisabledFilters(a, b).build());
         var table = TreeNodeTable.$;
         var fields = TreeNodeFetcher.$.name().childNodes(TreeNodeFetcher.$.name());
         Mono<TreeNode> query = Mono.deferContextual(ctx -> {
             Tenant tenant = ctx.get(Tenant.class);
             var filtered = client.filters(config -> config.enable(tenant));
-            return Mono.fromCompletionStage(filtered.withConnection(ctx.get(ReactiveConnection.class),
-                    bound -> bound.createQuery(table).select(table.fetch(fields)).fetchOne()));
+            return filtered.withConnection(ctx.get(ReactiveConnection.class),
+                    bound -> bound.createQuery(table).select(table.fetch(fields)).fetchOne());
         });
 
         var rootA = first.pending();
