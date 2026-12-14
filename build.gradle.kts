@@ -96,37 +96,46 @@ configure(listOf(project(":jimmer-reactive-r2dbc"), project(":jimmer-reactive-ve
 }
 
 // Use the same fixtures but load only the driver under test.
-fun Project.registerMySqlTest(mysql: MinimalExternalModuleDependency, postgres: MinimalExternalModuleDependency) {
-    registerDatabaseTest("mysql")
+fun Project.registerIsolatedDatabaseTest(
+    prefix: String,
+    driver: MinimalExternalModuleDependency,
+    postgres: MinimalExternalModuleDependency,
+) {
+    val database = prefix.lowercase()
+    registerDatabaseTest(database)
     plugins.withId("java") {
         val sources = the<SourceSetContainer>()
         val runtime =
-            configurations.create("mysqlTestRuntimeClasspath") {
+            configurations.create("${database}TestRuntimeClasspath") {
                 isCanBeConsumed = false
                 extendsFrom(configurations.getByName("testRuntimeClasspath"))
                 attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME)) }
                 exclude(group = postgres.module.group, module = postgres.module.name)
             }
-        dependencies.add(runtime.name, mysql)
+        dependencies.add(runtime.name, driver)
         // JUnit resolves driver-specific test classes before applying tag filters.
-        val mysqlTests = listOf("**/MySql*Test.class", "**/MySqlTestSupport.class")
+        val patterns = listOf("**/${prefix}*Test.class", "**/${prefix}*TestSupport.class")
         tasks.withType<Test>().configureEach {
-            if (name == "mysqlTest") {
-                include(mysqlTests)
+            if (name == "${database}Test") {
+                include(patterns)
                 classpath = sources.getByName("test").output + sources.getByName("main").output + runtime
             } else {
-                exclude(mysqlTests)
+                exclude(patterns)
             }
         }
     }
 }
 
-project(":jimmer-reactive-r2dbc").registerMySqlTest(libs.r2dbc.mysql.get(), libs.r2dbc.postgresql.get())
+for (module in
+    listOf(project(":jimmer-reactive-r2dbc"), project(":jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter"))) {
+    module.registerIsolatedDatabaseTest("MySql", libs.r2dbc.mysql.get(), libs.r2dbc.postgresql.get())
+    module.registerIsolatedDatabaseTest("MariaDb", libs.r2dbc.mariadb.get(), libs.r2dbc.postgresql.get())
+}
 
-project(":jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter")
-    .registerMySqlTest(libs.r2dbc.mysql.get(), libs.r2dbc.postgresql.get())
-
-project(":jimmer-reactive-vertx").registerMySqlTest(libs.vertx.mysql.client.get(), libs.vertx.pg.client.get())
+for (prefix in listOf("MySql", "MariaDb")) {
+    project(":jimmer-reactive-vertx")
+        .registerIsolatedDatabaseTest(prefix, libs.vertx.mysql.client.get(), libs.vertx.pg.client.get())
+}
 
 fun Project.publishLibrary(summary: String, artifact: String = name) {
     val library = this

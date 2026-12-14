@@ -115,7 +115,8 @@ public final class VertxReactiveConnection implements ReactiveConnection {
 
     @Override
     public boolean supportsGeneratedKeys() {
-        return product() == DatabaseProduct.MYSQL && MySqlGeneratedKeys.AVAILABLE;
+        var database = product();
+        return (database == DatabaseProduct.MYSQL || database == DatabaseProduct.MARIADB) && MySqlGeneratedKeys.AVAILABLE;
     }
 
     @Override

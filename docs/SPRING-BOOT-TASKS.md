@@ -192,7 +192,7 @@
 
 从仓库根目录运行。Spring 的四个子项目位于 [jimmer-reactive-spring-boot](SPRING-BOOT-DESIGN.md#模块和命名) 下。父项目统一配置两个 WebFlux 应用的构建，Java 应用提供共用的 [HTTP 测试](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java) 和 [Native 资源](../jimmer-reactive-spring-boot/integration-tests-java/src/native/resources)。上文行数和验收数据保留各阶段完成时的记录。
 
-只验证 [DS 接线](DATABASE-TASKS.md#ds-验收记录) 和 [RM03 事务](DATABASE-TASKS.md#mysql-验收记录) 的 MySQL 用例时，准备[本机 MySQL 测试库](DATABASE-TASKS.md#dr-验收记录)，运行 `./gradlew :jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter:mysqlTest`。该任务单独加载 Asyncer，普通 `test` 和 `-PrequirePostgres` 都不加载 MySQL 驱动。
+只验证 [DS 接线](DATABASE-TASKS.md#ds-验收记录) 和 [RM03 事务](DATABASE-TASKS.md#mysql-验收记录) 的 MySQL 用例时，准备[本机 MySQL 测试库](DATABASE-TASKS.md#dr-验收记录)，运行 `./gradlew :jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter:mysqlTest`。该任务单独加载 Asyncer，[MariaDB 原生驱动](DATABASE-TASKS.md#mariadb-验收记录) 用 `./gradlew :jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter:mariadbTest` 单独运行。普通 `test` 和 `-PrequirePostgres` 都不加载这两个驱动。
 
 在仓库根目录运行 `./gradlew -p jimmer-reactive-spring-boot test` 可一次执行四个 Spring 子项目的测试。也可用 `./gradlew :jimmer-reactive-spring-boot:integration-tests-kotlin:test` 单独验证 Kotlin 应用。
 

@@ -240,7 +240,7 @@ RP 与 Vert.x 共用 [PostgresParameters](../jimmer-reactive-sql/src/main/java/i
 
 **方言优先级**　[Spring 元数据装配](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerMetadataBeans.java) 和 [Quarkus 装配](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/di/JimmerMetadataBeans.java) 共用 `ReactiveSqlClientConfig.resolveDialect`。Spring 依次选择 `jimmer.reactive.dialect` 指定的类、应用提供的 `Dialect` Bean、由当前 `ConnectionFactory` 推断的方言。显式配置通用 `PostgresDialect` 类名时仍映射到 `R2dbcPostgresDialect`。Bean 保持原实例。
 
-`R2dbcDriver.from(factory)` 只读取工厂元数据，选择方言时无需借连接。PostgreSQL 使用 `R2dbcPostgresDialect`，MySQL、MariaDB、Microsoft SQL Server、Oracle、H2 分别使用 Jimmer 的 `MySqlDialect`、`MariaDbDialect`、`SqlServerDialect`、`OracleDialect` 和 `H2Dialect`。MariaDB 缺少版本信息时使用无参构造器。驱动的参数标记和绑定仍需识别产品，代理隐藏工厂产品名时即使配置了方言也会启动失败。各库实际验证范围见[交付记录](DATABASE-TASKS.md#交付记录)。
+`R2dbcDriver.from(factory)` 只读取工厂元数据，选择方言时无需借连接。PostgreSQL 使用 `R2dbcPostgresDialect`，MySQL、MariaDB、Microsoft SQL Server、Oracle、H2 分别使用 Jimmer 的 `MySqlDialect`、`MariaDbDialect`、`SqlServerDialect`、`OracleDialect` 和 `H2Dialect`。[MariaDB](DATABASE-TASKS.md#mariadb-验收记录) 使用原生 `org.mariadb:r2dbc-mariadb`，缺少版本信息时使用无参方言。单行插入取键委托给驱动，带返回列的 SQL 通过查询通道读取。驱动的参数标记和绑定仍需识别产品，代理隐藏工厂产品名时即使配置了方言也会启动失败。各库实际验证范围见[交付记录](DATABASE-TASKS.md#交付记录)。
 
 ```yaml
 jimmer:

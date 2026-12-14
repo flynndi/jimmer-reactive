@@ -29,5 +29,7 @@ dependencies {
     testRuntimeOnly(libs.r2dbc.postgresql)
 }
 
-// Keep the starter's MySQL smoke test independent of the optional JSON codecs.
-configurations.named("mysqlTestRuntimeClasspath") { exclude(module = "jackson-databind") }
+// Keep standalone driver tests independent of the optional JSON codecs.
+for (database in listOf("mysql", "mariadb")) {
+    configurations.named("${database}TestRuntimeClasspath") { exclude(module = "jackson-databind") }
+}

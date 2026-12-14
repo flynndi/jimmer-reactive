@@ -18,6 +18,7 @@ import org.babyfish.jimmer.sql.runtime.DbLiteral;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.r2dbc.spi.*;
@@ -138,9 +139,10 @@ class R2dbcStatementTest {
         assertEquals(4L, rows.getLast().get(0));
     }
 
-    @Test
-    void noOpMissingNullAndDuplicateKeysNeverRetryTheInsert() {
-        var db = connection(R2dbcDriver.MYSQL);
+    @ParameterizedTest
+    @EnumSource(value = R2dbcDriver.class, names = { "MYSQL", "MARIADB" })
+    void noOpMissingNullAndDuplicateKeysNeverRetryTheInsert(R2dbcDriver driver) {
+        var db = connection(driver);
         for (var scenario : List.of(List.of(result()), List.of(result((Object) null)),
                 List.of(result(0L)), List.of(result(BigInteger.ZERO)), List.of(result(1L), result(2L), result()))) {
             results.clear();

@@ -2,7 +2,7 @@
 
 [核心设计](QUARKUS-DESIGN.md#设计约束--优先复用-jimmer-的类与接口) · [Spring 复用约束](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施) · [每轮设计检查](QUARKUS-TASKS.md#每轮设计检查) · [评审预算](QUARKUS-TASKS.md#如何控制每次-review-的大小)
 
-2026 年 12 月 13 日调研，代码基线 `c41a547`。PostgreSQL 已有端到端验收记录。MySQL 8.4 的两个驱动已通过查询、显式与自增主键、默认保存、批量写入和框架事务的 [Java 真库验收](#mysql-验收记录)。关联、Kotlin、Native、元数据校验和事务缓存分别记录，具体边界见[交付记录](#交付记录)。其余数据库仍需逐库验证。
+2026 年 12 月 13 日调研，代码基线 `c41a547`。PostgreSQL 已有端到端验收记录。MySQL 8.4 的两个驱动已通过查询、显式与自增主键、默认保存、批量写入和框架事务的 [Java 真库验收](#mysql-验收记录)。关联、Kotlin、Native、元数据校验和事务缓存分别记录，具体边界见[交付记录](#交付记录)。MariaDB 11.4 的两条驱动、Spring 原生连接和 Quarkus 双库事务已通过 [Java 真库验收](#mariadb-验收记录)。SQL Server、Oracle 和 H2 仍需逐库验证。
 
 [驱动矩阵](#支持范围) · [复用点](#复用边界与现有缺口) · [实施顺序](#实施顺序) · [分库任务](#分库任务) · [逐库验收](#逐库验收)
 
@@ -144,7 +144,7 @@ var user = client.findById(SysUserFetcher.$.description(), 41L);
 )
 ```
 
-MySQL 8.4.13 和 Asyncer 1.4.3 实测自增键 41，复用 `SysUserFetcher` 按 ID 回查成功。无自增列的写入报缺键，回查只有一行。普通 `test` 排除两套真库测试，`-PrequirePostgres` 只加入 PG。MariaDB、SQL Server、Oracle 和 H2 仅验证了 SPI 层的标记与绑定，仍需分库验收。
+MySQL 8.4.13 和 Asyncer 1.4.3 实测自增键 41，复用 `SysUserFetcher` 按 ID 回查成功。无自增列的写入报缺键，回查只有一行。独立驱动的普通 `test` 排除真库测试，`-PrequirePostgres` 只加入 PG。MariaDB 的原生驱动见 [RA 验收](#mariadb-验收记录)。SQL Server、Oracle 和 H2 仍需分库验收。
 
 2026 年 12 月 14 日用 JDK 21、PostgreSQL 17.12 和 MySQL 8.4.13 验证。SQL 410 项，Vert.x 352 项，R2DBC 50 项和独立 MySQL 3 项，Kotlin 消费模块 35 项，Spring 148 项，Quarkus 104 项。合计 1,102 项，零失败、零跳过。另跑 PG 专项 275 项，已包含在模块计数内。Spotless 通过，未重跑 Native Image。
 
@@ -177,7 +177,7 @@ CompletionStage<SysUser> user = client.findById(SysUserFetcher.$.description(), 
 
 #### DV 验收记录
 
-在[同一套本机测试库](#dr-验收记录)上执行 `./gradlew :jimmer-reactive-vertx:mysqlTest`。MySQL 驱动也服务 MariaDB，只有元数据明确报告 MySQL 才启用取键。SQL Server、Oracle 和 MariaDB 本轮只用包装连接验证标记，分别留到 VS、VO 和 VA 做真库验收。后续 ORM 写入结果见 DW，Quarkus 接线由 DQ 和 VM 验收。
+在[同一套本机测试库](#dr-验收记录)上执行 `./gradlew :jimmer-reactive-vertx:mysqlTest`。MySQL 驱动也服务 MariaDB，取键要求元数据明确报告 MySQL 或 MariaDB，见 [VA 验收](#mariadb-验收记录)。SQL Server 和 Oracle 本轮只用包装连接验证标记，分别留到 VS、VO 做真库验收。后续 ORM 写入结果见 DW，Quarkus 接线由 DQ 和 VM 验收。
 
 2026 年 12 月 14 日用 JDK 21、PostgreSQL 17.12 和 MySQL 8.4.13 验证。SQL 410 项、Vert.x 355 项、R2DBC 50 项、Kotlin 消费模块 35 项、Spring 148 项、Quarkus 104 项。另有 MySQL 专项 9 项，其中 Vert.x 4 项真库和 2 项结果集测试，R2DBC 3 项真库。合计 1,111 项通过，零失败、零跳过。PG 专项 276 项均已计入对应模块。Spotless 通过，未重跑 Native Image。
 
@@ -220,7 +220,7 @@ CompletionStage<SysUser> user = client.findById(SysUserFetcher.$.description(), 
 
 - [x] **DS01 单连接工厂**（27 + 84 = 111 行）[自动配置](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerReactiveAutoConfiguration.java) 从 Boot 已选中的 `ConnectionFactory` 读取 `R2dbcDriver`，把识别结果同时交给 [JimmerMetadataBeans](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerMetadataBeans.java) 和启动连接管理器。复用 `ReactiveSqlClientConfig.resolveDialect` 的五参数重载，显式类名优先于应用 Bean，缺省时才构造驱动对应的方言。[候选选择测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/JimmerReactiveAutoConfigurationTest.java) 覆盖主候选、歧义退让、六种产品名和未知产品，推断不借连接。
 - [x] **DS02 上下文与启动**（0 + 82 = 82 行）直接沿用 [SpringConnectionManager](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/transaction/SpringConnectionManager.java)、`QueryRows`、DB05 和 DB06。复用 PG 用例的 `UserCache`，在单连接池上用同一个查询验证缓存回源、命中和事务内绕过。显式连接读取当前值，回滚后不污染缓存。MySQL 开启事务缓存时在借连接和建日志表前拒绝，校验 `ERROR` 阻止启动，`WARNING` 告警并放行。
-- [x] **DS03 无 PG 的消费端**（18 + 56 = 74 行）[MySqlStarterTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/MySqlStarterTest.java) 复用 `registerMySqlTest` 和现有 Boot 测试上下文。排除 PG 驱动和 Jackson 2/3 Databind，检查直连工厂、`DatabaseClient` 命名参数、`R2dbcTransactionManager` 与 `ReactorJSqlClient`。仅测试运行时引入 Asyncer。
+- [x] **DS03 无 PG 的消费端**（18 + 56 = 74 行）[MySqlStarterTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/MySqlStarterTest.java) 复用 `registerIsolatedDatabaseTest` 和现有 Boot 测试上下文。排除 PG 驱动和 Jackson 2/3 Databind，检查直连工厂、`DatabaseClient` 命名参数、`R2dbcTransactionManager` 与 `ReactorJSqlClient`。仅测试运行时引入 Asyncer。
 
 #### DS 验收记录
 
@@ -228,7 +228,7 @@ CompletionStage<SysUser> user = client.findById(SysUserFetcher.$.description(), 
 
 独立 Gradle 消费项目用 `--include-build` 引用本地工程，仅声明 starter 和 `io.asyncer:r2dbc-mysql`。Boot 4.2.0 选中 `MySqlDialect`，`DatabaseClient` 和事务管理器共用直连工厂，`select :v` 返回绑定值。需要连接池时由应用引入 `io.r2dbc:r2dbc-pool`。
 
-**标记解析的边界**　六种标准产品名使用可控工厂通过 Spring 上下文测试。另用代理工厂报告短名 `SQL Server`，独立 `R2dbcDriver` 能识别，Spring R2DBC 7.1.0 只匹配 `Microsoft SQL Server`，短名会触发 `NoBindMarkersFactoryException`。在临时消费应用通过 `META-INF/spring.factories` 注册 `BindMarkersFactoryResolver.BindMarkerFactoryProvider` 后，`DatabaseClient` 创建成功，首个标记为 `@P0`。starter 未注册全局 provider。RS01 再核对真实驱动元数据。MariaDB、SQL Server、Oracle 和 H2 尚未在本阶段用真实驱动验收。
+**标记解析的边界**　六种标准产品名使用可控工厂通过 Spring 上下文测试。另用代理工厂报告短名 `SQL Server`，独立 `R2dbcDriver` 能识别，Spring R2DBC 7.1.0 只匹配 `Microsoft SQL Server`，短名会触发 `NoBindMarkersFactoryException`。在临时消费应用通过 `META-INF/spring.factories` 注册 `BindMarkersFactoryResolver.BindMarkerFactoryProvider` 后，`DatabaseClient` 创建成功，首个标记为 `@P0`。starter 未注册全局 provider。RS01 再核对真实驱动元数据。MariaDB 的 Spring 真库结果见 [RA01](#mariadb-验收记录)。SQL Server、Oracle 和 H2 尚未在本阶段用真实驱动验收。
 
 2026 年 12 月 14 日用 JDK 21、PostgreSQL 17.12 和 MySQL 8.4.13 运行 JVM 回归。SQL 424 项、Vert.x 364 项、R2DBC 50 项、Kotlin 消费模块 35 项、Spring 151 项、Quarkus 104 项。另有 MySQL 专项 29 项，包含 Spring 3 项、R2DBC 5 项和 Vert.x 21 项。合计 1,157 项通过，零失败、零跳过。PG 专项 278 项均已计入对应模块。改动涉及的 Spotless 检查通过，独立消费项目另计，本轮未重跑 Native Image。
 
@@ -253,7 +253,7 @@ CompletionStage<SysUser> user = client.findById(SysUserFetcher.$.description(), 
 ./gradlew -PrequireMySql :quarkus-jimmer-reactive:integration-tests-java:test --tests '*MySqlDataSourceTest'
 ```
 
-Quarkus 4.0.1 的测试报告确认同时加载 `reactive-pg-client` 和 `reactive-mysql-client`。报告位于 `quarkus-jimmer-reactive/integration-tests-java/build/reports/tests/test/index.html`。MariaDB、SQL Server 和 Oracle 只验证了合成数据源的客户端注册和方言选择。[VM03](#mysql-验收记录) 已验证 MySQL 上的框架 SQL 混用与强制事务配置，Kotlin 的 MySQL 验收留给 DA06。
+Quarkus 4.0.1 的测试报告确认同时加载 `reactive-pg-client` 和 `reactive-mysql-client`。报告位于 `quarkus-jimmer-reactive/integration-tests-java/build/reports/tests/test/index.html`。[VA02](#mariadb-验收记录) 已验证 MariaDB 与 MySQL 两个具名数据源。SQL Server 和 Oracle 只验证了合成数据源的客户端注册和方言选择。[VM03](#mysql-验收记录) 已验证 MySQL 上的框架 SQL 混用与强制事务配置，Kotlin 的 MySQL 验收留给 DA06。
 
 2026 年 12 月 14 日用 JDK 21、PostgreSQL 17.12 和 MySQL 8.4.13 运行 JVM 回归。Quarkus 110 项（deployment 15 项、Java 72 项、Kotlin 23 项），其中 Java 包含 2 项异构库测试。SQL 424 项、Vert.x 364 项、R2DBC 50 项、Kotlin 消费模块 35 项、Spring 151 项。另有 MySQL 专项 29 项。合计 1,163 项通过，零失败、零跳过。PG 专项 278 项均已计入对应模块。改动模块的 Spotless 检查通过，本轮未重跑 Native Image。
 
@@ -293,10 +293,38 @@ JVM 回归共 1,184 项通过，零失败、零跳过。包括上述 49 项、SQ
 
 ### MariaDB · 两条驱动分别验证
 
-- [ ] **RA01 原生驱动**（35 + 70 = 105 行） 使用 MariaDB Connector/R2DBC 验证产品名、`?`、时间精度和 `MariaDbDialect`。排除 Asyncer 仍能在 Spring 启动。
-- [ ] **RA02 保存**（40 + 70 = 110 行） 验证目标服务端版本的生成键、驱动自行生成的 `RETURNING` 与已有 SQL 不重复。验证更新、冲突后 ID 及事务回滚。
-- [ ] **VA01 共享 MySQL 驱动**（40 + 65 = 105 行） 区分独立连接实际产品名与 Quarkus 显式 kind。未知版本使用保守的 `MariaDbDialect()`，仅在已知支持时启用限时锁、跳锁。
-- [ ] **VA02 保存**（30 + 80 = 110 行） 复用 VM02，验证实际 MariaDB 的插入 ID 和批量结果。具名数据源与 MySQL 同时存在时保持方言、主键策略和事务隔离。
+相对 `3afe2e7` 增删 410 行，含驱动生产代码 9 行、测试构建配置 54 行、测试与夹具 347 行。复用 `MariaDbDialect`、`DatabaseProduct`、`InsertPlan` 和两端既有的生成键读取。未改 SQL 核心、Spring 和 Quarkus 的生产代码。
+
+- [x] **RA01 原生驱动**
+  - **a 测试隔离**（43 + 3 = 46 行）复用[根构建](../build.gradle.kts)的数据库测试入口，分别注册 `mysqlTest` 和 `mariadbTest`。[版本目录](../gradle/libs.versions.toml)锁定原生驱动。两个 R2DBC 测试模块只在 MariaDB 专项加载该驱动，Vert.x 两项均选用 MySQL 客户端。
+  - **b 连接与 Spring**（0 + 94 = 94 行）[原生连接](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/MariaDbBookTest.java) 验证产品名、`?` 的顺序绑定、带问号的中文参数和 `DATETIME(6)` 的微秒精度。[Spring 启动](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/MariaDbStarterTest.java) 排除 Asyncer、PG 和 MariaDB JDBC，检查无版本方言，`DatabaseClient` 插入后通过 Jimmer 在同一事务锁定读取会话临时表。
+- [x] **RA02 保存**（6 + 59 = 65 行）[R2dbcDriver](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcDriver.java) 为 MariaDB 启用原有的单列取键与结果校验。[StatementExecution](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/StatementExecution.java) 对无返回行的 INSERT 请求 `returnGeneratedValues(ID)`，由 Connector/R2DBC 决定是否附加 `RETURNING`。自带 `RETURNING ID, NAME` 的 SQL 走 `select`，两条路径分别返回 41、42。验证按 ID 更新、同键 UPSERT 回填、批量失败和外部回滚。[受控结果测试](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcStatementTest.java) 验证缺键、空键和多行返回时只执行一次。
+- [x] **VA01 共享驱动**（3 + 69 = 72 行）[VertxReactiveConnection](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 依据连接元数据校验方言。显式传入 `MySQLDriver` 也不能将 MariaDB 连接视作 MySQL。[实测](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/MariaDbBookTest.java) 无参方言拒绝扩展锁选项，传入服务器报告的主次版本后，`NOWAIT`、`WAIT 1` 和 `SKIP LOCKED` 可在事务中执行。这里只验证语法和取数，未模拟锁竞争。
+- [x] **VA02 保存与双库事务**（11 + 122 = 133 行）通过 `MySqlGeneratedKeys` 读取 `LAST_INSERTED_ID`。两端共用 [Book 断言](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/MySqlBookTests.java)，用自增步长 3 和乱序输入逐行核对 `INSERT_ONLY` 的主键及默认保存结果。[Quarkus 双库](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MariaDbDataSourceTest.java) 显式指定 `catalog` 为 MariaDB、`warehouse` 为 MySQL。相同实体分别使用自增 ID 41 和应用生成的 ID 501。两库各自提交，跨库事务被拒绝后只保留原来两行。
+
+#### MariaDB 验收记录
+
+[测试地址](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/NativeDatabases.java)采用 `mariadb://root:123456@localhost:3307/test`，R2DBC 加 `r2dbc:` 前缀。容器内仍使用 3306，宿主机的 3306 留给同时运行的 [MySQL](#dr-验收记录)。单独测试 MariaDB 只需运行第一条 Gradle 命令，第二条还需要 MySQL。
+
+```sh
+./gradlew mariadbTest
+./gradlew -PrequireMariaDb :quarkus-jimmer-reactive:integration-tests-java:test --tests '*MariaDbDataSourceTest'
+```
+
+需要临时库时，先启动容器并等待初始化完成。测试结束后用 `docker stop "$ma"` 清理本次容器。
+
+```sh
+ma=$(docker run -d --rm -p 127.0.0.1:3307:3306 --tmpfs /var/lib/mysql \
+  -e MARIADB_ROOT_PASSWORD=123456 -e MARIADB_DATABASE=test mariadb:11.4)
+for i in $(seq 1 60); do
+  docker exec "$ma" healthcheck.sh --connect --innodb_initialized && break
+  sleep 1
+done
+```
+
+2026 年 12 月 14 日用 JDK 21、MariaDB 11.4.14、MySQL 8.4.13 和 PostgreSQL 17.12 验证。`mariadbTest` 共 18 项，R2DBC 9 项、Vert.x 8 项、Spring 1 项。Quarkus 的 MariaDB 与 MySQL 双库用例另计入 Java 集成测试。各模块的报告位于 `build/reports/tests/mariadbTest/index.html`，Quarkus 报告见 [DQ 验收记录](#dq-验收记录)。默认类路径用 Gradle `dependencyInsight` 复核，R2DBC 和 Spring 普通测试不含 MariaDB 驱动，Quarkus 普通测试不含响应式 MySQL 扩展。
+
+本轮共 1,207 项通过，零失败、零跳过。SQL 424 项、Vert.x 364 项、R2DBC 51 项、Kotlin 消费模块 35 项、Spring 151 项、Quarkus 112 项，另有 MySQL 专项 52 项和 MariaDB 专项 18 项。PG 专项 278 项已计入对应模块。改动模块的 Spotless 检查通过。MariaDB 只在上述服务端版本验证了 Java 路径，未覆盖旧版本、Kotlin 消费端、Native Image、元数据校验和事务缓存。
 
 ### H2 · 仅 R2DBC 测试用途
 
@@ -344,7 +372,9 @@ JVM 回归共 1,184 项通过，零失败、零跳过。包括上述 49 项、SQ
 
 | 数据库及服务端版本 | 驱动及版本 | 查询 / 单行写 / 默认保存 / 关联 | 独立事务 / 框架事务 | 校验 / 事务缓存 | JVM / Kotlin / Native | 命令、测试报告和限制 |
 | --- | --- | --- | --- | --- | --- | --- |
-| MySQL 8.4.13 | `io.asyncer:r2dbc-mysql:1.4.3` | 带参分页、二进制、显式与自增键、默认保存、重复输入、多唯一键冲突及批量中途失败通过。关联未测 | 调用方回滚、取消后复用连接、Spring 编程式和声明式事务的提交及回滚通过 | 未支持 / 未支持 | Java JVM 通过，MySQL Kotlin 和 Native 未测 | `:jimmer-reactive-r2dbc:mysqlTest` 12 项，Spring `mysqlTest` 5 项。见 [MySQL 验收记录](#mysql-验收记录) |
-| MySQL 8.4.13 | `io.vertx:vertx-mysql-client:5.2.3` | 带参分页、二进制、显式与自增键、默认保存、两种计数模式、批量回滚、乐观锁、级联和关联事件通过 | 调用方回滚、连接归还、Quarkus 同连接混合写入、事务外拒写和禁止跨库通过 | 未支持 / 未支持 | Java JVM 通过，MySQL Kotlin 和 Native 未测 | `:jimmer-reactive-vertx:mysqlTest` 32 项，含 2 项受控结果集测试。另见 [Quarkus 异构库 3 项](#mysql-验收记录) |
+| MySQL 8.4.13 | `io.asyncer:r2dbc-mysql:1.4.3` | 带参分页、二进制、显式与自增键、默认保存、重复输入、多唯一键冲突及批量中途失败通过。关联未测 | 调用方回滚、取消后复用连接、Spring 编程式和声明式事务的提交及回滚通过 | 未支持 / 未支持 | Java JVM 通过，MySQL Kotlin 和 Native 未测 | `:jimmer-reactive-r2dbc:mysqlTest` 13 项，Spring `mysqlTest` 5 项。见 [MySQL 验收记录](#mysql-验收记录) |
+| MySQL 8.4.13 | `io.vertx:vertx-mysql-client:5.2.3` | 带参分页、二进制、显式与自增键、默认保存、两种计数模式、批量回滚、乐观锁、级联和关联事件通过 | 调用方回滚、连接归还、Quarkus 同连接混合写入、事务外拒写和禁止跨库通过 | 未支持 / 未支持 | Java JVM 通过，MySQL Kotlin 和 Native 未测 | `:jimmer-reactive-vertx:mysqlTest` 34 项，含 2 项受控结果集测试。另见 [Quarkus 异构库 3 项](#mysql-验收记录) |
+| MariaDB 11.4.14 | `org.mariadb:r2dbc-mariadb:1.4.2` | 带参分页、微秒时间、二进制、单行与批量取键、默认保存及冲突回填通过，关联未测 | 外部事务回滚、取消后复用连接和 Spring 同事务读写通过 | 未支持 / 未支持 | Java JVM 通过，Kotlin 和 Native 未测 | `:jimmer-reactive-r2dbc:mariadbTest` 9 项、Spring 1 项。见 [MariaDB 验收记录](#mariadb-验收记录) |
+| MariaDB 11.4.14 | `io.vertx:vertx-mysql-client:5.2.3` | 带参分页、版本锁语法、二进制、单行与批量取键、默认保存及冲突回填通过，关联未测 | 外部事务回滚、Quarkus 具名数据源分别提交和跨库拒绝通过 | 未支持 / 未支持 | Java JVM 通过，Kotlin 和 Native 未测 | `:jimmer-reactive-vertx:mariadbTest` 8 项、Quarkus 双库 1 项。见 [MariaDB 验收记录](#mariadb-验收记录) |
 
 状态使用“通过、失败、未测、不适用”。记录中注明使用目标数据库、H2 内存库或可控连接。只有真实目标环境执行通过的能力进入支持清单。未启动的测试、旧报告和其他数据库的结果均不能代替。现有 PG 验收命令与本机测试库配置见[核心与 Quarkus](QUARKUS-TASKS.md#postgresql-真库测试)和 [Spring Boot](SPRING-BOOT-TASKS.md#运行本轮测试)。每个新组合在 DB04 接通后补充可复现的独立命令。

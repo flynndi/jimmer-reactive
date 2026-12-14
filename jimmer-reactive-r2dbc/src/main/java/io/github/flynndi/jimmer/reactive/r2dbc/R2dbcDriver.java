@@ -48,12 +48,12 @@ public enum R2dbcDriver {
     }
 
     boolean supportsGeneratedKeys() {
-        return this == MYSQL;
+        return this == MYSQL || this == MARIADB;
     }
 
     boolean hasGeneratedKey(@Nullable Object key) {
-        // Asyncer synthesizes one row even when the server reports no generated AUTO_INCREMENT value.
-        if (this == MYSQL && key instanceof Number number)
+        // A connector can synthesize a row with a zero key when no AUTO_INCREMENT value was generated.
+        if (supportsGeneratedKeys() && key instanceof Number number)
             return number instanceof BigInteger id ? id.signum() != 0 : number.longValue() != 0;
         return key != null;
     }

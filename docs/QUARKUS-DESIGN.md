@@ -780,7 +780,7 @@ CompletionStage<ReactiveResultSet> result = manager.execute(c ->
 
 应用可通过 `io.vertx.pgclient.spi.PgDriver.INSTANCE` 显式指定驱动，池借用和调用方传入的连接分别配置。渲染标记时优先调用显式驱动，无需读取产品名。单参数入口按连接元数据识别 PostgreSQL、MySQL、MariaDB、SQL Server 或 Oracle，元数据缺失或无法识别时要求显式传入驱动。SQL Server 的标记从 `@P1` 开始。
 
-方言校验、类型转换和取键在连接作用域中处理。包装器应转发 `databaseMetadata()`。缺失元数据时，显式 `PgDriver` 仍能处理 PG 参数。MySQL 和 MariaDB 共用驱动，单凭驱动不能开启 MySQL 取键。PG 校验和事务缓存始终要求真实产品名。各组合的已测范围见[数据库适配任务](DATABASE-TASKS.md#dv--vertx-独立适配器)。
+方言校验、类型转换和取键在连接作用域中处理。包装器应转发 `databaseMetadata()`。缺失元数据时，显式 `PgDriver` 仍能处理 PG 参数。MySQL 和 MariaDB 共用 `vertx-mysql-client`，仅当连接元数据报告其中一种产品时才读取 `LAST_INSERTED_ID`。PG 校验和事务缓存始终要求真实产品名。各组合的已测范围见[数据库适配任务](DATABASE-TASKS.md#dv--vertx-独立适配器)。
 
 连接管理器通过 `pool.getConnection()` 借用连接，等工作完成后调用该连接的 `close()`。应用负责关闭池。传入 `new VertxReactiveConnection(existing, PgDriver.INSTANCE)` 时，管理器不借还连接。两条路径都在具体连接上执行 `preparedQuery`。
 
@@ -888,7 +888,7 @@ quarkus.jimmer-reactive."inventory".default-list-batch-size=32
 | `mssql` | `SqlServerDialect` | 不探测服务端版本 |
 | `oracle` | `OracleDialect` | 不探测服务端版本 |
 
-[异构库验证](DATABASE-TASKS.md#dq-验收记录) 覆盖默认 PostgreSQL 与具名 MySQL。[VM03](DATABASE-TASKS.md#mysql-验收记录) 还验证了同一组 `Uni` 在每次订阅时使用当次事务，Jimmer 与 `TransactionalContextPool` 中的 SQL 共用 MySQL 连接。其余三种产品目前只验证了受控数据源的装配。数据库产品名、驱动参数、写入和事务仍需逐库实测。
+[异构库验证](DATABASE-TASKS.md#dq-验收记录) 覆盖默认 PostgreSQL 与具名 MySQL。[VM03](DATABASE-TASKS.md#mysql-验收记录) 还验证了同一组 `Uni` 在每次订阅时使用当次事务，Jimmer 与 `TransactionalContextPool` 中的 SQL 共用 MySQL 连接。[VA02](DATABASE-TASKS.md#mariadb-验收记录) 验证了 MariaDB 和 MySQL 两个具名数据源同时使用时的方言、主键策略与事务隔离。SQL Server 和 Oracle 目前只验证了受控数据源的装配。
 
 每个客户端独立解析配置。构建期固定的 `trigger-type` 可按库选择[事件来源](#quarkus-多数据源与-cdi)。某一池或其 Jimmer 配置停用后，其他客户端继续使用各自的池。[双库查询与配置测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MultipleDataSourcesTest.java)
 

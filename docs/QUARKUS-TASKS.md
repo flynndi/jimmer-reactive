@@ -1025,7 +1025,7 @@ Vert.x、R2DBC、Kotlin 消费模块和 [Spring Boot 子项目](SPRING-BOOT-TASK
 
 普通 `test` 排除标记为 `postgres` 的用例。运行 `test -PrequirePostgres` 时包含这些用例。真库测试每次重新执行，连接失败时直接报错。S 阶段用例要求测试账号能创建 schema。每例建立随机命名的独立 schema，保留一条观察连接检查写入结果，结束后清理本例的 schema。
 
-[DQ 异构库用例](DATABASE-TASKS.md#dq-验收记录) 与 [VM03 事务用例](DATABASE-TASKS.md#mysql-验收记录) 另需本机 MySQL。用 `./gradlew -PrequireMySql :quarkus-jimmer-reactive:integration-tests-java:test --tests '*MySqlDataSourceTest'` 单独运行。只有传入该属性时，Java 集成测试才额外引入 Quarkus 响应式 MySQL 扩展。
+[DQ 异构库用例](DATABASE-TASKS.md#dq-验收记录) 与 [VM03 事务用例](DATABASE-TASKS.md#mysql-验收记录) 另需本机 MySQL。用 `./gradlew -PrequireMySql :quarkus-jimmer-reactive:integration-tests-java:test --tests '*MySqlDataSourceTest'` 单独运行。[VA02 双库用例](DATABASE-TASKS.md#mariadb-验收记录) 使用 `-PrequireMariaDb`，需要本机 MariaDB 和 MySQL。两个开关分别选取用例，任意一个开启时 Java 集成测试才引入共享的 Quarkus 响应式 MySQL 扩展。
 
 Quarkus 扩展可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-tests-java:test :quarkus-jimmer-reactive:integration-tests-kotlin:test`。可使用 Docker Dev Services，也可将 `QUARKUS_DATASOURCE_REACTIVE_URL`、`QUARKUS_DATASOURCE_USERNAME`、`QUARKUS_DATASOURCE_PASSWORD` 指向现有 PostgreSQL。双库用例的第二个库使用 `QUARKUS_DATASOURCE__INVENTORY__REACTIVE_URL`、`QUARKUS_DATASOURCE__INVENTORY__USERNAME`、`QUARKUS_DATASOURCE__INVENTORY__PASSWORD`，两个 URL 的数据库名须不同。用例使用会话临时表验证连接池隔离。
 

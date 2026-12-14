@@ -11,6 +11,7 @@ import org.babyfish.jimmer.sql.model.mysql.Book;
 import org.babyfish.jimmer.sql.model.mysql.BookTable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
@@ -22,10 +23,18 @@ import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.r2dbc.spi.R2dbcException;
 import reactor.core.publisher.Mono;
 
-class MySqlBookTest extends R2dbcTestSupport implements MySqlBookTests {
+@Tag("mysql")
+class MySqlBookTest extends MySqlBookTestSupport {
 
     MySqlBookTest() {
         super(NativeDatabases.MYSQL, new MySqlDialect());
+    }
+}
+
+abstract class MySqlBookTestSupport extends R2dbcTestSupport implements MySqlBookTests {
+
+    MySqlBookTestSupport(String uri, MySqlDialect dialect) {
+        super(uri, dialect);
     }
 
     @BeforeEach

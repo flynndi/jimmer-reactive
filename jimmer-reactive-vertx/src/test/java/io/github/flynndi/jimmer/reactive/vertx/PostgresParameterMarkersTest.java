@@ -67,11 +67,10 @@ class PostgresParameterMarkersTest {
     }
 
     @Test
-    void mariaDbSkipsPostgresConversionAndUnverifiedKeyRetrieval() {
+    void mariaDbSkipsPostgresConversionAndRequiresTheMySqlDriverForKeys() {
         var db = new VertxReactiveConnection(wrapped("MariaDB"));
         assertSame(Instant.EPOCH, db.tuple(List.of(Instant.EPOCH)).getValue(0));
-        assertInstanceOf(UnsupportedOperationException.class,
-                db.insertReturningKey("insert ...", List.of(), "id").toCompletableFuture().exceptionNow());
+        assertFalse(db.supportsGeneratedKeys());
         assertTrue(db.selectBatch("select ...", List.of()).toCompletableFuture().join().isEmpty());
     }
 

@@ -4,6 +4,7 @@ plugins {
 }
 
 val requireMySql = providers.gradleProperty("requireMySql").isPresent
+val requireMariaDb = providers.gradleProperty("requireMariaDb").isPresent
 
 dependencies {
     implementation(enforcedPlatform(libs.quarkus.bom))
@@ -13,7 +14,7 @@ dependencies {
         exclude(group = "org.springframework", module = "spring-core")
     }
 
-    if (requireMySql) {
+    if (requireMySql || requireMariaDb) {
         testImplementation(libs.quarkus.reactive.mysql.client)
     }
     testImplementation(libs.quarkus.junit)
@@ -26,11 +27,11 @@ dependencies {
 }
 
 tasks.test {
-    if (requireMySql) {
+    if (requireMySql || requireMariaDb) {
         outputs.upToDateWhen { false }
-        outputs.doNotCacheIf("Uses live PostgreSQL and MySQL databases") { true }
-    } else {
-        exclude("**/MySqlDataSourceTest*.class")
+        outputs.doNotCacheIf("Uses live databases") { true }
     }
+    if (!requireMySql) exclude("**/MySqlDataSourceTest*.class")
+    if (!requireMariaDb) exclude("**/MariaDbDataSourceTest*.class")
     systemProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager")
 }

@@ -10,7 +10,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import org.babyfish.jimmer.sql.model.mysql.*;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
@@ -18,8 +17,7 @@ import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 
-/** Both drivers run these operations on a single caller-owned MySQL transaction. */
-@Tag("mysql")
+/** R2DBC and Vert.x run the same operations in a caller-owned MySQL or MariaDB transaction. */
 public interface MySqlBookTests {
 
     String CREATE = "create temporary table MYSQL_BOOK(ID bigint auto_increment primary key, " +
@@ -65,6 +63,22 @@ public interface MySqlBookTests {
         assertArrayEquals(bytes, get(sql.findById(Book.class, generated.id())).cover());
         var table = BookTable.$;
         assertEquals(41L, get(sql.createQuery(table).where(table.name().eq(next.name())).select(table.id()).fetchOne()));
+    }
+
+    @Test
+    default void batchInsertMatchesEachGeneratedKeyToItsInput() throws Exception {
+        get(session().update("set session auto_increment_increment = 3", List.of()));
+        var sql = books(ReactiveExecutor.DEFAULT);
+        var inputs = List.of(book("B", 1), book("A", 1), book("C", 1));
+        var batch = get(sql.saveEntitiesCommand(inputs).setMode(INSERT_ONLY).execute());
+        var stored = get(session().select("select ID, NAME from MYSQL_BOOK order by ID", List.of())).rows();
+        assertEquals(inputs.size(), stored.size());
+        assertEquals(inputs.size(), batch.getAffectedRowCount(Book.class));
+        for (int i = 0; i < inputs.size(); ++i) {
+            assertEquals(inputs.get(i).name(), stored.get(i).get(1));
+            assertEquals(stored.get(i).get(0), batch.getItems().get(i).getModifiedEntity().id());
+        }
+        assertEquals(3L, (Long) stored.get(1).get(0) - (Long) stored.getFirst().get(0));
     }
 
     @Test
