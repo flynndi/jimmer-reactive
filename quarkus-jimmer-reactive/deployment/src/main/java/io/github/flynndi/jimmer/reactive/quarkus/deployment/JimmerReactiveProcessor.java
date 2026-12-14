@@ -1,5 +1,6 @@
 package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -59,6 +60,7 @@ import io.github.flynndi.jimmer.reactive.quarkus.runtime.cache.TransactionCacheL
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerExecutionBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerLanguageBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.SqlClientBeans;
+import io.github.flynndi.jimmer.reactive.runtime.DatabaseProduct;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
@@ -116,8 +118,20 @@ class JimmerReactiveProcessor {
         if (!config.enabled()) {
             return;
         }
-        var postgres = dataSources.stream().filter(ds -> DatabaseKind.isPostgreSQL(ds.getDbKind())).toList();
-        if (postgres.isEmpty() || missingKotlinAdapter(config)) {
+        var supported = new LinkedHashMap<ReactiveDataSourceBuildItem, DatabaseProduct>();
+        for (var source : dataSources) {
+            var product = switch (DatabaseKind.normalize(source.getDbKind())) {
+                case DatabaseKind.POSTGRESQL -> DatabaseProduct.POSTGRESQL;
+                case DatabaseKind.MYSQL -> DatabaseProduct.MYSQL;
+                case DatabaseKind.MARIADB -> DatabaseProduct.MARIADB;
+                case DatabaseKind.MSSQL, "microsoft sql server" -> DatabaseProduct.SQL_SERVER;
+                case DatabaseKind.ORACLE -> DatabaseProduct.ORACLE;
+                case null, default -> null;
+            };
+            if (product != null)
+                supported.put(source, product);
+        }
+        if (supported.isEmpty() || missingKotlinAdapter(config)) {
             return;
         }
         boolean kotlin = config.language() == Language.KOTLIN;
@@ -133,12 +147,13 @@ class JimmerReactiveProcessor {
                     body.return_(body.new_(ConstructorDesc.of(JimmerReactiveResource.class)));
                 })
                 .done());
-        for (var dataSource : postgres) {
+        supported.forEach((dataSource, product) -> {
             var name = dataSource.getName();
             var qualifier = ReactiveDataSourceBuildUtil.qualifier(name);
             var pool = ParameterizedType.create(InjectableInstance.class, ClassType.create(Pool.class));
             var flusher = ParameterizedType.create(InjectableInstance.class, ClassType.create(ReactiveCacheFlusher.class));
             beans.produce(clientBean(ReactiveCacheFlusherImpl.class, name)
+                    .param(ReactiveSqlClientCreator.DB_KIND, product)
                     .addType(ReactiveCacheFlusher.class)
                     .addInjectionPoint(ClassType.create(Vertx.class))
                     .addInjectionPoint(ClassType.create(JimmerReactiveConfig.class))
@@ -150,7 +165,11 @@ class JimmerReactiveProcessor {
                             qualifier)
                     .creator(ReactiveCacheFlusherCreator.class)
                     .done());
+            // Only an application-specified version can enable version-dependent locking syntax.
+            var version = dataSource.isDbVersionUserSpecified() ? dataSource.getDbVersion().orElse("") : "";
             beans.produce(clientBean(ReactiveJSqlClient.class, name)
+                    .param(ReactiveSqlClientCreator.DB_KIND, product)
+                    .param(ReactiveSqlClientCreator.DB_VERSION, version)
                     .addInjectionPoint(pool, qualifier)
                     .addInjectionPoint(flusher, qualifier)
                     .addInjectionPoint(ClassType.create(JimmerReactiveBuildTimeConfig.class))
@@ -175,7 +194,7 @@ class JimmerReactiveProcessor {
                         .creator(MutinyKSqlClientCreator.class)
                         .done());
             }
-        }
+        });
     }
 
     private static void registerStrategies(boolean kotlin, BuildProducer<AdditionalBeanBuildItem> additional,

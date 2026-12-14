@@ -559,7 +559,7 @@ CompletionStage<List<TreeNode>> roots = client.createQuery(node)
 
 **写入与取键**　普通 INSERT 已有 ID 时检查影响行数。序列由方言生成取值 SQL，在原连接先取得 ID。缺少 ID 的 identity 写入按方言使用返回行，或通过连接的 `insertReturningKey` 读取物理 ID 列。自定义连接通过 `supportsGeneratedKeys()`、`supportsBatchReturning()` 声明能力，两者默认关闭。保存命令在第一条写入前检查事务和取键要求。
 
-MySQL 按业务键原生 UPSERT 需要确认只有一个冲突目标，且不能把用户生成的候选主键当作冲突目标。需要锁定查询或写入后按业务键确认 ID 时要求调用方提供事务。事务外不自动开启事务。独立驱动的已测范围和明确拒绝的场景见[共用写入链路](DATABASE-TASKS.md#dw--两端共用的写入链路)。Quarkus 的多数据库装配另由 DQ 验收。
+MySQL 按业务键原生 UPSERT 需要确认只有一个冲突目标，且不能把用户生成的候选主键当作冲突目标。需要锁定查询或写入后按业务键确认 ID 时要求调用方提供事务。事务外不自动开启事务。独立驱动的已测范围和明确拒绝的场景见[共用写入链路](DATABASE-TASKS.md#dw--两端共用的写入链路)。Quarkus 的异构数据源测试见 [DQ 验收记录](DATABASE-TASKS.md#dq-验收记录)。
 
 **保存结果**　单条和批量命令都能通过 `setSaveResultReadsAllProperties`、`setSaveReturningEnabled` 覆盖客户端默认值。Mutiny 命令使用同名方法。
 
@@ -853,9 +853,9 @@ open class InventoryService(
 
 **上下文与取消。** 在安全的 Vert.x duplicated context 内调用事务方法、订阅和取消。若在 Worker 线程调用 CDI 方法，仅切换订阅线程无法补上事务拦截。协程挂起后回到该次订阅的上下文。事务内按顺序执行数据库操作，避免在 `withContext(Dispatchers.IO)` 中访问客户端，否则可能失去事务连接。协程取消会使 Uni 失败。取消外层订阅时，Quarkus 处理回滚后向上游传递取消。已提交给驱动的 SQL 可能仍要等待数据库响应。[协程扩展函数](../quarkus-jimmer-reactive/runtime/src/main/kotlin/io/github/flynndi/jimmer/reactive/quarkus/ReactiveKSqlClientExtensions.kt) · [挂起、混合事务和取消](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyKTransactionTest.kt) · [消费端配置](../quarkus-jimmer-reactive/integration-tests-kotlin/build.gradle.kts) · [双库与事务测试](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinClientTest.kt)
 
-### 注入默认与命名 PostgreSQL 客户端（K01–K02）
+### 注入默认与命名客户端（K01–K02、DQ）
 
-应用引入扩展 runtime 和 `io.quarkus:quarkus-reactive-pg-client` 后，每个响应式 PostgreSQL 数据源都有独立的 `ReactiveJSqlClient`。命名客户端和同名连接池使用相同的 Quarkus 限定符。
+应用引入扩展 runtime 和对应的 Quarkus 响应式驱动。每个受支持的数据源都有独立的 `ReactiveJSqlClient`，命名客户端和同名连接池使用相同的 Quarkus 限定符。下例同时使用 `io.quarkus:quarkus-reactive-pg-client` 和 `io.quarkus:quarkus-reactive-mysql-client`。扩展本身不传递这两个驱动。
 
 ```java
 @Inject ReactiveJSqlClient sqlClient;
@@ -867,17 +867,28 @@ CompletionStage<@Nullable Book> findBook(long id) {
 }
 ```
 
-实体发现沿用 Jimmer 的 `META-INF/jimmer/entities`。每个客户端从对应的 Quarkus 池借还连接，池由 Quarkus 关闭。仅配置命名 PostgreSQL 数据源的应用按名称注入客户端。构建期 `quarkus.jimmer-reactive.enabled=false` 可关闭自动注册，APT 模型仍可供手工创建的客户端使用。
+实体发现沿用 Jimmer 的 `META-INF/jimmer/entities`。每个客户端从对应的 Quarkus 池借还连接，池由 Quarkus 关闭。仅配置命名数据源的应用按名称注入客户端。构建期 `quarkus.jimmer-reactive.enabled=false` 可关闭自动注册，APT 模型仍可供手工创建的客户端使用。
 
 ```properties
 quarkus.datasource.db-kind=postgresql
 quarkus.datasource.reactive.url=postgresql://localhost:5432/catalog
-quarkus.datasource."inventory".db-kind=postgresql
-quarkus.datasource."inventory".reactive.url=postgresql://localhost:5432/inventory
+quarkus.datasource."inventory".db-kind=mysql
+quarkus.datasource."inventory".reactive.url=mysql://localhost:3306/inventory
 quarkus.jimmer-reactive.default-list-batch-size=16
 quarkus.jimmer-reactive."inventory".default-list-batch-size=32
-quarkus.jimmer-reactive."inventory".default-schema=stock
 ```
+
+[注册逻辑](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) 使用 Quarkus 已确定的 `db-kind`、数据源名及用户指定的 `db-version`。推断方言无需借连接。缺少对应 `Pool` 或该池已停用时，同名客户端处于 inactive 状态。每个客户端沿用 [JimmerMetadataBeans](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/di/JimmerMetadataBeans.java) 的配置和 Bean 优先级，只有两者都没指定才按下表选择。
+
+| Quarkus 数据库类型 | 默认方言 | 版本规则 |
+| --- | --- | --- |
+| `postgresql` | `VertxPostgresDialect` | 沿用 PG 的类型适配 |
+| `mysql` | `MySqlDialect` | 用户指定 `5` 或 `5.x` 时用 `MySql5Dialect` |
+| `mariadb` | `MariaDbDialect` | 仅显式版本启用版本相关锁语法。10.3 起可用 `NOWAIT`，10.6 起可用 `SKIP LOCKED`。缺省或解析失败时使用无参构造器 |
+| `mssql` | `SqlServerDialect` | 不探测服务端版本 |
+| `oracle` | `OracleDialect` | 不探测服务端版本 |
+
+[异构库验证](DATABASE-TASKS.md#dq-验收记录) 覆盖默认 PostgreSQL 与具名 MySQL。其余三种产品目前只验证了受控数据源的装配。数据库产品名、驱动参数、写入和事务仍需逐库实测。
 
 每个客户端独立解析配置。构建期固定的 `trigger-type` 可按库选择[事件来源](#quarkus-多数据源与-cdi)。某一池或其 Jimmer 配置停用后，其他客户端继续使用各自的池。[双库查询与配置测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MultipleDataSourcesTest.java)
 
@@ -888,7 +899,7 @@ quarkus.jimmer-reactive."inventory".default-schema=stock
 | 配置 | 默认值 | 作用 |
 | --- | --- | --- |
 | `active` | `true` | 停用一个数据源的 Jimmer 客户端。客户端的可用性也取决于对应的 Quarkus 池。 |
-| `dialect` | `VertxPostgresDialect` | 自定义方言的完整类名，使用公开无参构造器。原生 PostgreSQL JSONB 的自定义扩展可继承 `VertxPostgresDialect`。 |
+| `dialect` | 按本库的 `db-kind` 和显式版本推断 | 自定义方言的完整类名，使用公开无参构造器。原生 PostgreSQL JSONB 的自定义扩展可继承 `VertxPostgresDialect`。 |
 | `default-schema` | 由映射和数据库决定 | 为没有显式 schema 的映射选择 schema。 |
 | `default-enum-strategy` | `NAME` | 未显式指定映射的枚举按 `NAME` 或 `ORDINAL` 转换。 |
 | `is-foreign-key-enabled-by-default` | `true` | 选择未显式标注的关联的外键策略，结合方言能力生效。 |
@@ -927,7 +938,7 @@ Java 应用直接构建客户端时，还可通过 `setDatabaseNamingStrategy`�
 | `Filter`、`KFilter`、`ScalarProvider` | 合并 `@Default` 和本库的集合。按 CDI Bean 身份去重，原始类型和带泛型的声明只实例化一次。只给默认库使用的策略可以标注 `@ReactiveDataSource("<default>")`。 |
 | `EntityManager`、`DatabaseNamingStrategy`、`DatabaseSchemaStrategy` | 应用 Bean 覆盖 Builder 默认值。schema 策略优先于 `default-schema`。 |
 | `MetaStringResolver` | 应用 Bean 优先。内置实现解析注解中的 `${key:default}` 和旧写法 `{key}`，未设置且无默认值时指出缺少的键。 |
-| `Dialect` | 依次选择配置的方言类、应用 Bean 和 `VertxPostgresDialect`。配置上游 `PostgresDialect` 类名时仍使用适配 Vert.x 的实现。 |
+| `Dialect` | 依次选择配置的方言类、应用 Bean 和本库的推断方言。配置上游 `PostgresDialect` 类名时仍使用适配 Vert.x 的实现。 |
 | `ReactiveExecutor`、`SqlFormatter` | 定制执行器接收原事务连接。客户端保留 `show-sql` 日志，显式格式化器优先于 `pretty-sql` 预设。 |
 | JSON | 优先 `JsonCodec<?>`，其次 Jackson 3 的 `JsonMapper`、Jackson 2 的 `ObjectMapper`，最后沿用 Builder 的延迟探测。需要补 Jimmer 模块时保留应用 mapper 原有配置，不就地修改。 |
 
@@ -947,11 +958,11 @@ DatabaseSchemaStrategy inventorySchema() {
 
 `AopProxyProvider` 只参与类型检查，调用仍经过 CDI 引用。普通 `KFilter<E>` 生产者被代理后如果丢失实体类型，扩展从实现类补回。涉及专用接口的 Kotlin 过滤器沿用官方转换器，需保留可解析的泛型。[Java 过滤](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/JavaFilterTest.java) · [Kotlin 关联子查询](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinFilterTest.kt) · [策略与拦截器](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/StrategyBeansTest.java)
 
-启动时先检查配置，再按需校验数据库结构，最后启动事务缓存。配置检查只读 Bean 的活动状态，跳过停用池和停用客户端。启用数据库结构校验会提前取得相应客户端。启用事务缓存的库核对清理目标后用独立事务建表。应用策略按客户端实际创建，`@Dependent` 实例随所属客户端销毁，构建失败时立即释放。应用级 Bean 的生命周期由 ArC 管理。[配置校验](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/InvalidDataSourceConfigTest.java) · [生命周期](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/ClientLifecycleTest.java) · [执行器与 JSON](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ExecutionBeansTest.java)
+启动时先检查配置，再按需校验数据库结构，最后启动事务缓存。配置检查只读 Bean 的活动状态，跳过停用池和停用客户端。启用数据库结构校验会提前取得相应客户端。启用事务缓存时，先检查所有活动库的产品、方言和清理目标，再逐库用独立事务建表并启动定时器。每次初始化仍会检查实际连接，数据库故障不会触发跨库回滚。应用策略按客户端实际创建，`@Dependent` 实例随所属客户端销毁，构建失败时立即释放。应用级 Bean 的生命周期由 ArC 管理。[配置校验](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/InvalidDataSourceConfigTest.java) · [生命周期](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/ClientLifecycleTest.java) · [执行器与 JSON](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ExecutionBeansTest.java)
 
 ### PostgreSQL 启动校验
 
-全局运行配置 `quarkus.jimmer-reactive.database-validation-mode` 默认 `NONE`，不会为校验借连接。`WARNING` 汇总所有活动数据源的问题并记录日志。`ERROR` 在归还连接后使启动失败。校验先于事务缓存初始化，等待发生在 Quarkus 启动线程。应用自行管理数据库迁移。迁移旧扩展配置时，把已废弃的 `database-validation.mode` 改写为 `quarkus.jimmer-reactive.database-validation-mode`。
+全局运行配置 `quarkus.jimmer-reactive.database-validation-mode` 默认 `NONE`，不会为校验借连接。`WARNING` 汇总所有活动数据源的问题并记录日志。`ERROR` 在归还连接后使启动失败。校验先于事务缓存初始化，等待发生在 Quarkus 启动线程。此校验只支持 PostgreSQL。混合部署中的非 PG 活动库也受全局模式约束，`WARNING` 会按库告警并跳过，`ERROR` 会阻止启动。应用自行管理数据库迁移。迁移旧扩展配置时，把已废弃的 `database-validation.mode` 改写为 `quarkus.jimmer-reactive.database-validation-mode`。
 
 非 Quarkus 应用可在已有 Vert.x 连接上调用 `ReactiveDatabaseValidators.validate(client, connection)` 并组合返回的 `Future<Void>`。当前连接的 `search_path`、显式 schema 和带引号的表名决定实际关系。Vert.x 与 R2DBC 共用 [PostgresDatabaseValidator](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresDatabaseValidator.java)，一次读取 PostgreSQL 目录，按 Jimmer 映射核对物理列、空值约束、主外键及中间表，遵守 `@DatabaseValidationIgnore`。可空性同时考虑列和 PostgreSQL DOMAIN 的 `NOT NULL` 约束。校验不创建或修改表。[元数据读取](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresDatabaseMetadata.java) · [多库校验](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/DatabaseValidationTest.java)
 
@@ -1013,7 +1024,7 @@ DatabaseSchemaStrategy inventorySchema() {
 
 ### 事务缓存失效
 
-`io.github.flynndi.jimmer.reactive.cache` 中的 `ReactiveCaches` 已实现 `ReactiveCacheInvalidator`。Quarkus 允许只提供工厂、只提供应用失效处理器，或两者并用。两者并用时先清理客户端缓存，再调用应用处理器，全都成功才确认记录。应用处理器的 Stage 应在实际清理完成后结束。默认库使用默认处理器，命名库使用对应的 `@ReactiveDataSource` 处理器。下面为 inventory 启用消费。
+`io.github.flynndi.jimmer.reactive.cache` 中的 `ReactiveCaches` 已实现 `ReactiveCacheInvalidator`。Quarkus 的事务缓存仅支持 PostgreSQL，按库开启。显式指定 PG 方言不能绕过对数据源类型的检查。允许只提供工厂、只提供应用失效处理器，或两者并用。两者并用时先清理客户端缓存，再调用应用处理器，全都成功才确认记录。应用处理器的 Stage 应在实际清理完成后结束。默认库使用默认处理器，命名库使用对应的 `@ReactiveDataSource` 处理器。下面为 inventory 启用消费。
 
 ```properties
 quarkus.jimmer-reactive."inventory".transaction-cache.enabled=true

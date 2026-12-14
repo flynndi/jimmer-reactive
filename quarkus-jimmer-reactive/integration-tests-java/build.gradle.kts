@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.quarkus.application)
 }
 
+val requireMySql = providers.gradleProperty("requireMySql").isPresent
+
 dependencies {
     implementation(enforcedPlatform(libs.quarkus.bom))
     implementation(project(":quarkus-jimmer-reactive:runtime"))
@@ -11,6 +13,9 @@ dependencies {
         exclude(group = "org.springframework", module = "spring-core")
     }
 
+    if (requireMySql) {
+        testImplementation(libs.quarkus.reactive.mysql.client)
+    }
     testImplementation(libs.quarkus.junit)
     testImplementation(libs.quarkus.reactive.transactions)
     testImplementation(project(":jimmer-reactive-vertx"))
@@ -21,5 +26,11 @@ dependencies {
 }
 
 tasks.test {
+    if (requireMySql) {
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("Uses live PostgreSQL and MySQL databases") { true }
+    } else {
+        exclude("**/MySqlDataSourceTest*.class")
+    }
     systemProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager")
 }

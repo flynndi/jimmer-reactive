@@ -55,6 +55,7 @@ quarkus-junit-internal = { module = "io.quarkus:quarkus-junit-internal" }
 quarkus-kotlin = { module = "io.quarkus:quarkus-kotlin" }
 quarkus-reactive-datasource = { module = "io.quarkus:quarkus-reactive-datasource" }
 quarkus-reactive-datasource-deployment = { module = "io.quarkus:quarkus-reactive-datasource-deployment" }
+quarkus-reactive-mysql-client = { module = "io.quarkus:quarkus-reactive-mysql-client" }
 quarkus-reactive-pg-client = { module = "io.quarkus:quarkus-reactive-pg-client" }
 quarkus-reactive-transactions = { module = "io.quarkus:quarkus-reactive-transactions" }
 quarkus-reactive-transactions-deployment = { module = "io.quarkus:quarkus-reactive-transactions-deployment" }

@@ -19,13 +19,18 @@ public class TransactionCacheLifecycle {
 
     void start(@Observes @Priority(Interceptor.Priority.LIBRARY_BEFORE) StartupEvent event,
             @Any InjectableInstance<ReactiveCacheFlusherImpl> flushers) {
+        // Validate every active client before creating the first log table or scheduling a timer.
+        var active = new ArrayList<ReactiveCacheFlusherImpl>();
         for (var handle : flushers.handles()) {
             if (handle.getBean().isActive()) {
                 var flusher = handle.get();
-                // Startup runs on the lifecycle thread. Commit the table creation before serving requests.
-                flusher.start().await();
-                started.add(flusher);
+                flusher.validate();
+                active.add(flusher);
             }
+        }
+        for (var flusher : active) {
+            flusher.start().await();
+            started.add(flusher);
         }
     }
 

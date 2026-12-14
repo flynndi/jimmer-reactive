@@ -25,7 +25,7 @@ public interface JimmerDataSourceRuntimeConfig extends ReactiveSqlClientConfig {
 
     @ConfigGroup
     interface TransactionCache {
-        /** Persist invalidations in each write transaction and enable the data source's CDI query cache factory. */
+        /** Enable the PostgreSQL invalidation log and this data source's CDI query cache factory. */
         @WithDefault("false")
         boolean enabled();
 
@@ -53,7 +53,7 @@ public interface JimmerDataSourceRuntimeConfig extends ReactiveSqlClientConfig {
     /** Application package or class prefixes to include in the SQL log. */
     Optional<List<String>> executorContextPrefixes();
 
-    /** Fully qualified dialect class with a public no-argument constructor. */
+    /** Explicit dialect class. Otherwise use the data source's Dialect bean or infer from db-kind and db-version. */
     Optional<String> dialect();
 
     /** Default schema for tables without an explicit schema. */

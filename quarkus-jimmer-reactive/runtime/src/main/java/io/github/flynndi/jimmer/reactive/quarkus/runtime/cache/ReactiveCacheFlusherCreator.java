@@ -5,8 +5,10 @@ import jakarta.enterprise.util.TypeLiteral;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
 import io.github.flynndi.jimmer.reactive.cache.TransactionCacheTargets;
+import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerConfigValidator;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveConfig;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveSqlClientCreator;
+import io.github.flynndi.jimmer.reactive.runtime.DatabaseProduct;
 import io.quarkus.arc.ActiveResult;
 import io.quarkus.arc.BeanCreator;
 import io.quarkus.arc.InjectableInstance;
@@ -31,6 +33,10 @@ public final class ReactiveCacheFlusherCreator implements BeanCreator<ReactiveCa
     @Override
     public ReactiveCacheFlusherImpl create(SyntheticCreationalContext<ReactiveCacheFlusherImpl> context) {
         var name = (String) context.getParams().get(ReactiveSqlClientCreator.DATA_SOURCE_NAME);
+        if (context.getParams().get(ReactiveSqlClientCreator.DB_KIND) != DatabaseProduct.POSTGRESQL) {
+            throw new ConfigurationException(JimmerConfigValidator.property(name, "transaction-cache.enabled") +
+                    " requires a PostgreSQL data source");
+        }
         var qualifier = ReactiveDataSourceUtil.qualifier(name);
         var config = context.getInjectedReference(JimmerReactiveConfig.class).dataSources().get(name);
         var sink = context.getInjectedReference(SINK, qualifier);

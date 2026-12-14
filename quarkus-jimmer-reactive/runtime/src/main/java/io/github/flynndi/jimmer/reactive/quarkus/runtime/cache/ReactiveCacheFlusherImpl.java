@@ -41,11 +41,14 @@ public final class ReactiveCacheFlusherImpl implements ReactiveCacheFlusher {
         return operator;
     }
 
-    Future<Void> start() {
+    void validate() {
         if (targets.isEmpty()) {
             throw new ConfigurationException("Expected a ReactiveCacheFactory supplying caches or a " +
                     "ReactiveCacheInvalidator for Jimmer data source '" + name + "'");
         }
+    }
+
+    Future<Void> start() {
         return pool.withTransaction(c -> Future.fromCompletionStage(operator.initialize(new VertxReactiveConnection(c))))
                 .onSuccess(ignored -> schedule());
     }

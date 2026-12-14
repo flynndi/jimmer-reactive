@@ -16,6 +16,7 @@ import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerMetadataBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerProviderBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.SqlClientBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.event.QuarkusEventDispatcher;
+import io.github.flynndi.jimmer.reactive.runtime.DatabaseProduct;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveSqlClientConfig;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.arc.ActiveResult;
@@ -29,6 +30,8 @@ import io.vertx.sqlclient.Pool;
 
 public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlClient> {
     public static final String DATA_SOURCE_NAME = "dataSourceName";
+    public static final String DB_KIND = "dbKind";
+    public static final String DB_VERSION = "dbVersion";
     private static final TypeLiteral<InjectableInstance<Pool>> POOL_INSTANCE = new TypeLiteral<>() {
     };
 
@@ -43,7 +46,12 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
             return ActiveResult.inactive("Jimmer was deactivated by setting '" +
                     JimmerConfigValidator.property(name, "active") + "' to false.");
         }
-        return ReactiveDataSourceUtil.dataSourceInstance(name).getHandle().getBean().checkActive();
+        var pools = ReactiveDataSourceUtil.dataSourceInstance(name);
+        if (pools.isUnsatisfied()) {
+            return ActiveResult.inactive("No reactive Pool for Jimmer data source '" + name +
+                    "'. Check the Quarkus reactive database client dependency.");
+        }
+        return pools.getHandle().getBean().checkActive();
     }
 
     @Override
@@ -68,7 +76,8 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
                     callbacks.add(CacheAbandonedCallback.log());
                 builder.addCacheAbandonedCallbacks(callbacks);
             }
-            JimmerMetadataBeans.configure(beans, builder, config);
+            JimmerMetadataBeans.configure(beans, builder, config,
+                    (DatabaseProduct) context.getParams().get(DB_KIND), (String) context.getParams().get(DB_VERSION));
             JimmerProviderBeans.configure(beans, builder);
             context.getInjectedReference(JimmerLanguageBeans.class).configure(beans, builder);
             context.getInjectedReference(JimmerExecutionBeans.class).configure(beans, builder);
