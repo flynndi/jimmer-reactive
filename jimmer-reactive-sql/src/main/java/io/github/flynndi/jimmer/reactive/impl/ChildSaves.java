@@ -15,12 +15,12 @@ import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.runtime.Internal;
 import org.babyfish.jimmer.sql.DissociateAction;
 import org.babyfish.jimmer.sql.OneToMany;
+import org.babyfish.jimmer.sql.ast.impl.mutation.GeneratedIds;
 import org.babyfish.jimmer.sql.ast.impl.mutation.InsertPlan;
 import org.babyfish.jimmer.sql.ast.mutation.AffectedTable;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.exception.SaveException;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
 import org.babyfish.jimmer.sql.runtime.MutationPath;
@@ -67,8 +67,7 @@ record ChildSaves<E>(
                 throw new UnsupportedOperationException("Only leaf children can be deleted upon dissociation: " + type);
             }
         }
-        if (!(client.getDialect() instanceof PostgresDialect) ||
-                type.getLogicalDeletedInfo() != null && action != DissociateAction.DELETE ||
+        if (type.getLogicalDeletedInfo() != null && action != DissociateAction.DELETE ||
                 type.getInheritanceInfo() != null || type.getVersionProp() != null || !type.getMappedIds().isEmpty() ||
                 !(fk.getStorage(client.getMetadataStrategy()) instanceof SingleColumn) ||
                 Classes.boxTypeOf(type.getIdProp().getReturnClass()) != Long.class ||
@@ -130,6 +129,10 @@ record ChildSaves<E>(
         return new ChildSaves<>(original, edit(original, d -> d.__unload(prop.getId())), prop,
                 List.copyOf(children), Collections.unmodifiableSet(retained), mode,
                 new ReactiveChildTableOperator(client, list, action, observesWrites));
+    }
+
+    boolean requiresGeneratedKeys() {
+        return children.stream().anyMatch(child -> GeneratedIds.requiresKey(table.client(), child.entity()));
     }
 
     static DissociateAction dissociation(ReactiveJSqlClientImplementor client, ImmutableProp list) {
@@ -222,14 +225,15 @@ record ChildSaves<E>(
             stage = stage.thenCompose(ignored -> saveChild(statements, child, parentId, backReference)
                     .thenAccept(modified::add));
         }
-        return stage.thenCompose(ignored -> table.disconnect(statements, parentId, stale, modified)).thenApply(detached -> {
-            int writes = children.size() - retained.size() + transferred.size() + detached;
-            if (writes > 0) {
-                counts.merge(AffectedTable.of(list.getTargetType()), writes, Integer::sum);
-            }
-            E result = edit(saved.getModifiedEntity(), d -> d.__set(list.getId(), modified));
-            return new SimpleSaveResult<>(counts, original, result);
-        });
+        return stage.thenCompose(ignored -> table.disconnect(statements, parentId, stale, retained, modified))
+                .thenApply(detached -> {
+                    int writes = children.size() - retained.size() + transferred.size() + detached;
+                    if (writes > 0) {
+                        counts.merge(AffectedTable.of(list.getTargetType()), writes, Integer::sum);
+                    }
+                    E result = edit(saved.getModifiedEntity(), d -> d.__set(list.getId(), modified));
+                    return new SimpleSaveResult<>(counts, original, result);
+                });
     }
 
     private List<ImmutableSpi> interceptedChildren(Object backReference) {

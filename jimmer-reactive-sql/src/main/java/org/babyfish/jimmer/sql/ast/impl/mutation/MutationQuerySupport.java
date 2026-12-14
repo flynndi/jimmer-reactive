@@ -4,6 +4,7 @@ package org.babyfish.jimmer.sql.ast.impl.mutation;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -92,6 +93,21 @@ public final class MutationQuerySupport {
         } finally {
             ctx.popStatement();
         }
+    }
+
+    /** Shared by direct updates and logical deletes, including UPDATE alias SET ... FROM table alias. */
+    public static void renderUpdate(SqlBuilder builder, String table, String alias, Consumer<SqlBuilder> assignments) {
+        var dialect = builder.sqlClient().getDialect();
+        boolean from = dialect.isUpdateAliasRequired();
+        String separator = dialect.isUpdateNeedsAsKeyword() ? " as " : " ";
+        builder.sql("update ");
+        if (!from)
+            builder.sql(table).sql(separator);
+        builder.sql(alias).enter(SqlBuilder.ScopeType.SET);
+        assignments.accept(builder);
+        builder.leave();
+        if (from)
+            builder.from().sql(table).sql(separator).sql(alias);
     }
 
     static AstContext prepare(MutableRootQueryImpl<?> query, Collection<? extends Expression<?>> assignmentValues) {

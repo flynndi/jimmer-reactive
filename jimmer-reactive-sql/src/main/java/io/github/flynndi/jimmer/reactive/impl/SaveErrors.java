@@ -12,6 +12,7 @@ import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveConnection.Savepoint;
 import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
 
 final class SaveErrors {
@@ -22,22 +23,26 @@ final class SaveErrors {
             return work.get();
         }
         var connection = statements.connection();
-        CompletionStage<ReactiveConnection.Savepoint> point = connection.isTransactionActive() ? connection.createSavepoint()
+        boolean transactional = connection.isTransactionActive();
+        boolean aborts = client.getDialect().isTransactionAbortedByError();
+        CompletionStage<@Nullable Savepoint> point = transactional && aborts
+                ? invoke(connection::createSavepoint)
                 : CompletableFuture.completedFuture(null);
         return point.thenCompose(savepoint -> invoke(work).handle((result, error) -> {
             if (error == null) {
-                return savepoint == null ? CompletableFuture.completedFuture(result)
-                        : savepoint.release().thenApply(ignored -> result);
+                return release(savepoint, result);
             }
             var original = unwrap(error);
             var conflict = translate(connection, original);
             Throwable reported = conflict != null ? conflict : original;
-            if (savepoint == null) {
+            // A new autocommit statement could observe unrelated changes. An aborted transaction needs recovery.
+            if (!transactional || (aborts && savepoint == null)) {
                 return CompletableFuture.<R> failedFuture(reported);
             }
             // Cleanup must run even when the caller cancelled. A failed rollback forbids investigation.
-            CompletionStage<Throwable> recovery = invoke(savepoint::rollback).thenCompose(ignored -> {
-                if (conflict == null || entity == null || statements.cancelled().getAsBoolean()) {
+            CompletionStage<Throwable> recovery = rollback(savepoint).thenCompose(ignored -> {
+                if (conflict == null || entity == null || statements.cancelled().getAsBoolean() ||
+                        !connection.isTransactionActive()) {
                     return CompletableFuture.completedFuture(reported);
                 }
                 return invoke(() -> ReactiveEntityInvestigator.investigate(
@@ -45,10 +50,10 @@ final class SaveErrors {
                         .exceptionallyCompose(investigationError -> {
                             suppress(reported, unwrap(investigationError));
                             // The diagnostic SELECT may itself have aborted the transaction.
-                            return invoke(savepoint::rollback).thenApply(unused -> reported);
+                            return rollback(savepoint).thenApply(unused -> reported);
                         });
             });
-            return recovery.thenCompose(diagnosis -> invoke(savepoint::release).thenApply(unused -> diagnosis))
+            return recovery.thenCompose(diagnosis -> release(savepoint, diagnosis))
                     .handle((diagnosis, cleanupError) -> {
                         if (cleanupError != null) {
                             suppress(reported, unwrap(cleanupError));
@@ -56,6 +61,15 @@ final class SaveErrors {
                         return CompletableFuture.<R> failedFuture(cleanupError == null ? diagnosis : reported);
                     }).thenCompose(Function.identity());
         }).thenCompose(Function.identity()));
+    }
+
+    private static CompletionStage<Void> rollback(@Nullable Savepoint savepoint) {
+        return savepoint == null ? CompletableFuture.completedFuture(null) : invoke(savepoint::rollback);
+    }
+
+    private static <T> CompletionStage<T> release(@Nullable Savepoint savepoint, T value) {
+        return savepoint == null ? CompletableFuture.completedFuture(value)
+                : invoke(savepoint::release).thenApply(ignored -> value);
     }
 
     private static @Nullable UniqueConstraintViolation translate(

@@ -109,8 +109,18 @@ public final class VertxReactiveConnection implements ReactiveConnection {
     }
 
     @Override
+    public boolean supportsBatchReturning() {
+        return product() == DatabaseProduct.POSTGRESQL;
+    }
+
+    @Override
+    public boolean supportsGeneratedKeys() {
+        return product() == DatabaseProduct.MYSQL && MySqlGeneratedKeys.AVAILABLE;
+    }
+
+    @Override
     public CompletionStage<Object> insertReturningKey(String sql, List<@Nullable Object> args, String column) {
-        if (product() != DatabaseProduct.MYSQL || !MySqlGeneratedKeys.AVAILABLE)
+        if (!supportsGeneratedKeys())
             return ReactiveConnection.super.insertReturningKey(sql, args, column);
         if (column.isBlank())
             return CompletableFuture.failedFuture(new IllegalArgumentException("A generated column name is required"));

@@ -11,13 +11,13 @@ import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.ast.impl.value.PropertyGetter;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
 import org.babyfish.jimmer.sql.meta.impl.IdentityIdGenerator;
+import org.babyfish.jimmer.sql.meta.impl.SequenceIdGenerator;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
-/** Loaded, single-column values for an identity insert, in Jimmer's column order. */
+/** Loaded, single-column values for one insert, in Jimmer's column order. */
 record InsertColumns(Shape shape, int pendingIndex) {
 
     private static final Set<Class<?>> SCALARS = Set.of(
@@ -32,19 +32,21 @@ record InsertColumns(Shape shape, int pendingIndex) {
             @Nullable ImmutableProp pending, boolean allowAssignedId) {
         var type = full.getType();
         var id = type.getIdProp();
-        if (!(client.getDialect() instanceof PostgresDialect) ||
-                !GeneratedIds.supports(id) || client.getScalarProvider(id) != null ||
+        var generator = client.getGeneratorContext().getIdGenerator(type);
+        boolean sequence = !entity.__isLoaded(id.getId()) && generator instanceof SequenceIdGenerator;
+        if (!GeneratedIds.supports(id) || client.getScalarProvider(id) != null ||
                 (entity.__isLoaded(id.getId()) && !allowAssignedId) || type.getVersionProp() != null ||
                 type.getLogicalDeletedInfo() != null ||
                 !type.getMappedIds().isEmpty() ||
-                (!entity.__isLoaded(id.getId())
-                        && !(client.getGeneratorContext().getIdGenerator(type) instanceof IdentityIdGenerator))) {
-            throw new UnsupportedOperationException("Expected a PostgreSQL single-column ID insert for " + type);
+                (!entity.__isLoaded(id.getId()) && !sequence && !(generator instanceof IdentityIdGenerator))) {
+            throw new UnsupportedOperationException("Expected a single-column ID insert for " + type);
         }
         // Shape.of(entity) omits a reference whose target has no ID yet. Reserve that column
         // before executing the parent insert, so unsupported child shapes fail before either write.
         var discriminator = full.getSingleTableDiscriminator(entity);
         var columns = new ArrayList<PropertyGetter>();
+        if (sequence)
+            columns.add(full.getIdGetters().getFirst());
         int pendingIndex = -1;
         for (var getter : full.getGetters()) {
             var prop = getter.prop();

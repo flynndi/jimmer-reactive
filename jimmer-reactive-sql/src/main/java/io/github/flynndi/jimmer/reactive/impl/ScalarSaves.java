@@ -8,7 +8,6 @@ import java.util.concurrent.CompletionStage;
 import org.babyfish.jimmer.runtime.DraftSpi;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.runtime.Internal;
-import org.babyfish.jimmer.sql.ast.impl.mutation.GeneratedIds;
 import org.babyfish.jimmer.sql.ast.mutation.AffectedTable;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.mutation.SimpleSaveResult;
@@ -38,6 +37,10 @@ final class ScalarSaves<E> {
         var plan = new ScalarSaveSql(client, (ImmutableSpi) entity, options,
                 projection != null ? projection.returning() : List.of());
         return new ScalarSaves<>(entity, plan, projection);
+    }
+
+    boolean needsTransaction() {
+        return plan.needsTransaction();
     }
 
     CompletionStage<SimpleSaveResult<E>> execute(StatementExecution statements) {
@@ -74,8 +77,8 @@ final class ScalarSaves<E> {
                     throw optimisticLock();
                 return CompletableFuture.completedFuture(rejected());
             }
-            // A declared unique constraint lets PostgreSQL resolve a concurrent insert atomically.
-            return write(statements, plan.mode != SaveMode.INSERT_ONLY && plan.hasConflictTarget());
+            // A locked lookup must not turn a conflicting insert into an update of another key.
+            return write(statements, plan.mode != SaveMode.INSERT_ONLY && !plan.needsTransaction() && plan.canUpsert());
         }
         if (plan.mode == SaveMode.INSERT_IF_ABSENT) {
             return CompletableFuture.completedFuture(rejected());
@@ -90,6 +93,14 @@ final class ScalarSaves<E> {
                             : CompletableFuture.completedFuture(returned(rows)));
         }
         return statements.update(update.sql(), update.positions(), update.args()).thenCompose(count -> {
+            if (count == 0 && plan.expectedVersion == null && !plan.client.getDialect().isUpdateReturningSupported()) {
+                // Changed-row counts can be zero for a successful assignment of the current value.
+                return statements.select(plan.lookup()).thenApply(rows -> {
+                    var row = optionalRow(rows);
+                    return row != null && id.equals(requiredId(row)) && (plan.discriminatorGuard == null ||
+                            plan.discriminatorGuard.get(plan.entity).equals(row.get(1))) ? result(id, null, 0) : rejected();
+                });
+            }
             if (count == 0)
                 return missedUpdate(statements);
             if (count != 1)
@@ -103,7 +114,7 @@ final class ScalarSaves<E> {
         if (plan.expectedVersion != null)
             throw optimisticLock();
         return plan.mode == SaveMode.UPDATE_ONLY ? CompletableFuture.completedFuture(rejected())
-                : write(statements, plan.hasConflictTarget());
+                : write(statements, plan.canUpsert());
     }
 
     private SimpleSaveResult<E> returned(ReactiveResultSet rows) {
@@ -113,27 +124,59 @@ final class ScalarSaves<E> {
     }
 
     private CompletionStage<SimpleSaveResult<E>> write(StatementExecution statements, boolean upsert) {
-        var sql = plan.insert(upsert);
+        if (!upsert)
+            return statements.insert(plan.insert(), this::written);
+        var sql = plan.upsert();
+        if (!plan.client.getDialect().isUpsertReturningSupported())
+            return upsertByCount(statements, sql);
         return statements.select(sql.sql(), sql.positions(), sql.args()).thenApply(result -> {
             var row = optionalRow(result);
             if (row == null) {
-                if (upsert && plan.mode == SaveMode.INSERT_IF_ABSENT)
+                if (plan.mode == SaveMode.INSERT_IF_ABSENT)
                     return rejected();
-                if (upsert && plan.expectedVersion != null)
+                if (plan.expectedVersion != null)
                     throw optimisticLock();
-                if (upsert && plan.discriminatorGuard != null)
+                if (plan.discriminatorGuard != null)
                     return rejected();
-                if (upsert && plan.hasId && !plan.hasAssignments()) {
+                if (plan.hasId && !plan.hasAssignments()) {
                     return result(plan.entity.__get(plan.id.prop().getId()), null, 0);
                 }
                 throw new ExecutionException("Single-row INSERT ... RETURNING returned no row");
             }
-            if (!plan.returning.isEmpty())
-                return returned(result);
-            Integer version = plan.version == null ? null : (Integer) row.get(1);
-            if (plan.version != null && version == null)
+            return written(requiredId(row), result);
+        });
+    }
+
+    private SimpleSaveResult<E> written(Object id, ReactiveResultSet rows) {
+        if (!plan.returning.isEmpty())
+            return returned(rows);
+        Integer version = null;
+        if (plan.version != null) {
+            if (rows.rows().isEmpty())
+                version = plan.expectedVersion == null ? 0 : plan.expectedVersion;
+            else
+                version = (Integer) rows.rows().getFirst().get(1);
+            if (version == null)
                 throw new ExecutionException("Expected a non-null version");
-            return result(requiredId(row), version, 1);
+        }
+        return result(id, version, 1);
+    }
+
+    private CompletionStage<SimpleSaveResult<E>> upsertByCount(StatementExecution statements, ScalarSaveSql.Statement sql) {
+        return statements.update(sql.sql(), sql.positions(), sql.args()).thenCompose(count -> {
+            // MySQL reports 2 for the update arm of a single-row ON DUPLICATE KEY.
+            if (count < 0 || count > 2)
+                throw new ExecutionException("Single-row UPSERT affected " + count + " rows");
+            int changed = count == 0 ? 0 : 1;
+            if (plan.hasId)
+                return CompletableFuture.completedFuture(result(plan.entity.__get(plan.id.prop().getId()), null, changed));
+            // The write owns the key lock until the caller's transaction completes.
+            return statements.select(plan.lookup()).thenApply(rows -> {
+                var row = optionalRow(rows);
+                if (row == null)
+                    throw new ExecutionException("Missing UPSERT row for " + plan.match.prop());
+                return result(requiredId(row), null, changed);
+            });
         });
     }
 
@@ -167,6 +210,6 @@ final class ScalarSaves<E> {
     }
 
     private Object requiredId(ReactiveResultSet.Row row) {
-        return GeneratedIds.requireValue(plan.id.prop(), row.get(0));
+        return StatementExecution.generatedId(plan.id.prop(), row.get(0));
     }
 }

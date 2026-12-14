@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -13,6 +14,7 @@ import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.sql.association.meta.AssociationType;
 import org.babyfish.jimmer.sql.ast.impl.AstContext;
 import org.babyfish.jimmer.sql.ast.impl.Variables;
+import org.babyfish.jimmer.sql.ast.impl.query.ForUpdate;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder.ScopeType;
 import org.babyfish.jimmer.sql.ast.impl.render.ComparisonPredicates;
@@ -21,6 +23,7 @@ import org.babyfish.jimmer.sql.ast.impl.value.GetterMetadata;
 import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
 import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
 import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.babyfish.jimmer.sql.dialect.MySqlDialect;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.meta.MiddleTable;
@@ -73,7 +76,13 @@ final class ReactiveMiddleTableOperator {
             Tuple2.toMultiMap(pairs)
                     .forEach((source, retained) -> statements.add(command(disconnectExcept(source, retained), false, false)));
         }
-        int batchSize = sqlClient.getDefaultBatchSize();
+        var dialect = sqlClient.getDialect();
+        // Also bound the number of scalar variables when a pair spans several columns.
+        int width = (delete ? referenceGetters : getters).size();
+        int batchSize = Math.min(sqlClient.getDefaultBatchSize(), Math.max(1, dialect.getMaxInListSize() / width));
+        boolean mysql = dialect instanceof MySqlDialect;
+        if ((!delete && !dialect.isMultiInsertionSupported()) || (mysql && observed))
+            batchSize = 1;
         for (int start = 0; start < pairs.size();) {
             int end = start + Math.min(batchSize, pairs.size() - start);
             var batch = pairs.subList(start, end);
@@ -85,10 +94,52 @@ final class ReactiveMiddleTableOperator {
             } else {
                 builder = connect(batch);
             }
-            statements.add(command(builder, !delete, false));
+            statements.add(mysql && (observed || ignoreConflict)
+                    ? countedPairs(builder, batch, !delete, ignoreConflict)
+                    : command(builder, !delete, false));
             start = end;
         }
         return statements;
+    }
+
+    private Function<StatementExecution, CompletionStage<Integer>> countedPairs(SqlBuilder builder,
+            List<Tuple2<Object, Object>> pairs, boolean insert, boolean ignoreConflict) {
+        if (observed && (middleTable.getFilterInfo() != null || middleTable.getLogicalDeletedInfo() != null))
+            throw new UnsupportedOperationException("Cannot identify changed links of " + prop + " from a row count");
+        var sql = builder.build();
+        return statements -> {
+            statements.checkTransaction(observed);
+            return statements.update(sql.get_1(), sql.get_3(), sql.get_2()).thenCompose(count -> {
+                if (count < 0 || count > pairs.size())
+                    throw new ExecutionException("Unexpected affected row count for " + prop + ": " + count);
+                if (ignoreConflict && count < pairs.size()) {
+                    // MySQL INSERT IGNORE can also suppress unrelated UNIQUE and foreign key violations.
+                    var check = SqlBuilder.withVariablePositions(new AstContext(sqlClient));
+                    check.sql("select 1 from ").sql(middleTable.getTableName()).enter(ScopeType.WHERE);
+                    addFilters(check, true);
+                    ComparisonPredicates.renderIn(false, false, referenceGetters, pairs, check.separator());
+                    sqlClient.getDialect().renderForUpdate(check.leave(), new ForUpdate(null, null));
+                    var probe = check.build();
+                    return statements.select(probe.get_1(), probe.get_3(), probe.get_2()).thenApply(rows -> {
+                        if (rows.rows().size() != pairs.size())
+                            throw new ExecutionException("Some requested links were not saved for " + prop);
+                        return count;
+                    });
+                }
+                // Observed pairs are always submitted one by one, in the caller's transaction.
+                if (observed && count == 1) {
+                    var pair = pairs.getFirst();
+                    var source = reversed ? pair.get_2() : pair.get_1();
+                    var target = reversed ? pair.get_1() : pair.get_2();
+                    var triggers = statements.triggers(sqlClient);
+                    if (insert)
+                        triggers.fireMiddleTableInsert(prop, source, target, null);
+                    else
+                        triggers.fireMiddleTableDelete(prop, source, target, null);
+                }
+                return CompletableFuture.completedFuture(count);
+            });
+        };
     }
 
     Function<StatementExecution, CompletionStage<Integer>> command(
@@ -98,7 +149,7 @@ final class ReactiveMiddleTableOperator {
             return statements -> statements.update(sql.get_1(), sql.get_3(), sql.get_2());
         }
         if (!(sqlClient.getDialect() instanceof PostgresDialect)) {
-            throw new UnsupportedOperationException("Middle-table transaction triggers require PostgreSQL RETURNING");
+            throw new UnsupportedOperationException("Cannot identify changed links of " + prop + " from a row count");
         }
         // RETURNING reports exactly what this statement changed, including ON CONFLICT DO NOTHING.
         builder.sql(" returning ").enter(ScopeType.COMMA);
@@ -150,8 +201,8 @@ final class ReactiveMiddleTableOperator {
 
     private SqlBuilder connectIfNecessary(List<Tuple2<Object, Object>> pairs) {
         var dialect = sqlClient.getDialect();
-        if (!(dialect instanceof PostgresDialect) || !dialect.isUpsertSupported()) {
-            throw new UnsupportedOperationException("Association conflict handling requires PostgreSQL");
+        if (!(dialect instanceof PostgresDialect || dialect instanceof MySqlDialect) || !dialect.isUpsertSupported()) {
+            throw new UnsupportedOperationException("Unsupported association conflict handling for " + dialect);
         }
         var builder = SqlBuilder.withVariablePositions(new AstContext(sqlClient));
         dialect.upsert(new UpsertContextImpl(builder, pairs));

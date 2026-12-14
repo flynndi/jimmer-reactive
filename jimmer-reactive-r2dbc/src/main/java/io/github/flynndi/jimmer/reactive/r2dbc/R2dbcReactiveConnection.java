@@ -152,9 +152,14 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
     }
 
     @Override
+    public boolean supportsGeneratedKeys() {
+        return driver.supportsGeneratedKeys();
+    }
+
+    @Override
     public CompletionStage<Object> insertReturningKey(String sql, List<@Nullable Object> args, String column) {
         return Mono.defer(() -> {
-            if (!driver.supportsGeneratedKeys())
+            if (!supportsGeneratedKeys())
                 throw new UnsupportedOperationException("Generated keys are not enabled for " + driver);
             if (column.isBlank())
                 throw new IllegalArgumentException("A generated column name is required");

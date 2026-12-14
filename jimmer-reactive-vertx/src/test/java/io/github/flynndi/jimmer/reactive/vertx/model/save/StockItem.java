@@ -4,7 +4,7 @@ import org.babyfish.jimmer.sql.*;
 import org.jspecify.annotations.Nullable;
 
 @Entity
-@KeyUniqueConstraint
+@KeyUniqueConstraint(noMoreUniqueConstraints = true)
 public interface StockItem {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

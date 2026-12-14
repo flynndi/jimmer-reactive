@@ -2,7 +2,7 @@
 
 [核心设计](QUARKUS-DESIGN.md#设计约束--优先复用-jimmer-的类与接口) · [Spring 复用约束](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施) · [每轮设计检查](QUARKUS-TASKS.md#每轮设计检查) · [评审预算](QUARKUS-TASKS.md#如何控制每次-review-的大小)
 
-2026 年 12 月 13 日调研，代码基线 `c41a547`。**目前只有 PostgreSQL 有本项目的端到端验收记录。** DR 和 DV 在 MySQL 8.4 上验证了 R2DBC 与 Vert.x 的驱动取键、按 ID 查询和独立事务。MySQL 的 ORM 保存和框架事务仍待接入。其余组合仍为待验证目标。
+2026 年 12 月 13 日调研，代码基线 `c41a547`。**目前只有 PostgreSQL 有本项目的端到端验收记录。** DR 和 DV 在 MySQL 8.4 上验证了 R2DBC 与 Vert.x 的驱动取键、按 ID 查询和独立事务。DW 又验证了两端的部分 MySQL ORM 写入。MySQL 的 Spring 和 Quarkus 事务仍待分库验收。其余组合仍为待验证目标。
 
 [驱动矩阵](#支持范围) · [复用点](#复用边界与现有缺口) · [实施顺序](#实施顺序) · [分库任务](#分库任务) · [逐库验收](#逐库验收)
 
@@ -177,28 +177,42 @@ CompletionStage<SysUser> user = client.findById(SysUserFetcher.$.description(), 
 
 #### DV 验收记录
 
-在[同一套本机测试库](#dr-验收记录)上执行 `./gradlew :jimmer-reactive-vertx:mysqlTest`。MySQL 驱动也服务 MariaDB，只有元数据明确报告 MySQL 才启用取键。SQL Server、Oracle 和 MariaDB 本轮只用包装连接验证标记，分别留到 VS、VO 和 VA 做真库验收。MySQL 的 ORM 写入与 Quarkus 接线留给 DW、VM 和 DQ。
+在[同一套本机测试库](#dr-验收记录)上执行 `./gradlew :jimmer-reactive-vertx:mysqlTest`。MySQL 驱动也服务 MariaDB，只有元数据明确报告 MySQL 才启用取键。SQL Server、Oracle 和 MariaDB 本轮只用包装连接验证标记，分别留到 VS、VO 和 VA 做真库验收。后续 ORM 写入结果见 DW，Quarkus 接线由 DQ 和 VM 验收。
 
 2026 年 12 月 14 日用 JDK 21、PostgreSQL 17.12 和 MySQL 8.4.13 验证。SQL 410 项、Vert.x 355 项、R2DBC 50 项、Kotlin 消费模块 35 项、Spring 148 项、Quarkus 104 项。另有 MySQL 专项 9 项，其中 Vert.x 4 项真库和 2 项结果集测试，R2DBC 3 项真库。合计 1,111 项通过，零失败、零跳过。PG 专项 276 项均已计入对应模块。Spotless 通过，未重跑 Native Image。
 
 ### DW · 两端共用的写入链路
 
-当前 [InsertColumns](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/InsertColumns.java)、[ScalarSaveSql](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ScalarSaveSql.java) 和 [ChildSaves](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ChildSaves.java) 有 PG 限制。[InsertPlan](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/InsertPlan.java) 调用 `insertReturning`，`StatementExecution.insert` 和 `ScalarSaves.write` 按返回行取键。仅关闭保存结果投影仍会要求 ID 行。先对照上游 `PreHandler`、`Operator`、`SaveReturningFactory` 和本地 `Dialect` 的能力方法，保留同步调用以外可直接复用的部分。
+对照上游 `PreHandler`、`Operator`、`SaveReturningFactory`、`ChildTableOperator` 和 `MiddleTableOperator`。两端共用 [InsertPlan](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/InsertPlan.java)、[ScalarSaveSql](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ScalarSaveSql.java) 和 [StatementExecution](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/StatementExecution.java)。继续由方言决定 SQL，驱动报告能否取键及按输入顺序返回批次结果，应用或框架持有事务。
 
-- [ ] **DW01 已知 ID**（55 + 55 = 110 行） 在 `InsertPlan` 中复用列、Shape、变量与占位符位置。对显式 ID 或 `UserIdGenerator` 的普通 INSERT 使用更新计数，无返回列时不强制拼 `RETURNING`。保留 PG 快速路径。
-- [ ] **DW02 单行计数**（45 + 65 = 110 行） 让 `StatementExecution` 与 `ScalarSaves` 都消费已知 ID，影响行数必须符合预期。区分更新未命中、值未变化和乐观锁失败。未接通的模式保持写前拒绝。
-- [x] **DW03 驱动生成键契约**（49 + 96 = 145 行） 随 DR05 提前完成。上游 `Operator` 在准备 INSERT 时请求生成键，现有 `select`、`update` 都无法表达要返回的物理列。增加默认 `insertReturningKey`，连接默认拒绝，执行器委托给连接并保留函数式接口。先看 [StatementExecution](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/StatementExecution.java) 与核心测试（44 + 74 = 118 行），复用渲染、日志、异常翻译和取消检查。再看 Spring `UnverifiedConnection` 转发（5 + 22 = 27 行），保持严格事务限制。DW01、DW02 和 DW04 仍负责 ORM 写入接线。
-- [ ] **DW04 单行回填**（50 + 60 = 110 行） `IDENTITY` 按方言返回行或走 DR05 / DV04。取键前不完成草稿。将驱动数值精确转换为目标 ID，再交 `GeneratedIds.requireValue`，验证无符号数、精度溢出和缺键。
-- [ ] **DW05 保存结果**（40 + 65 = 105 行） 复用 [SaveResultFetch](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/SaveResultFetch.java)，仅在请求额外投影且驱动未返回时用原连接按 ID 回查。测默认列、版本、取消和第二条 SQL 失败，不擅自开启事务。
-- [ ] **DW06 普通更新和删除**（50 + 65 = 115 行） 沿用 `UpdatePlan`、`ReactiveDeleter` 与 `Dialect` 别名规则。测影响行数、版本条件和逻辑删除，保留现有模型限制。`INSERT SELECT` 仍由已有 renderer 判定能力。
-- [ ] **DW07 默认保存决策**（50 + 65 = 115 行） 依据 `isUpsertSupported`、多唯一键、可空键及乐观锁能力决定原生语句或上游已有查询分支。用竞争写入验证唯一约束。无法保证语义时在首条写入前拒绝，不自动采用无锁的先查后插。
-- [ ] **DW08 条件更新**（50 + 60 = 110 行） 对照上游 `Operator.appendConditionalUpdatingAssignments` 补 [ScalarUpsertContext](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ScalarUpsertContext.java)。验证 `INSERT_IF_ABSENT`、不覆盖字段与版本不匹配，避免把忽略冲突当作插入成功。
-- [ ] **DW09 批量顺序**（50 + 65 = 115 行） [批量保存](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveBatchEntitySaveCommandImpl.java) 当前逐项分支仍调用 `selectBatch`。只有方言与驱动均保证结果归属才批量取键，否则在原连接串行走单行路径。验证空结果、中途失败和输入顺序，禁止按首个 ID 推算其余 ID。
-- [ ] **DW10 级联写入**（50 + 65 = 115 行） 在 `ChildSaves` 复用父 ID 回填，再绑定子表外键。检查整张待保存对象图的能力，避免父表已写入才发现子操作不支持。测第二次写入失败、外部回滚和取消。
-- [ ] **DW11 关联变更**（55 + 65 = 120 行） [子表](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveChildTableOperator.java) 与[中间表](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMiddleTableOperator.java) 现有路径依赖 `RETURNING`。先支持无需事件的计数路径，按 `isMultiInsertionSupported` 和参数上限拆分，保留同一父行的完整保留集。
-- [ ] **DW12 关联事件**（45 + 70 = 115 行） 对照上游 `ChildTableOperator` 和 `MiddleTableOperator`，验证实际变更 ID、重复关联忽略与回滚。无法准确得到变化集合时在 DML 前拒绝对应监听组合。
-- [ ] **DW13 冲突诊断**（45 + 65 = 110 行） 沿用 [SaveErrors](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/SaveErrors.java) 与 `ReactiveEntityInvestigator`。按 `isTransactionAbortedByError` 和实际保存点能力决定是否可继续诊断。覆盖错误后禁止再查、释放失败和原异常保留。厂商错误码留在适配器。
-- [ ] **DW14 序列**（45 + 65 = 110 行） 首个需要序列的库再做。复用 `Dialect.getSelectIdFromSequenceSql`，在原连接异步取值后走 DW01，验证取值失败或取消不再 INSERT。区分序列、显式 ID 和 identity。
+本轮相对 `212e956` 共 786 行实现及配置、1,155 行测试及夹具，按增删统计，共用部分只计一次。DW03 已先行交付。建议先看 DW01、DW02、DW04、DW05，再按编号评审其余行为。共用 [MySQL 测试夹具](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/MySqlTestSupport.java) 和 Gradle 测试发现单独计 2 + 87 = 89 行。
+
+- [x] **DW01 已知 ID**（108 + 20 = 128 行）[InsertColumns](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/InsertColumns.java) 和 `InsertPlan` 共用 Shape、列、变量与偏移。方言支持返回行时沿用 `insertReturning`，普通 INSERT 按上游列顺序渲染。显式 ID 和 `UserIdGenerator` 的结果直接进入参数，待绑定的外键和序列值各有独立位置。
+- [x] **DW02 单行计数**（80 + 47 = 127 行）[ScalarSaves](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ScalarSaves.java) 与单行计划共用执行入口。已知 ID 的普通 INSERT 必须影响一行。无返回行的 UPDATE 计数为零时，有版本条件按乐观锁处理，其他情况按原匹配条件核对 ID，区分未命中与值未变化。
+- [x] **DW03 驱动生成键契约**（49 + 96 = 145 行） 随 DR05 提前完成。上游 `Operator` 在准备 INSERT 时请求生成键，现有 `select`、`update` 都无法表达要返回的物理列。增加默认 `insertReturningKey`，连接默认拒绝，执行器委托给连接并保留函数式接口。先看 [StatementExecution](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/StatementExecution.java) 与核心测试（44 + 74 = 118 行），复用渲染、日志、异常翻译和取消检查。再看 Spring `UnverifiedConnection` 转发（5 + 22 = 27 行），保持严格事务限制。DW01、DW02 和 DW04 接入 ORM 写入。
+- [x] **DW04 单行回填**（70 + 46 = 116 行）只有驱动声明 `supportsGeneratedKeys()` 才能安排依赖自增键的写入。传物理列名，复用 `MemoryResultSet` 的精确整数转换和 `GeneratedIds.requireValue`，缺键、小数和溢出均失败。返回行中的 ID 也要匹配已分配的 ID。见[单行测试](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/impl/SingleInsertTest.java)。
+- [x] **DW05 保存结果**（0 + 49 = 49 行）直接沿用 [SaveResultFetch](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/SaveResultFetch.java) 和 `SaveShapeMatcher`。未请求额外投影时不回查。缺失的默认列或显式要求刷新的列在原连接上按 ID 读取。覆盖版本、取消、回查失败和禁止重发 INSERT。
+- [x] **DW06 普通更新和删除**（46 + 108 = 154 行）`UpdatePlan` 和 `ReactiveDeleter` 复用 `MutationQuerySupport.renderUpdate`，按方言选择别名和 FROM。MySQL 真库验证带版本条件的更新、逻辑删除及物理删除，SQL Server 只验证渲染。保留现有模型限制和 INSERT SELECT renderer。
+- [x] **DW07 默认保存决策**
+  - **a 选择冲突目标**（67 + 54 = 121 行）检查方言原生能力、唯一键数量、用户生成的候选 ID、版本和可空键。MySQL 不能指定冲突列，显式 ID 和业务键可能指向不同记录时走锁定查询。空业务键同时要求注解和方言支持 NULLS NOT DISTINCT。PG 真库验证复用同一行，MySQL 验证写前拒绝。
+  - **b 并发与事务**（54 + 91 = 145 行）[双连接测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/MySqlUpsertTest.java) 用两个事务保存相同业务键，验证最终一行、同一个 ID 和更新后的值。已有相同业务键而显式 ID 不同时保留原始唯一键错误。MySQL 原生 UPSERT 更新一行时，驱动计数 2 折算为一个实体。
+- [x] **DW08 条件更新**（32 + 75 = 107 行）[ScalarUpsertContext](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ScalarUpsertContext.java) 按上游 `Operator` 为各赋值生成条件，版本最后更新。MySQL 的计数无法证明版本条件成立，实际执行用带版本谓词的 UPDATE。验证 `INSERT_IF_ABSENT` 已存在时拒绝且计数为零，不覆盖未加载字段，版本过期时报乐观锁错误。
+- [x] **DW09 批量顺序**
+  - **a 能力选择**（57 + 33 = 90 行）[批量保存](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveBatchEntitySaveCommandImpl.java) 要求方言与连接同时保证有序返回。Vert.x PG 保留按 Shape 分组，R2DBC、序列、版本、监听及不保证顺序的连接共用单行流程。
+  - **b 串行执行**（47 + 60 = 107 行）[R2DBC MySQL](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/MySqlBatchSaveTest.java) 混合自增与显式 ID，按输入位置核对 41、101、102。中途失败不执行后续行，空结果、取消和重复 ID 均有保护。
+- [x] **DW10 级联写入**（45 + 112 = 157 行）[ChildSaves](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ChildSaves.java) 与单条和批量命令在首条写入前检查所有已知形状、事务和取键能力。父 ID 返回后才绑定子表。MySQL 验证 101 与 501 回填、子项失败、停止后续项和外部回滚。依赖真实父 ID 的子项拦截器只能在父项写入后调用，其异常需要外部事务回滚。
+- [x] **DW11 关联变更**
+  - **a 转移与保留集**（61 + 44 = 105 行）非 PG 子表按主键逐项计数，分清未找到与真实转移。复用 `QueryRows.read` 读取无符号 ID。批量替换一次应用完整保留集，包含原请求 ID 和新增子项 ID。验证所有权查询后才出现的关联仍被保留。
+  - **b 中间表**（19 + 73 = 92 行）按 `isMultiInsertionSupported`、批大小和 `getMaxInListSize()` 除以每对的列数限制单批。复用 `ComparisonPredicates`。MySQL 忽略冲突时若计数不足，再核对完整键对，避免静默忽略其他唯一键冲突。
+- [x] **DW12 关联事件**（42 + 55 = 97 行）[关联测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/MySqlAssociationsTest.java) 核对新增、重复、转移和回滚。MySQL 监听场景按单对写入，只有实际变更才发事件。带历史或筛选条件的中间表及无法由计数确定变更键的集合删除，有监听时在 DML 前拒绝。PG 保留 RETURNING。
+- [x] **DW13 冲突诊断**（32 + 109 = 141 行）[SaveErrors](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/SaveErrors.java) 根据 `isTransactionAbortedByError` 和连接状态决定是否使用保存点。已中止事务缺少可用保存点或回滚失败时不再查询。清理错误附加到原异常。只有结构化约束信息才交给 `ReactiveEntityInvestigator`，MySQL 的 23000 继续保留驱动错误。
+- [x] **DW14 序列**（24 + 92 = 116 行）复用 `TreeNode` 和 `Dialect.getSelectIdFromSequenceSql`，在写入连接取值后绑定原 INSERT 的 ID 列。PG 临时序列验证生成 ID 41，显式 ID 7 不消耗序列。取值失败、行数不对或取消均不再发 INSERT。
+
+#### DW 验收记录
+
+用 `./gradlew mysqlTest` 验证两端，`./gradlew postgresTest` 回归原路径。单独运行驱动的 `test` 时不要求运行数据库。MySQL 的普通 INSERT、UPDATE 和可直接按主键执行的原生 UPSERT 沿用调用方的事务设置。需要先锁定查询、写入后按业务键确认 ID 或发送事务事件时，必须已有事务。全图原子性由调用方的事务保证。SQL 核心不持有数据源，不自行开启事务。
+
+2026 年 12 月 14 日用 JDK 21、PostgreSQL 17.12 和 MySQL 8.4.13 验证。SQL 424 项、Vert.x 364 项、R2DBC 50 项、Kotlin 消费模块 35 项、Spring 148 项、Quarkus 104 项。另有 MySQL 专项 26 项，其中 Vert.x 19 项真库和 2 项受控结果集测试，R2DBC 5 项真库。合计 1,151 项通过，零失败、零跳过。PG 专项 278 项均已计入对应模块。改动涉及的 Spotless 检查通过。MySQL 的 Spring 和 Quarkus 事务接线留到 DS、DQ 和对应数据库验收阶段，本轮未重跑 Native Image。
 
 ### DS · Spring Boot 接线
 
@@ -275,7 +289,7 @@ CompletionStage<SysUser> user = client.findById(SysUserFetcher.$.description(), 
 
 | 数据库及服务端版本 | 驱动及版本 | 查询 / 单行写 / 默认保存 / 关联 | 独立事务 / 框架事务 | 校验 / 事务缓存 | JVM / Kotlin / Native | 命令、测试报告和限制 |
 | --- | --- | --- | --- | --- | --- | --- |
-| MySQL 8.4.13 | `io.asyncer:r2dbc-mysql:1.4.3` | 按 ID 查询通过，单条 INSERT 仅驱动取键通过，ORM 保存和关联未测 | 手动事务内错误恢复通过，框架事务未测 | 未支持 / 未支持 | JVM 通过，Kotlin 和 Native 未测 | `:jimmer-reactive-r2dbc:mysqlTest` 3 项通过，报告见 `jimmer-reactive-r2dbc/build/reports/tests/mysqlTest/index.html` |
-| MySQL 8.4.13 | `io.vertx:vertx-mysql-client:5.2.3` | 单条 INSERT 取到 ID 41，按 ID 回查通过。无自增列时报错，只写入一行。ORM 保存和关联未测 | 调用方回滚、完整性错误后同连接查询通过，框架事务未测 | 未支持 / 未支持 | JVM 通过，Kotlin 和 Native 未测 | `:jimmer-reactive-vertx:mysqlTest` 6 项通过，报告见 `jimmer-reactive-vertx/build/reports/tests/mysqlTest/index.html` |
+| MySQL 8.4.13 | `io.asyncer:r2dbc-mysql:1.4.3` | 按 ID 查询、单行取键和批量 INSERT_ONLY 通过。混合显式和自增 ID 依次回填 41、101、102，中途失败停止写入。默认保存和关联未测 | 手动事务内错误恢复通过，框架事务未测 | 未支持 / 未支持 | JVM 通过，Kotlin 和 Native 未测 | `:jimmer-reactive-r2dbc:mysqlTest` 5 项通过，报告见 `jimmer-reactive-r2dbc/build/reports/tests/mysqlTest/index.html` |
+| MySQL 8.4.13 | `io.vertx:vertx-mysql-client:5.2.3` | 按 ID 回查、单行取键、版本更新、级联和关联事件通过。两个事务并发保存相同业务键，均取得 ID 41，最终仅一行 | 调用方回滚、完整性错误后同连接查询通过，框架事务未测 | 未支持 / 未支持 | JVM 通过，Kotlin 和 Native 未测 | `:jimmer-reactive-vertx:mysqlTest` 21 项通过，含 2 项受控结果集测试，报告见 `jimmer-reactive-vertx/build/reports/tests/mysqlTest/index.html` |
 
 状态使用“通过、失败、未测、不适用”。记录中注明使用目标数据库、H2 内存库或可控连接。只有真实目标环境执行通过的能力进入支持清单。未启动的测试、旧报告和其他数据库的结果均不能代替。现有 PG 验收命令与本机测试库配置见[核心与 Quarkus](QUARKUS-TASKS.md#postgresql-真库测试)和 [Spring Boot](SPRING-BOOT-TASKS.md#运行本轮测试)。每个新组合在 DB04 接通后补充可复现的独立命令。

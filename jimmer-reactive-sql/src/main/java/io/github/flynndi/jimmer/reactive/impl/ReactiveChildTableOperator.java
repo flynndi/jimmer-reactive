@@ -16,6 +16,8 @@ import org.babyfish.jimmer.sql.ast.impl.render.ComparisonPredicates;
 import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
 import org.babyfish.jimmer.sql.ast.mutation.QueryReason;
 import org.babyfish.jimmer.sql.ast.table.Table;
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.exception.SaveException;
 import org.babyfish.jimmer.sql.fetcher.impl.Ids;
 import org.babyfish.jimmer.sql.filter.impl.LogicalDeletedFilterProvider;
@@ -95,13 +97,8 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
             }
             var selected = query.select(id);
             boolean lockChildren = trigger || !retained.isEmpty() && statements.connection().isTransactionActive();
-            return statements.select(QueryPlan.prepare(lockChildren ? selected.forUpdate() : selected)).thenApply(result -> {
-                Set<Long> ids = new LinkedHashSet<>();
-                for (var row : result.rows()) {
-                    ids.add((Long) row.get(0));
-                }
-                return ids;
-            });
+            var plan = QueryPlan.prepare(lockChildren ? selected.forUpdate() : selected);
+            return statements.select(plan).thenApply(result -> new LinkedHashSet<>(QueryRows.read(client, plan, result)));
         });
     }
 
@@ -153,15 +150,28 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
     }
 
     private CompletionStage<Set<Long>> move(StatementExecution statements, long owner, Set<Long> moved) {
-        // UPDATE locks the target rows and returns only IDs actually moved, including when another session deleted one.
-        var sql = SqlBuilder.withVariablePositions(new AstContext(client));
-        var type = list.getTargetType();
-        var strategy = client.getMetadataStrategy();
-        sql.sql("update ").sql(type.getTableName(strategy)).sql(" set ").sql(fkColumn()).sql(" = ").rawVariable(owner)
-                .sql(" where ");
-        renderIds(sql, moved, false);
-        sql.sql(" returning ").sql(type.getIdProp().<SingleColumn> getStorage(strategy).getName());
-        var plan = sql.build();
+        if (!(client.getDialect() instanceof PostgresDialect)) {
+            // A bulk count cannot identify missing children. Correlate each count with one input ID.
+            Set<Long> transferred = new LinkedHashSet<>();
+            CompletionStage<Void> stage = CompletableFuture.completedFuture(null);
+            for (var id : moved) {
+                stage = stage.thenCompose(ignored -> {
+                    var fk = fkColumn();
+                    var plan = moveSql(owner, Set.of(id)).sql(" and (").sql(fk).sql(" <> ").rawVariable(owner)
+                            .sql(" or ").sql(fk).sql(" is null)").build();
+                    return statements.update(plan.get_1(), plan.get_3(), plan.get_2()).thenAccept(count -> {
+                        if (count == 1)
+                            transferred.add(id);
+                        else if (count != 0)
+                            throw new ExecutionException("Unexpected transfer count for " + list + ": " + count);
+                    });
+                });
+            }
+            return stage.thenApply(ignored -> transferred);
+        }
+        var idProp = list.getTargetType().getIdProp();
+        var plan = moveSql(owner, moved).sql(" returning ")
+                .sql(idProp.<SingleColumn> getStorage(client.getMetadataStrategy()).getName()).build();
         return statements.select(plan.get_1(), plan.get_3(), plan.get_2()).thenApply(result -> {
             Set<Long> transferred = new LinkedHashSet<>();
             for (var row : result.rows()) {
@@ -171,7 +181,16 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
         });
     }
 
-    CompletionStage<Integer> disconnect(StatementExecution statements, long owner, Set<Long> stale, List<ImmutableSpi> kept) {
+    private SqlBuilder moveSql(long owner, Set<Long> moved) {
+        var sql = SqlBuilder.withVariablePositions(new AstContext(client));
+        sql.sql("update ").sql(list.getTargetType().getTableName(client.getMetadataStrategy()))
+                .sql(" set ").sql(fkColumn()).sql(" = ").rawVariable(owner).sql(" where ");
+        renderIds(sql, moved, false);
+        return sql;
+    }
+
+    CompletionStage<Integer> disconnect(StatementExecution statements, long owner, Set<Long> stale,
+            Set<Long> retained, List<ImmutableSpi> kept) {
         if (action != DissociateAction.SET_NULL && action != DissociateAction.DELETE || selectIdsFirst() && stale.isEmpty()) {
             return CompletableFuture.completedFuture(0);
         }
@@ -192,9 +211,13 @@ record ReactiveChildTableOperator(ReactiveJSqlClientImplementor client, Immutabl
         if (selectIdsFirst()) {
             sql.sql(" and ");
             renderIds(sql, stale, false);
-        } else if (!kept.isEmpty()) {
+        } else if (!kept.isEmpty() || !retained.isEmpty()) {
+            // A requested ID can become attached after the ownership probe without being moved by us.
+            var ids = new LinkedHashSet<Object>(retained);
+            for (var child : kept)
+                ids.add(Ids.idOf(child));
             sql.sql(" and ");
-            renderIds(sql, kept.stream().map(Ids::idOf).toList(), true);
+            renderIds(sql, ids, true);
         }
         if (logically) {
             sql.sql(" and ").logicalDeleteFilter(info, null);

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
+import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 
@@ -22,9 +23,13 @@ final class PendingInsertConnection implements ReactiveConnection {
     private CompletableFuture<ReactiveResultSet> pending;
 
     ReactiveJSqlClient client() {
+        return client(new PostgresDialect());
+    }
+
+    ReactiveJSqlClient client(Dialect dialect) {
         return ReactiveJSqlClient.newBuilder()
                 .setEntityManager(new EntityManager(Store.class, StoreBook.class))
-                .setDialect(new PostgresDialect())
+                .setDialect(dialect)
                 .setConnectionManager(ReactiveConnectionManager.of(
                         () -> {
                             acquired++;

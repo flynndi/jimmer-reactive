@@ -6,63 +6,27 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 
-import org.babyfish.jimmer.sql.dialect.MySqlDialect;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserFetcher;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.vertx.core.buffer.Buffer;
-import io.vertx.mysqlclient.MySQLBuilder;
-import io.vertx.mysqlclient.MySQLConnectOptions;
 import io.vertx.mysqlclient.spi.MySQLDriver;
 import io.vertx.sqlclient.DatabaseException;
-import io.vertx.sqlclient.Pool;
-import io.vertx.sqlclient.PoolOptions;
-import io.vertx.sqlclient.SqlConnection;
 
-@Tag("mysql")
-class MySqlConnectionTest extends VertxTestSupport {
-
-    private SqlConnection raw;
-
-    @Override
-    Pool createPool(PoolOptions options) {
-        return MySQLBuilder.pool().connectingTo(MySQLConnectOptions.fromUri(NativeDatabases.MYSQL))
-                .with(options).build();
-    }
-
-    // Temporary tables, writes and probes must all use the same session.
-    @BeforeEach
-    void acquire() throws Exception {
-        raw = await(pool.getConnection());
-    }
-
-    @AfterEach
-    void release() throws Exception {
-        if (raw != null)
-            await(raw.close());
-    }
+class MySqlConnectionTest extends MySqlTestSupport {
 
     @Test
     void readsTheGeneratedIdAndFindsTheEntityWithoutPostgres() throws Exception {
         assertThrows(ClassNotFoundException.class, () -> Class.forName("io.vertx.pgclient.PgException"));
-        var db = new VertxReactiveConnection(raw);
         await(raw.query("create temporary table SYS_USER(ID bigint auto_increment primary key, " +
                 "DESCRIPTION varchar(30)) auto_increment=41").execute());
         var id = await(ReactiveExecutor.DEFAULT.insertReturningKey(db,
                 "insert into SYS_USER(DESCRIPTION) values (?)", List.of(new DbLiteral.DbNull(String.class)), "ID"));
         assertEquals(41L, id);
-        var client = ReactiveJSqlClient.newBuilder().setDialect(new MySqlDialect())
-                .setEntityManager(new EntityManager(SysUser.class)).setConnectionManager(VertxReactiveConnection.manager(pool))
-                .build();
+        var client = clientBuilder(SysUser.class).build();
         var user = await(client.withConnection(db, bound -> bound.findById(SysUserFetcher.$.description(), 41L)));
         assertEquals(41L, user.id());
         assertNull(user.description());
@@ -97,7 +61,6 @@ class MySqlConnectionTest extends VertxTestSupport {
 
     @Test
     void leavesIntegrityErrorsAndRollbackToTheCaller() throws Exception {
-        var db = new VertxReactiveConnection(raw);
         await(db.update("create temporary table item(id int primary key)", List.of()));
         var tx = await(raw.begin());
         assertTrue(db.isTransactionActive());

@@ -31,20 +31,24 @@ class ReactiveAssociationsTest implements ReactiveConnection {
     private int released;
     private CompletableFuture<Integer> pending;
 
-    private final ReactiveJSqlClient client = ReactiveJSqlClient.newBuilder()
-            .setEntityManager(new EntityManager(Book.class, BookStore.class, Author.class, Country.class))
-            .setDialect(new PostgresDialect())
-            .setConnectionManager(ReactiveConnectionManager.of(
-                    () -> {
-                        acquired++;
-                        return completedFuture(this);
-                    },
-                    connection -> {
-                        assertTrue(pending == null || pending.isDone());
-                        released++;
-                        return completedFuture(null);
-                    }))
-            .build();
+    private final ReactiveJSqlClient client = client(new PostgresDialect());
+
+    private ReactiveJSqlClient client(PostgresDialect dialect) {
+        return ReactiveJSqlClient.newBuilder()
+                .setEntityManager(new EntityManager(Book.class, BookStore.class, Author.class, Country.class))
+                .setDialect(dialect)
+                .setConnectionManager(ReactiveConnectionManager.of(
+                        () -> {
+                            acquired++;
+                            return completedFuture(this);
+                        },
+                        connection -> {
+                            assertTrue(pending == null || pending.isDone());
+                            released++;
+                            return completedFuture(null);
+                        }))
+                .build();
+    }
 
     @Test
     void validatesTheWholeInputBeforeBorrowingAConnection() {
@@ -79,6 +83,30 @@ class ReactiveAssociationsTest implements ReactiveConnection {
         var reversed = "insert into book_author_mapping(author_id, book_id) values($1, $2)";
         assertEquals(List.of(insert, reversed, reversed), sql);
         assertEquals(List.of(List.of(BOOK, AUTHOR), List.of(AUTHOR, BOOK), List.of(AUTHOR, BOOK)), bindings);
+    }
+
+    @Test
+    void splitsInsertBatchesByColumnCountAndMultiInsertSupport() {
+        for (boolean multi : List.of(false, true)) {
+            var dialect = new PostgresDialect() {
+                @Override
+                public int getMaxInListSize() {
+                    return 4;
+                }
+
+                @Override
+                public boolean isMultiInsertionSupported() {
+                    return multi;
+                }
+            };
+            var result = client(dialect).getAssociations(BookProps.AUTHORS)
+                    .insertAll(List.of(BOOK), List.of(AUTHOR, new UUID(0, 8), new UUID(0, 9))).toCompletableFuture();
+            for (int count : multi ? List.of(2, 1) : List.of(1, 1, 1)) {
+                assertEquals(count * 2, bindings.getLast().size());
+                assertTrue(pending.complete(count));
+            }
+            assertEquals(3, result.resultNow());
+        }
     }
 
     @Test

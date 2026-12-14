@@ -9,7 +9,7 @@ import org.babyfish.jimmer.sql.ast.impl.value.ValueGetter;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 
-/** Supplies Jimmer's PostgreSQL dialect with the columns and bindings for a single row. */
+/** Supplies Jimmer's dialect with the columns and bindings for a single row. */
 final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.InsertReturningContext {
     private final ScalarSaveSql plan;
     private final BatchSqlBuilder builder;
@@ -68,7 +68,7 @@ final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.Insert
 
     @Override
     public boolean isCurrentRowReturningRequired() {
-        return true;
+        return plan.client.getDialect().isUpsertReturningSupported();
     }
 
     @Override
@@ -145,7 +145,9 @@ final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.Insert
             enter(ScopeType.TUPLE);
         for (var getter : plan.inserted) {
             builder.separator();
-            if (getter == plan.version && plan.expectedVersion == null) {
+            if (getter == plan.id && plan.sequenceSql != null) {
+                builder.defaultVariable(getter);
+            } else if (getter == plan.version && plan.expectedVersion == null) {
                 builder.rawVariable(0);
             } else {
                 builder.variable(getter);
@@ -210,6 +212,22 @@ final class ScalarUpsertContext implements Dialect.UpsertContext, Dialect.Insert
     @Override
     public ScalarUpsertContext appendConditionalUpdatingAssignments(String sourcePrefix, String sourceSuffix,
             String valuePrefix, String valueSuffix) {
-        throw new UnsupportedOperationException("Expected PostgreSQL ON CONFLICT DO UPDATE WHERE");
+        // As in Operator, evaluate the guard against the old version for every column.
+        for (var getter : plan.cleared) {
+            conditional(getter, sourcePrefix, sourceSuffix, () -> sql("null"));
+        }
+        for (var getter : plan.updated) {
+            conditional(getter, sourcePrefix, sourceSuffix, () -> sql(valuePrefix).sql(getter).sql(valueSuffix));
+        }
+        if (plan.expectedVersion != null)
+            conditional(plan.version, sourcePrefix, sourceSuffix, () -> sql(plan.version).sql(" + 1"));
+        return this;
+    }
+
+    private void conditional(ValueGetter getter, String sourcePrefix, String sourceSuffix, Runnable assignment) {
+        separator().sql(getter).sql(" = if(");
+        appendUpdateCondition("", "", sourcePrefix, sourceSuffix).sql(", ");
+        assignment.run();
+        sql(", ").sql(getter).sql(")");
     }
 }

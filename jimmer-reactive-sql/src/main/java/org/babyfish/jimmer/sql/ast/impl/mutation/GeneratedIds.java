@@ -9,9 +9,12 @@ import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.runtime.Internal;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.babyfish.jimmer.sql.meta.UserIdGenerator;
+import org.babyfish.jimmer.sql.meta.impl.IdentityIdGenerator;
+import org.babyfish.jimmer.sql.meta.impl.SequenceIdGenerator;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.jspecify.annotations.Nullable;
 
-/** ID types with matching PostgreSQL bind and RETURNING representations. */
+/** Scalar ID validation and generator selection shared by single and batch saves. */
 public final class GeneratedIds {
     private GeneratedIds() {
     }
@@ -28,6 +31,20 @@ public final class GeneratedIds {
             throw new ExecutionException("Expected a non-null " + expected + " ID for " + id);
         }
         return value;
+    }
+
+    public static boolean requiresKey(ReactiveJSqlClientImplementor client, ImmutableSpi entity) {
+        var type = entity.__type();
+        return !client.getDialect().isInsertReturningSupported() && !entity.__isLoaded(type.getIdProp().getId()) &&
+                client.getGeneratorContext().getIdGenerator(type) instanceof IdentityIdGenerator;
+    }
+
+    public static @Nullable String sequenceSql(ReactiveJSqlClientImplementor client, ImmutableSpi entity) {
+        var type = entity.__type();
+        if (!entity.__isLoaded(type.getIdProp().getId()) &&
+                client.getGeneratorContext().getIdGenerator(type) instanceof SequenceIdGenerator sequence)
+            return client.getDialect().getSelectIdFromSequenceSql(sequence.getSequenceName());
+        return null;
     }
 
     /** Generate only the insert candidate. The caller retains the original entity for key matching. */

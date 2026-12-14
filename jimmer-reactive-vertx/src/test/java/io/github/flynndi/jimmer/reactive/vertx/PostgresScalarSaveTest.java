@@ -66,6 +66,22 @@ class PostgresScalarSaveTest extends PostgresTestSupport {
     }
 
     @Test
+    void nullableBusinessKeyUsesTheDeclaredNullsNotDistinctConstraint() throws Exception {
+        await(pool.query("create temporary table nullable_key_item(id bigint generated always as identity primary key, " +
+                "sku text unique nulls not distinct, description text)").execute());
+        var client = ReactiveJSqlClient.newBuilder().setDialect(new VertxPostgresDialect())
+                .setConnectionManager(VertxReactiveConnection.manager(pool))
+                .setEntityManager(new EntityManager(NullableKeyItem.class)).build();
+        var first = NullableKeyItemDraft.$.produce(d -> d.setSku(null).setDescription("first"));
+        var next = NullableKeyItemDraft.$.produce(first, d -> d.setDescription("next"));
+        var id = await(client.save(first)).getModifiedEntity().id();
+        assertEquals(id, await(client.save(next)).getModifiedEntity().id());
+        var rows = await(pool.query("select description from nullable_key_item").execute());
+        assertEquals(1, rows.size());
+        assertEquals("next", rows.iterator().next().getString(0));
+    }
+
+    @Test
     void insertReturnsGeneratedIdentityAndCanBeReadBack() throws Exception {
         await(pool.query("""
                 create temporary table sys_user(

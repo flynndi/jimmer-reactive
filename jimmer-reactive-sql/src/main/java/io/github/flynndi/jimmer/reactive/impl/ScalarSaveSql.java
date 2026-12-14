@@ -11,6 +11,7 @@ import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.KeyUniqueConstraint;
 import org.babyfish.jimmer.sql.ManyToOne;
 import org.babyfish.jimmer.sql.ast.impl.mutation.GeneratedIds;
+import org.babyfish.jimmer.sql.ast.impl.mutation.InsertPlan;
 import org.babyfish.jimmer.sql.ast.impl.mutation.Shape;
 import org.babyfish.jimmer.sql.ast.impl.query.FilterLevel;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableRootQueryImpl;
@@ -20,7 +21,6 @@ import org.babyfish.jimmer.sql.ast.impl.value.PropertyGetter;
 import org.babyfish.jimmer.sql.ast.mutation.QueryReason;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.ast.table.Table;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.exception.SaveException;
 import org.babyfish.jimmer.sql.meta.SingleColumn;
 import org.babyfish.jimmer.sql.meta.UserIdGenerator;
@@ -45,6 +45,7 @@ final class ScalarSaveSql {
     final @Nullable Integer expectedVersion;
     final boolean hasId;
     final boolean overrideIdentity;
+    final @Nullable String sequenceSql;
     final @Nullable PropertyGetter match;
     final @Nullable PropertyGetter discriminatorGuard;
     final List<PropertyGetter> cleared;
@@ -60,11 +61,10 @@ final class ScalarSaveSql {
         var type = entity.__type();
         var strategy = client.getMetadataStrategy();
         var idProp = type.getIdProp();
-        if (!(client.getDialect() instanceof PostgresDialect) ||
-                type.getLogicalDeletedInfo() != null || !type.getMappedIds().isEmpty() ||
+        if (type.getLogicalDeletedInfo() != null || !type.getMappedIds().isEmpty() ||
                 !GeneratedIds.supports(idProp) || client.getScalarProvider(idProp) != null) {
             throw new UnsupportedOperationException(
-                    "Expected a single PostgreSQL table with a supported scalar ID for " + type);
+                    "Expected a single table with a supported scalar ID for " + type);
         }
         table = type.getTableName(strategy);
         var full = Shape.fullOf(client, type.getJavaClass());
@@ -73,7 +73,9 @@ final class ScalarSaveSql {
         var generator = client.getGeneratorContext().getIdGenerator(type);
         boolean identity = generator instanceof IdentityIdGenerator;
         overrideIdentity = hasId && identity;
-        if (!hasId && !identity && !(generator instanceof UserIdGenerator<?>) && mode != SaveMode.UPDATE_ONLY) {
+        sequenceSql = mode == SaveMode.UPDATE_ONLY ? null : GeneratedIds.sequenceSql(client, entity);
+        if (!hasId && !identity && sequenceSql == null && !(generator instanceof UserIdGenerator<?>)
+                && mode != SaveMode.UPDATE_ONLY) {
             throw new UnsupportedOperationException("A generated ID or an explicit ID is required for " + type);
         }
         for (var prop : type.getProps().values()) {
@@ -110,6 +112,8 @@ final class ScalarSaveSql {
         if (match == null && mode != SaveMode.INSERT_ONLY && mode != SaveMode.NON_IDEMPOTENT_UPSERT) {
             throw new SaveException.NeitherIdNorKey(MutationPath.root(type), "Saving " + type + " requires an ID or a key");
         }
+        if (!hasId && match != null && mode != SaveMode.UPDATE_ONLY && !client.getDialect().isUpsertReturningSupported())
+            requireUniqueKey(entity);
         var columns = new ArrayList<>(loaded.getColumnDefinitionGetters());
         var discriminator = full.getSingleTableDiscriminator(entity);
         if (discriminator != null) {
@@ -129,7 +133,7 @@ final class ScalarSaveSql {
         }
         updated = columns.stream().filter(g -> g != discriminatorGuard && !g.prop().isId() && !g.prop().isVersion() &&
                 (match == null || g.prop() != match.prop())).toList();
-        if (!hasId && generator instanceof UserIdGenerator<?> && mode != SaveMode.UPDATE_ONLY) {
+        if (sequenceSql != null || !hasId && generator instanceof UserIdGenerator<?> && mode != SaveMode.UPDATE_ONLY) {
             columns.addFirst(id);
         }
         if (version != null && expectedVersion == null) {
@@ -188,7 +192,7 @@ final class ScalarSaveSql {
     }
 
     private @Nullable PropertyGetter naturalKey(Shape loaded) {
-        var prop = naturalKeyProp(entity);
+        var prop = naturalKeyProp(client, entity);
         if (prop == null)
             return null;
         var getters = loaded.propertyGetters(prop);
@@ -197,26 +201,50 @@ final class ScalarSaveSql {
         return getters.getFirst();
     }
 
-    static @Nullable ImmutableProp naturalKeyProp(ImmutableSpi entity) {
+    static @Nullable ImmutableProp naturalKeyProp(ReactiveJSqlClientImplementor client, ImmutableSpi entity) {
         var keys = entity.__type().getKeyMatcher().matchedKeyProps(entity);
         if (keys.isEmpty())
             return null;
         if (keys.size() != 1) {
-            throw new UnsupportedOperationException("Expected a single non-null scalar key for " + entity.__type());
+            throw new UnsupportedOperationException("Expected a single scalar key for " + entity.__type());
         }
         var prop = keys.iterator().next();
-        if (!prop.isScalar(TargetLevel.ENTITY) || entity.__get(prop.getId()) == null) {
-            throw new UnsupportedOperationException("Expected a non-null scalar key for " + prop);
+        if (!prop.isScalar(TargetLevel.ENTITY))
+            throw new UnsupportedOperationException("Expected a scalar key for " + prop);
+        if (entity.__get(prop.getId()) == null) {
+            var constraint = entity.__type().getJavaClass().getAnnotation(KeyUniqueConstraint.class);
+            if (constraint == null || !constraint.isNullNotDistinct()
+                    || !client.getDialect().isUpsertWithNullableKeySupported())
+                throw new UnsupportedOperationException("Cannot match a null key without NULLS NOT DISTINCT for " + prop);
         }
         return prop;
     }
 
-    boolean hasConflictTarget() {
-        return hasId || entity.__type().getJavaClass().isAnnotationPresent(KeyUniqueConstraint.class);
+    static void requireUniqueKey(ImmutableSpi entity) {
+        if (!entity.__type().getJavaClass().isAnnotationPresent(KeyUniqueConstraint.class))
+            throw new UnsupportedOperationException("Saving by key requires @KeyUniqueConstraint for " + entity.__type());
+    }
+
+    // Same conflict-target checks as PreHandler. MySQL cannot name the unique key to update.
+    boolean canUpsert() {
+        var dialect = client.getDialect();
+        if (!dialect.isUpsertSupported() || sequenceSql != null || match == null ||
+                expectedVersion != null && !dialect.isUpsertWithOptimisticLockSupported() ||
+                discriminatorGuard != null && !dialect.isUpsertWithUpdateWhereSupported())
+            return false;
+        var type = entity.__type();
+        if (hasId)
+            return dialect.isUpsertWithMultipleUniqueConstraintSupported() || type.getKeyMatcher().toMap().isEmpty();
+        var constraint = type.getJavaClass().getAnnotation(KeyUniqueConstraint.class);
+        if (constraint == null || !dialect.isNoIdUpsertSupported())
+            return false;
+        return dialect.isUpsertWithMultipleUniqueConstraintSupported() ||
+                constraint.noMoreUniqueConstraints() && type.getKeyMatcher().toMap().size() == 1 && !inserted.contains(id);
     }
 
     boolean needsLookup() {
-        if (mode == SaveMode.UPDATE_ONLY || !hasConflictTarget() || version != null || (hasId && !hasAssignments())) {
+        if (mode == SaveMode.UPDATE_ONLY || !canUpsert() || version != null || (hasId && !hasAssignments()) ||
+                mode == SaveMode.INSERT_IF_ABSENT && !client.getDialect().isUpsertReturningSupported()) {
             return true;
         }
         // PostgreSQL checks NOT NULL before ON CONFLICT. A sparse update can still match an existing row.
@@ -229,6 +257,15 @@ final class ScalarSaveSql {
         return false;
     }
 
+    static boolean requiresLockedLookup(ReactiveJSqlClientImplementor client, SaveMode mode) {
+        return mode != SaveMode.UPDATE_ONLY && mode != SaveMode.INSERT_ONLY &&
+                (!client.getDialect().isUpsertSupported() || !client.getDialect().isUpsertReturningSupported());
+    }
+
+    boolean needsTransaction() {
+        return match != null && requiresLockedLookup(client, mode) && (needsLookup() || !hasId);
+    }
+
     QueryPlan<?> lookup() {
         var inheritance = entity.__type().getInheritanceInfo();
         var type = inheritance != null ? inheritance.getRootType() : entity.__type();
@@ -236,11 +273,14 @@ final class ScalarSaveSql {
                 ExecutionPurpose.command(QueryReason.NONE), FilterLevel.IGNORE_USER_FILTERS);
         Table<?> table = query.getTable();
         var prop = match.prop();
-        query.where(table.get(prop.getName()).eq(entity.__get(prop.getId())));
+        var value = entity.__get(prop.getId());
+        var column = table.get(prop.getName());
+        query.where(value == null ? column.isNull() : column.eq(value));
         if (discriminatorGuard != null) {
-            return QueryPlan.prepare(query.select(table.getId(), table.get(inheritance.getDiscriminatorProp())));
+            return QueryPlan.prepare(
+                    query.select(table.getId(), table.get(inheritance.getDiscriminatorProp())).forUpdate(needsTransaction()));
         }
-        return QueryPlan.prepare(query.select(table.getId()));
+        return QueryPlan.prepare(query.select(table.getId()).forUpdate(needsTransaction()));
     }
 
     boolean hasAssignments() {
@@ -257,14 +297,16 @@ final class ScalarSaveSql {
         return build(b, entity);
     }
 
-    Statement insert(boolean upsert) {
-        var b = BatchSqlBuilder.withVariablePositions(client);
-        var context = new ScalarUpsertContext(this, b, upsert);
-        if (upsert)
-            client.getDialect().upsert(context);
-        else
-            client.getDialect().insertReturning(context);
-        return build(b, GeneratedIds.forInsert(client, entity));
+    InsertPlan insert() {
+        var builder = BatchSqlBuilder.withVariablePositions(client);
+        return InsertPlan.scalar(client, GeneratedIds.forInsert(client, entity), builder,
+                new ScalarUpsertContext(this, builder, false), sequenceSql);
+    }
+
+    Statement upsert() {
+        var builder = BatchSqlBuilder.withVariablePositions(client);
+        client.getDialect().upsert(new ScalarUpsertContext(this, builder, true));
+        return build(builder, GeneratedIds.forInsert(client, entity));
     }
 
     private Statement build(BatchSqlBuilder builder, ImmutableSpi input) {

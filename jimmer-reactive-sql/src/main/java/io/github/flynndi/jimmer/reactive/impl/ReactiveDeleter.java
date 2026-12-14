@@ -207,8 +207,8 @@ final class ReactiveDeleter {
         var dialect = client.getDialect();
         var sql = MutationQuerySupport.render(query, List.of(), (builder, alias) -> {
             if (logical) {
-                builder.sql("update ").sql(table).sql(" ").sql(alias)
-                        .sql(" set ").logicalDeleteAssignment(type.getLogicalDeletedInfo(), null, null);
+                MutationQuerySupport.renderUpdate(builder, table, alias,
+                        set -> set.separator().logicalDeleteAssignment(type.getLogicalDeletedInfo(), null, null));
             } else {
                 builder.sql("delete");
                 if (dialect.isDeletedAliasRequired())

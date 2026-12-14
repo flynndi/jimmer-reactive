@@ -547,15 +547,19 @@ CompletionStage<List<TreeNode>> roots = client.createQuery(node)
 
 ### PostgreSQL 实体保存
 
-`client.save(entity)` 委托给 `client.saveCommand(entity).execute()`，默认根模式为 `UPSERT`、关联模式为 `REPLACE`。单表保存支持显式标量主键、PostgreSQL bigint identity 和应用生成的单列 Long、Integer、UUID 或 String 主键。集合级联沿用现有 bigint 模型约束。按自然键匹配时，候选新 ID 只进入插入分支，更新已有行保留数据库中的 ID。版本列支持整数 `@Version`。单表继承支持具体子类型的插入和按 ID 保存。多级级联、复合主键、JOINED 继承和逻辑删除实体的保存留给后续任务。
+`client.save(entity)` 委托给 `client.saveCommand(entity).execute()`，默认根模式为 `UPSERT`、关联模式为 `REPLACE`。单表保存支持显式标量主键、PostgreSQL identity 与序列、MySQL 自增键和应用生成的单列 Long、Integer、UUID 或 String 主键。集合级联沿用现有 bigint 模型约束。按自然键匹配时，候选新 ID 只进入插入分支，更新已有行保留数据库中的 ID。版本列支持整数 `@Version`。单表继承支持具体子类型的插入和按 ID 保存。多级级联、复合主键、JOINED 继承和逻辑删除实体的保存留给后续任务。
 
 | 调用 | 已实现的行为 |
 | --- | --- |
 | `saveCommand(entity).setMode(UPDATE_ONLY)` | 按 ID 或自然键定位行，仅更新已加载的列。显式 null 可以清空可空列；`inputNotNull = true` 的引用在首条 SQL 前报错。带版本号时将旧版本写入更新条件，冲突抛出 `SaveException.OptimisticLockError`。 |
 | `save(entity)` | 按 ID 或声明了 `@KeyUniqueConstraint` 的单列自然键，完整、无版本的输入可走 PostgreSQL 原生 `ON CONFLICT`。普通 `@Key` 先预查，命中后沿用已有 ID。跨事务并发写入同一自然键时，唯一性由数据库约束保证。 |
-| `saveEntitiesCommand(entities)` | 接受同类型的单表标量输入或一对多集合图。集合图在同一连接逐项执行，整批先校验输入形状和事务要求。标量 `INSERT_ONLY` 复用 Jimmer 的 `Shape` 按已加载列分组，每组只渲染一次 SQL，每个输入独立绑定参数。Vert.x 批处理的每项必须返回一个 bigint ID。按输入顺序返回上游 `BatchSaveResult`。其他受支持的模式在同一连接上逐项执行。 |
+| `saveEntitiesCommand(entities)` | 接受同类型的单表标量输入或一对多集合图。集合图在同一连接逐项执行，整批先校验输入形状和事务要求。方言与连接都支持有序批量返回时，标量 `INSERT_ONLY` 复用 Jimmer 的 `Shape` 按列分组，每组渲染一次 SQL。其他情况在同一连接按输入顺序逐项取键，禁止根据首个 ID 推算。按输入顺序返回上游 `BatchSaveResult`。其他受支持的模式在同一连接上逐项执行。 |
 | 加载的一对多集合 | `APPEND` 等父 ID 返回后写新子项。`MERGE` 保留未传入的子项，允许 ID 引用、按已有 ID 更新标量、插入无 ID 的新项并回填主键。带更新字段的 ID 必须已存在。ID 引用的跨父转移遵循关联和客户端的转移策略。`REPLACE` 按解关联动作检查遗留子项、保留现有关联、清空可空外键或删除叶子子项。在外部事务内先锁住父行。替换集合时由 `max-command-join-count` 和解关联动作决定是否先查子项 ID。 |
 | `saveCommand(entity).execute(fetcher)` | 沿用 `SaveShapeMatcher` 裁剪已加载的字段。需要数据库值时，可用 `RETURNING` 取得标量投影。需要回查的投影在写入连接上按 ID 加载，忽略根用户过滤器，保留逻辑删除和关联过滤。原输入和写入影响行数保持不变。 |
+
+**写入与取键**　普通 INSERT 已有 ID 时检查影响行数。序列由方言生成取值 SQL，在原连接先取得 ID。缺少 ID 的 identity 写入按方言使用返回行，或通过连接的 `insertReturningKey` 读取物理 ID 列。自定义连接通过 `supportsGeneratedKeys()`、`supportsBatchReturning()` 声明能力，两者默认关闭。保存命令在第一条写入前检查事务和取键要求。
+
+MySQL 按业务键原生 UPSERT 需要确认只有一个冲突目标，且不能把用户生成的候选主键当作冲突目标。需要锁定查询或写入后按业务键确认 ID 时要求调用方提供事务。事务外不自动开启事务。独立驱动的已测范围和明确拒绝的场景见[共用写入链路](DATABASE-TASKS.md#dw--两端共用的写入链路)。Quarkus 的多数据库装配另由 DQ 验收。
 
 **保存结果**　单条和批量命令都能通过 `setSaveResultReadsAllProperties`、`setSaveReturningEnabled` 覆盖客户端默认值。Mutiny 命令使用同名方法。
 

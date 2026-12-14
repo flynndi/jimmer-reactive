@@ -27,7 +27,7 @@ import org.jspecify.annotations.Nullable;
 
 import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
 
-/** Investigates loaded model keys on the write connection after savepoint recovery. */
+/** Investigates loaded model keys on the write connection only while the transaction can run another statement. */
 final class ReactiveEntityInvestigator {
 
     static CompletionStage<Throwable> investigate(StatementExecution statements, ReactiveJSqlClientImplementor client,

@@ -117,6 +117,16 @@ public final class SpringConnectionManager implements ReactiveConnectionManager 
         }
 
         @Override
+        public boolean supportsGeneratedKeys() {
+            return delegate.supportsGeneratedKeys();
+        }
+
+        @Override
+        public boolean supportsBatchReturning() {
+            return delegate.supportsBatchReturning();
+        }
+
+        @Override
         public CompletionStage<Object> insertReturningKey(String sql, List<@Nullable Object> args, String column) {
             return delegate.insertReturningKey(sql, args, column);
         }

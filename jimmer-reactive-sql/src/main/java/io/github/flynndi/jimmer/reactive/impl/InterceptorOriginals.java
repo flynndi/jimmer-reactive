@@ -32,6 +32,8 @@ final class InterceptorOriginals {
     static CompletionStage<List<ImmutableSpi>> load(
             ReactiveJSqlClientImplementor client, StatementExecution statements, List<?> inputs,
             @Nullable DraftInterceptor<?, ?> interceptor, SaveMode mode, boolean trigger) {
+        boolean lock = ScalarSaveSql.requiresLockedLookup(client, mode);
+        statements.checkTransaction(lock);
         var type = ((ImmutableSpi) inputs.getFirst()).__type();
         var originals = new ArrayList<ImmutableSpi>(Collections.nCopies(inputs.size(), null));
         var groups = new LinkedHashMap<ImmutableProp, Map<Object, List<Integer>>>();
@@ -39,7 +41,9 @@ final class InterceptorOriginals {
             var input = (ImmutableSpi) inputs.get(i);
             var prop = type.getIdProp();
             if (!input.__isLoaded(prop.getId())) {
-                prop = ScalarSaveSql.naturalKeyProp(input);
+                prop = ScalarSaveSql.naturalKeyProp(client, input);
+                if (lock && prop != null)
+                    ScalarSaveSql.requireUniqueKey(input);
                 if (prop != null && type.getInheritanceInfo() != null) {
                     throw new UnsupportedOperationException("Single-table inheritance updates require an ID for " + type);
                 }
@@ -65,8 +69,10 @@ final class InterceptorOriginals {
                         ExecutionPurpose.command(trigger ? QueryReason.TRIGGER : QueryReason.INTERCEPTOR),
                         FilterLevel.IGNORE_USER_FILTERS);
                 Table<ImmutableSpi> table = query.getTable();
-                query.where(table.get(prop.getName()).in(indexes.keySet()));
-                var plan = QueryPlan.prepare(trigger ? query.select(table).forUpdate() : query.select(table.fetch(fetcher)));
+                var column = table.get(prop.getName());
+                query.where(indexes.containsKey(null) ? column.nullableIn(indexes.keySet()) : column.in(indexes.keySet()));
+                var plan = QueryPlan.prepare(
+                        trigger ? query.select(table).forUpdate() : query.select(table.fetch(fetcher)).forUpdate(lock));
                 return statements.select(plan).thenAccept(rows -> {
                     for (ImmutableSpi row : QueryRows.read(client, plan, rows)) {
                         var positions = indexes.get(row.__get(prop.getId()));

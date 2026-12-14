@@ -97,7 +97,7 @@ final class MemoryResultSet extends AbstractResultSet {
         return integer(index, getObject(index), Long.MIN_VALUE, Long.MAX_VALUE);
     }
 
-    private static long integer(int index, @Nullable Object value, long min, long max) throws SQLException {
+    static long integer(int index, @Nullable Object value, long min, long max) throws SQLException {
         if (value == null)
             return 0;
         long result;

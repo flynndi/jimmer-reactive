@@ -130,6 +130,11 @@ class ParameterBindingTest {
         }
 
         @Override
+        public boolean supportsBatchReturning() {
+            return true;
+        }
+
+        @Override
         public CompletionStage<List<ReactiveResultSet>> selectBatch(String sql, List<List<Object>> rows) {
             batch = rows;
             return completedFuture(List.of(new ReactiveResultSet(List.of(i -> 1L)), new ReactiveResultSet(List.of(i -> 2L))));

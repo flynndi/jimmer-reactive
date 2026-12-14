@@ -113,7 +113,11 @@ record ScalarUpdateContext(ScalarSaveSql plan, BatchSqlBuilder builder, Object r
         }
         // A concurrently renamed key must never update the old owner's row.
         if (!plan.hasId) {
-            builder.separator().sql(plan.match).sql(" = ").variable(plan.match);
+            builder.separator().sql(plan.match);
+            if (plan.entity.__get(plan.match.prop().getId()) == null)
+                builder.sql(" is null");
+            else
+                builder.sql(" = ").variable(plan.match);
         }
         if (plan.expectedVersion != null) {
             builder.separator().sql(plan.version).sql(" = ").variable(plan.version);

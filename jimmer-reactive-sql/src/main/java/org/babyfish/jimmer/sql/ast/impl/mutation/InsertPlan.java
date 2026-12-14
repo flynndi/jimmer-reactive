@@ -14,22 +14,13 @@ import org.babyfish.jimmer.sql.meta.impl.IdentityIdGenerator;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.jspecify.annotations.Nullable;
 
-/** One PostgreSQL identity insert. A pending parent key must be bound before execution. */
-public final class InsertPlan {
+/** One INSERT with the ID source chosen before the first write. */
+public record InsertPlan(ImmutableProp idProp, String sql, List<Object> variables, List<Integer> variablePositions,
+        int pendingIndex, boolean returnsRows, String idColumn, @Nullable Object assignedId, @Nullable String sequenceSql) {
 
-    private final ImmutableProp idProp;
-    private final String sql;
-    private final List<Object> variables;
-    private final List<Integer> variablePositions;
-    private final int pendingIndex;
-
-    private InsertPlan(ImmutableProp idProp, String sql, List<Object> variables, List<Integer> variablePositions,
-            int pendingIndex) {
-        this.idProp = idProp;
-        this.sql = sql;
-        this.variables = List.copyOf(variables);
-        this.variablePositions = List.copyOf(variablePositions);
-        this.pendingIndex = pendingIndex;
+    public InsertPlan {
+        variables = List.copyOf(variables);
+        variablePositions = List.copyOf(variablePositions);
     }
 
     public static InsertPlan prepare(ReactiveJSqlClientImplementor client, ImmutableSpi entity) {
@@ -46,10 +37,25 @@ public final class InsertPlan {
         var input = GeneratedIds.forInsert(client, entity);
         // An interceptor may already have received the generated ID.
         var generated = client.getGeneratorContext().getIdGenerator(entity.__type()) instanceof UserIdGenerator<?>;
-        var columns = InsertColumns.of(client, input, pending, generated);
-        var template = template(client, columns.shape(), pending, returning);
-        return new InsertPlan(entity.__type().getIdProp(), template.sql(), template.mapper().variables(input),
-                template.variablePositions(), columns.pendingIndex());
+        var columns = InsertColumns.of(client, input, pending, pending == null || generated);
+        String sequenceSql = GeneratedIds.sequenceSql(client, input);
+        var template = template(client, columns.shape(), pending, returning, sequenceSql != null);
+        return bind(client, input, template, columns.pendingIndex(), sequenceSql);
+    }
+
+    private static InsertPlan bind(ReactiveJSqlClientImplementor client, ImmutableSpi input, Template template,
+            int pendingIndex, @Nullable String sequenceSql) {
+        var id = input.__type().getIdProp();
+        var column = id.<SingleColumn> getStorage(client.getMetadataStrategy()).getName();
+        return new InsertPlan(id, template.sql(), template.mapper().variables(input), template.variablePositions(),
+                pendingIndex, client.getDialect().isInsertReturningSupported(), column,
+                input.__isLoaded(id.getId()) ? GeneratedIds.requireValue(id, input.__get(id.getId())) : null, sequenceSql);
+    }
+
+    /** Versioned and intercepted saves use the same insert and key handling with their own column context. */
+    public static InsertPlan scalar(ReactiveJSqlClientImplementor client, ImmutableSpi input,
+            BatchSqlBuilder builder, Dialect.InsertReturningContext context, @Nullable String sequenceSql) {
+        return bind(client, input, render(client.getDialect(), builder, context), -1, sequenceSql);
     }
 
     public static Shape batchShape(ReactiveJSqlClientImplementor client, Shape full, ImmutableSpi entity) {
@@ -60,15 +66,15 @@ public final class InsertPlan {
     }
 
     public static Template batchTemplate(ReactiveJSqlClientImplementor client, Shape shape, List<PropertyGetter> returning) {
-        return template(client, shape, null, returning);
+        return template(client, shape, null, returning, false);
     }
 
     private static Template template(ReactiveJSqlClientImplementor client, Shape shape, @Nullable ImmutableProp pending,
-            List<PropertyGetter> returning) {
+            List<PropertyGetter> returning, boolean sequence) {
         var strategy = client.getMetadataStrategy();
         var type = shape.getType();
         var builder = BatchSqlBuilder.withVariablePositions(client);
-        client.getDialect().insertReturning(new AbstractInsertReturningContext<>(builder, type.getTableName(strategy)) {
+        return render(client.getDialect(), builder, new AbstractInsertReturningContext<>(builder, type.getTableName(strategy)) {
             @Override
             public boolean isIdOverridden() {
                 return !shape.getIdGetters().isEmpty() &&
@@ -88,8 +94,8 @@ public final class InsertPlan {
                 builder.enter(BatchSqlBuilder.ScopeType.TUPLE);
                 for (var getter : shape.getGetters()) {
                     builder.separator();
-                    if (getter.prop() == pending) {
-                        // The FK is supplied after the parent insert. Keep the ordinary column marker.
+                    if (getter.prop() == pending || sequence && getter.prop().isId()) {
+                        // Reserve a marker for the parent ID or the value of the sequence.
                         builder.defaultVariable(getter);
                     } else {
                         builder.variable(getter);
@@ -107,6 +113,19 @@ public final class InsertPlan {
                 return this;
             }
         });
+    }
+
+    private static Template render(Dialect dialect, BatchSqlBuilder builder, Dialect.InsertReturningContext context) {
+        if (dialect.isInsertReturningSupported()) {
+            dialect.insertReturning(context);
+        } else {
+            context.sql("insert into ").appendTableName().enter(BatchSqlBuilder.ScopeType.MULTIPLE_LINE_TUPLE)
+                    .appendInsertedColumns().leave();
+            String override = context.isIdOverridden() ? dialect.getOverrideIdentityIdSql() : null;
+            if (override != null)
+                context.sql(" ").sql(override);
+            context.sql(" values").appendInsertingValues();
+        }
         var result = builder.build();
         return new Template(result.get_1(), List.copyOf(result.get_3()), result.get_2());
     }
@@ -121,25 +140,20 @@ public final class InsertPlan {
         }
         var bound = new ArrayList<>(variables);
         bound.set(pendingIndex, id);
-        return new InsertPlan(idProp, sql, bound, variablePositions, -1);
+        return new InsertPlan(idProp, sql, bound, variablePositions, -1, returnsRows, idColumn, assignedId, sequenceSql);
     }
 
-    public ImmutableProp idProp() {
-        return idProp;
-    }
-
-    public String sql() {
-        return sql;
+    public InsertPlan withSequenceId(Object id) {
+        if (sequenceSql == null)
+            throw new IllegalStateException("No sequence ID to bind");
+        var bound = new ArrayList<>(variables);
+        bound.set(0, id);
+        return new InsertPlan(idProp, sql, bound, variablePositions, pendingIndex, returnsRows, idColumn, id, null);
     }
 
     public List<Object> variables() {
-        if (pendingIndex != -1) {
-            throw new IllegalStateException("The parent ID is still pending");
-        }
+        if (pendingIndex != -1 || sequenceSql != null)
+            throw new IllegalStateException("An insert ID is still pending");
         return variables;
-    }
-
-    public List<Integer> variablePositions() {
-        return variablePositions;
     }
 }

@@ -20,6 +20,16 @@ public interface ReactiveConnection {
                 new UnsupportedOperationException("This connection does not support update counts"));
     }
 
+    /** Checked before a graph write that needs a driver-generated ID. */
+    default boolean supportsGeneratedKeys() {
+        return false;
+    }
+
+    /** Whether each batch input has its own ordered result set, including empty results. */
+    default boolean supportsBatchReturning() {
+        return false;
+    }
+
     /** Execute a single-row INSERT once and return the raw, non-null key for the physical column. */
     default CompletionStage<Object> insertReturningKey(String sql, List<@Nullable Object> args, String column) {
         return java.util.concurrent.CompletableFuture.failedFuture(

@@ -123,19 +123,19 @@ public final class UpdatePlan<T extends Table<?>> {
         boolean bound = ids != null && !(table() instanceof TableProxy<?>);
         var query = ids == null || bound ? MutationQuerySupport.executionQuery(template) : byIds(ids);
         var lockedIds = bound ? table().getId().in(new ArrayList<>(ids)) : null;
-        return MutationQuerySupport.render(query, assignmentValues(), lockedIds, (builder, alias) -> {
-            builder.sql("update ").sql(type().getTableName(client.getMetadataStrategy()))
-                    .sql(client.getDialect().isUpdateNeedsAsKeyword() ? " as " : " ").sql(alias);
-            builder.enter(SqlBuilder.ScopeType.SET);
-            assignments.forEach((column, assignment) -> {
-                builder.separator().sql(column).sql(" = ");
-                if (assignment.value() instanceof LiteralExpressionImplementor<?> literal) {
-                    builder.variable(Variables.process(literal.getValue(), assignment.prop(), client));
-                } else {
-                    ((Ast) assignment.value()).renderTo(builder);
-                }
-            });
-            builder.leave();
+        String table = type().getTableName(client.getMetadataStrategy());
+        return MutationQuerySupport.render(query, assignmentValues(), lockedIds,
+                (builder, alias) -> MutationQuerySupport.renderUpdate(builder, table, alias, this::renderAssignments));
+    }
+
+    private void renderAssignments(SqlBuilder builder) {
+        assignments.forEach((column, assignment) -> {
+            builder.separator().sql(column).sql(" = ");
+            if (assignment.value() instanceof LiteralExpressionImplementor<?> literal) {
+                builder.variable(Variables.process(literal.getValue(), assignment.prop(), client));
+            } else {
+                ((Ast) assignment.value()).renderTo(builder);
+            }
         });
     }
 

@@ -32,18 +32,30 @@ class InsertColumnsTest {
     }
 
     @Test
-    void requiresAnUnassignedIdentity() {
+    void reservesTheSequenceColumnAndRespectsTheAssignedIdPolicy() {
         var explicit = TaskDraft.$.produce(d -> d.setId(7).setTaskName("task"));
         var sequence = TreeNodeDraft.$.produce(d -> d.setName("node"));
         assertThrows(UnsupportedOperationException.class, () -> columns(explicit));
-        assertThrows(UnsupportedOperationException.class, () -> columns(sequence));
+        assertEquals(List.of("NODE_ID", "NAME"), columns(sequence));
+        var plan = InsertPlan.prepare(client, (ImmutableSpi) sequence);
+        assertEquals("select nextval('tree_node_id_seq')", plan.sequenceSql());
+        assertEquals(List.of(41L, "node"), plan.withSequenceId(41L).variables());
     }
 
     @Test
-    void rejectsOtherDialectsAndEmbeddedColumns() {
+    void rendersPlainInsertsAndStillRejectsEmbeddedColumns() {
         var task = (ImmutableSpi) TaskDraft.$.produce(d -> d.setTaskName("task"));
         var other = SqlTestClients.forPlanning(DefaultDialect.INSTANCE, new EntityManager(Task.class, Worker.class));
-        assertThrows(UnsupportedOperationException.class, () -> InsertColumns.of(other, task, null, false));
+        var plan = InsertPlan.prepare(other, task);
+        assertEquals("insert into TASK(NAME) values(?)", plan.sql());
+        assertFalse(plan.returnsRows());
+        assertEquals(List.of("task"), plan.variables());
+        assertEquals(List.of(plan.sql().indexOf('?') + 1), plan.variablePositions());
+        assertEquals("ID", plan.idColumn());
+        var explicit = TaskDraft.$.produce(d -> d.setId(7).setTaskName("task"));
+        var assigned = InsertPlan.prepare(other, (ImmutableSpi) explicit);
+        assertEquals(7L, assigned.assignedId());
+        assertEquals(List.of(7L, "task"), assigned.variables());
         var machine = (ImmutableSpi) MachineDraft.$.produce(d -> d.setSecondaryLocation(null));
         var pg = SqlTestClients.forPlanning(new PostgresDialect(), new EntityManager(Machine.class));
         assertThrows(UnsupportedOperationException.class, () -> InsertColumns.of(pg, machine, null, false));

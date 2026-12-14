@@ -109,7 +109,7 @@ fun Project.registerMySqlTest(mysql: MinimalExternalModuleDependency, postgres: 
             }
         dependencies.add(runtime.name, mysql)
         // JUnit resolves driver-specific test classes before applying tag filters.
-        val mysqlTests = "**/MySql*Test.class"
+        val mysqlTests = listOf("**/MySql*Test.class", "**/MySqlTestSupport.class")
         tasks.named<Test>("test") { exclude(mysqlTests) }
         tasks.named<Test>("postgresTest") { exclude(mysqlTests) }
         tasks.named<Test>("mysqlTest") {

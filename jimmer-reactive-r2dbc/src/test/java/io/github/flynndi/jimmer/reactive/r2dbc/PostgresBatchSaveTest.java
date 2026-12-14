@@ -65,15 +65,15 @@ class PostgresBatchSaveTest extends PostgresTestSupport {
                 .setExecutor(new R2dbcReactiveExecutor(new ReactiveExecutor() {
                     @Override
                     public CompletionStage<ReactiveResultSet> select(ReactiveConnection c, String sql, List<Object> args) {
-                        throw new AssertionError("Expected an insert batch");
+                        var inFlight = DEFAULT.select(c, sql, args);
+                        started.complete(null);
+                        return inFlight.thenCompose(result -> resume.thenApply(ignored -> result));
                     }
 
                     @Override
                     public CompletionStage<List<ReactiveResultSet>> selectBatch(
                             ReactiveConnection c, String sql, List<List<Object>> rows) {
-                        var inFlight = DEFAULT.selectBatch(c, sql, rows);
-                        started.complete(null);
-                        return inFlight.thenCompose(result -> resume.thenApply(ignored -> result));
+                        throw new AssertionError("R2DBC must execute each INSERT individually");
                     }
                 })).build();
         var users = List.of(SysUserDraft.$.produce(d -> d.setAccount("A")),

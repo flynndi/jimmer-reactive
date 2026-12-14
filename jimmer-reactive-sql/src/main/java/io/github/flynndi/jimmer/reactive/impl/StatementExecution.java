@@ -1,5 +1,6 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import java.sql.SQLException;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionStage;
@@ -83,6 +84,11 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
         return cacheTriggers != null ? cacheTriggers : client.getTriggers(true);
     }
 
+    void checkGeneratedKeys() {
+        if (!connection.supportsGeneratedKeys())
+            throw new UnsupportedOperationException("The connection cannot return generated IDs for this save");
+    }
+
     void checkTransaction(boolean required) {
         if (required && !connection.isTransactionActive()) {
             throw new IllegalStateException("This mutation requires an active transaction on the current connection");
@@ -110,13 +116,54 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
     }
 
     <R> CompletionStage<R> insert(InsertPlan plan, BiFunction<Object, ReactiveResultSet, R> finish) {
+        if (plan.sequenceSql() != null) {
+            return select(plan.sequenceSql(), List.of(), List.of()).thenCompose(rows -> {
+                if (rows.rows().size() != 1)
+                    throw new ExecutionException("Sequence must return exactly one ID");
+                Object id = generatedId(plan.idProp(), rows.rows().getFirst().get(0));
+                return insert(plan.withSequenceId(id), finish);
+            });
+        }
+        if (!plan.returnsRows()) {
+            CompletionStage<Object> key;
+            if (plan.assignedId() != null) {
+                key = update(plan.sql(), plan.variablePositions(), plan.variables()).thenApply(count -> {
+                    if (count != 1)
+                        throw new ExecutionException("Single-row INSERT affected " + count + " rows");
+                    return plan.assignedId();
+                });
+            } else {
+                key = insertReturningKey(plan.sql(), plan.variablePositions(), plan.variables(), plan.idColumn())
+                        .thenApply(value -> generatedId(plan.idProp(), value));
+            }
+            return key.thenApply(id -> finish.apply(id, new ReactiveResultSet(List.of())));
+        }
         return select(plan.sql(), plan.variablePositions(), plan.variables()).thenApply(result -> {
             var rows = result.rows();
             if (rows.size() != 1) {
                 throw new ExecutionException("INSERT ... RETURNING must return exactly one ID");
             }
-            return finish.apply(GeneratedIds.requireValue(plan.idProp(), rows.getFirst().get(0)), result);
+            Object id = generatedId(plan.idProp(), rows.getFirst().get(0));
+            if (plan.assignedId() != null && !plan.assignedId().equals(id))
+                throw new ExecutionException("INSERT returned a different ID for " + plan.idProp());
+            return finish.apply(id, result);
         });
+    }
+
+    // Generated keys can use a wider numeric representation than the mapped ID.
+    static Object generatedId(ImmutableProp prop, @Nullable Object value) {
+        if (value instanceof Number) {
+            var type = prop.getReturnClass();
+            try {
+                if (type == long.class || type == Long.class)
+                    value = MemoryResultSet.integer(1, value, Long.MIN_VALUE, Long.MAX_VALUE);
+                else if (type == int.class || type == Integer.class)
+                    value = (int) MemoryResultSet.integer(1, value, Integer.MIN_VALUE, Integer.MAX_VALUE);
+            } catch (SQLException ex) {
+                throw new ExecutionException("Invalid generated ID for " + prop, ex);
+            }
+        }
+        return GeneratedIds.requireValue(prop, value);
     }
 
     CompletionStage<ReactiveResultSet> select(String sql, List<Integer> positions, List<Object> variables) {

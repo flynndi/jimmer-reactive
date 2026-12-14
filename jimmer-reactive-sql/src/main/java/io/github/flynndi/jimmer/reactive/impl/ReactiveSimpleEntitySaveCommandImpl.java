@@ -10,6 +10,7 @@ import org.babyfish.jimmer.Input;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.runtime.DraftSpi;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
+import org.babyfish.jimmer.sql.ast.impl.mutation.GeneratedIds;
 import org.babyfish.jimmer.sql.ast.impl.mutation.InsertPlan;
 import org.babyfish.jimmer.sql.ast.impl.value.PropertyGetter;
 import org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode;
@@ -105,7 +106,7 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
             E input = SavePreProcessors.process(execution.client(), List.of(entity), options).getFirst();
             var plan = prepare(input, fetcher);
             return execution.onMutationConnection(existing, options.exceptionTranslator(), statements -> {
-                statements.checkTransaction(plan.transactionRequired());
+                plan.validate(statements);
                 return plan.write().apply(statements);
             });
         } catch (RuntimeException failure) {
@@ -114,7 +115,13 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
     }
 
     record Prepared<E>(
-            boolean transactionRequired, Function<StatementExecution, CompletionStage<SimpleSaveResult<E>>> write) {
+            boolean transactionRequired, boolean requiresGeneratedKeys,
+            Function<StatementExecution, CompletionStage<SimpleSaveResult<E>>> write) {
+        void validate(StatementExecution statements) {
+            statements.checkTransaction(transactionRequired);
+            if (requiresGeneratedKeys)
+                statements.checkGeneratedKeys();
+        }
     }
 
     // Prepare each graph before borrowing. A batch or nested write reuses the caller's statement scope.
@@ -135,8 +142,23 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
                 children != null && children.table().trigger();
         boolean loadOriginal = options.mode() != SaveMode.INSERT_ONLY && (trigger || client.getDraftInterceptor(type) != null);
         E prepared = options.mode() == SaveMode.INSERT_ONLY ? SaveInterceptors.inserts(client, List.of(root)).getFirst() : root;
-        var write = loadOriginal ? null : prepareRoot(prepared, parent, projection);
-        return new Prepared<>(transaction, statements -> {
+        Function<StatementExecution, CompletionStage<SimpleSaveResult<E>>> write;
+        if (loadOriginal) {
+            transaction |= ScalarSaveSql.requiresLockedLookup(client, options.mode());
+            write = null;
+        } else if (parent != null || options.mode() == SaveMode.INSERT_ONLY && type.getVersionProp() == null &&
+                !((ImmutableSpi) prepared).__isLoaded(type.getIdProp().getId())) {
+            write = prepareInsert(prepared, parent, projection);
+        } else {
+            var scalar = ScalarSaves.prepare(client, prepared, options, projection);
+            transaction |= scalar.needsTransaction();
+            write = scalar::execute;
+        }
+        boolean needsKey = options.mode() != SaveMode.UPDATE_ONLY && GeneratedIds.requiresKey(client, (ImmutableSpi) prepared)
+                || parent != null
+                        && GeneratedIds.requiresKey(client, (ImmutableSpi) ((ImmutableSpi) root).__get(parent.getId()))
+                || children != null && children.requiresGeneratedKeys();
+        return new Prepared<>(transaction, needsKey, statements -> {
             if (write != null) {
                 return save(statements, prepared, options.mode(), parent, children, projection, trigger, null, write);
             }
@@ -189,7 +211,7 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
         });
     }
 
-    private Function<StatementExecution, CompletionStage<SimpleSaveResult<E>>> prepareRoot(
+    private Function<StatementExecution, CompletionStage<SimpleSaveResult<E>>> prepareInsert(
             E rootEntity, @Nullable ImmutableProp parent, @Nullable SaveResultFetch<E> projection) {
         var root = (ImmutableSpi) rootEntity;
         List<PropertyGetter> returning = projection != null ? projection.returning() : List.of();
@@ -210,12 +232,8 @@ final class ReactiveSimpleEntitySaveCommandImpl<E> implements ReactiveSimpleEnti
                                 returning.isEmpty() ? null : projection.read(rootEntity, rows, returning)));
             });
         }
-        if (options.mode() == SaveMode.INSERT_ONLY && root.__type().getVersionProp() == null &&
-                !root.__isLoaded(root.__type().getIdProp().getId())) {
-            var insert = InsertPlan.prepare(execution.client(), root, null, returning);
-            return statements -> statements.insert(insert, (id, rows) -> InsertResult.finish(rootEntity, id, null,
-                    returning.isEmpty() ? null : projection.read(rootEntity, rows, returning)));
-        }
-        return ScalarSaves.prepare(execution.client(), rootEntity, options, projection)::execute;
+        var insert = InsertPlan.prepare(execution.client(), root, null, returning);
+        return statements -> statements.insert(insert, (id, rows) -> InsertResult.finish(rootEntity, id, null,
+                returning.isEmpty() ? null : projection.read(rootEntity, rows, returning)));
     }
 }

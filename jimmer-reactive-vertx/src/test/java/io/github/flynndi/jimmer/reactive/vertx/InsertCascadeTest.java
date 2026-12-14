@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 
+import org.babyfish.jimmer.sql.dialect.MySqlDialect;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.junit.jupiter.api.Test;
 
@@ -51,6 +52,32 @@ class InsertCascadeTest {
         connection.reply();
         assertInstanceOf(ExecutionException.class, result.exceptionNow());
         assertEquals(1, connection.bindings.size());
+        assertEquals(1, connection.released);
+    }
+
+    @Test
+    void checksEveryGraphForGeneratedKeysBeforeWritingAnExplicitId() {
+        var client = connection.client(new MySqlDialect());
+        var first = StoreDraft.$.produce(d -> d.setId(1L).setName("first"));
+        var parent = StoreDraft.$.produce(d -> d.setId(2L).setName("parent").addIntoBooks(b -> b.setName("book")));
+        var result = client.saveEntities(List.of(first, parent), INSERT_ONLY, APPEND).toCompletableFuture();
+        var error = assertInstanceOf(UnsupportedOperationException.class, result.exceptionNow());
+        assertTrue(error.getMessage().contains("generated IDs"), error::getMessage);
+        assertTrue(connection.bindings.isEmpty());
+        assertEquals(1, connection.released);
+    }
+
+    @Test
+    void cancellationDrainsTheFirstChildAndSkipsRemainingSiblings() {
+        var parent = StoreDraft.$.produce(d -> d.setName("parent")
+                .addIntoBooks(b -> b.setName("first")).addIntoBooks(b -> b.setName("later")));
+        var result = connection.client().save(parent, INSERT_ONLY, APPEND).toCompletableFuture();
+        connection.reply(91L);
+        assertEquals(List.of(List.of("parent"), List.of("first", 91L)), connection.bindings);
+        assertTrue(result.cancel(false));
+        assertEquals(0, connection.released);
+        connection.reply(501L);
+        assertEquals(2, connection.bindings.size());
         assertEquals(1, connection.released);
     }
 
