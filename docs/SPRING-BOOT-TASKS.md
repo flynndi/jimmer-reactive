@@ -194,6 +194,8 @@
 
 只验证 [DS 接线](DATABASE-TASKS.md#ds-验收记录) 和 [RM03 事务](DATABASE-TASKS.md#mysql-验收记录) 的 MySQL 用例时，准备[本机 MySQL 测试库](DATABASE-TASKS.md#dr-验收记录)，运行 `./gradlew :jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter:mysqlTest`。该任务单独加载 Asyncer，[MariaDB 原生驱动](DATABASE-TASKS.md#mariadb-验收记录) 用 `./gradlew :jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter:mariadbTest` 单独运行。普通 `test` 和 `-PrequirePostgres` 都不加载这两个驱动。
 
+[H2 内存事务](DATABASE-TASKS.md#h2-验收记录) 运行 `./gradlew :jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter:h2Test`。根目录的 `./gradlew h2Test` 同时验证独立 R2DBC 和 Spring，无需外部数据库。
+
 在仓库根目录运行 `./gradlew -p jimmer-reactive-spring-boot test` 可一次执行四个 Spring 子项目的测试。也可用 `./gradlew :jimmer-reactive-spring-boot:integration-tests-kotlin:test` 单独验证 Kotlin 应用。
 
 使用[本机 PostgreSQL 测试库](QUARKUS-TASKS.md#postgresql-真库测试) `localhost:5432/test`。测试账号需要能创建临时表和测试 schema。下列命令包含真库用例。去掉 `-PrequirePostgres` 可只运行离线测试，两个 WebFlux HTTP 用例也会被排除。

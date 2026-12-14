@@ -128,6 +128,7 @@ fun Project.registerIsolatedDatabaseTest(
 
 for (module in
     listOf(project(":jimmer-reactive-r2dbc"), project(":jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter"))) {
+    module.registerIsolatedDatabaseTest("H2", libs.r2dbc.h2.get(), libs.r2dbc.postgresql.get())
     module.registerIsolatedDatabaseTest("MySql", libs.r2dbc.mysql.get(), libs.r2dbc.postgresql.get())
     module.registerIsolatedDatabaseTest("MariaDb", libs.r2dbc.mariadb.get(), libs.r2dbc.postgresql.get())
 }

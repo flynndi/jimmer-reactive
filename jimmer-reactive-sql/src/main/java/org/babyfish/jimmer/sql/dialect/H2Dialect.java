@@ -37,6 +37,12 @@ public class H2Dialect extends DefaultDialect {
     }
 
     @Override
+    public boolean isAnyEqualityOfArraySupported() {
+        // Jimmer Reactive: r2dbc-h2 cannot bind the TypedList used by the ANY optimization.
+        return false;
+    }
+
+    @Override
     public boolean isRootlessSelectionCastRequired() {
         return true;
     }
