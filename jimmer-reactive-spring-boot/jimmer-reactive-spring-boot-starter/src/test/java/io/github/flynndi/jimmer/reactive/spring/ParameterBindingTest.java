@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.github.flynndi.jimmer.reactive.*;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.spring.transaction.SpringConnectionManager;
 import io.r2dbc.spi.Parameter;
 
 class ParameterBindingTest {
@@ -66,6 +67,19 @@ class ParameterBindingTest {
     }
 
     @Test
+    void explicitConnectionsForwardGeneratedKeysWithoutClaimingASpringTransaction() {
+        var manager = SpringConnectionManager.forFactory(new JimmerReactiveAutoConfigurationTest.Factory())
+                .toFuture().resultNow();
+        assertTrue(connection.isTransactionActive());
+        var key = manager.execute(connection, scoped -> {
+            assertFalse(scoped.isTransactionActive());
+            return scoped.insertReturningKey("insert into t(name) values (?)", List.of("book"), "book_id");
+        });
+        assertEquals(42L, key.toCompletableFuture().resultNow());
+        assertEquals(List.of(List.of("book")), connection.updates);
+    }
+
+    @Test
     void cacheInvalidationsWriteBareNullsDirectlyToTheConnection() {
         var cache = new ReactiveTransactionCacheOperator(null, 1, () -> completedFuture(null));
         var type = ImmutableType.get(SysUser.class);
@@ -105,6 +119,14 @@ class ParameterBindingTest {
         public CompletionStage<Integer> update(String sql, List<Object> args) {
             updates.add(args);
             return completedFuture(1);
+        }
+
+        @Override
+        public CompletionStage<Object> insertReturningKey(String sql, List<Object> args, String column) {
+            assertEquals("insert into t(name) values (?)", sql);
+            assertEquals("book_id", column);
+            updates.add(args);
+            return completedFuture(42L);
         }
 
         @Override

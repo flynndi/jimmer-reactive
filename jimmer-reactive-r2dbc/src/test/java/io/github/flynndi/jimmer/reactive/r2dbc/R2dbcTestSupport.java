@@ -1,0 +1,60 @@
+package io.github.flynndi.jimmer.reactive.r2dbc;
+
+import static java.util.concurrent.CompletableFuture.completedFuture;
+
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
+
+import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.r2dbc.spi.Connection;
+import io.r2dbc.spi.ConnectionFactories;
+import io.r2dbc.spi.ConnectionFactory;
+import reactor.core.publisher.Mono;
+
+abstract class R2dbcTestSupport {
+
+    private final String uri;
+    private final Dialect dialect;
+
+    R2dbcTestSupport(String uri, Dialect dialect) {
+        this.uri = uri;
+        this.dialect = dialect;
+    }
+
+    ConnectionFactory factory;
+    Connection connection;
+    R2dbcReactiveConnection db;
+
+    @BeforeEach
+    void openConnection() throws Exception {
+        factory = ConnectionFactories.get("r2dbc:" + uri);
+        connection = await(Mono.from(factory.create()).toFuture());
+        db = new R2dbcReactiveConnection(connection);
+    }
+
+    ReactiveJSqlClient.Builder clientBuilder(Class<?>... types) {
+        return ReactiveJSqlClient.newBuilder()
+                .setDialect(dialect)
+                .setExecutor(R2dbcReactiveExecutor.INSTANCE)
+                .setEntityManager(new EntityManager(types))
+                .setConnectionManager(ReactiveConnectionManager.of(
+                        () -> completedFuture(db), used -> completedFuture(null)));
+    }
+
+    @AfterEach
+    void closeConnection() throws Exception {
+        if (connection != null) {
+            await(Mono.from(connection.close()).toFuture());
+        }
+    }
+
+    static <T> T await(CompletionStage<T> stage) throws Exception {
+        return stage.toCompletableFuture().get(10, TimeUnit.SECONDS);
+    }
+}

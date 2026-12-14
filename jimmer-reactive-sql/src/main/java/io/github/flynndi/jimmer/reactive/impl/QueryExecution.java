@@ -143,6 +143,7 @@ record QueryExecution(
         return selected.executeCancellable(existing, (connection, cancelled) -> {
             BooleanSupplier signal = binding == null ? cancelled
                     : () -> cancelled.getAsBoolean() || binding.cancelled.getAsBoolean();
+            connection.validateDialect(client.getDialect());
             var translation = translator != null ? new FailureTranslation(client, translator, context) : null;
             var statements = new StatementExecution(connection, executor, signal, log, translation);
             return translation == null ? work.apply(statements) : translation.execute(statements, () -> work.apply(statements));

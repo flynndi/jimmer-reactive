@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive;
 import java.util.List;
 import java.util.concurrent.CompletionStage;
 
+import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,10 +20,20 @@ public interface ReactiveConnection {
                 new UnsupportedOperationException("This connection does not support update counts"));
     }
 
+    /** Execute a single-row INSERT once and return the raw, non-null key for the physical column. */
+    default CompletionStage<Object> insertReturningKey(String sql, List<@Nullable Object> args, String column) {
+        return java.util.concurrent.CompletableFuture.failedFuture(
+                new UnsupportedOperationException("This connection does not support generated keys"));
+    }
+
     /** Execute one statement per tuple and retain each tuple's own result set in parameter order. */
     default CompletionStage<List<ReactiveResultSet>> selectBatch(String sql, List<List<@Nullable Object>> rows) {
         return java.util.concurrent.CompletableFuture
                 .failedFuture(new UnsupportedOperationException("Batch returning is unsupported"));
+    }
+
+    /** Reject a known dialect/driver mismatch before running any statement. */
+    default void validateDialect(Dialect dialect) {
     }
 
     /** Translate bind markers for this driver before the executor observes the statement. */

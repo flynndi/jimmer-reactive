@@ -23,6 +23,16 @@ public interface ReactiveExecutor {
         }
     }
 
+    default CompletionStage<Object> insertReturningKey(
+            ReactiveConnection connection, String sql, List<@Nullable Object> args, String column) {
+        try {
+            return Objects.requireNonNull(connection.insertReturningKey(sql, bindings(args), column),
+                    "insertReturningKey returned no stage");
+        } catch (Throwable failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
     private static List<@Nullable Object> bindings(List<@Nullable Object> args) {
         return args.stream().map(DbLiteral::unwrap).toList();
     }

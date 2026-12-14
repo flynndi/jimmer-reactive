@@ -52,6 +52,24 @@ class ReactiveExecutorTest {
     }
 
     @Test
+    void generatedKeysFailWithoutAnUpdateOrSelectFallback() {
+        var unsupported = ReactiveExecutor.DEFAULT.insertReturningKey(connection, "insert", List.of(), "id");
+        assertInstanceOf(UnsupportedOperationException.class, unsupported.toCompletableFuture().exceptionNow());
+
+        var failure = new IllegalStateException("insert failed");
+        var driver = new StubConnection() {
+            @Override
+            public CompletionStage<Object> insertReturningKey(String sql, List<Object> args, String column) {
+                assertNull(args.getFirst());
+                throw failure;
+            }
+        };
+        var result = ReactiveExecutor.DEFAULT.insertReturningKey(driver, "insert",
+                List.of(new DbLiteral.DbNull(String.class)), "id");
+        assertSame(failure, result.toCompletableFuture().exceptionNow());
+    }
+
+    @Test
     void exposesReadOnlyRowsWithNullableColumns() {
         var rows = new ArrayList<ReactiveResultSet.Row>();
         rows.add(Arrays.asList(1L, null)::get);

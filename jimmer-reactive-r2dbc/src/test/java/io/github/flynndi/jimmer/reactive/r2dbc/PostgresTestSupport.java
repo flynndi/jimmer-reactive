@@ -1,54 +1,13 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
-import static java.util.concurrent.CompletableFuture.completedFuture;
-
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.TimeUnit;
-
-import org.babyfish.jimmer.sql.runtime.EntityManager;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 
-import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
-import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
-import io.r2dbc.spi.Connection;
-import io.r2dbc.spi.ConnectionFactories;
-import io.r2dbc.spi.ConnectionFactory;
-import reactor.core.publisher.Mono;
 
 @Tag("postgres")
-abstract class PostgresTestSupport {
+abstract class PostgresTestSupport extends R2dbcTestSupport {
 
-    ConnectionFactory factory;
-    Connection connection;
-    R2dbcReactiveConnection db;
-
-    @BeforeEach
-    void openConnection() throws Exception {
-        factory = ConnectionFactories.get("r2dbc:" + NativeDatabases.POSTGRES);
-        connection = await(Mono.from(factory.create()).toFuture());
-        db = new R2dbcReactiveConnection(connection);
-    }
-
-    ReactiveJSqlClient.Builder clientBuilder(Class<?>... types) {
-        return ReactiveJSqlClient.newBuilder()
-                .setDialect(new R2dbcPostgresDialect())
-                .setExecutor(R2dbcReactiveExecutor.INSTANCE)
-                .setEntityManager(new EntityManager(types))
-                .setConnectionManager(ReactiveConnectionManager.of(
-                        () -> completedFuture(db), used -> completedFuture(null)));
-    }
-
-    @AfterEach
-    void closeConnection() throws Exception {
-        if (connection != null) {
-            await(Mono.from(connection.close()).toFuture());
-        }
-    }
-
-    static <T> T await(CompletionStage<T> stage) throws Exception {
-        return stage.toCompletableFuture().get(10, TimeUnit.SECONDS);
+    PostgresTestSupport() {
+        super(NativeDatabases.POSTGRES, new R2dbcPostgresDialect());
     }
 }

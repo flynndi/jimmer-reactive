@@ -201,14 +201,16 @@ ReactiveJSqlClient client = ReactiveJSqlClient.newBuilder()
         .build();
 ```
 
-[R2dbcReactiveConnection](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveConnection.java) 的 `manager(factory)` 只关闭自己创建的连接。直接包装外部连接时，关闭与事务结束都由调用方负责。独立模式通过 PG 驱动的 `isAutoCommit()` 观察当前连接。Spring 启动时用同一工厂构建基础客户端，执行时通过 `withConnectionManager` 切换到订阅对应的 Spring 管理器。
+[R2dbcReactiveConnection](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveConnection.java) 的 `manager(factory)` 只关闭自己创建的连接。直接包装外部连接时，关闭与事务结束都由调用方负责。独立模式通过驱动的 `isAutoCommit()` 观察当前连接。Spring 启动时用同一工厂构建基础客户端，执行时通过 `withConnectionManager` 切换到订阅对应的 Spring 管理器。
+
+**DR 阶段**　[独立 R2DBC 配置](DATABASE-TASKS.md#独立-r2dbc-配置) 已验证 MySQL 驱动取键和实体回查。Spring 借用连接时复用工厂的驱动信息，`withContext` 保留显式连接的驱动。默认方言推断和 MySQL 框架事务留给 DS、RM03。应用仍只提供一个连接工厂。
 
 [R2dbcReactiveExecutor](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveExecutor.java) 在默认执行器解包前保留 `DbNull` 的类型。需要拦截 SQL 时用 `new R2dbcReactiveExecutor(customExecutor)`，由自定义执行器继续委托 `ReactiveExecutor.DEFAULT`。单独使用默认执行器可能使 `$1 is null` 这类无法推断类型的表达式失败。
 
 | 路径 | 复用和差异 |
 | --- | --- |
-| SQL | 沿用 Jimmer 方言和 [ParameterMarkers](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/ParameterMarkers.java) 中的纯渲染逻辑。Vert.x 和 R2DBC 共用这一份实现。`variablePositions` 是片段末尾，`?::jsonb` 改为 `$1::jsonb`，保留字面量与运算符中的问号。R2DBC 索引从 0 开始 |
-| 参数 | [ReactiveExecutor](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveExecutor.java) 的默认路径会将 `DbLiteral.DbNull` 解成 Java null。SP04 已验证执行器可在 `select`、`update`、`selectBatch` 解包前保留类型。RD03 通过 [Statement](https://r2dbc.io/spec/1.0.0.RELEASE/api/io/r2dbc/spi/Statement.html) 绑定 `Parameters.in(type)`，普通值仍走默认解包。缓存直接传入的 Java null 由目标列推断类型。属性级 `ScalarProvider` 见 RP01 |
+| SQL | 沿用 Jimmer 方言和 [ParameterMarkers](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/ParameterMarkers.java) 中的纯渲染逻辑。Vert.x 和 R2DBC 共用这一份实现。`variablePositions` 是片段末尾，`?::jsonb` 改为 `$1::jsonb`，保留字面量与运算符中的问号。R2DBC 位置索引从 0 开始，命名参数只绑定名称部分 |
+| 参数 | [ReactiveExecutor](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveExecutor.java) 的默认路径会将 `DbLiteral.DbNull` 解成 Java null。SP04 已验证执行器可在 `select`、`update`、`selectBatch` 解包前保留类型。RD03 通过 [Statement](https://r2dbc.io/spec/1.0.0.RELEASE/api/io/r2dbc/spi/Statement.html) 绑定 `Parameters.in(type)`，普通值仍走默认解包。PG 缓存直接传入的 Java null 由目标列推断类型。其他驱动要求显式类型。属性级 `ScalarProvider` 见 RP01 |
 | 结果 | [Row](https://r2dbc.io/spec/1.0.0.RELEASE/api/io/r2dbc/spi/Row.html) 仅在映射回调中可读。按索引顺序快照值，复制二进制内容，在回调内把 PG 的 JSON 和 JSONB 读成文本。`@Serialized` 的映射与绑定在 RP03 验证。保留重复列名和 SQL NULL。复用 `ReactiveResultSet`、`MemoryResultSet` 和 Jimmer Reader |
 | 批次 | 每个 [Result](https://r2dbc.io/spec/1.0.0.RELEASE/api/io/r2dbc/spi/Result.html) 只消费一次。RD06 顺序消费单次执行产生的多份结果，更新数累加检查溢出，`RETURNING` 读行。RP04 逐组消费返回值，连零行结果也保留原位置。首次失败后停止后续提交 |
 | 类型与错误 | 复用 `PostgresDialect`、`ScalarProvider` 和 `SaveErrors`。适配 [PostgreSQL 驱动的 Json](https://github.com/pgjdbc/r2dbc-postgresql)、时间、数组、UUID 和二进制类型。保留 SQLSTATE、表、约束名和 cause，先按核心规则恢复保存点并翻译冲突。避免丢失原始诊断或引入 JDBC 的 `PGobject` |

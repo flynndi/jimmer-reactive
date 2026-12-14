@@ -95,6 +95,8 @@ configure(listOf(project(":jimmer-reactive-r2dbc"), project(":jimmer-reactive-ve
     registerDatabaseTest("postgres")
 }
 
+project(":jimmer-reactive-r2dbc").registerDatabaseTest("mysql")
+
 fun Project.publishLibrary(summary: String, artifact: String = name) {
     val library = this
     pluginManager.apply("com.vanniktech.maven.publish")

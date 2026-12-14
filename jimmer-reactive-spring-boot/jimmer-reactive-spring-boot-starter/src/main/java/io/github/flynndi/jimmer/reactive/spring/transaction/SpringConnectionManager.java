@@ -7,6 +7,7 @@ import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
+import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.Ordered;
 import org.springframework.r2dbc.connection.ConnectionHolder;
@@ -22,6 +23,7 @@ import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcDriver;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
 import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactory;
@@ -34,14 +36,16 @@ public final class SpringConnectionManager implements ReactiveConnectionManager 
 
     private final DatabaseClient database;
     private final TransactionProbe transactions;
+    private final R2dbcDriver driver;
     private final ContextView context;
     private final @Nullable TransactionContext transaction;
     private final @Nullable TransactionSynchronizationManager synchronization;
 
     private SpringConnectionManager(
-            DatabaseClient database, TransactionProbe transactions, ContextView context,
+            DatabaseClient database, TransactionProbe transactions, R2dbcDriver driver, ContextView context,
             @Nullable TransactionContext transaction) {
         this.database = database;
+        this.driver = driver;
         this.transactions = transactions;
         this.context = context;
         this.transaction = transaction;
@@ -52,10 +56,11 @@ public final class SpringConnectionManager implements ReactiveConnectionManager 
     public static Mono<SpringConnectionManager> forFactory(ConnectionFactory factory) {
         var database = DatabaseClient.create(factory);
         var transactions = new TransactionProbe(factory);
+        var driver = R2dbcDriver.from(factory);
         return Mono.deferContextual(context -> TransactionContextManager.currentContext()
-                .map(tx -> new SpringConnectionManager(database, transactions, context, tx))
+                .map(tx -> new SpringConnectionManager(database, transactions, driver, context, tx))
                 .onErrorResume(NoTransactionException.class,
-                        ex -> Mono.just(new SpringConnectionManager(database, transactions, context, null))));
+                        ex -> Mono.just(new SpringConnectionManager(database, transactions, driver, context, null))));
     }
 
     /** Source required by Spring's reactive transactional event listeners. */
@@ -66,7 +71,7 @@ public final class SpringConnectionManager implements ReactiveConnectionManager 
     @Override
     public <R> CompletionStage<R> execute(Function<ReactiveConnection, CompletionStage<R>> work) {
         Mono<R> operation = database.<R> inConnection(connection -> Mono.fromCompletionStage(
-                () -> work.apply(new R2dbcReactiveConnection(connection, context, participates(connection)))));
+                () -> work.apply(new R2dbcReactiveConnection(connection, driver, context, participates(connection)))));
         return submit(operation);
     }
 
@@ -87,6 +92,11 @@ public final class SpringConnectionManager implements ReactiveConnectionManager 
     // driver operations available, but never use its local transaction flag or savepoints.
     private record UnverifiedConnection(ReactiveConnection delegate) implements ReactiveConnection {
         @Override
+        public void validateDialect(Dialect dialect) {
+            delegate.validateDialect(dialect);
+        }
+
+        @Override
         public @Nullable String databaseProductName() {
             return delegate.databaseProductName();
         }
@@ -104,6 +114,11 @@ public final class SpringConnectionManager implements ReactiveConnectionManager 
         @Override
         public CompletionStage<Integer> update(String sql, List<@Nullable Object> args) {
             return delegate.update(sql, args);
+        }
+
+        @Override
+        public CompletionStage<Object> insertReturningKey(String sql, List<@Nullable Object> args, String column) {
+            return delegate.insertReturningKey(sql, args, column);
         }
 
         @Override

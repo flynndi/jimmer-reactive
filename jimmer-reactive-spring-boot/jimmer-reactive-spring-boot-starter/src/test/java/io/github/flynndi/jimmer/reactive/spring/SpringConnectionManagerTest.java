@@ -12,7 +12,10 @@ import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
 import org.babyfish.jimmer.sql.model.TreeNodeTable;
 import org.junit.jupiter.api.Test;
 
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcDriver;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
+import io.r2dbc.pool.ConnectionPool;
+import io.r2dbc.pool.ConnectionPoolConfiguration;
 import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.ConnectionFactoryMetadata;
@@ -73,6 +76,17 @@ class SpringConnectionManagerTest implements ConnectionFactory {
     }
 
     @Test
+    void poolMetadataDoesNotRequireALease() {
+        var pool = new ConnectionPool(ConnectionPoolConfiguration.builder(this).initialSize(0).build());
+        try {
+            assertEquals(R2dbcDriver.POSTGRESQL, R2dbcDriver.from(pool));
+            assertTrue(events.isEmpty());
+        } finally {
+            pool.dispose();
+        }
+    }
+
+    @Test
     void subscriptionOwnsTheContextAndKeepsTheCoreCacheAndZeroLimit() {
         var original = new RecordingConnection();
         var cache = new SubscriptionIsolationTest.WarmCache();
@@ -113,7 +127,7 @@ class SpringConnectionManagerTest implements ConnectionFactory {
     @Test
     void explicitConnectionUsesTheInnerSubscriberWithoutAcquisitionOrRelease() {
         var client = ReactorJSqlClient.create(this, new RecordingConnection().builder(TreeNode.class).build());
-        var read = client.withConnection(new R2dbcReactiveConnection(connection),
+        var read = client.withConnection(new R2dbcReactiveConnection(connection, R2dbcDriver.POSTGRESQL),
                 bound -> bound.findById(TreeNode.class, 1L).contextWrite(Context.of("request", "inner")));
         StepVerifier.create(read.contextWrite(Context.of("request", "outer")))
                 .expectErrorMatches(error -> error == failure).verify();

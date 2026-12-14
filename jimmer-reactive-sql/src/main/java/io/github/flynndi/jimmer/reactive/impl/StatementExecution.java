@@ -125,16 +125,13 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
 
     private CompletionStage<ReactiveResultSet> select(
             String sql, List<Integer> positions, List<Object> variables, ExecutionPurpose purpose) {
-        checkCancelled();
-        String rendered = render(sql, positions, variables.size(), purpose);
-        if (log != null) {
-            log.statement(sql, positions, variables);
-        }
-        // Drain the driver's stage before release, but do not map cancelled rows or schedule more SQL.
-        return executor.select(connection, rendered, variables).thenApply(rows -> {
-            checkCancelled();
-            return rows;
-        });
+        return execute(sql, positions, variables, purpose, rendered -> executor.select(connection, rendered, variables));
+    }
+
+    CompletionStage<Object> insertReturningKey(
+            String sql, List<Integer> positions, List<Object> variables, String column) {
+        return execute(sql, positions, variables, ExecutionPurpose.MUTATE,
+                rendered -> executor.insertReturningKey(connection, rendered, variables, column));
     }
 
     CompletionStage<Integer> update(String sql, List<Integer> positions, List<Object> variables) {
@@ -143,14 +140,21 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
 
     CompletionStage<Integer> update(
             String sql, List<Integer> positions, List<Object> variables, ExecutionPurpose purpose) {
+        return execute(sql, positions, variables, purpose, rendered -> executor.update(connection, rendered, variables));
+    }
+
+    private <R> CompletionStage<R> execute(
+            String sql, List<Integer> positions, List<Object> variables, ExecutionPurpose purpose,
+            Function<String, CompletionStage<R>> work) {
         checkCancelled();
         String rendered = render(sql, positions, variables.size(), purpose);
         if (log != null) {
             log.statement(sql, positions, variables);
         }
-        return executor.update(connection, rendered, variables).thenApply(count -> {
+        // Drain the driver's stage before release, but do not map cancelled results or schedule more SQL.
+        return work.apply(rendered).thenApply(result -> {
             checkCancelled();
-            return count;
+            return result;
         });
     }
 
