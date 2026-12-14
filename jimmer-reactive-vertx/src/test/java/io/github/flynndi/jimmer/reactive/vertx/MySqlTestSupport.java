@@ -20,10 +20,13 @@ abstract class MySqlTestSupport extends VertxTestSupport {
     SqlConnection raw;
     VertxReactiveConnection db;
 
+    MySQLConnectOptions connectOptions() {
+        return MySQLConnectOptions.fromUri(NativeDatabases.MYSQL);
+    }
+
     @Override
     Pool createPool(PoolOptions options) {
-        return MySQLBuilder.pool().connectingTo(MySQLConnectOptions.fromUri(NativeDatabases.MYSQL))
-                .with(options).build();
+        return MySQLBuilder.pool().connectingTo(connectOptions()).with(options).build();
     }
 
     // Temporary tables, writes and probes must all use the same session.

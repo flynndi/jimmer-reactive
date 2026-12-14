@@ -60,6 +60,26 @@ class MySqlConnectionTest extends MySqlTestSupport {
     }
 
     @Test
+    void releasesTheOnlyPoolSlotAfterUsingAnExplicitTransaction() throws Exception {
+        await(raw.query("create temporary table SYS_USER(ID bigint primary key, DESCRIPTION varchar(30))").execute());
+        var client = clientBuilder(SysUser.class).build();
+        var tx = await(raw.begin());
+        try {
+            await(raw.query("insert into SYS_USER values(7, 'pending')").execute());
+            var row = await(client.withConnection(db, bound -> bound.findById(SysUserFetcher.$.description(), 7L)));
+            assertEquals("pending", row.description());
+            assertTrue(db.isTransactionActive());
+        } finally {
+            await(tx.rollback());
+        }
+        await(raw.close());
+        raw = null;
+        // Two independent borrows from the single-slot pool must both complete.
+        assertNull(await(client.findById(SysUserFetcher.$.description(), 7L)));
+        assertNull(await(client.findById(SysUserFetcher.$.description(), 7L)));
+    }
+
+    @Test
     void leavesIntegrityErrorsAndRollbackToTheCaller() throws Exception {
         await(db.update("create temporary table item(id int primary key)", List.of()));
         var tx = await(raw.begin());

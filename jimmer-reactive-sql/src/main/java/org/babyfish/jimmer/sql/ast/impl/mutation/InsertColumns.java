@@ -21,7 +21,8 @@ import org.jspecify.annotations.Nullable;
 record InsertColumns(Shape shape, int pendingIndex) {
 
     private static final Set<Class<?>> SCALARS = Set.of(
-            String.class, Long.class, Integer.class, UUID.class, LocalDateTime.class, OffsetDateTime.class, Instant.class);
+            String.class, byte[].class, Long.class, Integer.class, UUID.class, LocalDateTime.class, OffsetDateTime.class,
+            Instant.class);
 
     static InsertColumns of(ReactiveJSqlClientImplementor client, ImmutableSpi entity, @Nullable ImmutableProp pending,
             boolean allowAssignedId) {

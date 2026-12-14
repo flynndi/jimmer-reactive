@@ -27,6 +27,8 @@ dependencies {
     compileOnly(libs.jackson3.databind)
 
     testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
+    // The two driver suites already supply the APT models at test runtime.
+    testFixturesCompileOnly(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
     testFixturesImplementation(platform(libs.junit.bom))
     testFixturesImplementation(libs.junit.jupiter.api)
     testImplementation(platform(libs.junit.bom))

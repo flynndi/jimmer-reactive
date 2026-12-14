@@ -203,7 +203,7 @@ ReactiveJSqlClient client = ReactiveJSqlClient.newBuilder()
 
 [R2dbcReactiveConnection](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveConnection.java) 的 `manager(factory)` 只关闭自己创建的连接。直接包装外部连接时，关闭与事务结束都由调用方负责。独立模式通过驱动的 `isAutoCommit()` 观察当前连接。Spring 启动时用同一工厂构建基础客户端，执行时通过 `withConnectionManager` 切换到订阅对应的 Spring 管理器。
 
-[独立 R2DBC 配置](DATABASE-TASKS.md#独立-r2dbc-配置) 已验证 MySQL 驱动取键和实体回查。Spring 启动和订阅都从同一个工厂的元数据识别驱动，`withContext` 保留显式连接的驱动。[DS 验收](DATABASE-TASKS.md#ds-验收记录) 覆盖直连、连接池、缓存回源和事务内读取。MySQL 上通过 Jimmer 写入和声明式事务的验证留给 RM03。
+[独立 R2DBC 配置](DATABASE-TASKS.md#独立-r2dbc-配置) 已验证 MySQL 驱动取键和实体回查。Spring 启动和订阅都从同一个工厂的元数据识别驱动，`withContext` 保留显式连接的驱动。[DS 验收](DATABASE-TASKS.md#ds-验收记录) 覆盖直连、连接池、缓存回源和事务内读取。[RM03](DATABASE-TASKS.md#mysql-验收记录) 已验证 MySQL 上的 Jimmer 写入和 `DatabaseClient` 读取，覆盖编程式与声明式事务的提交和回滚。
 
 [R2dbcReactiveExecutor](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveExecutor.java) 在默认执行器解包前保留 `DbNull` 的类型。需要拦截 SQL 时用 `new R2dbcReactiveExecutor(customExecutor)`，由自定义执行器继续委托 `ReactiveExecutor.DEFAULT`。单独使用默认执行器可能使 `$1 is null` 这类无法推断类型的表达式失败。
 

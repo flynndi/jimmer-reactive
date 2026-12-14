@@ -12,6 +12,8 @@ import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
 
 import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.sql.ast.Expression;
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.FilterArgs;
 import org.junit.jupiter.api.AfterEach;
@@ -23,11 +25,14 @@ import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
+import io.quarkus.reactive.transaction.runtime.pool.TransactionalContextPool;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
+import io.smallrye.mutiny.Uni;
 import io.vertx.core.Vertx;
 import io.vertx.sqlclient.Pool;
+import io.vertx.sqlclient.Tuple;
 
 @QuarkusTest
 @TestProfile(MySqlDataSourceTest.Sources.class)
@@ -132,6 +137,46 @@ class MySqlDataSourceTest {
         assertTrue(cause.getMessage().contains("Cannot use Jimmer data source 'warehouse'"), cause::toString);
         assertEquals("pg", audit(pg));
         assertEquals("mysql", audit(mysql));
+    }
+
+    @Test
+    void eachSubscriptionUsesTheCurrentMySqlTransactionForJimmerAndFrameworkSql() throws Exception {
+        var context = safeContext(vertx);
+        var entry = AuditedEntryDraft.$.produce(d -> d.setId(3L).setCode("new").setAudit("jimmer"));
+        var table = AuditedEntryTable.$;
+        var read = warehouse.findById(AuditedEntry.class, entry.id());
+        var write = warehouse.saveCommand(entry).setMode(SaveMode.INSERT_ONLY).execute()
+                .chain(() -> warehouse.createQuery(table).where(table.id().eq(entry.id()))
+                        .select(Expression.numeric().sql(Long.class, "connection_id()")).fetchOne())
+                .chain(id -> updateViaFrameworkConnection(entry.id(), id))
+                .chain(() -> read)
+                .invoke(row -> assertEquals("framework", row.audit()));
+
+        var outside = onContext(context, () -> write);
+        var cause = assertThrows(ExecutionException.class, () -> await(outside)).getCause();
+        assertInstanceOf(IllegalStateException.class, cause);
+        assertTrue(cause.getMessage().contains("requires an active transaction"), cause::getMessage);
+        assertNull(await(read.subscribeAsCompletionStage()));
+
+        var rollback = new IllegalStateException("rollback both writes");
+        var failed = onContext(context, () -> boundary.run(() -> write.invoke(row -> {
+            throw rollback;
+        })));
+        assertSame(rollback, assertThrows(ExecutionException.class, () -> await(failed)).getCause());
+        assertNull(await(read.subscribeAsCompletionStage()));
+
+        await(onContext(context, () -> boundary.run(() -> write)));
+        assertEquals("framework", await(read.subscribeAsCompletionStage()).audit());
+    }
+
+    private Uni<Void> updateViaFrameworkConnection(long entryId, long connectionId) {
+        // Direct pool queries bypass Quarkus transaction enlistment. Use the connection Jimmer enlisted.
+        var framework = new TransactionalContextPool(mysql);
+        return Uni.createFrom().completionStage(() -> framework.withConnection(connection -> connection.preparedQuery(
+                "update jr_audited_entry set audit = 'framework' where id = ? and audit = 'jimmer' and connection_id() = ?")
+                .execute(Tuple.of(entryId, connectionId))).toCompletionStage())
+                .invoke(rows -> assertEquals(1, rows.rowCount()))
+                .replaceWithVoid();
     }
 
     private static void createRows(Pool pool, String value) throws Exception {

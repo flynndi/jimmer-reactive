@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.r2dbc.spi.R2dbcException;
+import reactor.core.publisher.Mono;
 
 @Tag("mysql")
 class MySqlBatchSaveTest extends R2dbcTestSupport {
@@ -27,7 +28,7 @@ class MySqlBatchSaveTest extends R2dbcTestSupport {
     @BeforeEach
     void createUsers() throws Exception {
         await(db.update("create temporary table SYS_USER(ID bigint auto_increment primary key, " +
-                "ACCOUNT varchar(32) unique, DESCRIPTION varchar(32)) auto_increment=41", List.of()));
+                "ACCOUNT varchar(32) unique, EMAIL varchar(32) unique, DESCRIPTION varchar(32)) auto_increment=41", List.of()));
     }
 
     @Test
@@ -44,6 +45,26 @@ class MySqlBatchSaveTest extends R2dbcTestSupport {
         for (int i = 0; i < users.size(); i++) {
             assertSame(users.get(i), result.getItems().get(i).getOriginalEntity());
             assertEquals(rows.get(i).get(0), result.getItems().get(i).getModifiedEntity().id());
+        }
+    }
+
+    @Test
+    void aSecondUniqueKeyCannotRedirectTheSaveToAnotherAccount() throws Exception {
+        var client = clientBuilder(SysUser.class).build();
+        await(Mono.from(connection.beginTransaction()).toFuture());
+        try {
+            var a = SysUserDraft.$.produce(d -> d.setAccount("A").setEmail("a@example.org"));
+            var b = SysUserDraft.$.produce(d -> d.setAccount("B").setEmail("b@example.org"));
+            await(client.saveEntities(List.of(a, b), INSERT_ONLY, APPEND));
+            var conflict = SysUserDraft.$.produce(a, d -> d.setEmail(b.email()).setDescription("changed"));
+            var failure = assertThrows(ExecutionException.class, () -> await(client.save(conflict)));
+            assertEquals(1062, assertInstanceOf(R2dbcException.class, failure.getCause()).getErrorCode());
+            var rows = await(db.select("select ACCOUNT, EMAIL, DESCRIPTION from SYS_USER order by ID", List.of())).rows();
+            assertEquals(List.of("A", "B"), rows.stream().map(r -> r.get(0)).toList());
+            assertEquals(List.of(a.email(), b.email()), rows.stream().map(r -> r.get(1)).toList());
+            assertTrue(rows.stream().allMatch(r -> r.get(2) == null));
+        } finally {
+            await(Mono.from(connection.rollbackTransaction()).toFuture());
         }
     }
 

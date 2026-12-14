@@ -1,21 +1,31 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.dialect.MySqlDialect;
+import org.babyfish.jimmer.sql.meta.DatabaseNamingStrategy;
 import org.babyfish.jimmer.sql.model.SysUser;
+import org.babyfish.jimmer.sql.model.SysUserDraft;
 import org.babyfish.jimmer.sql.model.SysUserFetcher;
+import org.babyfish.jimmer.sql.runtime.DefaultDatabaseNamingStrategy;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.BeansException;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.r2dbc.connection.R2dbcTransactionManager;
 import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
@@ -86,6 +96,72 @@ class MySqlStarterTest {
             assertEquals("current", explicit.block(TIMEOUT));
             assertEquals(2, cache.reads);
             assertEquals(1, cache.writes);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void databaseClientSeesJimmerWritesBeforeCommitOrRollback(boolean declarative) {
+        // A temporary table would be invisible to the fresh connections used after each transaction.
+        String table = "jr_user_" + UUID.randomUUID().toString().replace("-", "");
+        try (var context = R2dbcStarterTest.application(Map.of(
+                "spring.r2dbc.url", URL, "spring.r2dbc.pool.enabled", false,
+                "jimmer.reactive.mutation-transaction-required", true))) {
+            context.registerBean(DatabaseNamingStrategy.class, () -> new DefaultDatabaseNamingStrategy(false) {
+                @Override
+                public String tableName(ImmutableType type) {
+                    return type.getJavaClass() == SysUser.class ? table : super.tableName(type);
+                }
+            });
+            context.register(Writer.class);
+            context.refresh();
+            assertFalse(context.getBean(ConnectionFactory.class) instanceof ConnectionPool);
+            var strategy = SpringClientTestSupport.runtime(context).getMetadataStrategy();
+            assertEquals(table, ImmutableType.get(SysUser.class).getTableName(strategy));
+            var db = context.getBean(DatabaseClient.class);
+            var tx = TransactionalOperator.create(context.getBean(R2dbcTransactionManager.class));
+            var writer = new Writer(context.getBean(ReactorJSqlClient.class), db);
+            var proxy = context.getBean(Writer.class);
+            var count = db.sql("select count(*) from " + table).mapValue(Long.class).one();
+
+            db.sql("create table " + table + "(ID bigint auto_increment primary key, " +
+                    "ACCOUNT varchar(32) unique, DESCRIPTION varchar(32)) engine=InnoDB").then().block(TIMEOUT);
+            try {
+                var rollback = new IllegalStateException("rollback");
+                var failing = declarative ? proxy.write(table, rollback) : tx.transactional(writer.write(table, rollback));
+                assertSame(rollback, assertThrows(IllegalStateException.class, () -> failing.block(TIMEOUT)));
+                assertEquals(0L, count.block(TIMEOUT));
+
+                var success = declarative ? proxy.write(table, null) : tx.transactional(writer.write(table, null));
+                assertEquals("pending", success.block(TIMEOUT));
+                assertEquals(1L, count.block(TIMEOUT));
+            } finally {
+                db.sql("drop table " + table).then().block(TIMEOUT);
+            }
+        }
+    }
+
+    static class Writer {
+        private final ReactorJSqlClient sql;
+        private final DatabaseClient db;
+
+        Writer(ReactorJSqlClient sql, DatabaseClient db) {
+            this.sql = sql;
+            this.db = db;
+        }
+
+        @Transactional
+        public Mono<String> write(String table, RuntimeException rollback) {
+            var user = SysUserDraft.$.produce(d -> d.setAccount("pending"));
+            return sql.save(user, INSERT_ONLY, APPEND)
+                    .flatMap(saved -> db.sql("select ACCOUNT from " + table + " where ID = :id")
+                            .bind("id", saved.getModifiedEntity().id()).mapValue(String.class).one())
+                    .doOnNext(account -> {
+                        assertEquals("pending", account);
+                        if (rollback != null) {
+                            throw rollback;
+                        }
+                    });
         }
     }
 

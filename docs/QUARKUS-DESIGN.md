@@ -888,7 +888,7 @@ quarkus.jimmer-reactive."inventory".default-list-batch-size=32
 | `mssql` | `SqlServerDialect` | 不探测服务端版本 |
 | `oracle` | `OracleDialect` | 不探测服务端版本 |
 
-[异构库验证](DATABASE-TASKS.md#dq-验收记录) 覆盖默认 PostgreSQL 与具名 MySQL。其余三种产品目前只验证了受控数据源的装配。数据库产品名、驱动参数、写入和事务仍需逐库实测。
+[异构库验证](DATABASE-TASKS.md#dq-验收记录) 覆盖默认 PostgreSQL 与具名 MySQL。[VM03](DATABASE-TASKS.md#mysql-验收记录) 还验证了同一组 `Uni` 在每次订阅时使用当次事务，Jimmer 与 `TransactionalContextPool` 中的 SQL 共用 MySQL 连接。其余三种产品目前只验证了受控数据源的装配。数据库产品名、驱动参数、写入和事务仍需逐库实测。
 
 每个客户端独立解析配置。构建期固定的 `trigger-type` 可按库选择[事件来源](#quarkus-多数据源与-cdi)。某一池或其 Jimmer 配置停用后，其他客户端继续使用各自的池。[双库查询与配置测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MultipleDataSourcesTest.java)
 

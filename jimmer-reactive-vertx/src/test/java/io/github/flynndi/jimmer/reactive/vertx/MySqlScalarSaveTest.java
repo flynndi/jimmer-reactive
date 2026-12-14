@@ -61,6 +61,16 @@ class MySqlScalarSaveTest extends MySqlTestSupport {
         var error = assertThrows(ExecutionException.class, () -> await(client.withConnection(db,
                 bound -> bound.saveCommand(edit).setMode(UPDATE_ONLY).execute())));
         assertInstanceOf(SaveException.OptimisticLockError.class, error.getCause());
+        var tx = await(raw.begin());
+        try {
+            var stale = VersionedItemDraft.$.produce(edit, d -> d.setDescription("stale"));
+            var conflict = assertThrows(ExecutionException.class, () -> await(client.withConnection(db,
+                    bound -> bound.save(stale))));
+            assertInstanceOf(SaveException.OptimisticLockError.class, conflict.getCause());
+            assertEquals(updated, await(client.withConnection(db, bound -> bound.findById(VersionedItem.class, saved.id()))));
+        } finally {
+            await(tx.rollback());
+        }
     }
 
     @Test
