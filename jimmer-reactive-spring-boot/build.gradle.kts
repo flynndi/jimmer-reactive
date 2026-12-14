@@ -9,11 +9,30 @@ val kotlinApp = project("integration-tests-kotlin")
 val sharedSources = javaApp.layout.projectDirectory.dir("src")
 val nativeBuild = providers.gradleProperty("native").isPresent
 
+val nativeDatabase = if (nativeBuild) providers.gradleProperty("nativeDatabase").orElse("postgresql").get() else "postgresql"
+val driver =
+    when (nativeDatabase) {
+        "postgresql" -> libs.r2dbc.postgresql
+        "mysql" -> libs.r2dbc.mysql
+        "mariadb" -> libs.r2dbc.mariadb
+        "sqlserver" -> libs.r2dbc.mssql
+        "oracle" -> libs.r2dbc.oracle
+        "h2" -> libs.r2dbc.h2
+        else -> error("Unsupported nativeDatabase: $nativeDatabase")
+    }
+
 configure(listOf(javaApp, kotlinApp)) {
     plugins.withId("java") {
         apply(plugin = "org.springframework.boot")
         if (nativeBuild) {
             apply(plugin = "org.graalvm.buildtools.native")
+            tasks.named("processAot") { inputs.property("nativeDatabase", nativeDatabase) }
+            if (nativeDatabase == "sqlserver") {
+                // SQL Server negotiates a code page (e.g. Cp1252) from the database collation at login.
+                extensions.configure<org.graalvm.buildtools.gradle.dsl.GraalVMExtension> {
+                    binaries.named("main") { buildArgs("-H:+AddAllCharsets") }
+                }
+            }
         }
 
         extensions.configure<SourceSetContainer> {
@@ -30,7 +49,7 @@ configure(listOf(javaApp, kotlinApp)) {
         dependencies {
             add("implementation", starter)
             add("implementation", libs.spring.boot.starter.webflux)
-            add("runtimeOnly", libs.r2dbc.postgresql)
+            add("runtimeOnly", driver)
             add("testImplementation", testFixtures(starter))
             add("testImplementation", libs.spring.test)
             add("testImplementation", libs.junit.jupiter)

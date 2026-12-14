@@ -18,6 +18,14 @@ import org.jetbrains.annotations.Nullable;
 
 public class H2Dialect extends DefaultDialect {
 
+    // Jimmer Reactive: provision the log in the caller's schema.
+    @Override
+    public String transCacheOperatorTableDDL(String table) {
+        return "create table if not exists " + table + " (" +
+                "id bigint generated always as identity, data_source varchar not null, " +
+                "entity_type varchar, property_name varchar, keys_json varchar, reason varchar, primary key(data_source, id))";
+    }
+
     @Override
     public String jdbcParameter(Class<?> sqlType) {
         if (sqlType == byte[].class) {

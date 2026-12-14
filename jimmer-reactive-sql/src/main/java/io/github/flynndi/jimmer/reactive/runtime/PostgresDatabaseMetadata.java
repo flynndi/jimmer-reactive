@@ -5,6 +5,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.runtime.DatabaseMetadata.Table;
 
 /** One catalog snapshot for every mapped relation on the caller's PostgreSQL connection. */
 final class PostgresDatabaseMetadata {
@@ -38,36 +39,11 @@ final class PostgresDatabaseMetadata {
             Map<String, Table> tables = new HashMap<>();
             for (var row : result.rows()) {
                 var table = tables.computeIfAbsent((String) row.get(0),
-                        key -> new Table((Long) row.get(1), (String) row.get(2)));
-                String column = (String) row.get(3);
-                if (column == null)
-                    continue;
-                table.columns.put(column, (Boolean) row.get(4));
-                if ("p".equals(row.get(5))) {
-                    table.primaryKey.add(column);
-                } else if ("f".equals(row.get(5))) {
-                    var fk = table.foreignKeys.computeIfAbsent((String) row.get(6),
-                            key -> new ForeignKey(key, (Long) row.get(7), (String) row.get(8), new LinkedHashMap<>()));
-                    fk.columns.put(column, (String) row.get(9));
-                }
+                        key -> new Table(DatabaseProduct.POSTGRESQL, row.get(1), (String) row.get(2), false));
+                table.add((String) row.get(3), Boolean.TRUE.equals(row.get(4)), (String) row.get(5),
+                        (String) row.get(6), row.get(7), (String) row.get(8), (String) row.get(9));
             }
             return tables;
         });
-    }
-
-    static final class Table {
-        final long oid;
-        final String name;
-        final Map<String, Boolean> columns = new HashMap<>();
-        final Set<String> primaryKey = new LinkedHashSet<>();
-        final Map<String, ForeignKey> foreignKeys = new LinkedHashMap<>();
-
-        Table(long oid, String name) {
-            this.oid = oid;
-            this.name = name;
-        }
-    }
-
-    record ForeignKey(String name, long targetOid, String target, Map<String, String> columns) {
     }
 }

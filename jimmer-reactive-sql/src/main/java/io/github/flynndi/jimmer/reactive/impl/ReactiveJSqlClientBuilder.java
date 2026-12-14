@@ -30,7 +30,6 @@ import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
 import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.dialect.DefaultDialect;
 import org.babyfish.jimmer.sql.dialect.Dialect;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.event.TriggerType;
 import org.babyfish.jimmer.sql.event.binlog.BinLogPropReader;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
@@ -671,10 +670,8 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
         if (manager == null) {
             throw new IllegalStateException("A reactive connection manager is required");
         }
-        if (transactionCacheOperator != null && !(dialect instanceof PostgresDialect)) {
-            throw new IllegalStateException("Transaction cache requires a PostgreSQL dialect, got " +
-                    dialect.getClass().getName());
-        }
+        if (transactionCacheOperator != null)
+            transactionCacheOperator.validateDialect(dialect);
         ForeignKeyStrategy foreignKeyStrategy;
         if (!dialect.isForeignKeySupported()) {
             foreignKeyStrategy = ForeignKeyStrategy.FORCED_FAKE;

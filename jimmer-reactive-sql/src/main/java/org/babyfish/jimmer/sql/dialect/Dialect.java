@@ -33,6 +33,11 @@ public interface Dialect extends SqlTypeStrategy {
 
     void paginate(PaginationContext ctx);
 
+    /** DDL for a validated, optionally schema-qualified reactive invalidation log name. */
+    default String transCacheOperatorTableDDL(String table) {
+        throw new UnsupportedOperationException("No transaction cache DDL for " + getClass().getName());
+    }
+
     /** Supply a required ORDER BY only when the paged query has no effective ordering. */
     default void renderUnorderedPagination(AbstractSqlBuilder<?> builder, boolean distinct) {
     }

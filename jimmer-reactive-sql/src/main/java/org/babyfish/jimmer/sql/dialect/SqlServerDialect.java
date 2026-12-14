@@ -14,6 +14,15 @@ import org.jetbrains.annotations.Nullable;
 
 public class SqlServerDialect extends DefaultDialect {
 
+    // Jimmer Reactive: provision the log in the caller's schema.
+    @Override
+    public String transCacheOperatorTableDDL(String table) {
+        return "if object_id(N'" + table.replace("'", "''") + "', 'U') is null create table " + table + " (" +
+                "id bigint identity, data_source nvarchar(256) collate Latin1_General_100_BIN2 not null, " +
+                "entity_type nvarchar(max), property_name nvarchar(max), keys_json nvarchar(max), " +
+                "reason nvarchar(max), primary key(data_source, id))";
+    }
+
     @Override
     public boolean isInsertReturningSupported() {
         return true;

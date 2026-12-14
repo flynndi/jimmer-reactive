@@ -6,6 +6,7 @@ import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import io.github.flynndi.jimmer.reactive.cache.TransactionCacheTargets;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerDataSourceRuntimeConfig;
+import io.github.flynndi.jimmer.reactive.runtime.DatabaseProduct;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.runtime.configuration.ConfigurationException;
 import io.smallrye.mutiny.Uni;
@@ -25,14 +26,14 @@ public final class ReactiveCacheFlusherImpl implements ReactiveCacheFlusher {
     private long timer;
     private boolean stopped;
 
-    ReactiveCacheFlusherImpl(String name, Vertx vertx, Pool pool, JimmerDataSourceRuntimeConfig config,
+    ReactiveCacheFlusherImpl(String name, DatabaseProduct product, Vertx vertx, Pool pool, JimmerDataSourceRuntimeConfig config,
             TransactionCacheTargets targets) {
         this.name = name;
         this.vertx = vertx;
         this.pool = pool;
         this.targets = targets;
-        this.operator = new ReactiveTransactionCacheOperator(name, config.defaultSchema().orElse(null),
-                config.transactionCache().batchSize(), targets);
+        this.operator = new ReactiveTransactionCacheOperator(product, name, config.defaultSchema().orElse(null),
+                config.transactionCache().batchSize(), targets, null);
         this.interval = config.transactionCache().flushInterval().toMillis();
     }
 
@@ -46,6 +47,10 @@ public final class ReactiveCacheFlusherImpl implements ReactiveCacheFlusher {
             throw new ConfigurationException("Expected a ReactiveCacheFactory supplying caches or a " +
                     "ReactiveCacheInvalidator for Jimmer data source '" + name + "'");
         }
+    }
+
+    Future<Void> verify() {
+        return pool.withTransaction(c -> Future.fromCompletionStage(operator.verify(new VertxReactiveConnection(c))));
     }
 
     Future<Void> start() {

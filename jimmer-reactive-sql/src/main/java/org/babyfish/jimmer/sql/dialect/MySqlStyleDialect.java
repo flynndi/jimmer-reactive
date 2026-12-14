@@ -16,6 +16,15 @@ import org.jetbrains.annotations.Nullable;
 
 public abstract class MySqlStyleDialect extends DefaultDialect {
 
+    // Jimmer Reactive: provision the log in the caller's schema.
+    @Override
+    public String transCacheOperatorTableDDL(String table) {
+        return "create table if not exists " + table + " (" +
+                "id bigint not null auto_increment primary key, data_source varbinary(1024) not null, " +
+                "entity_type text, property_name text, keys_json longtext, reason text, " +
+                "index (data_source, id)) engine=innodb default charset=utf8mb4";
+    }
+
     @Override
     public InsertFromSelectRenderer getInsertFromSelectRenderer() {
         return InsertFromSelectRenderers.MYSQL;

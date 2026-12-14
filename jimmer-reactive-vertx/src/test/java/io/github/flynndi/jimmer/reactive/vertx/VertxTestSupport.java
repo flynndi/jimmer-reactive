@@ -16,7 +16,11 @@ abstract class VertxTestSupport {
 
     @BeforeEach
     void openPool() {
-        pool = createPool(new PoolOptions().setMaxSize(1));
+        pool = createPool(new PoolOptions().setMaxSize(poolSize()));
+    }
+
+    int poolSize() {
+        return 1;
     }
 
     abstract Pool createPool(PoolOptions options);

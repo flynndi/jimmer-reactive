@@ -53,7 +53,7 @@ public interface ReactiveConnection {
 
     /**
      * Product reported by the driver, or null if the connection cannot identify the database.
-     * PostgreSQL-specific catalog and cache operations require a known product.
+     * Catalog validation and transactional cache operations require a known product.
      */
     default @Nullable String databaseProductName() {
         return null;

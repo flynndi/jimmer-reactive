@@ -18,7 +18,7 @@ import io.smallrye.config.WithUnnamedKey;
 @ConfigRoot(phase = ConfigPhase.RUN_TIME)
 public interface JimmerReactiveConfig {
 
-    /** Check mapped PostgreSQL tables on all active data sources before transaction-cache initialization. */
+    /** Check mapped tables on all active data sources before transaction-cache initialization. */
     @WithDefault("NONE")
     DatabaseValidationMode databaseValidationMode();
 

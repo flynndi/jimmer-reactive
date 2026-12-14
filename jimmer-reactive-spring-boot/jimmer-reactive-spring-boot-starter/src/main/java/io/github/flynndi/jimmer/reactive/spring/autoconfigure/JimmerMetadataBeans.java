@@ -44,14 +44,8 @@ final class JimmerMetadataBeans {
     private static Dialect dialect(SqlClientBeans beans, String configured, R2dbcDriver driver) {
         try {
             return ReactiveSqlClientConfig.resolveDialect(configured, beans.classLoader(),
-                    () -> beans.optional(Dialect.class), R2dbcPostgresDialect::new, () -> switch (driver) {
-                        case POSTGRESQL -> new R2dbcPostgresDialect();
-                        case MYSQL -> new MySqlDialect();
-                        case MARIADB -> new MariaDbDialect();
-                        case SQL_SERVER -> new SqlServerDialect();
-                        case ORACLE -> new OracleDialect();
-                        case H2 -> new H2Dialect();
-                    });
+                    () -> beans.optional(Dialect.class), R2dbcPostgresDialect::new,
+                    () -> driver == R2dbcDriver.POSTGRESQL ? new R2dbcPostgresDialect() : driver.product().defaultDialect());
         } catch (ReflectiveOperationException | ClassCastException | LinkageError ex) {
             throw new IllegalArgumentException("jimmer.reactive.dialect cannot instantiate " + configured, ex);
         }

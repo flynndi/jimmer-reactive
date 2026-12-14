@@ -47,6 +47,10 @@ public enum R2dbcDriver {
         product.validate(configured, R2dbcPostgresDialect.class);
     }
 
+    public DatabaseProduct product() {
+        return product;
+    }
+
     boolean supportsGeneratedKeys() {
         return this == MYSQL || this == MARIADB || this == ORACLE;
     }

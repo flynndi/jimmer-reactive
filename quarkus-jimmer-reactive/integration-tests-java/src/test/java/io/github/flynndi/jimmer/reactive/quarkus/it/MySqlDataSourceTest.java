@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.reactive.transaction.runtime.pool.TransactionalContextPool;
@@ -47,6 +48,8 @@ class MySqlDataSourceTest {
                     "quarkus.jimmer-reactive.default-schema", "pg_temp",
                     "quarkus.jimmer-reactive.transaction-cache.enabled", "true",
                     "quarkus.jimmer-reactive.transaction-cache.flush-interval", "1h",
+                    "quarkus.jimmer-reactive.\"warehouse\".transaction-cache.enabled", "true",
+                    "quarkus.jimmer-reactive.\"warehouse\".transaction-cache.flush-interval", "1h",
                     "quarkus.jimmer-reactive.\"warehouse\".mutation-transaction-required", "true");
         }
 
@@ -86,6 +89,9 @@ class MySqlDataSourceTest {
     @Inject
     @ReactiveDataSource("warehouse")
     MutinyJSqlClient warehouse;
+    @Inject
+    @ReactiveDataSource("warehouse")
+    ReactiveCacheFlusher warehouseLog;
 
     @BeforeEach
     void prepare() throws Exception {
@@ -98,17 +104,22 @@ class MySqlDataSourceTest {
         await(pg.query("drop table if exists pg_temp.jr_audited_entry").execute().toCompletionStage());
         await(mysql.query("drop temporary table if exists jr_audited_entry").execute().toCompletionStage());
         await(catalog.getCaches().invalidateAll());
+        await(warehouse.getCaches().invalidateAll());
     }
 
     @Test
     void isolatesParametersFiltersAndCacheOnTheSameKeys() throws Exception {
         var table = AuditedEntryTable.$;
         var cache = assertInstanceOf(TestCache.class, catalog.getCaches().getObjectCache(AuditedEntry.class));
-        assertTrue(warehouse.getCaches().isEmpty());
+        var mysqlCache = assertInstanceOf(TestCache.class, warehouse.getCaches().getObjectCache(AuditedEntry.class));
+        assertNotSame(cache, mysqlCache);
+        // The warehouse filter does not implement CacheableFilter, so reads bypass this region.
         assertEquals("pg", await(catalog.findById(AuditedEntry.class, 1L).subscribeAsCompletionStage()).audit());
         assertEquals("mysql", await(warehouse.findById(AuditedEntry.class, 1L).subscribeAsCompletionStage()).audit());
         assertEquals(1, cache.reads);
         assertEquals(1, cache.writes);
+        assertEquals(0, mysqlCache.reads);
+        assertEquals(0, mysqlCache.writes);
         assertEquals(List.of(2L), await(catalog.createQuery(table).where(table.id().gt(1L))
                 .select(table.id()).execute().subscribeAsCompletionStage()));
         assertTrue(await(warehouse.createQuery(table).where(table.id().gt(1L))
@@ -165,8 +176,10 @@ class MySqlDataSourceTest {
         assertSame(rollback, assertThrows(ExecutionException.class, () -> await(failed)).getCause());
         assertNull(await(read.subscribeAsCompletionStage()));
 
+        assertEquals(0, await(warehouseLog.flush().subscribeAsCompletionStage()));
         await(onContext(context, () -> boundary.run(() -> write)));
         assertEquals("framework", await(read.subscribeAsCompletionStage()).audit());
+        assertEquals(1, await(warehouseLog.flush().subscribeAsCompletionStage()));
     }
 
     private Uni<Void> updateViaFrameworkConnection(long entryId, long connectionId) {

@@ -19,6 +19,16 @@ import org.jetbrains.annotations.Nullable;
 
 public class PostgresDialect extends DefaultDialect {
 
+    // Jimmer Reactive: provision the log in the caller's schema.
+    @Override
+    public String transCacheOperatorTableDDL(String table) {
+        return "create table if not exists " + table + " (" +
+                "data_source text not null, id bigint generated always as identity, primary key (data_source, id), " +
+                "entity_type text, property_name text, keys_json text, reason text, " +
+                "check ((entity_type is null and property_name is null and keys_json is null and reason is null) " +
+                "or (entity_type is not null and keys_json is not null)))";
+    }
+
     public static final String UNIQUE_VIOLATION_SQL_STATE = "23505";
 
     public static boolean isPostgres(@Nullable String productName) {

@@ -35,6 +35,15 @@ class PostgresParameterMarkersTest {
     }
 
     @Test
+    void leavesUnknownValuesForTheDriverInsteadOfStringifyingThem() {
+        var value = new Object();
+        for (var name : List.of("PostgreSQL", "MySQL", "MariaDB", "Microsoft SQL Server", "Oracle")) {
+            var db = new VertxReactiveConnection(wrapped(name));
+            assertSame(value, db.tuple(List.of(value)).getValue(0));
+        }
+    }
+
+    @Test
     void knownProductsUseTheDriverSpecificIndexBase() {
         var db = new VertxReactiveConnection(wrapped("Microsoft SQL Server"));
         String sql = "select ?::text, '?', ?";

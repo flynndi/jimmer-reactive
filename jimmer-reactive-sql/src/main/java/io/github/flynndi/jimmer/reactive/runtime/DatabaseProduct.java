@@ -5,7 +5,7 @@ import java.util.Locale;
 import org.babyfish.jimmer.sql.dialect.*;
 import org.jspecify.annotations.Nullable;
 
-/** Product names and built-in dialects shared by the drivers. Does not select a dialect. */
+/** Product names and default dialects shared by the drivers. Explicit dialects take precedence. */
 public enum DatabaseProduct {
     POSTGRESQL(PostgresDialect.class),
     MYSQL(MySqlDialect.class),
@@ -34,6 +34,24 @@ public enum DatabaseProduct {
             case "h2" -> H2;
             default -> null;
         };
+    }
+
+    public Dialect defaultDialect() {
+        return switch (this) {
+            case POSTGRESQL -> new PostgresDialect();
+            case MYSQL -> new MySqlDialect();
+            case MARIADB -> new MariaDbDialect();
+            case SQL_SERVER -> new SqlServerDialect();
+            case ORACLE -> new OracleDialect();
+            case H2 -> new H2Dialect();
+        };
+    }
+
+    /** Operations on system catalogs require a known dialect family, including its custom subclasses. */
+    public boolean matches(Dialect configured) {
+        if (this == MYSQL)
+            return configured instanceof MySql5Dialect && !(configured instanceof MariaDbDialect);
+        return dialect.isInstance(configured);
     }
 
     /** Reject conflicts for built-in dialects only. Applications may supply a custom subclass. */

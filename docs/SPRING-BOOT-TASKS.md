@@ -184,6 +184,8 @@
 - [x] **SX09 AOT 与 Native**（72 + 44 = 116 行） [模型提示](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerRuntimeHints.java) 对齐 Quarkus 的生成类约定。两个示例共用 Netty 反射声明。见[原生验收](SPRING-BOOT-DESIGN.md#原生验收)。
 - [x] **SX10 消费端与发布检查**（11 + 0 = 11 行） 将模块和测试接入版本目录与统一构建。[独立应用](SPRING-BOOT-DESIGN.md#webflux-应用与消费验证) 从临时仓库分别消费 Gradle 元数据与 Maven POM，校验 BOM、驱动选择和类来源。
 
+以上 SX 条目保留 PostgreSQL 阶段的历史范围。DA08、DA09 已将[结构校验与事务缓存](SPRING-BOOT-DESIGN.md#事件与启动顺序)接入六种 R2DBC 产品。结构校验按实际连接与方言选择目录查询，自动事务缓存另按连接工厂选择产品并在操作时核实。MySQL、MariaDB 的事务缓存需启用 `performance_schema` 事务采集，见[缓存与停机](SPRING-BOOT-DESIGN.md#缓存与停机)。
+
 **SX 验收**　JDK 21、PostgreSQL 17.12 下强制重跑全仓 `check`，86 个 Gradle 任务执行，1,067 项测试通过，零失败、零跳过。SQL 398 项，Kotlin SQL 35 项，Vert.x 350 项，R2DBC 36 项，Spring starter 120 项，Spring Kotlin 22 项，WebFlux 两个应用各 1 项，Quarkus 部署与应用合计 104 项。
 
 独立 Gradle 和 Maven 消费者各 2 项通过。GraalVM 25 构建的 Java、Kotlin 程序分别连接独立的 PostgreSQL，5 个 HTTP 请求均符合预期，并通过最终表数据断言。这些独立验证另计。详见[原生程序复验步骤](SPRING-BOOT-DESIGN.md#原生验收)。
@@ -191,6 +193,10 @@
 ## 运行本轮测试
 
 从仓库根目录运行。Spring 的四个子项目位于 [jimmer-reactive-spring-boot](SPRING-BOOT-DESIGN.md#模块和命名) 下。父项目统一配置两个 WebFlux 应用的构建，Java 应用提供共用的 [HTTP 测试](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java) 和 [Native 资源](../jimmer-reactive-spring-boot/integration-tests-java/src/native/resources)。上文行数和验收数据保留各阶段完成时的记录。
+
+[DA06 Kotlin 用例](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKDatabaseTest.kt) 在 `TransactionalOperator` 内保存 KSP 生成的 `BookInput`，按返回的 ID 读回投影，回滚后通过 `DatabaseClient` 确认表为空。PostgreSQL 使用下方 `-PrequirePostgres`。其余五库可从根目录运行 `./gradlew -p jimmer-reactive-spring-boot mysqlTest`，将任务名替换为 `mariadbTest`、`sqlserverTest`、`oracleTest` 或 `h2Test` 即可切换。每项都包含 Java starter 和 Kotlin 消费模块，只加载目标驱动。
+
+DA07 的两个 WebFlux 示例用 `-Pnative -PnativeDatabase=mysql` 等参数选择单一驱动，默认使用 `postgresql`。具体参数与启动步骤见[原生验收](SPRING-BOOT-DESIGN.md#原生验收)，AOT、Native 编译与原生运行分开记录在[逐库验收](DATABASE-TASKS.md#逐库验收)。
 
 只验证 [DS 接线](DATABASE-TASKS.md#ds-验收记录) 和 [RM03 事务](DATABASE-TASKS.md#mysql-验收记录) 的 MySQL 用例时，准备[本机 MySQL 测试库](DATABASE-TASKS.md#dr-验收记录)，运行 `./gradlew :jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter:mysqlTest`。该任务单独加载 Asyncer，[MariaDB 原生驱动](DATABASE-TASKS.md#mariadb-验收记录) 用 `./gradlew :jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter:mariadbTest` 单独运行。普通 `test` 和 `-PrequirePostgres` 都不加载这两个驱动。
 

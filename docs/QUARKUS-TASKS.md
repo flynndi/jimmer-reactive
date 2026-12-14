@@ -858,6 +858,8 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 - [x] **DB06 多库启动及失败清理**（10 + 95 = 105 行）\
   让默认库正确、inventory 缺列，再交换两者。检查启动结果、停用库零借用、校验失败后连接归还。用大小为 1 的池验证与事务缓存建表流程之间不会相互等待。
 
+DB01–DB06 保留本阶段 PostgreSQL 范围。DA08 和 DA09 将[结构校验](QUARKUS-DESIGN.md#数据库结构校验)与[事务缓存](QUARKUS-DESIGN.md#事务缓存失效)扩展到五种 Vert.x 数据库。启用事务缓存时，`db-kind`、客户端方言与实际连接产品必须匹配。MySQL 和 MariaDB 还需开启 `performance_schema` 的事务采集，确保能读取当前事务。验证范围见[逐库验收](DATABASE-TASKS.md#逐库验收)。
+
 **DB 复用与验收**　[校验器](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveDatabaseValidators.java)沿用 `EntityManager`、`MetadataStrategy`、`AssociationType` 和 `DatabaseValidationException.Item`。通过当前 Vert.x 连接读取 PostgreSQL 目录，按关系 OID 和复合外键列对匹配。[映射检查](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresDatabaseValidationTest.java)覆盖同名表、带引号的名称、嵌入列、DOMAIN 与列的非空约束和中间表。启动时默认跳过结构校验。`WARNING` 在双库启动后验证单连接池可继续初始化缓存，随后交替制造两库缺列并复用同一入口执行严格校验。独立 `ERROR` 用例验证阻断启动。[双库测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/DatabaseValidationTest.java) · [启动失败测试](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/DatabaseValidationStartupTest.java)
 
 ### QX 派生表与集合写入
@@ -1025,11 +1027,13 @@ Vert.x、R2DBC、Kotlin 消费模块和 [Spring Boot 子项目](SPRING-BOOT-TASK
 
 普通 `test` 排除标记为 `postgres` 的用例。运行 `test -PrequirePostgres` 时包含这些用例。真库测试每次重新执行，连接失败时直接报错。S 阶段用例要求测试账号能创建 schema。每例建立随机命名的独立 schema，保留一条观察连接检查写入结果，结束后清理本例的 schema。
 
-[DQ 异构库用例](DATABASE-TASKS.md#dq-验收记录) 与 [VM03 事务用例](DATABASE-TASKS.md#mysql-验收记录) 另需本机 MySQL。用 `./gradlew -PrequireMySql :quarkus-jimmer-reactive:integration-tests-java:test --tests '*MySqlDataSourceTest'` 单独运行。[VA02 双库用例](DATABASE-TASKS.md#mariadb-验收记录) 使用 `-PrequireMariaDb`，需要本机 MariaDB 和 MySQL。两个开关分别选取用例，任意一个开启时 Java 集成测试才引入共享的 Quarkus 响应式 MySQL 扩展。
+[DQ 异构库用例](DATABASE-TASKS.md#dq-验收记录) 与 [VM03 事务用例](DATABASE-TASKS.md#mysql-验收记录) 另需本机 MySQL。用 `./gradlew -PrequireMySql :quarkus-jimmer-reactive:integration-tests-java:test --tests '*MySqlDataSourceTest'` 单独运行。[VA02 双库用例](DATABASE-TASKS.md#mariadb-验收记录) 使用 `-PrequireMariaDb`，需要本机 MariaDB 和 MySQL。两个开关分别选取用例，任意一个开启时，Java 和 Kotlin 集成测试都会引入共享的 Quarkus 响应式 MySQL 扩展。
 
-[SQL Server 回滚用例](DATABASE-TASKS.md#sql-server-验收记录) 通过 `./gradlew -PrequireSqlServer :quarkus-jimmer-reactive:integration-tests-java:test --tests '*SqlServerDataSourceTest'` 单独执行。仅该开关为 Java 集成测试引入 `quarkus-reactive-mssql-client`，由 Quarkus 为 `ledger` 数据源提供 Vert.x 连接池。
+[SQL Server 回滚用例](DATABASE-TASKS.md#sql-server-验收记录) 通过 `./gradlew -PrequireSqlServer :quarkus-jimmer-reactive:integration-tests-java:test --tests '*SqlServerDataSourceTest'` 单独执行。该开关为 Java 和 Kotlin 集成测试引入 `quarkus-reactive-mssql-client`，由 Quarkus 为 `ledger` 数据源提供 Vert.x 连接池。
 
 [Oracle 回滚用例](DATABASE-TASKS.md#oracle-验收记录) 通过 `./gradlew -PrequireOracle :quarkus-jimmer-reactive:integration-tests-java:test --tests '*OracleDataSourceTest'` 单独执行。测试应用使用 `quarkus-reactive-oracle-client` 和具名池 `ledger`。
+
+[DA06 Kotlin 用例](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinDatabaseTest.kt) 复用相同的四个开关，按库运行 `./gradlew -PrequireMariaDb :quarkus-jimmer-reactive:integration-tests-kotlin:test --tests '*MariaDbKotlinDatabaseTest'`。换库时同时替换开关与类名前缀为 `MySql`、`SqlServer` 或 `Oracle`。每例只需目标库，在同一声明式事务中用两个 Mutiny 客户端交叉读写 KSP 模型，回滚后检查空表。PostgreSQL 沿用原有[混合事务测试](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyKTransactionTest.kt)。
 
 Quarkus 扩展可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-tests-java:test :quarkus-jimmer-reactive:integration-tests-kotlin:test`。可使用 Docker Dev Services，也可将 `QUARKUS_DATASOURCE_REACTIVE_URL`、`QUARKUS_DATASOURCE_USERNAME`、`QUARKUS_DATASOURCE_PASSWORD` 指向现有 PostgreSQL。双库用例的第二个库使用 `QUARKUS_DATASOURCE__INVENTORY__REACTIVE_URL`、`QUARKUS_DATASOURCE__INVENTORY__USERNAME`、`QUARKUS_DATASOURCE__INVENTORY__PASSWORD`，两个 URL 的数据库名须不同。用例使用会话临时表验证连接池隔离。
 
@@ -1061,7 +1065,9 @@ Quarkus 扩展可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-te
   -Dquarkus.native.native-image-xmx=6g
 ```
 
-将 `QUARKUS_DATASOURCE_REACTIVE_URL`、`QUARKUS_DATASOURCE_USERNAME`、`QUARKUS_DATASOURCE_PASSWORD` 指向允许创建 schema 的 PostgreSQL 测试库。冒烟程序用一条连接保持观察会话，另一条连接执行 Jimmer 事务。
+[Java 冒烟构建](../quarkus-jimmer-reactive/integration-tests-java/build.gradle.kts) 使用 `native-smoke` 时，`-Dquarkus.datasource.db-kind` 可选 `postgresql`（默认）、`mysql`、`mariadb`、`mssql` 或 `oracle`，每次只打包目标客户端。MySQL 与 MariaDB 共用 `quarkus-reactive-mysql-client`。去掉 `-Dquarkus.native.*` 和 `-Dquarkus.package.jar.enabled=false` 可先构建 JVM 包。各库的 JVM、Native 构建和原生运行结果见[逐库验收](DATABASE-TASKS.md#逐库验收)。
+
+将 `QUARKUS_DATASOURCE_REACTIVE_URL`、`QUARKUS_DATASOURCE_USERNAME`、`QUARKUS_DATASOURCE_PASSWORD` 指向目标测试库。下例为允许创建 schema 的 PostgreSQL。冒烟程序用一条连接保持观察会话，另一条连接执行 Jimmer 事务。
 
 ```sh
 QUARKUS_JIMMER_REACTIVE_DEFAULT_SCHEMA="jr_native_$(date +%s)_$$" \
@@ -1069,6 +1075,8 @@ QUARKUS_DATASOURCE_REACTIVE_MAX_SIZE=2 \
 QUARKUS_JIMMER_REACTIVE_MUTATION_TRANSACTION_REQUIRED=true \
   ./quarkus-jimmer-reactive/integration-tests-java/build/integration-tests-java-0.1-preview-runner
 ```
+
+其余四种数据库运行时不设置 `QUARKUS_JIMMER_REACTIVE_DEFAULT_SCHEMA`，使用默认 schema 中尚无 `jr_tx_entry` 表的独立测试库。程序创建并清理本次用表，验证实体删除、保存、APT 查询、提交前事件和回滚。关联写入和锁定查询沿用 PostgreSQL 用例。
 
 PostgreSQL 17.12 上，原生进程在同一事务中先按 ID 删除预置记录 300，再调用模型指定的主键生成器，使用生成的 Table 读回 ID 301，由临时字段 Resolver 计算 `entry-301`，再用 `insertIfAbsent` 写入一条关注关系。CDI 观察者依次收到 `DELETE 300`、`INSERT 301` 和 `ATTACH 7`。触发预期异常后，独立观察连接确认记录 300 已恢复，记录 301 和新增的中间表关系均不存在。程序清理本次创建的 schema，输出 `Native generated-model query and PostgreSQL entity and association rollback passed` 并以 0 退出。用例覆盖 Java APT 模型、按类创建的 Provider 策略和响应式临时字段。扩展登记实体清单及模型反射信息，将 Jimmer 的可选 JSON 探测延后到运行时，内存行适配器无需注册 `ResultSet` 动态代理。[原生元数据](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveNativeProcessor.java)
 
@@ -1092,4 +1100,4 @@ PostgreSQL 17.12 上，原生进程在同一事务中先按 ID 删除预置记�
 - 可控连接挂起书店插入时只有一条 SQL。返回 ID 91 后图书参数为 `["child", 91]`，第二次返回 ID 23。全程借还各一次。父 ID 缺失或取消时不再插入图书。
 - PostgreSQL 17 使用上面的 `-PrequirePostgres` 命令验证。[PostgresSaveTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTest.java) 的 3 个用例和 [PostgresSaveTransactionTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTransactionTest.java) 的 4 个用例全部通过，无跳过。真库夹具从 101 和 501 分别分配书店与图书 ID，另持独立连接检查提交结果。
 
-**评审边界**　仅有编译通过、H2 兼容模式通过或 PostgreSQL 用例被跳过，都不能勾选对应的真库验收项。若实际工作需要新的独立行为，先补一条有测试的小任务。R2DBC 按 [Spring WebFlux 清单](SPRING-BOOT-TASKS.md) 推进。MySQL 和流式背压（包括 Kotlin `Flow`）仍留待单独定范围。
+**评审边界**　仅有编译通过、H2 兼容模式通过或 PostgreSQL 用例被跳过，都不能勾选对应的真库验收项。若实际工作需要新的独立行为，先补一条有测试的小任务。R2DBC 按 [Spring WebFlux 清单](SPRING-BOOT-TASKS.md) 推进。各数据库支持范围见[逐库验收](DATABASE-TASKS.md#逐库验收)。流式背压（包括 Kotlin `Flow`）仍留待单独定范围。

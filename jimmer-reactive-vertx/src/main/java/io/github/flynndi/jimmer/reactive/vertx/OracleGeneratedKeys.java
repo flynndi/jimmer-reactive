@@ -3,7 +3,6 @@ package io.github.flynndi.jimmer.reactive.vertx;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
-import org.babyfish.jimmer.jackson.ClassUtils;
 import org.babyfish.jimmer.sql.dialect.OracleDialect;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 
@@ -18,8 +17,6 @@ import io.vertx.sqlclient.Tuple;
 
 /** Oracle returns a ROWID when generated keys are requested without a physical column. */
 final class OracleGeneratedKeys {
-
-    static final boolean AVAILABLE = ClassUtils.classExists("io.vertx.oracleclient.OracleClient");
 
     static CompletionStage<Object> insert(SqlConnection connection, String sql, Tuple args, String column) {
         String name;

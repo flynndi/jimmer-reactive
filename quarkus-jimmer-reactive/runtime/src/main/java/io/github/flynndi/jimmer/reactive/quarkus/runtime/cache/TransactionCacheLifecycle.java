@@ -29,6 +29,9 @@ public class TransactionCacheLifecycle {
             }
         }
         for (var flusher : active) {
+            flusher.verify().await();
+        }
+        for (var flusher : active) {
             flusher.start().await();
             started.add(flusher);
         }

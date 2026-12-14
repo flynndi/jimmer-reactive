@@ -13,6 +13,7 @@ import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.meta.DatabaseNamingStrategy;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserDraft;
+import org.babyfish.jimmer.sql.model.SysUserTable;
 import org.babyfish.jimmer.sql.runtime.DefaultDatabaseNamingStrategy;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
@@ -69,8 +70,11 @@ final class SpringClientTestSupport extends SpringContextTestSupport {
             return client.save(user, INSERT_ONLY, APPEND).flatMap(saved -> {
                 long id = saved.getModifiedEntity().id();
                 assertEquals(41L, id);
-                return db.sql("select ACCOUNT from " + table + " where ID = :id")
-                        .bind("id", id).mapValue(String.class).one();
+                var t = SysUserTable.$;
+                return client.createQuery(t).where(t.id().eq(id)).select(t.account()).fetchOne()
+                        .doOnNext(account -> assertEquals(user.account(), account))
+                        .then(db.sql("select ACCOUNT from " + table + " where ID = :id")
+                                .bind("id", id).mapValue(String.class).one());
             });
         }).single();
         var timeout = Duration.ofSeconds(15);

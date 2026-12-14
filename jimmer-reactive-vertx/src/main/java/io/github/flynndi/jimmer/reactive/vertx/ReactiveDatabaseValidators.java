@@ -1,4 +1,4 @@
-// Jimmer Reactive: Validate Jimmer mappings against one asynchronous PostgreSQL catalog snapshot.
+// Jimmer Reactive: Validate Jimmer mappings using the caller's Vert.x connection.
 package io.github.flynndi.jimmer.reactive.vertx;
 
 import java.util.concurrent.CompletionException;
@@ -8,7 +8,7 @@ import org.babyfish.jimmer.sql.meta.MetadataStrategy;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.runtime.PostgresDatabaseValidator;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveDatabaseValidator;
 import io.vertx.core.Future;
 import io.vertx.sqlclient.SqlConnection;
 
@@ -19,12 +19,12 @@ public final class ReactiveDatabaseValidators {
     }
 
     public static Future<Void> validate(ReactiveJSqlClient client, SqlConnection connection) {
-        return future(PostgresDatabaseValidator.validate(client, new VertxReactiveConnection(connection)));
+        return future(ReactiveDatabaseValidator.validate(client, new VertxReactiveConnection(connection)));
     }
 
     public static Future<Void> validate(
             EntityManager entities, String microServiceName, MetadataStrategy strategy, SqlConnection connection) {
-        return future(PostgresDatabaseValidator.validate(
+        return future(ReactiveDatabaseValidator.validate(
                 entities, microServiceName, strategy, new VertxReactiveConnection(connection)));
     }
 

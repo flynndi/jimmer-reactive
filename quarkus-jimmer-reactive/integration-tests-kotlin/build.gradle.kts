@@ -29,5 +29,4 @@ tasks.test {
     doFirst {
         systemProperty("jimmer.test.consumerCompiler", compilerPath.asPath)
     }
-    systemProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager")
 }

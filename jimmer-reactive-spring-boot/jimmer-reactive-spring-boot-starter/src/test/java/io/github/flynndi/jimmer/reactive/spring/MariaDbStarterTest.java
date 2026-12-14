@@ -54,4 +54,23 @@ class MariaDbStarterTest {
             assertEquals("maria", tx.transactional(work).block(Duration.ofSeconds(15)));
         }
     }
+
+    @Test
+    void springRollsBackTheGeneratedIdWrite() {
+        try (var context = R2dbcStarterTest.application(Map.of(
+                "spring.r2dbc.url", "r2dbc:" + NativeDatabases.MARIADB, "spring.r2dbc.pool.enabled", false,
+                "jimmer.reactive.mutation-transaction-required", true))) {
+            String table = SpringClientTestSupport.isolatedUserTable(context);
+            context.refresh();
+            var db = context.getBean(DatabaseClient.class);
+            var timeout = Duration.ofSeconds(15);
+            db.sql("create table " + table + " (ID bigint auto_increment primary key, " +
+                    "ACCOUNT varchar(32) not null) engine=InnoDB auto_increment=41").then().block(timeout);
+            try {
+                SpringClientTestSupport.assertIdentityRollback(context, table);
+            } finally {
+                db.sql("drop table " + table).then().block(timeout);
+            }
+        }
+    }
 }

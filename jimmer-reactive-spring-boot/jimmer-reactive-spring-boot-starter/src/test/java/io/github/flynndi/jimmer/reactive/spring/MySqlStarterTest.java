@@ -7,10 +7,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.dialect.MySqlDialect;
+import org.babyfish.jimmer.sql.exception.DatabaseValidationException;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserDraft;
 import org.babyfish.jimmer.sql.model.SysUserFetcher;
@@ -26,7 +29,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
+import io.github.flynndi.jimmer.reactive.spring.cache.ReactorCacheFlusher;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.github.flynndi.jimmer.reactive.testing.TestCache;
 import io.r2dbc.pool.ConnectionPool;
@@ -101,8 +106,11 @@ class MySqlStarterTest {
     void databaseClientSeesJimmerWritesBeforeCommitOrRollback(boolean declarative) {
         try (var context = R2dbcStarterTest.application(Map.of(
                 "spring.r2dbc.url", URL, "spring.r2dbc.pool.enabled", false,
-                "jimmer.reactive.mutation-transaction-required", true))) {
+                "jimmer.reactive.mutation-transaction-required", true,
+                "jimmer.reactive.transaction-cache.enabled", true,
+                "jimmer.reactive.transaction-cache.flush-interval", "1h"))) {
             String table = SpringClientTestSupport.isolatedUserTable(context);
+            context.registerBean(ReactiveCacheInvalidator.class, () -> () -> CompletableFuture.completedFuture(null));
             context.register(Writer.class);
             context.refresh();
             assertFalse(context.getBean(ConnectionFactory.class) instanceof ConnectionPool);
@@ -122,8 +130,11 @@ class MySqlStarterTest {
                 assertSame(rollback, assertThrows(IllegalStateException.class, () -> failing.block(TIMEOUT)));
                 assertEquals(0L, count.block(TIMEOUT));
 
+                var log = context.getBean(ReactorCacheFlusher.class);
+                assertEquals(0, log.flush().block(TIMEOUT));
                 var success = declarative ? proxy.write(table, null) : tx.transactional(writer.write(table, null));
                 assertEquals("pending", success.block(TIMEOUT));
+                assertEquals(1, log.flush().block(TIMEOUT));
                 assertEquals(1L, count.block(TIMEOUT));
             } finally {
                 db.sql("drop table " + table).then().block(TIMEOUT);
@@ -156,22 +167,24 @@ class MySqlStarterTest {
     }
 
     @Test
-    void inferredDialectGuardsValidationAndCacheLogInitialization() {
+    void validatesInferredDialectAndRejectsMismatchedCacheBeforeBorrowing() {
         var borrows = new AtomicInteger();
         var pool = new ConnectionPool(ConnectionPoolConfiguration.builder(ConnectionFactories.get(URL))
                 .initialSize(0).maxSize(1).postAllocate(c -> Mono.fromRunnable(borrows::incrementAndGet)).build());
         try {
             var cache = assertThrows(BeansException.class, () -> SpringClientTestSupport.application(pool,
+                    "dialect", org.babyfish.jimmer.sql.dialect.PostgresDialect.class.getName(),
                     "transaction-cache.enabled", "true"));
             assertTrue(NestedExceptionUtils.getMostSpecificCause(cache).getMessage().contains("Transaction cache"));
             assertEquals(0, borrows.get());
+            String missing = "jr_missing_" + UUID.randomUUID().toString().substring(0, 8);
             var validation = assertThrows(BeansException.class, () -> SpringClientTestSupport.application(pool,
-                    "database-validation-mode", "error"));
-            var cause = assertInstanceOf(UnsupportedOperationException.class,
+                    "default-schema", missing, "database-validation-mode", "error"));
+            var cause = assertInstanceOf(DatabaseValidationException.class,
                     NestedExceptionUtils.getMostSpecificCause(validation));
-            assertTrue(cause.getMessage().contains(MySqlDialect.class.getName()));
+            assertTrue(cause.getMessage().contains("Missing table " + missing + ".SYS_USER"), cause::getMessage);
             try (var ctx = SpringClientTestSupport.application(pool,
-                    "database-validation-mode", "warning")) {
+                    "default-schema", missing, "database-validation-mode", "warning")) {
                 assertNotNull(ctx.getBean(ReactorJSqlClient.class));
             }
             assertEquals(2, borrows.get());

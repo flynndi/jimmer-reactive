@@ -75,16 +75,18 @@ class OracleDataSourceTest {
             var entry = AuditedEntryDraft.$.produce(d -> d.setCode("pending"));
             var framework = new TransactionalContextPool(pool);
             var rollback = new IllegalStateException("roll back Oracle insert");
-            var write = client.saveCommand(entry).setMode(SaveMode.INSERT_ONLY).execute().chain(saved -> {
-                long id = saved.getModifiedEntity().id();
-                assertEquals(41L, id);
-                return Uni.createFrom().completionStage(() -> framework.withConnection(connection -> connection
-                        .preparedQuery("select CODE from " + TABLE + " where ID = ?")
-                        .execute(Tuple.of(id))).toCompletionStage());
-            }).invoke(rows -> {
-                assertEquals(entry.code(), rows.iterator().next().getString(0));
-                throw rollback;
-            });
+            var write = client.saveCommand(entry).setMode(SaveMode.INSERT_ONLY).execute()
+                    .call(saved -> assertStoredCode(client, saved.getModifiedEntity().id(), entry.code()))
+                    .chain(saved -> {
+                        long id = saved.getModifiedEntity().id();
+                        assertEquals(41L, id);
+                        return Uni.createFrom().completionStage(() -> framework.withConnection(connection -> connection
+                                .preparedQuery("select CODE from " + TABLE + " where ID = ?")
+                                .execute(Tuple.of(id))).toCompletionStage());
+                    }).invoke(rows -> {
+                        assertEquals(entry.code(), rows.iterator().next().getString(0));
+                        throw rollback;
+                    });
             var failed = onContext(safeContext(vertx), () -> boundary.run(() -> write));
             assertSame(rollback, assertThrows(ExecutionException.class, () -> await(failed)).getCause());
             assertEquals(0, await(pool.query("select ID from " + TABLE).execute().toCompletionStage()).size());

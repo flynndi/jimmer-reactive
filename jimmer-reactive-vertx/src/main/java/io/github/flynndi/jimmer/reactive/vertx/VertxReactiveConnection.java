@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
+import org.babyfish.jimmer.jackson.ClassUtils;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.jspecify.annotations.Nullable;
@@ -29,6 +30,11 @@ import io.vertx.sqlclient.spi.Driver;
 
 /** Adapts a Vert.x connection without taking ownership of it or its transaction. */
 public final class VertxReactiveConnection implements ReactiveConnection {
+
+    // Check the classpath before Native Image links helpers that reference optional driver classes.
+    private static final boolean POSTGRES_AVAILABLE = ClassUtils.classExists("io.vertx.pgclient.PgException");
+    private static final boolean ORACLE_AVAILABLE = ClassUtils.classExists("io.vertx.oracleclient.OracleClient");
+    private static final boolean MYSQL_AVAILABLE = ClassUtils.classExists("io.vertx.mysqlclient.MySQLClient");
 
     private static final String INTEGRITY_CONSTRAINT_VIOLATION_CLASS = "23";
 
@@ -117,8 +123,8 @@ public final class VertxReactiveConnection implements ReactiveConnection {
     public boolean supportsGeneratedKeys() {
         var database = product();
         if (database == DatabaseProduct.ORACLE)
-            return OracleGeneratedKeys.AVAILABLE;
-        return (database == DatabaseProduct.MYSQL || database == DatabaseProduct.MARIADB) && MySqlGeneratedKeys.AVAILABLE;
+            return ORACLE_AVAILABLE;
+        return (database == DatabaseProduct.MYSQL || database == DatabaseProduct.MARIADB) && MYSQL_AVAILABLE;
     }
 
     @Override
@@ -127,10 +133,12 @@ public final class VertxReactiveConnection implements ReactiveConnection {
             return ReactiveConnection.super.insertReturningKey(sql, args, column);
         if (column.isBlank())
             return CompletableFuture.failedFuture(new IllegalArgumentException("A generated column name is required"));
-        if (product() == DatabaseProduct.ORACLE)
+        if (ORACLE_AVAILABLE && product() == DatabaseProduct.ORACLE)
             return OracleGeneratedKeys.insert(connection, sql, tuple(args), column);
-        return connection.preparedQuery(sql).execute(tuple(args))
-                .map(rows -> MySqlGeneratedKeys.read(rows, column)).toCompletionStage();
+        if (MYSQL_AVAILABLE)
+            return connection.preparedQuery(sql).execute(tuple(args))
+                    .map(rows -> MySqlGeneratedKeys.read(rows, column)).toCompletionStage();
+        return ReactiveConnection.super.insertReturningKey(sql, args, column);
     }
 
     Tuple tuple(List<@Nullable Object> args) {
@@ -214,7 +222,7 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         if (state == null || !state.startsWith(INTEGRITY_CONSTRAINT_VIOLATION_CLASS)) {
             return null;
         }
-        return isType(db, "io.vertx.pgclient.PgException") && product() == DatabaseProduct.POSTGRESQL
+        return POSTGRES_AVAILABLE && isType(db, "io.vertx.pgclient.PgException") && product() == DatabaseProduct.POSTGRESQL
                 ? PostgresErrors.uniqueViolation(db)
                 : null;
     }

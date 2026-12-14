@@ -74,15 +74,18 @@ class SqlServerDataSourceTest {
                 "CODE nvarchar(32) unique, AUDIT nvarchar(32))").execute().toCompletionStage());
         var entry = AuditedEntryDraft.$.produce(d -> d.setCode("new").setAudit("pending"));
         var framework = new TransactionalContextPool(pool);
-        var write = client.saveCommand(entry).setMode(SaveMode.INSERT_ONLY).execute().chain(saved -> {
-            long id = saved.getModifiedEntity().id();
-            assertEquals(41L, id);
-            assertEquals(1, saved.getAffectedRowCount(AuditedEntry.class));
-            // Only a connection that sees the uncommitted row can violate the unique constraint.
-            return Uni.createFrom().completionStage(() -> framework.withConnection(connection -> connection.preparedQuery(
-                    "insert into #jr_audited_entry(CODE, AUDIT) select CODE, AUDIT from #jr_audited_entry where ID = @P1")
-                    .execute(Tuple.of(id))).toCompletionStage());
-        });
+        var write = client.saveCommand(entry).setMode(SaveMode.INSERT_ONLY).execute()
+                .call(saved -> assertStoredCode(client, saved.getModifiedEntity().id(), entry.code()))
+                .chain(saved -> {
+                    long id = saved.getModifiedEntity().id();
+                    assertEquals(41L, id);
+                    assertEquals(1, saved.getAffectedRowCount(AuditedEntry.class));
+                    // Only a connection that sees the uncommitted row can violate the unique constraint.
+                    return Uni.createFrom()
+                            .completionStage(() -> framework.withConnection(connection -> connection.preparedQuery(
+                                    "insert into #jr_audited_entry(CODE, AUDIT) select CODE, AUDIT from #jr_audited_entry where ID = @P1")
+                                    .execute(Tuple.of(id))).toCompletionStage());
+                });
         var failed = onContext(safeContext(vertx), () -> boundary.run(() -> write));
         var cause = assertThrows(ExecutionException.class, () -> await(failed)).getCause();
         assertEquals(2627, assertInstanceOf(DatabaseException.class, cause).getErrorCode());

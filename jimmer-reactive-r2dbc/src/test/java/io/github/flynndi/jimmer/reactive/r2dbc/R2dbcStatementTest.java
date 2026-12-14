@@ -81,6 +81,16 @@ class R2dbcStatementTest {
     }
 
     @ParameterizedTest
+    @EnumSource(R2dbcDriver.class)
+    void leavesUnknownValuesForTheDriverInsteadOfStringifyingThem(R2dbcDriver driver) {
+        var value = new Object();
+        var db = connection(driver);
+        var sql = db.renderSql("select ?", List.of(8), 1);
+        R2dbcReactiveExecutor.INSTANCE.select(db, sql, List.of(value)).toCompletableFuture().join();
+        assertSame(value, values.getFirst());
+    }
+
+    @ParameterizedTest
     @CsvSource({
             "PostgreSQL,$1,$2", "H2,$1,$2", "MySQL,?,?", "MariaDB,?,?",
             "Microsoft SQL Server,@P0,@P1", "Microsoft SQL Server 2022 (RTM) - Developer Edition (64-bit),@P0,@P1",

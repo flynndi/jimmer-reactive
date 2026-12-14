@@ -5,7 +5,6 @@ import jakarta.enterprise.util.TypeLiteral;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
 import io.github.flynndi.jimmer.reactive.cache.TransactionCacheTargets;
-import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerConfigValidator;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.JimmerReactiveConfig;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.ReactiveSqlClientCreator;
 import io.github.flynndi.jimmer.reactive.runtime.DatabaseProduct;
@@ -33,10 +32,7 @@ public final class ReactiveCacheFlusherCreator implements BeanCreator<ReactiveCa
     @Override
     public ReactiveCacheFlusherImpl create(SyntheticCreationalContext<ReactiveCacheFlusherImpl> context) {
         var name = (String) context.getParams().get(ReactiveSqlClientCreator.DATA_SOURCE_NAME);
-        if (context.getParams().get(ReactiveSqlClientCreator.DB_KIND) != DatabaseProduct.POSTGRESQL) {
-            throw new ConfigurationException(JimmerConfigValidator.property(name, "transaction-cache.enabled") +
-                    " requires a PostgreSQL data source");
-        }
+        var product = (DatabaseProduct) context.getParams().get(ReactiveSqlClientCreator.DB_KIND);
         var qualifier = ReactiveDataSourceUtil.qualifier(name);
         var config = context.getInjectedReference(JimmerReactiveConfig.class).dataSources().get(name);
         var sink = context.getInjectedReference(SINK, qualifier);
@@ -47,7 +43,7 @@ public final class ReactiveCacheFlusherCreator implements BeanCreator<ReactiveCa
         var client = context.getInjectedReference(CLIENT, qualifier);
         var targets = new TransactionCacheTargets(
                 () -> client.get().getCaches(), sink.isResolvable() ? sink.getHandle()::get : null);
-        return new ReactiveCacheFlusherImpl(name, context.getInjectedReference(Vertx.class),
+        return new ReactiveCacheFlusherImpl(name, product, context.getInjectedReference(Vertx.class),
                 ReactiveSqlClientCreator.pool(context, name), config, targets);
     }
 }

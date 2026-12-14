@@ -46,7 +46,7 @@ class TransactionCacheStartupTest {
             });
 
     @Test
-    void rejectsMysqlEvenWithAnExplicitPostgresDialectBeforeInitializingEitherLog() {
+    void rejectsMismatchedPostgresDialectOnMySqlBeforeInitializingEitherLog() {
         fail("Expected transaction cache configuration failure");
     }
 

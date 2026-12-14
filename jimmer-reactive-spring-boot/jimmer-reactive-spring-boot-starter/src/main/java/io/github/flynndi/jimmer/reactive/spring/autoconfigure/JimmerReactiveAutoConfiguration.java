@@ -42,8 +42,8 @@ import io.github.flynndi.jimmer.reactive.kt.runtime.KotlinFilters;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcDriver;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
-import io.github.flynndi.jimmer.reactive.runtime.PostgresDatabaseValidator;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
+import io.github.flynndi.jimmer.reactive.runtime.ReactiveDatabaseValidator;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveInitializer;
 import io.github.flynndi.jimmer.reactive.spring.ReactorJSqlClient;
@@ -89,12 +89,17 @@ public final class JimmerReactiveAutoConfiguration {
             if (operator != null)
                 b.setTransactionCacheOperator(operator);
         });
-        var client = builder.build();
+        ReactiveJSqlClient client;
+        try {
+            client = builder.build();
+        } catch (ReactiveTransactionCacheOperator.DialectMismatchException ex) {
+            throw new IllegalStateException("jimmer.reactive.transaction-cache.enabled: " + ex.getMessage(), ex);
+        }
         var mode = properties.databaseValidationMode();
         if (mode != DatabaseValidationMode.NONE) {
             // Wait on the startup thread, including lease release, before the cache log can be created.
             try {
-                Mono.fromCompletionStage(connections.execute(c -> PostgresDatabaseValidator.validate(client, c))).block();
+                Mono.fromCompletionStage(connections.execute(c -> ReactiveDatabaseValidator.validate(client, c))).block();
             } catch (RuntimeException ex) {
                 if (mode == DatabaseValidationMode.ERROR)
                     throw ex;
@@ -151,8 +156,9 @@ public final class JimmerReactiveAutoConfiguration {
 
         @Bean
         ReactiveTransactionCacheOperator transactionCacheOperator(
-                JimmerReactiveProperties properties, ConfigurableListableBeanFactory factory) {
-            return new ReactiveTransactionCacheOperator(properties.defaultSchema(),
+                JimmerReactiveProperties properties, ConfigurableListableBeanFactory factory, ConnectionFactory connections) {
+            return new ReactiveTransactionCacheOperator(R2dbcDriver.from(connections).product(),
+                    ReactiveTransactionCacheOperator.DEFAULT_DATA_SOURCE, properties.defaultSchema(),
                     properties.transactionCache().batchSize(), targets, JimmerJsonBeans.codec(new SqlClientBeans(factory)));
         }
 

@@ -9,6 +9,7 @@ import org.babyfish.jimmer.sql.meta.DefaultDatabaseSchemaStrategy;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerExecutionBeans;
 import io.github.flynndi.jimmer.reactive.quarkus.runtime.di.JimmerLanguageBeans;
@@ -25,6 +26,7 @@ import io.quarkus.arc.BeanCreator;
 import io.quarkus.arc.InjectableInstance;
 import io.quarkus.arc.SyntheticCreationalContext;
 import io.quarkus.reactive.datasource.runtime.ReactiveDataSourceUtil;
+import io.quarkus.runtime.configuration.ConfigurationException;
 import io.smallrye.config.Config;
 import io.vertx.sqlclient.Pool;
 
@@ -94,7 +96,12 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
                     // Even the first SELECT can enlist the transaction in this named pool.
                     .setSlaveConnectionManager(null)
                     .setTransactionCacheOperator(operator));
-            return builder.build();
+            try {
+                return builder.build();
+            } catch (ReactiveTransactionCacheOperator.DialectMismatchException ex) {
+                throw new ConfigurationException(JimmerConfigValidator.property(name, "transaction-cache.enabled") +
+                        ": " + ex.getMessage());
+            }
         } catch (RuntimeException | Error ex) {
             // A failed synthetic bean has no instance on which ArC can invoke destruction.
             context.release();

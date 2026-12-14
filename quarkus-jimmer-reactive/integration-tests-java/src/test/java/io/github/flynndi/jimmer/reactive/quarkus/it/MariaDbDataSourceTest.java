@@ -117,6 +117,7 @@ class MariaDbDataSourceTest {
             assertEquals(dialect, runtime.getDialect().getClass());
             var entry = AuditedEntryDraft.$.produce(d -> d.setCode("new").setAudit("insert"));
             return sql.saveCommand(entry).setMode(SaveMode.INSERT_ONLY).execute();
-        }).map(result -> result.getModifiedEntity().id());
+        }).map(result -> result.getModifiedEntity().id())
+                .call(id -> assertStoredCode(client, id, "new"));
     }
 }

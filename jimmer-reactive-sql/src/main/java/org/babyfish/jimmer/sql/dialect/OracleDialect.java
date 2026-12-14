@@ -18,6 +18,15 @@ import org.jetbrains.annotations.Nullable;
 
 public class OracleDialect extends DefaultDialect {
 
+    // Jimmer Reactive: provision the log in the caller's schema.
+    @Override
+    public String transCacheOperatorTableDDL(String table) {
+        return "create table if not exists " + table + " (" +
+                "id number(19) generated always as identity, data_source varchar2(1024) not null, " +
+                "entity_type varchar2(4000), property_name varchar2(4000), keys_json varchar2(4000), " +
+                "reason varchar2(4000), primary key(data_source, id))";
+    }
+
     public static final String OPTIMIZE_CORE_ROW_NUMBER_ALIAS = "optimize_rn__";
 
     // Jimmer Reactive: compare result metadata, keeping the SQL spelling for the driver's RETURNING clause.

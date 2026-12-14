@@ -80,23 +80,28 @@ class ParameterBindingTest {
     }
 
     @Test
-    void cacheInvalidationsWriteBareNullsDirectlyToTheConnection() {
+    void cacheInvalidationsUseSqlNullForMissingPropertyAndReason() {
         var cache = new ReactiveTransactionCacheOperator(null, 1, () -> completedFuture(null));
         var type = ImmutableType.get(SysUser.class);
         cache.deleteAll(connection, type, List.of(1L), null).toCompletableFuture().resultNow();
-        assertNull(connection.updates.getFirst().get(2)); // property_name
-        assertNull(connection.updates.getFirst().get(4)); // reason
+        var keys = List.of(ReactiveTransactionCacheOperator.DEFAULT_DATA_SOURCE, SysUser.class.getName(), "[1]");
+        assertEquals(keys, connection.updates.getFirst());
+        assertTrue(connection.sql.getFirst().endsWith("values (?, ?, null, ?, null)"));
         cache.recordChanges(connection, () -> false, changes -> {
             changes.accept(type.getIdProp(), 1L);
             return completedFuture(1);
         }).toCompletableFuture().resultNow();
-        assertNull(connection.updates.get(1).get(2)); // property_name in the marker replacement
+        var guarded = connection.updates.get(1);
+        assertEquals(keys, guarded.subList(0, 3));
+        assertEquals("42", guarded.getLast());
+        assertTrue(connection.sql.get(1).contains("select ?, ?, null, ?, null where"));
     }
 
     private static final class BindingConnection implements ReactiveConnection {
         List<Object> query;
         List<List<Object>> batch;
         final List<List<Object>> updates = new ArrayList<>();
+        final List<String> sql = new ArrayList<>();
 
         @Override
         public String databaseProductName() {
@@ -117,6 +122,7 @@ class ParameterBindingTest {
 
         @Override
         public CompletionStage<Integer> update(String sql, List<Object> args) {
+            this.sql.add(sql);
             updates.add(args);
             return completedFuture(1);
         }
