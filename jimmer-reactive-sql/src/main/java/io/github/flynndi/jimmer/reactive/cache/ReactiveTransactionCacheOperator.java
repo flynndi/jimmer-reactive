@@ -12,6 +12,7 @@ import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.jackson.codec.JsonCodec;
 import org.babyfish.jimmer.meta.ImmutableProp;
 import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.jspecify.annotations.Nullable;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
@@ -68,8 +69,9 @@ public final class ReactiveTransactionCacheOperator {
 
     /** Run in a dedicated transaction at startup, then commit before the first writer or consumer. */
     public CompletionStage<Void> initialize(ReactiveConnection connection) {
-        if (!connection.isTransactionActive())
-            return noTransaction();
+        var problem = checkConnection(connection);
+        if (problem != null)
+            return CompletableFuture.failedFuture(problem);
         // Concurrent CREATE TABLE IF NOT EXISTS alone can race on PostgreSQL's catalog unique constraints.
         return connection
                 .select("select pg_advisory_xact_lock(hashtextextended('jimmer-reactive-cache-invalidation-ddl', 0))",
@@ -85,8 +87,9 @@ public final class ReactiveTransactionCacheOperator {
 
     /** Queue a conservative invalidation for a command that can affect objects and associations. */
     public CompletionStage<Void> recordAll(ReactiveConnection connection) {
-        if (!connection.isTransactionActive())
-            return noTransaction();
+        var problem = checkConnection(connection);
+        if (problem != null)
+            return CompletableFuture.failedFuture(problem);
         var sql = marked(connection, "insert into " + table, " (data_source) values (?)");
         return connection.update(sql, List.of(dataSource)).thenApply(ignored -> null);
     }
@@ -98,8 +101,9 @@ public final class ReactiveTransactionCacheOperator {
     public CompletionStage<Integer> recordChanges(
             ReactiveConnection connection, BooleanSupplier cancelled,
             Function<BiConsumer<ImmutableProp, Object>, CompletionStage<Integer>> work) {
-        if (!connection.isTransactionActive())
-            return noTransaction();
+        var problem = checkConnection(connection);
+        if (problem != null)
+            return CompletableFuture.failedFuture(problem);
         var sql = marked(connection, "insert into " + table,
                 " (data_source) values (?) returning id, pg_current_xact_id()::text");
         return connection.select(sql, List.of(dataSource)).thenCompose(result -> {
@@ -171,8 +175,9 @@ public final class ReactiveTransactionCacheOperator {
             @Nullable ImmutableProp prop, Collection<?> ids, @Nullable String reason) {
         if (ids.isEmpty())
             return CompletableFuture.completedFuture(null);
-        if (!connection.isTransactionActive())
-            return noTransaction();
+        var problem = checkConnection(connection);
+        if (problem != null)
+            return CompletableFuture.failedFuture(problem);
         try {
             String json = encodeKeys(type, new LinkedHashSet<>(ids));
             var sql = marked(connection, "insert into " + table,
@@ -189,8 +194,9 @@ public final class ReactiveTransactionCacheOperator {
      * on failure. If delivery succeeds but commit fails, the next worker repeats the same invalidation.
      */
     public CompletionStage<Integer> flush(ReactiveConnection connection) {
-        if (!connection.isTransactionActive())
-            return noTransaction();
+        var problem = checkConnection(connection);
+        if (problem != null)
+            return CompletableFuture.failedFuture(problem);
         String sql = marked(connection,
                 "select id, entity_type, property_name, keys_json, reason, pg_current_xact_id()::text from " + table,
                 " where data_source = ? order by id limit " + batchSize + " for update skip locked");
@@ -259,7 +265,13 @@ public final class ReactiveTransactionCacheOperator {
         return connection.renderSql(prefix + suffix, positions, positions.size());
     }
 
-    private static <T> CompletionStage<T> noTransaction() {
-        return CompletableFuture.failedFuture(new IllegalStateException("Cache invalidation requires an active transaction"));
+    private static @Nullable RuntimeException checkConnection(ReactiveConnection connection) {
+        if (!connection.isTransactionActive())
+            return new IllegalStateException("Cache invalidation requires an active transaction");
+        String product = connection.databaseProductName();
+        if (!PostgresDialect.isPostgres(product))
+            return new UnsupportedOperationException("Transaction cache requires a PostgreSQL connection, got " +
+                    (product != null ? product : "unknown database"));
+        return null;
     }
 }

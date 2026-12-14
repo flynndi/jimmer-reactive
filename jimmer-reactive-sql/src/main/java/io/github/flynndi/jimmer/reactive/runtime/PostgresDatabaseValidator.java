@@ -11,6 +11,7 @@ import org.babyfish.jimmer.meta.TargetLevel;
 import org.babyfish.jimmer.sql.DatabaseValidationIgnore;
 import org.babyfish.jimmer.sql.InheritanceType;
 import org.babyfish.jimmer.sql.association.meta.AssociationType;
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.exception.DatabaseValidationException;
 import org.babyfish.jimmer.sql.exception.DatabaseValidationException.Item;
 import org.babyfish.jimmer.sql.meta.*;
@@ -39,6 +40,15 @@ public final class PostgresDatabaseValidator {
     public static CompletionStage<Void> validate(
             EntityManager entities, String microServiceName, MetadataStrategy strategy, ReactiveConnection connection) {
         try {
+            if (!(strategy.getSqlTypeStrategy() instanceof PostgresDialect)) {
+                throw new UnsupportedOperationException("Database validation skipped: expected a PostgreSQL dialect, got " +
+                        strategy.getSqlTypeStrategy().getClass().getName());
+            }
+            String product = connection.databaseProductName();
+            if (!PostgresDialect.isPostgres(product)) {
+                throw new UnsupportedOperationException("Database validation skipped: expected a PostgreSQL connection, got " +
+                        (product != null ? product : "unknown database"));
+            }
             var validator = new PostgresDatabaseValidator(entities, microServiceName, strategy);
             var names = new LinkedHashSet<>(validator.mappings.values());
             return PostgresDatabaseMetadata.read(connection, names).thenAccept(validator::validate);

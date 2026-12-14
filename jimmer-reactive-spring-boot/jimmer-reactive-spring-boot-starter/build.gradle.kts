@@ -18,6 +18,7 @@ dependencies {
 
     testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
     testFixturesImplementation(libs.junit.jupiter.api)
+    testFixturesImplementation(testFixtures(project(":jimmer-reactive-sql")))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.reactor.test)
     testImplementation(libs.r2dbc.pool)

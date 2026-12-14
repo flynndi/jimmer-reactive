@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
@@ -20,11 +21,24 @@ class ParameterMarkersTest {
     }
 
     @Test
-    void usesOriginalOffsetsWhenNumberingReachesTen() {
-        assertEquals(
-                "select $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11",
-                ParameterMarkers.POSTGRES.render(
-                        "select ?,?,?,?,?,?,?,?,?,?,?", List.of(8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28), 11));
+    void usesOriginalOffsetsAcrossDriverMarkerStyles() {
+        assertMarkers((sql, index) -> sql.append('?'),
+                "?::varbinary,?,?,?,?,?,?,?,?,?,?");
+        assertMarkers(ParameterMarkers.POSTGRES,
+                "$1::varbinary,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11");
+        assertMarkers((sql, index) -> sql.append("@P").append(index),
+                "@P0::varbinary,@P1,@P2,@P3,@P4,@P5,@P6,@P7,@P8,@P9,@P10");
+        assertMarkers((sql, index) -> sql.append("@P").append(index + 1),
+                "@P1::varbinary,@P2,@P3,@P4,@P5,@P6,@P7,@P8,@P9,@P10,@P11");
+        assertMarkers((sql, index) -> sql.append(":P").append(index),
+                ":P0::varbinary,:P1,:P2,:P3,:P4,:P5,:P6,:P7,:P8,:P9,:P10");
+    }
+
+    private static void assertMarkers(ParameterMarkers markers, String expected) {
+        String first = "select '?', ?::varbinary";
+        String sql = first + ",?".repeat(10);
+        var positions = IntStream.range(0, 11).map(i -> first.length() + 2 * i).boxed().toList();
+        assertEquals("select '?', " + expected, markers.render(sql, positions, positions.size()));
     }
 
     @Test

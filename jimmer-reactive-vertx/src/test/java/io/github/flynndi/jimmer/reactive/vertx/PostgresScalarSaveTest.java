@@ -10,8 +10,10 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 
 import org.babyfish.jimmer.ImmutableObjects;
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.exception.SaveException;
+import org.babyfish.jimmer.sql.model.SysUser;
+import org.babyfish.jimmer.sql.model.SysUserDraft;
+import org.babyfish.jimmer.sql.model.SysUserFetcher;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,8 +42,9 @@ class PostgresScalarSaveTest extends PostgresTestSupport {
                     description text, version int not null
                 )
                 """).execute());
-        client = ReactiveJSqlClient.newBuilder().setEntityManager(new EntityManager(StockItem.class, VersionedItem.class))
-                .setDialect(new PostgresDialect()).setConnectionManager(VertxReactiveConnection.manager(pool))
+        client = ReactiveJSqlClient.newBuilder()
+                .setEntityManager(new EntityManager(StockItem.class, VersionedItem.class, SysUser.class))
+                .setDialect(new VertxPostgresDialect()).setConnectionManager(VertxReactiveConnection.manager(pool))
                 .setExecutor(new ReactiveExecutor() {
                     public CompletionStage<ReactiveResultSet> select(ReactiveConnection con, String statement,
                             List<Object> args) {
@@ -60,6 +63,28 @@ class PostgresScalarSaveTest extends PostgresTestSupport {
         connections.add(connection);
         sql.add(statement);
         bindings.add(args);
+    }
+
+    @Test
+    void insertReturnsGeneratedIdentityAndCanBeReadBack() throws Exception {
+        await(pool.query("""
+                create temporary table sys_user(
+                    id bigint generated always as identity (start with 41) primary key,
+                    description text
+                )
+                """).execute());
+        var user = SysUserDraft.$.produce(draft -> draft.setDescription("saved"));
+        var result = await(client.saveCommand(user).setMode(INSERT_ONLY).execute());
+        assertEquals(1, result.getAffectedRowCount(SysUser.class));
+        assertEquals(41L, result.getModifiedEntity().id());
+
+        var saved = await(client.findById(SysUserFetcher.$.description(), result.getModifiedEntity().id()));
+        assertEquals(41L, saved.id());
+        assertEquals("saved", saved.description());
+        assertEquals(List.of(
+                "insert into SYS_USER(DESCRIPTION) values($1) returning ID",
+                "select tb_1_.ID, tb_1_.DESCRIPTION from SYS_USER tb_1_ where tb_1_.ID = $1"), sql);
+        assertEquals(List.of(List.of("saved"), List.of(41L)), bindings);
     }
 
     @Test

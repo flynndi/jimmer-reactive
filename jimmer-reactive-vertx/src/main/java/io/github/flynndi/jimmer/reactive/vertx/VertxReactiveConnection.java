@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
 
+import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.jspecify.annotations.Nullable;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
@@ -19,6 +20,7 @@ import io.vertx.sqlclient.Row;
 import io.vertx.sqlclient.RowSet;
 import io.vertx.sqlclient.SqlConnection;
 import io.vertx.sqlclient.Tuple;
+import io.vertx.sqlclient.data.Numeric;
 import io.vertx.sqlclient.spi.Driver;
 
 /** Adapts a Vert.x connection without taking ownership of it or its transaction. */
@@ -61,7 +63,12 @@ public final class VertxReactiveConnection implements ReactiveConnection {
     private static ReactiveResultSet rows(RowSet<Row> rows) {
         var result = new ArrayList<ReactiveResultSet.Row>(rows.size());
         for (var row : rows) {
-            result.add(row::getValue);
+            result.add(index -> {
+                Object value = row.getValue(index);
+                if (value instanceof Numeric numeric)
+                    return numeric.isNaN() ? Double.NaN : numeric.bigDecimalValue();
+                return value;
+            });
         }
         return new ReactiveResultSet(result);
     }
@@ -92,21 +99,25 @@ public final class VertxReactiveConnection implements ReactiveConnection {
     }
 
     @Override
+    public @Nullable String databaseProductName() {
+        var meta = connection.databaseMetadata();
+        return meta != null ? meta.productName() : null;
+    }
+
+    @Override
     public String renderSql(String sql, List<Integer> variablePositions, int parameterCount) {
         if (markers != null) {
             return markers.render(sql, variablePositions, parameterCount);
         }
         // Keep metadata access inside the managed operation, after acquisition has succeeded.
-        var meta = connection.databaseMetadata();
-        return meta != null && "PostgreSQL".equalsIgnoreCase(meta.productName())
+        return PostgresDialect.isPostgres(databaseProductName())
                 ? ParameterMarkers.POSTGRES.render(sql, variablePositions, parameterCount)
                 : Objects.requireNonNull(sql, "sql");
     }
 
     @Override
     public CompletionStage<@Nullable Savepoint> createSavepoint() {
-        var meta = connection.databaseMetadata();
-        if (isTransactionActive() && meta != null && "PostgreSQL".equalsIgnoreCase(meta.productName())) {
+        if (isTransactionActive() && PostgresDialect.isPostgres(databaseProductName())) {
             return PostgresSavepoint.create(connection);
         }
         return ReactiveConnection.super.createSavepoint();

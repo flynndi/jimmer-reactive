@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive.r2dbc;
 import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -17,10 +18,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 
 class PostgresOrmTest extends PostgresTestSupport {
 
+    private final List<String> sql = new ArrayList<>();
+    private final List<List<Object>> bindings = new ArrayList<>();
     private ReactiveJSqlClient client;
     private int borrowed;
     private int released;
@@ -28,6 +32,11 @@ class PostgresOrmTest extends PostgresTestSupport {
     @BeforeEach
     void createClient() {
         client = clientBuilder(Book.class, BookStore.class, Author.class, Country.class, SysUser.class)
+                .setExecutor(new R2dbcReactiveExecutor((connection, statement, args) -> {
+                    sql.add(statement);
+                    bindings.add(args);
+                    return ReactiveExecutor.DEFAULT.select(connection, statement, args);
+                }))
                 .addFilters(new Filter<BookProps>() {
                     @Override
                     public void filter(FilterArgs<BookProps> args) {
@@ -101,7 +110,12 @@ class PostgresOrmTest extends PostgresTestSupport {
         assertReleased(1);
 
         var saved = await(client.findById(SysUserFetcher.$.description(), result.getModifiedEntity().id()));
+        assertEquals(41L, saved.id());
         assertEquals("saved", saved.description());
+        assertEquals(List.of(
+                "insert into SYS_USER(DESCRIPTION) values($1) returning ID",
+                "select tb_1_.ID, tb_1_.DESCRIPTION from SYS_USER tb_1_ where tb_1_.ID = $1"), sql);
+        assertEquals(List.of(List.of("saved"), List.of(41L)), bindings);
         assertReleased(2);
     }
 

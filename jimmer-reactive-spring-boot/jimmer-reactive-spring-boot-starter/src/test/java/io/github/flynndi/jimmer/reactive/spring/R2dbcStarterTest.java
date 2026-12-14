@@ -6,16 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.fail;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -28,6 +27,7 @@ import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.Parameters;
 import io.r2dbc.spi.R2dbcException;
@@ -49,7 +49,7 @@ class R2dbcStarterTest {
 
     @Test
     void bootProvidesR2dbcWithoutJdbcOrAWebServer() {
-        try (var context = start("postgresql://test@localhost/example", null)) {
+        try (var context = start("postgresql://test@localhost/example")) {
             assertNotNull(ReactiveJSqlClient.newBuilder());
             var factory = context.getBean(ConnectionFactory.class);
             assertSame(factory, context.getBean(DatabaseClient.class).getConnectionFactory());
@@ -64,8 +64,9 @@ class R2dbcStarterTest {
     }
 
     @Test
+    @Tag("postgres")
     void postgresNeedsTheNullTypeWhenSqlCannotInferIt() {
-        try (var context = startPostgres()) {
+        try (var context = start(NativeDatabases.POSTGRES)) {
             var client = context.getBean(DatabaseClient.class);
             String sql = "select $1 is null";
             StepVerifier.create(client.sql(sql).bindNull(0, Object.class).mapValue(Boolean.class).one())
@@ -83,20 +84,10 @@ class R2dbcStarterTest {
         }
     }
 
-    private static AnnotationConfigApplicationContext startPostgres() {
-        var uri = System.getenv("JIMMER_TEST_PG_URI");
-        boolean configured = uri != null && !uri.isBlank();
-        if (!configured && Boolean.getBoolean("jimmer.test.requirePostgres")) {
-            fail("-PrequirePostgres requires JIMMER_TEST_PG_URI");
-        }
-        assumeTrue(configured, "Set JIMMER_TEST_PG_URI to run PostgreSQL tests");
-
-        return start(uri, System.getenv("JIMMER_TEST_PG_PASSWORD"));
-    }
-
     @Test
+    @Tag("postgres")
     void onlyAContextAwareStageJoinsTheSpringTransaction() {
-        try (var context = startPostgres()) {
+        try (var context = start(NativeDatabases.POSTGRES)) {
             var factory = context.getBean(ConnectionFactory.class);
             var tx = TransactionalOperator.create(context.getBean(R2dbcTransactionManager.class));
             var txId = context.getBean(DatabaseClient.class)
@@ -124,13 +115,8 @@ class R2dbcStarterTest {
                 connection -> ConnectionFactoryUtils.releaseConnection(connection, factory));
     }
 
-    private static AnnotationConfigApplicationContext start(String uri, String password) {
-        var properties = new HashMap<String, Object>();
-        properties.put("spring.r2dbc.url", "r2dbc:" + uri);
-        if (password != null) {
-            properties.put("spring.r2dbc.password", password);
-        }
-        properties.put("spring.sql.init.mode", "never");
+    private static AnnotationConfigApplicationContext start(String uri) {
+        Map<String, Object> properties = Map.of("spring.r2dbc.url", "r2dbc:" + uri, "spring.sql.init.mode", "never");
         var context = new AnnotationConfigApplicationContext();
         context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", properties));
         context.register(Application.class);

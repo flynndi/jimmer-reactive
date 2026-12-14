@@ -68,12 +68,31 @@ configure(
     ) + project(":jimmer-reactive-spring-boot").subprojects
 ) {
     tasks.withType<Test>().configureEach {
-        val configured = providers.environmentVariable("JIMMER_TEST_PG_URI").map { it.isNotBlank() }.orElse(false)
-        systemProperty("jimmer.test.requirePostgres", providers.gradleProperty("requirePostgres").isPresent)
-        inputs.property("postgresConfigured", configured)
-        // A previous database run cannot establish the state of a live server.
-        outputs.upToDateWhen { !configured.get() }
+        if (name == "test" && !providers.gradleProperty("requirePostgres").isPresent) {
+            useJUnitPlatform { excludeTags("postgres") }
+        } else {
+            outputs.upToDateWhen { false }
+            outputs.doNotCacheIf("Uses a live database") { true }
+        }
     }
+}
+
+// Select the driver by project and the database by task, e.g. :jimmer-reactive-vertx:postgresTest.
+fun Project.registerDatabaseTest(database: String) {
+    plugins.withId("java") {
+        val tests = the<SourceSetContainer>().named("test")
+        tasks.register<Test>("${database}Test") {
+            group = "verification"
+            description = "Runs the $database integration tests with the selected driver."
+            testClassesDirs = tests.get().output.classesDirs
+            classpath = tests.get().runtimeClasspath
+            useJUnitPlatform { includeTags(database) }
+        }
+    }
+}
+
+configure(listOf(project(":jimmer-reactive-r2dbc"), project(":jimmer-reactive-vertx"))) {
+    registerDatabaseTest("postgres")
 }
 
 fun Project.publishLibrary(summary: String, artifact: String = name) {

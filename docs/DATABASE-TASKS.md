@@ -70,13 +70,30 @@ Vert.x 文档随版本更新，标记优先交给实际 `Driver`，例如 [5.2.3
 
 ### DB · 共用入口与安全边界
 
-- [ ] **DB01 PG 行为基线**（10 + 80 = 90 行） 从两端 `PostgresTestSupport` 选取同一查询与单行保存，记录 SQL、绑定值、生成键和最终行。直接沿用已覆盖的用例，仅补两端证据的差异。
-- [ ] **DB02 方言优先级**（40 + 65 = 105 行） 拆开默认推断与显式标准 PG 类名适配。配置类、Bean、自定义子类和多候选报错保持原行为。用非 PG 缺省值证明显式 PG 不会被替换为 MySQL。
-- [ ] **DB03 标记替换**（20 + 70 = 90 行） 复用 `ParameterMarkers.render` 的参数末尾偏移。验证 `?`、`$1`、`@P0`、`@P1`、`:P0`、第 10 个参数、引号内问号及 `?::varbinary` 后缀。禁止正则全局替换 SQL。
-- [ ] **DB04 真库选择**（45 + 55 = 100 行） 扩展[现有 Gradle 测试开关](../build.gradle.kts)，保留 `-PrequirePostgres`。增加按驱动与数据库选择的测试任务，选中的库缺配置即失败。连接凭据从环境读取，禁用真库结果复用，DDL、清理和测试数据按库隔离。
-- [ ] **DB05 校验开关**（40 + 60 = 100 行） 非 PG 在读取系统目录前处理 `NONE`、`WARNING`、`ERROR`。分别验证跳过、明确告警未执行校验、启动失败。覆盖独立校验入口和框架启动入口，框架接线随 DS / DQ 提交。
-- [ ] **DB06 事务缓存开关**（40 + 70 = 110 行） 在初始化缓存表与启动定时任务前检查数据库。未支持时显式启用须失败，关闭时不执行 PG SQL。直接调用 operator 也检查，保留普通缓存行为。
-- [ ] **DB07 值读取**（45 + 65 = 110 行） 用 `ReaderManager` 和 `MemoryResultSet` 测布尔值、数值精度及 NULL。驱动特有值在行快照处转换，未知值或越界显式报错，不增加第二套结果集实现。
+已完成项按“实现与配置 + 测试与夹具”记录本轮实际增删，未完成项仍为预算。DB05 与 DB06 共用 [PostgresFeatureTest](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/PostgresFeatureTest.java)，共用夹具只计一次。DB07 可分两部分 review，先看 SQL 读取的 142 行，再看 Vert.x 数值转换的 20 行。
+
+- [x] **DB01 PG 行为基线**（0 + 45 = 45 行） [R2DBC](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/PostgresOrmTest.java) 与 [Vert.x](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresScalarSaveTest.java) 用同一个 APT 模型 `SysUser` 校验 INSERT 与按 ID 查询的 SQL 和绑定值。保存 `saved` 后影响一行，生成主键 41，按 41 回查得到相同的描述。
+- [x] **DB02 方言优先级**（15 + 48 = 63 行） [方言解析](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/ReactiveSqlClientConfig.java) 分开显式标准 PG 类名的驱动适配和缺省推断。保留原四参数调用，五参数重载验证 MySQL 缺省值、用户子类、Bean 覆盖与歧义报错。按驱动接入推断仍由 DS01 / DQ02 完成。
+- [x] **DB03 标记替换**（0 + 24 = 24 行） 复用 `ParameterMarkers.render`，仅扩展[测试](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/runtime/ParameterMarkersTest.java)。覆盖 `?`、`$1`、`@P0`、`@P1`、`:P0`、两位序号、引号内问号与 `?::varbinary` 后缀，沿用原 SQL 参数末尾偏移。
+- [x] **DB04 真库选择**（32 + 114 = 146 行） [Gradle](../build.gradle.kts) 按驱动项目和数据库任务选择测试，复用两个 `PostgresTestSupport` 的连接、临时表或独立 schema 和清理流程。只注册已有真库用例的 PG 任务。新增驱动时需独立配置运行时类路径，JUnit 标签只负责选择用例。
+- [x] **DB05 校验开关**（46 + 72 = 118 行） [校验器](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresDatabaseValidator.java) 通过 `MetadataStrategy` 和驱动报告的产品名检查方言与实际连接。独立调用在读取系统目录前拒绝不匹配或未知的连接。[Spring 启动测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresDatabaseValidationTest.java) 覆盖 NONE 不借连接、WARNING 明确告警跳过、ERROR 启动失败。
+- [x] **DB06 事务缓存开关**（41 + 57 = 98 行） Builder 在定制器运行后检查方言，未启用事务缓存时保留普通缓存行为。[事务缓存](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveTransactionCacheOperator.java) 在初始化、记录、按键删除与刷新时核对实际连接，避免直接调用绕过检查。Spring 验证不支持的方言在建表及定时任务启动前失败。
+- [x] **DB07 值读取**（101 + 61 = 162 行） [MemoryResultSet](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/MemoryResultSet.java) 处理 NULL、原生布尔值和数值 0 / 1，拒绝未知数值类型、溢出和整数截断。`ReaderManager` 使用 `toBigIntegerExact`。[Vert.x 驱动测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnectionTest.java) 区分 `9007199254740993.0100`、NaN 和 SQL NULL，核心不依赖 Vert.x 数值类型。
+
+#### DB 验收记录
+
+自定义连接或包装器使用 PG 校验和事务缓存时，需要实现或转发 [ReactiveConnection.databaseProductName()](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnection.java)。默认返回 `null`，表示无法确认产品。现有两端驱动直接读连接元数据，不额外发 SQL。非 PG 测试使用显式 MySQL 方言和可控连接，尚未接入 MySQL 驱动。
+
+使用[本机测试库](QUARKUS-TASKS.md#postgresql-真库测试) `localhost:5432/test`。在根目录执行 `./gradlew postgresTest` 同时验证两个驱动，也可以按模块单独运行。
+
+```sh
+./gradlew :jimmer-reactive-r2dbc:postgresTest
+./gradlew :jimmer-reactive-vertx:postgresTest
+```
+
+2026 年 12 月 14 日在 JDK 21 和临时 PostgreSQL 17.12 上验证。SQL、R2DBC、Vert.x、Kotlin 消费模块及 Spring 四个子项目通过 977 项，Quarkus 扩展与 Java / Kotlin 集成测试通过 104 项，合计 1,081 项，零跳过。改动模块通过 Spotless。
+
+普通 `test` 排除 PostgreSQL 用例，`test -PrequirePostgres` 包含这些用例。开启 `--build-cache` 后连续执行两次，两端均重新运行，R2DBC 32 项、Vert.x 243 项全部通过，已包含在对应模块总数中。
 
 ### DR · R2DBC 独立适配器
 
@@ -189,4 +206,4 @@ Vert.x 文档随版本更新，标记优先交给实际 `Driver`，例如 [5.2.3
 | --- | --- | --- | --- | --- | --- | --- |
 | 每个组合一行 | 写明坐标 | 各项独立填写 | 写明框架及连接来源 | 分项填写 | 分项填写 | 记录失败与跳过原因 |
 
-状态使用“通过、失败、未测、不适用”。记录中注明使用目标数据库、H2 内存库或可控连接。只有真实目标环境执行通过的能力进入支持清单。未启动的测试、旧报告和其他数据库的结果均不能代替。现有 PG 验收命令与环境变量见[核心与 Quarkus](QUARKUS-TASKS.md#postgresql-真库测试)和 [Spring Boot](SPRING-BOOT-TASKS.md#运行本轮测试)。每个新组合在 DB04 接通后补充可复现的独立命令。
+状态使用“通过、失败、未测、不适用”。记录中注明使用目标数据库、H2 内存库或可控连接。只有真实目标环境执行通过的能力进入支持清单。未启动的测试、旧报告和其他数据库的结果均不能代替。现有 PG 验收命令与本机测试库配置见[核心与 Quarkus](QUARKUS-TASKS.md#postgresql-真库测试)和 [Spring Boot](SPRING-BOOT-TASKS.md#运行本轮测试)。每个新组合在 DB04 接通后补充可复现的独立命令。

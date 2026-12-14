@@ -48,12 +48,23 @@ public interface ReactiveSqlClientConfig {
 
     boolean constraintViolationTranslatable();
 
-    /** An explicit class name takes precedence even if the container has ambiguous candidates. */
+    /** For integrations that only support PostgreSQL. */
     static Dialect resolveDialect(
             @Nullable String configured, ClassLoader loader,
             Supplier<@Nullable Dialect> application, Supplier<? extends Dialect> postgres) throws ReflectiveOperationException {
+        return resolveDialect(configured, loader, application, postgres, postgres);
+    }
+
+    /**
+     * An explicit class name takes precedence even if the container has ambiguous candidates.
+     * Resolve the data source dialect only when neither a class nor a bean was supplied.
+     */
+    static Dialect resolveDialect(
+            @Nullable String configured, ClassLoader loader,
+            Supplier<@Nullable Dialect> application, Supplier<? extends Dialect> postgres,
+            Supplier<? extends Dialect> inferred) throws ReflectiveOperationException {
         if (configured == null || configured.isBlank()) {
-            return Objects.requireNonNullElseGet(application.get(), postgres);
+            return Objects.requireNonNullElseGet(application.get(), inferred);
         }
         if (PostgresDialect.class.getName().equals(configured))
             return postgres.get();

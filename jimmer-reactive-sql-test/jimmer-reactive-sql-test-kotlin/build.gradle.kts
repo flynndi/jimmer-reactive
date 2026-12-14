@@ -19,6 +19,7 @@ dependencies {
     testImplementation(project(":jimmer-reactive-vertx"))
     testImplementation(libs.vertx.pg.client)
     testImplementation(libs.kotlin.compiler.embeddable)
+    testImplementation(testFixtures(project(":jimmer-reactive-sql")))
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

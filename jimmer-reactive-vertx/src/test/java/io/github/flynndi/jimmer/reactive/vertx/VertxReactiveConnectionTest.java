@@ -2,6 +2,7 @@ package io.github.flynndi.jimmer.reactive.vertx;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
 
@@ -60,6 +61,17 @@ class VertxReactiveConnectionTest extends PostgresTestSupport {
                 c.renderSql(second, List.of(first.length(), second.length()), 2), List.of("name", 42)))).rows();
         assertEquals(true, rows.getFirst().get(0));
         assertEquals(42, rows.getFirst().get(1));
+    }
+
+    @Test
+    void preservesExactNumericValuesAndDistinguishesNanFromSqlNull() throws Exception {
+        var manager = VertxReactiveConnection.manager(pool);
+        var result = await(manager.execute(c -> c.select(
+                "select 9007199254740993.0100::numeric, 'NaN'::numeric, null::numeric", List.of())));
+        var row = result.rows().getFirst();
+        assertEquals(new BigDecimal("9007199254740993.0100"), row.get(0));
+        assertEquals(Double.NaN, row.get(1));
+        assertNull(row.get(2));
     }
 
     @Test

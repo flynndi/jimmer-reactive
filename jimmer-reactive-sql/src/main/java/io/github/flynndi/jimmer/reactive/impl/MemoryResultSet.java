@@ -1,6 +1,7 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -72,41 +73,74 @@ final class MemoryResultSet extends AbstractResultSet {
 
     @Override
     public boolean getBoolean(int index) throws SQLException {
-        return Boolean.TRUE.equals(getObject(index, Boolean.class));
+        Object value = getObject(index);
+        return value instanceof Boolean flag ? flag : integer(index, value, 0, 1) == 1;
     }
 
     @Override
-    public byte getByte(int index) {
-        return (byte) getInt(index);
+    public byte getByte(int index) throws SQLException {
+        return (byte) integer(index, getObject(index), Byte.MIN_VALUE, Byte.MAX_VALUE);
     }
 
     @Override
-    public short getShort(int index) {
-        return (short) getInt(index);
+    public short getShort(int index) throws SQLException {
+        return (short) integer(index, getObject(index), Short.MIN_VALUE, Short.MAX_VALUE);
     }
 
     @Override
-    public int getInt(int index) {
-        var value = (Number) getObject(index);
-        return value == null ? 0 : value.intValue();
+    public int getInt(int index) throws SQLException {
+        return (int) integer(index, getObject(index), Integer.MIN_VALUE, Integer.MAX_VALUE);
     }
 
     @Override
-    public long getLong(int index) {
-        var value = (Number) getObject(index);
-        return value == null ? 0L : value.longValue();
+    public long getLong(int index) throws SQLException {
+        return integer(index, getObject(index), Long.MIN_VALUE, Long.MAX_VALUE);
+    }
+
+    private static long integer(int index, @Nullable Object value, long min, long max) throws SQLException {
+        if (value == null)
+            return 0;
+        long result;
+        try {
+            result = switch (value) {
+                case Long n -> n;
+                case Integer n -> n;
+                case Short n -> n;
+                case Byte n -> n;
+                case BigInteger n -> n.longValueExact();
+                default -> decimal(index, value).longValueExact();
+            };
+        } catch (ArithmeticException ex) {
+            throw new SQLException("Cannot read column " + index + " as an exact integer", ex);
+        }
+        if (result < min || result > max)
+            throw new SQLException("Column " + index + " is outside [" + min + ", " + max + "]");
+        return result;
     }
 
     @Override
-    public float getFloat(int index) {
-        var value = (Number) getObject(index);
-        return value == null ? 0F : value.floatValue();
+    public float getFloat(int index) throws SQLException {
+        return (float) floating(index, true);
     }
 
     @Override
-    public double getDouble(int index) {
-        var value = (Number) getObject(index);
-        return value == null ? 0D : value.doubleValue();
+    public double getDouble(int index) throws SQLException {
+        return floating(index, false);
+    }
+
+    private double floating(int index, boolean single) throws SQLException {
+        Object value = getObject(index);
+        if (value == null)
+            return 0;
+        if (value instanceof Float f)
+            return f;
+        if (value instanceof Double d && (!single || !Double.isFinite(d) || d == 0))
+            return d;
+        BigDecimal number = value instanceof Double d ? new BigDecimal(d) : decimal(index, value);
+        double result = single ? number.floatValue() : number.doubleValue();
+        if (!Double.isFinite(result) || (result == 0 && number.signum() != 0))
+            throw new SQLException("Floating point value out of range in column " + index);
+        return result;
     }
 
     @Override
@@ -116,7 +150,19 @@ final class MemoryResultSet extends AbstractResultSet {
 
     @Override
     public @Nullable BigDecimal getBigDecimal(int index) throws SQLException {
-        return getObject(index, BigDecimal.class);
+        Object value = getObject(index);
+        return value == null ? null : decimal(index, value);
+    }
+
+    private static BigDecimal decimal(int index, Object value) throws SQLException {
+        if (value instanceof BigDecimal decimal)
+            return decimal;
+        if (value instanceof BigInteger integer)
+            return new BigDecimal(integer);
+        if (value instanceof Long || value instanceof Integer || value instanceof Short || value instanceof Byte)
+            return BigDecimal.valueOf(((Number) value).longValue());
+        throw new SQLException("Cannot read column " + index + " of type " + value.getClass().getName() +
+                " as an exact number");
     }
 
     @Override

@@ -194,7 +194,7 @@
 
 在仓库根目录运行 `./gradlew -p jimmer-reactive-spring-boot test` 可一次执行四个 Spring 子项目的测试。也可用 `./gradlew :jimmer-reactive-spring-boot:integration-tests-kotlin:test` 单独验证 Kotlin 应用。
 
-沿用[一次性 PostgreSQL 的启动和清理脚本](QUARKUS-TASKS.md#postgresql-真库测试)，配置 `JIMMER_TEST_PG_URI` 和可选的 `JIMMER_TEST_PG_PASSWORD` 后执行以下命令。未配置 URI 且没有 `-PrequirePostgres` 时，可运行离线上下文、可控连接及更新数测试。真库测试与两个 WebFlux HTTP 用例会跳过。测试账号需要能创建临时表和测试 schema。
+使用[本机 PostgreSQL 测试库](QUARKUS-TASKS.md#postgresql-真库测试) `localhost:5432/test`。测试账号需要能创建临时表和测试 schema。下列命令包含真库用例。去掉 `-PrequirePostgres` 可只运行离线测试，两个 WebFlux HTTP 用例也会被排除。
 
 ```sh
 ./gradlew -p jimmer-reactive-spring-boot test -PrequirePostgres

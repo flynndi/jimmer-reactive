@@ -1,4 +1,4 @@
-// Jimmer Reactive: Use the shared query and metadata contract.
+// Jimmer Reactive: Use the shared metadata contract and reject fractional BigInteger values.
 package org.babyfish.jimmer.sql.runtime;
 
 import java.lang.reflect.ParameterizedType;
@@ -515,8 +515,13 @@ public class ReaderManager {
 
         @Override
         public BigInteger read(ResultSet rs, Context ctx) throws SQLException {
-            BigDecimal decimal = rs.getBigDecimal(ctx.col());
-            return decimal != null ? decimal.toBigInteger() : null;
+            int index = ctx.col();
+            BigDecimal decimal = rs.getBigDecimal(index);
+            try {
+                return decimal != null ? decimal.toBigIntegerExact() : null;
+            } catch (ArithmeticException ex) {
+                throw new SQLException("Cannot read column " + index + " as BigInteger", ex);
+            }
         }
     }
 

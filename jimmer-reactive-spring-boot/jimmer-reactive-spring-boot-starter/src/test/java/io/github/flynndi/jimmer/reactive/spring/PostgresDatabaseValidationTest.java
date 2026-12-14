@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.babyfish.jimmer.sql.dialect.MySqlDialect;
 import org.babyfish.jimmer.sql.exception.DatabaseValidationException;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
@@ -56,6 +57,41 @@ class PostgresDatabaseValidationTest extends SpringPostgresTestSupport {
             assertNotNull(ctx.getBean(ReactorJSqlClient.class));
             assertEquals(0, borrows.get());
         }
+    }
+
+    @Test
+    void unsupportedDialectHonorsValidationMode() {
+        String dialect = MySqlDialect.class.getName();
+        try (var ctx = start("dialect", dialect, "database-validation-mode", "none")) {
+            assertNotNull(ctx.getBean(ReactorJSqlClient.class));
+            assertEquals(0, borrows.get());
+        }
+        var logger = (Logger) LoggerFactory.getLogger(JimmerReactiveAutoConfiguration.class);
+        var events = new ListAppender<ILoggingEvent>();
+        events.start();
+        logger.addAppender(events);
+        try (var ctx = start("dialect", dialect, "database-validation-mode", "warning")) {
+            assertNotNull(ctx.getBean(ReactorJSqlClient.class));
+            assertTrue(events.list.stream().anyMatch(e -> e.getLevel() == Level.WARN &&
+                    e.getFormattedMessage().contains("Database validation skipped") &&
+                    e.getFormattedMessage().contains(dialect)));
+        } finally {
+            logger.detachAppender(events);
+            events.stop();
+        }
+        var failure = assertThrows(BeansException.class,
+                () -> start("dialect", dialect, "database-validation-mode", "error"));
+        assertInstanceOf(UnsupportedOperationException.class, NestedExceptionUtils.getMostSpecificCause(failure));
+        assertEquals(borrows.get(), releases.get());
+    }
+
+    @Test
+    void unsupportedDialectRejectsCacheStartupBeforeBorrowing() {
+        var cache = assertThrows(BeansException.class,
+                () -> start("dialect", MySqlDialect.class.getName(), "transaction-cache.enabled", "true"));
+        assertTrue(NestedExceptionUtils.getMostSpecificCause(cache).getMessage().contains("Transaction cache"));
+        assertEquals(0, borrows.get());
+        assertFalse(hasCacheLog());
     }
 
     @Test

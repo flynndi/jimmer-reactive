@@ -1,8 +1,6 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
 import static java.util.concurrent.CompletableFuture.completedFuture;
-import static org.junit.jupiter.api.Assertions.fail;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
@@ -10,15 +8,17 @@ import java.util.concurrent.TimeUnit;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactories;
 import io.r2dbc.spi.ConnectionFactory;
-import io.r2dbc.spi.ConnectionFactoryOptions;
 import reactor.core.publisher.Mono;
 
+@Tag("postgres")
 abstract class PostgresTestSupport {
 
     ConnectionFactory factory;
@@ -27,19 +27,7 @@ abstract class PostgresTestSupport {
 
     @BeforeEach
     void openConnection() throws Exception {
-        String uri = System.getenv("JIMMER_TEST_PG_URI");
-        boolean configured = uri != null && !uri.isBlank();
-        if (!configured && Boolean.getBoolean("jimmer.test.requirePostgres")) {
-            fail("-PrequirePostgres requires JIMMER_TEST_PG_URI");
-        }
-        assumeTrue(configured, "Set JIMMER_TEST_PG_URI to run PostgreSQL tests");
-
-        var options = ConnectionFactoryOptions.parse("r2dbc:" + uri).mutate();
-        String password = System.getenv("JIMMER_TEST_PG_PASSWORD");
-        if (password != null) {
-            options.option(ConnectionFactoryOptions.PASSWORD, password);
-        }
-        factory = ConnectionFactories.get(options.build());
+        factory = ConnectionFactories.get("r2dbc:" + NativeDatabases.POSTGRES);
         connection = await(Mono.from(factory.create()).toFuture());
         db = new R2dbcReactiveConnection(connection);
     }

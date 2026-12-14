@@ -59,7 +59,7 @@ Spring Boot 与 R2DBC 的后续任务见 [WebFlux 任务清单](SPRING-BOOT-TASK
 接 C06。沿用 [版本目录](../gradle/libs.versions.toml) 中的 Vert.x 版本。此处只验证驱动和连接归属，ORM 查询留给 Q、R。
 
 - [x] **V01 建立真库测试入口**（10 + 75 = 85 行）\
-  真库测试通过 `testImplementation` 引入版本目录中的 `libs.vertx.pg.client`。W14 另以 `compileOnly` 使用驱动的错误类型。从测试环境读取连接信息，独立测试库运行 `select 1` 并关闭池。未配置时显示跳过，显式要求真库验证时缺配置应失败。
+  真库测试通过 `testImplementation` 引入版本目录中的 `libs.vertx.pg.client`。W14 另以 `compileOnly` 使用驱动的错误类型。连接本机 PostgreSQL 测试库，运行 `select 1` 并关闭池。普通 `test` 排除真库用例，`postgresTest` 连接失败时直接报错。
 - [x] **V02 绑定外部 SqlConnection**（60 + 50 = 110 行）\
   包装调用者的 `SqlConnection`，用 `conn.preparedQuery` 绑定 `$1`。验证数字、字符串和传入 `Tuple` 的 Java null，含明确类型的空参数能往返。原连接仍可继续使用。R04 接入 Jimmer 的空值包装。
 - [x] **V03 让连接池负责借还**（45 + 55 = 100 行）\
@@ -1021,27 +1021,25 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 ### PostgreSQL 真库测试
 
-Vert.x、R2DBC、Kotlin 消费模块和 [Spring Boot 子项目](SPRING-BOOT-TASKS.md#运行本轮测试)都通过 `JIMMER_TEST_PG_URI` 选择独立测试库，密码可通过 `JIMMER_TEST_PG_PASSWORD` 单独提供。未配置 URI 时跳过真库用例，指定 `-PrequirePostgres` 时缺少 URI 会失败。连接信息有效时，每次均重新执行测试。S 阶段用例要求测试账号能创建 schema。每例建立随机命名的独立 schema，保留一条观察连接检查写入结果，结束后清理本例的 schema。
+Vert.x、R2DBC、Kotlin 消费模块和 [Spring Boot 子项目](SPRING-BOOT-TASKS.md#运行本轮测试)共用 [NativeDatabases.POSTGRES](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/NativeDatabases.java)，连接本机测试库 `localhost:5432/test`，测试用户名 `root`、密码 `123456`。已有这套测试库时，在根目录运行 `./gradlew postgresTest` 即可验证两个驱动，无需配置环境变量。
+
+普通 `test` 排除标记为 `postgres` 的用例。运行 `test -PrequirePostgres` 时包含这些用例。真库测试每次重新执行，连接失败时直接报错。S 阶段用例要求测试账号能创建 schema。每例建立随机命名的独立 schema，保留一条观察连接检查写入结果，结束后清理本例的 schema。
 
 Quarkus 扩展可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-tests-java:test :quarkus-jimmer-reactive:integration-tests-kotlin:test`。可使用 Docker Dev Services，也可将 `QUARKUS_DATASOURCE_REACTIVE_URL`、`QUARKUS_DATASOURCE_USERNAME`、`QUARKUS_DATASOURCE_PASSWORD` 指向现有 PostgreSQL。双库用例的第二个库使用 `QUARKUS_DATASOURCE__INVENTORY__REACTIVE_URL`、`QUARKUS_DATASOURCE__INVENTORY__USERNAME`、`QUARKUS_DATASOURCE__INVENTORY__PASSWORD`，两个 URL 的数据库名须不同。用例使用会话临时表验证连接池隔离。
 
-在项目根目录运行以下命令可用 Docker 创建一次性测试库。端口仅绑定本机，退出子 Shell 时删除容器。
+本机没有测试库且 5432 端口空闲时，可以用 Docker 临时启动 PostgreSQL。端口仅绑定本机，退出子 Shell 时删除容器。
 
 ```sh
 (
   set -e
-  export POSTGRES_PASSWORD="$(openssl rand -hex 20)"
-  pg=$(docker run -d --rm -p 127.0.0.1::5432 --tmpfs /var/lib/postgresql/data \
-      -e POSTGRES_PASSWORD -e POSTGRES_USER=jr_test -e POSTGRES_DB=jr_test postgres:17-alpine)
+  pg=$(docker run -d --rm -p 127.0.0.1:5432:5432 --tmpfs /var/lib/postgresql/data \
+      -e POSTGRES_DB=test -e POSTGRES_USER=root -e POSTGRES_PASSWORD=123456 postgres:17-alpine)
   trap 'docker rm -f "$pg" >/dev/null' EXIT
   for i in $(seq 1 30); do
-    docker exec "$pg" pg_isready -q -h 127.0.0.1 -U jr_test -d jr_test && break
+    docker exec "$pg" pg_isready -q -h 127.0.0.1 -U root -d test && break
     sleep 1
   done
-  export JIMMER_TEST_PG_URI="postgresql://jr_test@$(docker port "$pg" 5432/tcp)/jr_test"
-  export JIMMER_TEST_PG_PASSWORD="$POSTGRES_PASSWORD"
-  ./gradlew :jimmer-reactive-vertx:test :jimmer-reactive-r2dbc:test \
-    :jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter:test -PrequirePostgres
+  ./gradlew postgresTest
 )
 ```
 

@@ -30,6 +30,14 @@ public interface ReactiveConnection {
         return sql;
     }
 
+    /**
+     * Product reported by the driver, or null if the connection cannot identify the database.
+     * PostgreSQL-specific catalog and cache operations require a known product.
+     */
+    default @Nullable String databaseProductName() {
+        return null;
+    }
+
     boolean isTransactionActive();
 
     /** Establish a savepoint inside the caller's transaction, or return null if unavailable. */

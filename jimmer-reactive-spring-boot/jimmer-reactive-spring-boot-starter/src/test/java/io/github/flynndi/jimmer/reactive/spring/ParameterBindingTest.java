@@ -85,6 +85,11 @@ class ParameterBindingTest {
         final List<List<Object>> updates = new ArrayList<>();
 
         @Override
+        public String databaseProductName() {
+            return "PostgreSQL";
+        }
+
+        @Override
         public boolean isTransactionActive() {
             return true;
         }

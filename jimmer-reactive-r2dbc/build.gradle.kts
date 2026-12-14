@@ -9,6 +9,7 @@ dependencies {
     compileOnly(libs.r2dbc.postgresql)
 
     testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
+    testImplementation(testFixtures(project(":jimmer-reactive-sql")))
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

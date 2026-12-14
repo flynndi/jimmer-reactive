@@ -87,6 +87,11 @@ public final class SpringConnectionManager implements ReactiveConnectionManager 
     // driver operations available, but never use its local transaction flag or savepoints.
     private record UnverifiedConnection(ReactiveConnection delegate) implements ReactiveConnection {
         @Override
+        public @Nullable String databaseProductName() {
+            return delegate.databaseProductName();
+        }
+
+        @Override
         public boolean isTransactionActive() {
             return false;
         }

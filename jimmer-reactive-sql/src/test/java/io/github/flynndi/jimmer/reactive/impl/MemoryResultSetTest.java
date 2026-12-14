@@ -3,6 +3,8 @@ package io.github.flynndi.jimmer.reactive.impl;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.reflect.Proxy;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -12,8 +14,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.babyfish.jimmer.sql.runtime.Reader;
 import org.junit.jupiter.api.Test;
 
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 
 class MemoryResultSetTest {
@@ -43,6 +48,50 @@ class MemoryResultSetTest {
             assertEquals("Jimmer", rows.getString(4));
             assertFalse(rows.wasNull());
             assertFalse(rows.next());
+        }
+    }
+
+    @Test
+    void jimmerReadersPreserveNullAndNumericPrecision() throws SQLException {
+        var client = new ReactiveJSqlClientBuilder().setEntityManager(new EntityManager())
+                .setConnectionManager(ReactiveConnectionManager.of(() -> fail(), ignored -> fail())).build();
+        var ctx = new Reader.Context(null, client);
+        var unsigned = BigInteger.ONE.shiftLeft(64).subtract(BigInteger.ONE);
+        var price = new BigDecimal("9007199254740993.0100");
+        Object[] values = { null, (byte) 0, new BigDecimal("1.0"), null, new BigDecimal("9007199254740993"),
+                Long.MAX_VALUE, price, unsigned, null, price };
+        try (var rows = MemoryResultSet.open(new ReactiveResultSet(List.of(i -> values[i])), ZoneOffset.UTC)) {
+            assertTrue(rows.next());
+            assertNull(client.getReader(Boolean.class).read(rows, ctx));
+            assertEquals(false, client.getReader(Boolean.class).read(rows, ctx));
+            assertEquals(true, client.getReader(Boolean.class).read(rows, ctx));
+            assertNull(client.getReader(Long.class).read(rows, ctx));
+            assertEquals(9007199254740993L, client.getReader(Long.class).read(rows, ctx));
+            assertEquals(BigDecimal.valueOf(Long.MAX_VALUE), client.getReader(BigDecimal.class).read(rows, ctx));
+            assertEquals(price, client.getReader(BigDecimal.class).read(rows, ctx));
+            assertEquals(unsigned, client.getReader(BigInteger.class).read(rows, ctx));
+            assertNull(client.getReader(BigInteger.class).read(rows, ctx));
+            var ex = assertThrows(SQLException.class, () -> client.getReader(BigInteger.class).read(rows, ctx));
+            assertInstanceOf(ArithmeticException.class, ex.getCause());
+        }
+    }
+
+    @Test
+    void rejectsInvalidFlagsUnknownTypesFractionsAndOverflow() throws SQLException {
+        Object[] values = { 2, "123", new BigDecimal("1.01"), 128, -32769, 2147483648L, BigInteger.ONE.shiftLeft(63),
+                Double.MAX_VALUE, new BigDecimal("1e400"), new BigDecimal("1e-400") };
+        try (var rows = MemoryResultSet.open(new ReactiveResultSet(List.of(i -> values[i])), ZoneOffset.UTC)) {
+            assertTrue(rows.next());
+            assertThrows(SQLException.class, () -> rows.getBoolean(1));
+            assertThrows(SQLException.class, () -> rows.getInt(2));
+            assertThrows(SQLException.class, () -> rows.getLong(3));
+            assertThrows(SQLException.class, () -> rows.getByte(4));
+            assertThrows(SQLException.class, () -> rows.getShort(5));
+            assertThrows(SQLException.class, () -> rows.getInt(6));
+            assertThrows(SQLException.class, () -> rows.getLong(7));
+            assertThrows(SQLException.class, () -> rows.getFloat(8));
+            assertThrows(SQLException.class, () -> rows.getDouble(9));
+            assertThrows(SQLException.class, () -> rows.getDouble(10));
         }
     }
 

@@ -21,6 +21,10 @@ public class PostgresDialect extends DefaultDialect {
 
     public static final String UNIQUE_VIOLATION_SQL_STATE = "23505";
 
+    public static boolean isPostgres(@Nullable String productName) {
+        return "PostgreSQL".equalsIgnoreCase(productName);
+    }
+
     @Override
     public InsertFromSelectRenderer getInsertFromSelectRenderer() {
         return InsertFromSelectRenderers.POSTGRES;

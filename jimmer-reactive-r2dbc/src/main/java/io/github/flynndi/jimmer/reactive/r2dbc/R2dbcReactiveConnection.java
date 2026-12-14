@@ -61,6 +61,12 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
     }
 
     @Override
+    public @Nullable String databaseProductName() {
+        var metadata = connection.getMetadata();
+        return metadata != null ? metadata.getDatabaseProductName() : null;
+    }
+
+    @Override
     public boolean isTransactionActive() {
         return transactionAllowed && !connection.isAutoCommit();
     }
