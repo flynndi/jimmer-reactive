@@ -774,7 +774,9 @@ CompletionStage<ReactiveResultSet> result = manager.execute(c ->
 );
 ```
 
-应用可通过 `io.vertx.pgclient.spi.PgDriver.INSTANCE` 显式指定驱动，池借用和调用方传入的连接分别配置。显式配置时不读取数据库产品名。旧的单参数入口仍兼容 PostgreSQL，元数据缺失或产品名不匹配时保留 `?`。隐藏元数据的 PostgreSQL 包装器应显式传入驱动。
+应用可通过 `io.vertx.pgclient.spi.PgDriver.INSTANCE` 显式指定驱动，池借用和调用方传入的连接分别配置。渲染标记时优先调用显式驱动，无需读取产品名。单参数入口按连接元数据识别 PostgreSQL、MySQL、MariaDB、SQL Server 或 Oracle，元数据缺失或无法识别时要求显式传入驱动。SQL Server 的标记从 `@P1` 开始。
+
+方言校验、类型转换和取键在连接作用域中处理。包装器应转发 `databaseMetadata()`。缺失元数据时，显式 `PgDriver` 仍能处理 PG 参数。MySQL 和 MariaDB 共用驱动，单凭驱动不能开启 MySQL 取键。PG 校验和事务缓存始终要求真实产品名。各组合的已测范围见[数据库适配任务](DATABASE-TASKS.md#dv--vertx-独立适配器)。
 
 连接管理器通过 `pool.getConnection()` 借用连接，等工作完成后调用该连接的 `close()`。应用负责关闭池。传入 `new VertxReactiveConnection(existing, PgDriver.INSTANCE)` 时，管理器不借还连接。两条路径都在具体连接上执行 `preparedQuery`。
 

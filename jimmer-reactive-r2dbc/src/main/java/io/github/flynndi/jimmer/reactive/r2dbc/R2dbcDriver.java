@@ -1,29 +1,29 @@
 package io.github.flynndi.jimmer.reactive.r2dbc;
 
 import java.math.BigInteger;
-import java.util.Locale;
 
-import org.babyfish.jimmer.sql.dialect.*;
+import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.jspecify.annotations.Nullable;
 
+import io.github.flynndi.jimmer.reactive.runtime.DatabaseProduct;
 import io.github.flynndi.jimmer.reactive.runtime.ParameterMarkers;
 import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.Statement;
 
 /** Driver wire conventions. The client's dialect still owns SQL generation. */
 public enum R2dbcDriver {
-    POSTGRESQL(PostgresDialect.class, ParameterMarkers.POSTGRES),
-    MYSQL(MySqlDialect.class, null),
-    MARIADB(MariaDbDialect.class, null),
-    SQL_SERVER(SqlServerDialect.class, (sql, i) -> sql.append("@P").append(i)),
-    ORACLE(OracleDialect.class, (sql, i) -> sql.append(":P").append(i)),
-    H2(H2Dialect.class, ParameterMarkers.POSTGRES);
+    POSTGRESQL(DatabaseProduct.POSTGRESQL, ParameterMarkers.POSTGRES),
+    MYSQL(DatabaseProduct.MYSQL, null),
+    MARIADB(DatabaseProduct.MARIADB, null),
+    SQL_SERVER(DatabaseProduct.SQL_SERVER, (sql, i) -> sql.append("@P").append(i)),
+    ORACLE(DatabaseProduct.ORACLE, (sql, i) -> sql.append(":P").append(i)),
+    H2(DatabaseProduct.H2, ParameterMarkers.POSTGRES);
 
-    private final Class<? extends Dialect> dialect;
+    private final DatabaseProduct product;
     final @Nullable ParameterMarkers markers;
 
-    R2dbcDriver(Class<? extends Dialect> dialect, @Nullable ParameterMarkers markers) {
-        this.dialect = dialect;
+    R2dbcDriver(DatabaseProduct product, @Nullable ParameterMarkers markers) {
+        this.product = product;
         this.markers = markers;
     }
 
@@ -34,37 +34,17 @@ public enum R2dbcDriver {
     }
 
     static R2dbcDriver forProduct(@Nullable String product) {
-        return switch (product == null ? "" : product.strip().toLowerCase(Locale.ROOT)) {
-            case "postgresql" -> POSTGRESQL;
-            case "mysql" -> MYSQL;
-            // Asyncer reports the server edition (e.g. "MySQL Community Server - GPL") on raw connections.
-            case String name when name.startsWith("mysql ") -> MYSQL;
-            case "mariadb" -> MARIADB;
-            case "sql server", "microsoft sql server" -> SQL_SERVER;
-            case "oracle", "oracle database" -> ORACLE;
-            case "h2" -> H2;
-            default -> throw new IllegalArgumentException(
-                    "Unknown R2DBC product '" + product + "'. Specify the R2dbcDriver if a proxy hides metadata");
-        };
+        var database = DatabaseProduct.fromName(product);
+        for (var driver : values()) {
+            if (driver.product == database)
+                return driver;
+        }
+        throw new IllegalArgumentException(
+                "Unknown R2DBC product '" + product + "'. Specify the R2dbcDriver if a proxy hides metadata");
     }
 
     void validate(Dialect configured) {
-        Class<?> type = configured.getClass();
-        if (type == R2dbcPostgresDialect.class)
-            type = PostgresDialect.class;
-        if (type == MySql5Dialect.class)
-            type = MySqlDialect.class;
-        if (type == dialect)
-            return;
-        if (type == SQLiteDialect.class || type == TiDBDialect.class)
-            throw new IllegalArgumentException("Unsupported R2DBC dialect " + type.getSimpleName());
-        // A custom dialect is the application's explicit choice.
-        for (var other : values()) {
-            if (type == other.dialect) {
-                throw new IllegalArgumentException("Dialect " + configured.getClass().getSimpleName() +
-                        " conflicts with R2DBC driver " + this + ". Check the dialect and data source");
-            }
-        }
+        product.validate(configured, R2dbcPostgresDialect.class);
     }
 
     boolean supportsGeneratedKeys() {

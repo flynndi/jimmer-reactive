@@ -64,6 +64,14 @@ class VertxReactiveConnectionTest extends PostgresTestSupport {
     }
 
     @Test
+    void mapsBinaryValuesWithoutExposingTheDriverBuffer() throws Exception {
+        var bytes = new byte[] { 0, -1, 42 };
+        var manager = VertxReactiveConnection.manager(pool);
+        var row = await(manager.execute(c -> c.select("select $1::bytea", List.of(bytes)))).rows().getFirst();
+        assertArrayEquals(bytes, (byte[]) row.get(0));
+    }
+
+    @Test
     void preservesExactNumericValuesAndDistinguishesNanFromSqlNull() throws Exception {
         var manager = VertxReactiveConnection.manager(pool);
         var result = await(manager.execute(c -> c.select(

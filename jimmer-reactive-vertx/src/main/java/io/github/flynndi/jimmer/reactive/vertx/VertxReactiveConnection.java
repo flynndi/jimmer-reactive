@@ -3,17 +3,21 @@ package io.github.flynndi.jimmer.reactive.vertx;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
-import org.babyfish.jimmer.sql.dialect.PostgresDialect;
+import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.jspecify.annotations.Nullable;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
+import io.github.flynndi.jimmer.reactive.runtime.DatabaseProduct;
 import io.github.flynndi.jimmer.reactive.runtime.ParameterMarkers;
 import io.github.flynndi.jimmer.reactive.runtime.PostgresParameters;
+import io.vertx.core.buffer.Buffer;
 import io.vertx.sqlclient.DatabaseException;
 import io.vertx.sqlclient.Pool;
 import io.vertx.sqlclient.Row;
@@ -28,9 +32,13 @@ public final class VertxReactiveConnection implements ReactiveConnection {
 
     private static final String INTEGRITY_CONSTRAINT_VIOLATION_CLASS = "23";
 
+    private static final ParameterMarkers SQL_SERVER = (sql, index) -> sql.append("@P").append(index + 1);
+
     private final SqlConnection connection;
 
-    private final @Nullable ParameterMarkers markers;
+    private final @Nullable Driver<?> driver;
+
+    private @Nullable DatabaseProduct product;
 
     public VertxReactiveConnection(SqlConnection connection) {
         this(connection, null);
@@ -39,8 +47,7 @@ public final class VertxReactiveConnection implements ReactiveConnection {
     /** An explicit driver determines the placeholder syntax even if the connection hides its metadata. */
     public VertxReactiveConnection(SqlConnection connection, @Nullable Driver<?> driver) {
         this.connection = Objects.requireNonNull(connection, "connection");
-        // Jimmer binds a new value for every occurrence, so the two zero-based indices match.
-        this.markers = driver != null ? (sql, index) -> driver.appendQueryPlaceholder(sql, index, index) : null;
+        this.driver = driver;
     }
 
     /** Borrows a connection for each operation. The application retains ownership of the pool. */
@@ -65,6 +72,8 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         for (var row : rows) {
             result.add(index -> {
                 Object value = row.getValue(index);
+                if (value instanceof Buffer buffer)
+                    return buffer.getBytes();
                 if (value instanceof Numeric numeric)
                     return numeric.isNaN() ? Double.NaN : numeric.bigDecimalValue();
                 return value;
@@ -75,14 +84,23 @@ public final class VertxReactiveConnection implements ReactiveConnection {
 
     @Override
     public CompletionStage<List<ReactiveResultSet>> selectBatch(String sql, List<List<@Nullable Object>> bindings) {
-        var tuples = bindings.stream().map(VertxReactiveConnection::tuple).toList();
-        return connection.preparedQuery(sql).executeBatch(tuples).map(first -> {
-            List<ReactiveResultSet> result = new ArrayList<>(tuples.size());
-            for (var current = first; current != null; current = current.next()) {
-                result.add(rows(current));
-            }
-            return result;
-        }).toCompletionStage();
+        if (bindings.isEmpty())
+            return CompletableFuture.completedFuture(List.of());
+        var tuples = bindings.stream().map(this::tuple).toList();
+        return connection.preparedQuery(sql).executeBatch(tuples)
+                .map(first -> batchRows(first, tuples.size())).toCompletionStage();
+    }
+
+    static List<ReactiveResultSet> batchRows(RowSet<Row> first, int expected) {
+        List<ReactiveResultSet> result = new ArrayList<>(expected);
+        for (var current = first; current != null; current = current.next()) {
+            if (result.size() == expected)
+                throw new ExecutionException("More than " + expected + " batch results");
+            result.add(rows(current));
+        }
+        if (result.size() != expected)
+            throw new ExecutionException("Expected " + expected + " batch results, got " + result.size());
+        return result;
     }
 
     @Override
@@ -90,34 +108,81 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         return connection.preparedQuery(sql).execute(tuple(args)).map(rows -> rows.rowCount()).toCompletionStage();
     }
 
-    static Tuple tuple(List<@Nullable Object> args) {
+    @Override
+    public CompletionStage<Object> insertReturningKey(String sql, List<@Nullable Object> args, String column) {
+        if (product() != DatabaseProduct.MYSQL || !MySqlGeneratedKeys.AVAILABLE)
+            return ReactiveConnection.super.insertReturningKey(sql, args, column);
+        if (column.isBlank())
+            return CompletableFuture.failedFuture(new IllegalArgumentException("A generated column name is required"));
+        return connection.preparedQuery(sql).execute(tuple(args))
+                .map(rows -> MySqlGeneratedKeys.read(rows, column)).toCompletionStage();
+    }
+
+    Tuple tuple(List<@Nullable Object> args) {
+        boolean postgres = product() == DatabaseProduct.POSTGRESQL;
         Tuple tuple = Tuple.tuple();
         for (Object arg : args) {
-            tuple.addValue(PostgresParameters.convert(arg));
+            Object value = postgres ? PostgresParameters.convert(arg) : arg;
+            tuple.addValue(value instanceof byte[] bytes ? Buffer.buffer(bytes) : value);
         }
         return tuple;
     }
 
     @Override
     public @Nullable String databaseProductName() {
-        var meta = connection.databaseMetadata();
-        return meta != null ? meta.productName() : null;
+        try {
+            var meta = connection.databaseMetadata();
+            return meta != null ? meta.productName() : null;
+        } catch (UnsupportedOperationException ex) {
+            return null;
+        }
+    }
+
+    // Resolve inside the managed operation, so a failed lookup still releases the connection.
+    private @Nullable DatabaseProduct product() {
+        if (product == null) {
+            var name = databaseProductName();
+            var resolved = DatabaseProduct.fromName(name);
+            if (resolved == DatabaseProduct.H2)
+                throw new IllegalArgumentException("No supported Vert.x Driver for H2");
+            if (resolved == null) {
+                if (driver == null)
+                    throw new IllegalArgumentException("Unknown Vert.x product '" + name +
+                            "'. Supply an explicit Driver if a wrapper hides metadata");
+                // A MySQL driver alone cannot distinguish MySQL from MariaDB.
+                if (name == null && isType(driver, "io.vertx.pgclient.spi.PgDriver"))
+                    resolved = DatabaseProduct.POSTGRESQL;
+            }
+            product = resolved;
+        }
+        return product;
+    }
+
+    @Override
+    public void validateDialect(Dialect dialect) {
+        var database = product();
+        if (database != null)
+            database.validate(dialect, VertxPostgresDialect.class);
     }
 
     @Override
     public String renderSql(String sql, List<Integer> variablePositions, int parameterCount) {
-        if (markers != null) {
+        if (driver != null) {
+            // Jimmer binds a new value for every occurrence, so the zero-based indices match.
+            ParameterMarkers markers = (out, index) -> driver.appendQueryPlaceholder(out, index, index);
             return markers.render(sql, variablePositions, parameterCount);
         }
-        // Keep metadata access inside the managed operation, after acquisition has succeeded.
-        return PostgresDialect.isPostgres(databaseProductName())
-                ? ParameterMarkers.POSTGRES.render(sql, variablePositions, parameterCount)
-                : Objects.requireNonNull(sql, "sql");
+        return switch (product()) {
+            case POSTGRESQL -> ParameterMarkers.POSTGRES.render(sql, variablePositions, parameterCount);
+            case SQL_SERVER -> SQL_SERVER.render(sql, variablePositions, parameterCount);
+            case MYSQL, MARIADB, ORACLE -> Objects.requireNonNull(sql, "sql");
+            default -> throw new IllegalArgumentException("Expected a supported Vert.x product");
+        };
     }
 
     @Override
     public CompletionStage<@Nullable Savepoint> createSavepoint() {
-        if (isTransactionActive() && PostgresDialect.isPostgres(databaseProductName())) {
+        if (isTransactionActive() && product() == DatabaseProduct.POSTGRESQL) {
             return PostgresSavepoint.create(connection);
         }
         return ReactiveConnection.super.createSavepoint();
@@ -132,13 +197,18 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         if (state == null || !state.startsWith(INTEGRITY_CONSTRAINT_VIOLATION_CLASS)) {
             return null;
         }
-        // Only link the optional PostgreSQL adapter for exceptions from that driver.
-        for (Class<?> type = db.getClass(); type != DatabaseException.class; type = type.getSuperclass()) {
-            if (type.getName().equals("io.vertx.pgclient.PgException")) {
-                return PostgresErrors.uniqueViolation(db);
-            }
+        return isType(db, "io.vertx.pgclient.PgException") && product() == DatabaseProduct.POSTGRESQL
+                ? PostgresErrors.uniqueViolation(db)
+                : null;
+    }
+
+    // Only link the optional PostgreSQL adapter for objects from that driver.
+    private static boolean isType(Object value, String name) {
+        for (Class<?> type = value.getClass(); type != null; type = type.getSuperclass()) {
+            if (type.getName().equals(name))
+                return true;
         }
-        return null;
+        return false;
     }
 
     /** Reflects transactions started through the Vert.x API on this connection. */

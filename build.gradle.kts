@@ -95,7 +95,33 @@ configure(listOf(project(":jimmer-reactive-r2dbc"), project(":jimmer-reactive-ve
     registerDatabaseTest("postgres")
 }
 
-project(":jimmer-reactive-r2dbc").registerDatabaseTest("mysql")
+// Use the same fixtures but load only the driver under test.
+fun Project.registerMySqlTest(mysql: MinimalExternalModuleDependency, postgres: MinimalExternalModuleDependency) {
+    registerDatabaseTest("mysql")
+    plugins.withId("java") {
+        val sources = the<SourceSetContainer>()
+        val runtime =
+            configurations.create("mysqlTestRuntimeClasspath") {
+                isCanBeConsumed = false
+                extendsFrom(configurations.getByName("testRuntimeClasspath"))
+                attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME)) }
+                exclude(group = postgres.module.group, module = postgres.module.name)
+            }
+        dependencies.add(runtime.name, mysql)
+        // JUnit resolves driver-specific test classes before applying tag filters.
+        val mysqlTests = "**/MySql*Test.class"
+        tasks.named<Test>("test") { exclude(mysqlTests) }
+        tasks.named<Test>("postgresTest") { exclude(mysqlTests) }
+        tasks.named<Test>("mysqlTest") {
+            include(mysqlTests)
+            classpath = sources.getByName("test").output + sources.getByName("main").output + runtime
+        }
+    }
+}
+
+project(":jimmer-reactive-r2dbc").registerMySqlTest(libs.r2dbc.mysql.get(), libs.r2dbc.postgresql.get())
+
+project(":jimmer-reactive-vertx").registerMySqlTest(libs.vertx.mysql.client.get(), libs.vertx.pg.client.get())
 
 fun Project.publishLibrary(summary: String, artifact: String = name) {
     val library = this
