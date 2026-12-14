@@ -1042,6 +1042,8 @@ quarkus.jimmer-reactive."inventory".transaction-cache.flush-interval=1s
 
 扩展在启动时使用该库的独立事务，通过产品默认方言的 `transCacheOperatorTableDDL` 在配置的默认 schema 或连接的当前命名空间中创建 `JIMMER_REACTIVE_CACHE_INVALIDATION` 表。启用后，每条 ORM 写命令都需要活动事务。核心在同一连接、同一事务内记录失效，涵盖单条/批量保存、级联和直接 UPDATE/DELETE。写前先记录整个数据源失效。已有事务监听器获得完整新旧行的直接 UPDATE、可通过 RETURNING 确认两端的中间表写入，可以在同一事务内将本条标记替换为对象与相关属性键，外键变更包含旧、新父键。已确认的零行操作只移除自己的标记。保存、级联、用户过滤器、Resolver 缓存、快照不完整、缺少 JSON 支持等情况保留整库清理。取消或通知失败不会清掉同一事务的其他记录。
 
+**[TC 阶段](DATABASE-TASKS.md#框架托管的事务缓存)的设计目标（待实现）**　复用 `JimmerTransactionalPool` 的数据源和连接归属，在原 Vert.x Context 中检查事务对象并提交语句。消费继续使用 `pool.withTransaction`。待两端验证过期回调无法向下一笔事务发送 SQL 后，再移除缓存日志对数据库事务 ID 的依赖。当前版本仍需满足上述 MySQL 和 MariaDB 的事务观测条件。
+
 独立构建客户端时，工厂只接通读写缓存。若数据会变化，应用须负责失效。使用事务日志时，按实际数据库选择带 `DatabaseProduct` 参数的构造器，省略产品的重载默认使用 PostgreSQL。通过 `setTransactionCacheOperator` 注册同名操作器，将消费回调接到 `client.getCaches()`，在调用方提供的事务中执行 `initialize` 并提交后再写业务数据，另用独立事务定期 `flush`。外部 SQL 或其他进程的写入也须接入失效机制。[核心实现](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveTransactionCacheOperator.java)
 
 已知对象或属性键时，可调用 `operator.deleteAll(connection, typeOrProp, keys, reason)`，按数据源注入 `io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher` 即可通过 `operator()` 取得同一实例，手动执行一批可在业务事务完成后订阅 `flush()` 返回的 `Uni<Integer>`，其结果为确认的记录数。精确键按主键类型使用 Jimmer JSON 编解码。默认编解码器需要 Jackson Databind，也可在独立构造操作器时传入 codec。整库失效无需序列化键。消费者按类型、属性与原因合并键。批内含有全域失效记录时，整库清理覆盖本批的精确键。业务回滚会撤销对应记录。Quarkus 使用逻辑数据源名分区，即使两个连接池指向同一数据库和 schema，各消费者也只确认本分区的记录。多个实例若共同服务一个数据源，应使用相同的数据源名和共享的缓存失效目标。

@@ -307,6 +307,8 @@ Builder 和 `ReactiveInitializer` 完成后，按下列顺序接入校验、缓�
 - 写入与失效记录属于同一个事务。Spring 和 Quarkus 共用 [ReactiveTransactionCacheOperator](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveTransactionCacheOperator.java) 和 [TransactionCacheTargets](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/TransactionCacheTargets.java)。先失效本地缓存，再通知可选的外部接收方。[日志删除](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/TransactionCacheLog.java) 同时核对数据源、记录 ID 和当前事务标识，防止旧回调误删记录。处理失败会重试，接收方应支持重复投递。
 - 每批最多 `batch-size` 条，使用 Spring `REQUIRES_NEW`。调用方取消订阅后，投递仍会继续，因此消费任务独立订阅，不复制调用方的 Reactor Context。否则取消等待时，调用方的事务可能仍处于挂起状态。上一批结束后再等 `flush-interval`。手动订阅 `ReactorCacheFlusher.flush()` 和定时任务共享正在执行的批次。取消单个订阅不会打断消费。关闭时停止调度并等待当前事务完成，未处理的记录留待下次消费。
 
+**[TC 阶段](DATABASE-TASKS.md#框架托管的事务缓存)的设计目标（待实现）**　复用 `SpringConnectionManager` 的连接参与检查和 `PendingOperation.beforeCompletion`，确保取消订阅后仍等待实际数据库工作结束。消费继续使用 `REQUIRES_NEW`。待两端验证过期回调无法向下一笔事务发送 SQL 后，再移除缓存日志对数据库事务 ID 的依赖。当前版本仍需满足上述 MySQL 和 MariaDB 的事务观测条件。
+
 ### WebFlux 应用与消费验证
 
 [Java 应用](../jimmer-reactive-spring-boot/integration-tests-java) 使用 APT、`ReactorJSqlClient` 和 `Mono`。[Kotlin 应用](../jimmer-reactive-spring-boot/integration-tests-kotlin) 独立运行 KSP，选择 `language=kotlin`，使用 `ReactorKSqlClient`、Kotlin DSL 和挂起控制器。两个应用都显式引入 WebFlux、默认选择 PG 驱动并导入 `ImmutableModuleV3`，共用 [HTTP 测试](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java)。测试在随机端口验证 404、提交后的 JSON 读写、409 回滚及数据库最终状态。

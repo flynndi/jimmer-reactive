@@ -860,6 +860,8 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 DB01–DB06 保留本阶段 PostgreSQL 范围。DA08 和 DA09 将[结构校验](QUARKUS-DESIGN.md#数据库结构校验)与[事务缓存](QUARKUS-DESIGN.md#事务缓存失效)扩展到五种 Vert.x 数据库。启用事务缓存时，`db-kind`、客户端方言与实际连接产品必须匹配。MySQL 和 MariaDB 还需开启 `performance_schema` 的事务采集，确保能读取当前事务。验证范围见[逐库验收](DATABASE-TASKS.md#逐库验收)。
 
+**后续任务**　[TC 阶段](DATABASE-TASKS.md#框架托管的事务缓存)统一跟踪两端的事务缓存改造。本框架重点 review TC02、TC04、TC05b、TC09b。复用 Vert.x 事务对象和 Quarkus 的连接归属检查，覆盖取消、回滚及并发消费。
+
 **DB 复用与验收**　[校验器](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveDatabaseValidators.java)沿用 `EntityManager`、`MetadataStrategy`、`AssociationType` 和 `DatabaseValidationException.Item`。通过当前 Vert.x 连接读取 PostgreSQL 目录，按关系 OID 和复合外键列对匹配。[映射检查](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresDatabaseValidationTest.java)覆盖同名表、带引号的名称、嵌入列、DOMAIN 与列的非空约束和中间表。启动时默认跳过结构校验。`WARNING` 在双库启动后验证单连接池可继续初始化缓存，随后交替制造两库缺列并复用同一入口执行严格校验。独立 `ERROR` 用例验证阻断启动。[双库测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/DatabaseValidationTest.java) · [启动失败测试](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/DatabaseValidationStartupTest.java)
 
 ### QX 派生表与集合写入

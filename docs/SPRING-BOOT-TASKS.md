@@ -186,6 +186,8 @@
 
 以上 SX 条目保留 PostgreSQL 阶段的历史范围。DA08、DA09 已将[结构校验与事务缓存](SPRING-BOOT-DESIGN.md#事件与启动顺序)接入六种 R2DBC 产品。结构校验按实际连接与方言选择目录查询，自动事务缓存另按连接工厂选择产品并在操作时核实。MySQL、MariaDB 的事务缓存需启用 `performance_schema` 事务采集，见[缓存与停机](SPRING-BOOT-DESIGN.md#缓存与停机)。
 
+**后续任务**　[TC 阶段](DATABASE-TASKS.md#框架托管的事务缓存)统一跟踪两端的事务缓存改造。本框架重点 review TC03、TC05a、TC09a。复用 Spring 事务同步和独立消费事务，覆盖取消订阅、归还连接及共享批次。
+
 **SX 验收**　JDK 21、PostgreSQL 17.12 下强制重跑全仓 `check`，86 个 Gradle 任务执行，1,067 项测试通过，零失败、零跳过。SQL 398 项，Kotlin SQL 35 项，Vert.x 350 项，R2DBC 36 项，Spring starter 120 项，Spring Kotlin 22 项，WebFlux 两个应用各 1 项，Quarkus 部署与应用合计 104 项。
 
 独立 Gradle 和 Maven 消费者各 2 项通过。GraalVM 25 构建的 Java、Kotlin 程序分别连接独立的 PostgreSQL，5 个 HTTP 请求均符合预期，并通过最终表数据断言。这些独立验证另计。详见[原生程序复验步骤](SPRING-BOOT-DESIGN.md#原生验收)。
