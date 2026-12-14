@@ -115,11 +115,15 @@ class R2dbcStarterTest {
                 connection -> ConnectionFactoryUtils.releaseConnection(connection, factory));
     }
 
-    private static AnnotationConfigApplicationContext start(String uri) {
-        Map<String, Object> properties = Map.of("spring.r2dbc.url", "r2dbc:" + uri, "spring.sql.init.mode", "never");
+    static AnnotationConfigApplicationContext application(Map<String, Object> properties) {
         var context = new AnnotationConfigApplicationContext();
         context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", properties));
         context.register(Application.class);
+        return context;
+    }
+
+    private static AnnotationConfigApplicationContext start(String uri) {
+        var context = application(Map.of("spring.r2dbc.url", "r2dbc:" + uri, "spring.sql.init.mode", "never"));
         context.refresh();
         return context;
     }

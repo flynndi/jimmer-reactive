@@ -192,6 +192,8 @@
 
 从仓库根目录运行。Spring 的四个子项目位于 [jimmer-reactive-spring-boot](SPRING-BOOT-DESIGN.md#模块和命名) 下。父项目统一配置两个 WebFlux 应用的构建，Java 应用提供共用的 [HTTP 测试](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java) 和 [Native 资源](../jimmer-reactive-spring-boot/integration-tests-java/src/native/resources)。上文行数和验收数据保留各阶段完成时的记录。
 
+只验证 [DS · Spring Boot 接线](DATABASE-TASKS.md#ds-验收记录) 的 MySQL 用例时，准备[本机 MySQL 测试库](DATABASE-TASKS.md#dr-验收记录)，运行 `./gradlew :jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter:mysqlTest`。该任务单独加载 Asyncer，普通 `test` 和 `-PrequirePostgres` 都不加载 MySQL 驱动。
+
 在仓库根目录运行 `./gradlew -p jimmer-reactive-spring-boot test` 可一次执行四个 Spring 子项目的测试。也可用 `./gradlew :jimmer-reactive-spring-boot:integration-tests-kotlin:test` 单独验证 Kotlin 应用。
 
 使用[本机 PostgreSQL 测试库](QUARKUS-TASKS.md#postgresql-真库测试) `localhost:5432/test`。测试账号需要能创建临时表和测试 schema。下列命令包含真库用例。去掉 `-PrequirePostgres` 可只运行离线测试，两个 WebFlux HTTP 用例也会被排除。

@@ -1,14 +1,17 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import static io.github.flynndi.jimmer.reactive.spring.R2dbcStarterTest.application;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Map;
 
+import org.babyfish.jimmer.sql.dialect.*;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.pg.JsonWrapper;
 import org.babyfish.jimmer.sql.model.placeholders.PlayerTable;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.BeansException;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.r2dbc.ConnectionFactoryDecorator;
 import org.springframework.boot.r2dbc.autoconfigure.R2dbcAutoConfiguration;
@@ -17,6 +20,7 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.env.MapPropertySource;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcPostgresDialect;
 import io.github.flynndi.jimmer.reactive.spring.autoconfigure.JimmerReactiveProperties;
 import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactory;
@@ -68,22 +72,24 @@ class JimmerReactiveAutoConfigurationTest {
             context.registerBean(ConnectionFactoryDecorator.class, () -> delegate -> selected);
             context.refresh();
             assertTrue(context.getBean(JimmerReactiveProperties.class).mutationTransactionRequired());
-            assertSelected(context);
+            assertSelected(context, selected);
         }
     }
 
     @Test
     void primaryApplicationFactoryIsUsedWithoutBootConnectionProperties() {
         try (var context = application(Map.of())) {
-            context.registerBean("other", ConnectionFactory.class, Factory::new);
-            context.registerBean("main", ConnectionFactory.class, () -> selected, bean -> bean.setPrimary(true));
+            var primary = new Factory("MySQL");
+            context.registerBean("other", ConnectionFactory.class, () -> new Factory());
+            context.registerBean("main", ConnectionFactory.class, () -> primary, bean -> bean.setPrimary(true));
             context.refresh();
             assertFalse(context.getBean(JimmerReactiveProperties.class).mutationTransactionRequired());
-            assertSelected(context);
+            assertEquals(MySqlDialect.class, SpringClientTestSupport.runtime(context).getDialect().getClass());
+            assertSelected(context, primary);
         }
     }
 
-    private void assertSelected(AnnotationConfigApplicationContext context) {
+    private static void assertSelected(AnnotationConfigApplicationContext context, Factory selected) {
         assertSame(selected, context.getBean(ConnectionFactory.class));
         assertTrue(context.getBeansOfType(ReactiveJSqlClient.class).isEmpty());
         var query = context.getBean(ReactorJSqlClient.class).findById(SysUser.class, 1L);
@@ -93,14 +99,44 @@ class JimmerReactiveAutoConfigurationTest {
     }
 
     @Test
+    void infersDialectFromFactoryMetadataWithoutOpeningAConnection() {
+        Map.of("PostgreSQL", R2dbcPostgresDialect.class, "MySQL", MySqlDialect.class,
+                "MariaDB", MariaDbDialect.class, "Microsoft SQL Server", SqlServerDialect.class,
+                "Oracle", OracleDialect.class, "H2", H2Dialect.class).forEach((name, dialect) -> {
+                    var factory = new Factory(name);
+                    try (var ctx = SpringClientTestSupport.application(factory)) {
+                        assertEquals(dialect, SpringClientTestSupport.runtime(ctx).getDialect().getClass());
+                        assertEquals(0, factory.borrows);
+                    }
+                });
+    }
+
+    @Test
+    void explicitPostgresClassStillUsesItsDriverDialectOnANonPostgresFactory() {
+        var factory = new Factory("MySQL");
+        try (var ctx = SpringClientTestSupport.application(factory, "dialect", PostgresDialect.class.getName())) {
+            assertEquals(R2dbcPostgresDialect.class, SpringClientTestSupport.runtime(ctx).getDialect().getClass());
+            assertEquals(0, factory.borrows);
+        }
+    }
+
+    @Test
+    void neverAssumesPostgresForAnUnknownFactory() {
+        var factory = new Factory("Unknown");
+        var error = assertThrows(BeansException.class, () -> SpringClientTestSupport.application(factory));
+        assertTrue(NestedExceptionUtils.getMostSpecificCause(error).getMessage().contains("Unknown R2DBC product"));
+        assertEquals(0, factory.borrows);
+    }
+
+    @Test
     void backsOffWithoutAnUnambiguousConnectionFactory() {
         try (var context = application(Map.of("spring.autoconfigure.exclude", R2dbcAutoConfiguration.class.getName()))) {
             context.refresh();
             assertTrue(context.getBeansOfType(ReactorJSqlClient.class).isEmpty());
         }
         try (var context = application(Map.of())) {
-            context.registerBean("first", ConnectionFactory.class, Factory::new);
-            context.registerBean("second", ConnectionFactory.class, Factory::new);
+            context.registerBean("first", ConnectionFactory.class, () -> new Factory());
+            context.registerBean("second", ConnectionFactory.class, () -> new Factory());
             context.refresh();
             assertTrue(context.getBeansOfType(ReactorJSqlClient.class).isEmpty());
         }
@@ -122,24 +158,29 @@ class JimmerReactiveAutoConfigurationTest {
         }
     }
 
-    private static AnnotationConfigApplicationContext application(Map<String, Object> properties) {
-        var context = new AnnotationConfigApplicationContext();
-        context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", properties));
-        context.register(R2dbcStarterTest.Application.class);
-        return context;
-    }
-
     static final class Factory implements ConnectionFactory {
         final RuntimeException failure = new IllegalStateException("factory probe");
 
+        private final String product;
+        private int borrows;
+
+        Factory() {
+            this("PostgreSQL");
+        }
+
+        Factory(String product) {
+            this.product = product;
+        }
+
         @Override
         public Mono<Connection> create() {
+            borrows++;
             return Mono.error(failure);
         }
 
         @Override
         public ConnectionFactoryMetadata getMetadata() {
-            return () -> "PostgreSQL";
+            return () -> product;
         }
     }
 }

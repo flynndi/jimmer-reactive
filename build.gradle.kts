@@ -110,16 +110,21 @@ fun Project.registerMySqlTest(mysql: MinimalExternalModuleDependency, postgres: 
         dependencies.add(runtime.name, mysql)
         // JUnit resolves driver-specific test classes before applying tag filters.
         val mysqlTests = listOf("**/MySql*Test.class", "**/MySqlTestSupport.class")
-        tasks.named<Test>("test") { exclude(mysqlTests) }
-        tasks.named<Test>("postgresTest") { exclude(mysqlTests) }
-        tasks.named<Test>("mysqlTest") {
-            include(mysqlTests)
-            classpath = sources.getByName("test").output + sources.getByName("main").output + runtime
+        tasks.withType<Test>().configureEach {
+            if (name == "mysqlTest") {
+                include(mysqlTests)
+                classpath = sources.getByName("test").output + sources.getByName("main").output + runtime
+            } else {
+                exclude(mysqlTests)
+            }
         }
     }
 }
 
 project(":jimmer-reactive-r2dbc").registerMySqlTest(libs.r2dbc.mysql.get(), libs.r2dbc.postgresql.get())
+
+project(":jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter")
+    .registerMySqlTest(libs.r2dbc.mysql.get(), libs.r2dbc.postgresql.get())
 
 project(":jimmer-reactive-vertx").registerMySqlTest(libs.vertx.mysql.client.get(), libs.vertx.pg.client.get())
 

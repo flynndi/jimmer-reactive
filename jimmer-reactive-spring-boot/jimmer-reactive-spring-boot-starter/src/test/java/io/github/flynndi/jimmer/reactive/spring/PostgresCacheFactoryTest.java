@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.SortedMap;
 import java.util.concurrent.CompletableFuture;
 
-import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
 import org.babyfish.jimmer.sql.cache.ParameterMaps;
 import org.babyfish.jimmer.sql.event.EntityEvent;
@@ -22,10 +21,10 @@ import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
+import io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.UserCache;
 import io.github.flynndi.jimmer.reactive.testing.TestCache;
 import io.r2dbc.spi.Connection;
 import reactor.core.publisher.Mono;
@@ -71,13 +70,6 @@ class PostgresCacheFactoryTest extends PostgresTestSupport {
         @Override
         public boolean isAffectedBy(EntityEvent<?> event) {
             return true;
-        }
-    }
-
-    private record UserCache(TestCache cache) implements ReactiveCacheFactory {
-        @Override
-        public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
-            return type.getJavaClass() == SysUser.class ? cache : null;
         }
     }
 

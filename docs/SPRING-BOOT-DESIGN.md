@@ -34,7 +34,7 @@
 
 版本见[版本目录](../gradle/libs.versions.toml)和 [Boot 依赖清单](https://docs.spring.io/spring-boot/4.2/appendix/dependency-versions/coordinates.html)。本轮以 Boot 4.2.0、Spring Framework 7.1.0、Reactor 3.9.0、R2DBC SPI 1.0.0.RELEASE、PostgreSQL 驱动 1.1.3.RELEASE 为验证基线。独立驱动模块直接声明 SPI 和 Reactor 版本，避免向非 Spring 消费端引入 Boot 平台。暂未验证其他 Boot 版本。
 
-应用自行选择 `org.postgresql:r2dbc-postgresql`、连接池和 `spring-boot-starter-webflux`。不要求 Spring Data 仓库。官方 `jimmer-spring-boot-starter` 中的配置、Bean 优先级和定制流程可作为上游对照，其 JDBC 客户端和连接管理不进入依赖树。Java 默认路径不引入 Kotlin SQL DSL。Kotlin 模式由应用追加 `jimmer-reactive-sql-kotlin`，沿用它对官方 Kotlin DSL 和 `jimmer-sql` 排除规则的处理。
+应用自行选择 R2DBC 驱动（如 `org.postgresql:r2dbc-postgresql` 或 `io.asyncer:r2dbc-mysql`）。需要连接池时另加 `io.r2dbc:r2dbc-pool`，需要 HTTP 服务时另加 `spring-boot-starter-webflux`。不要求 Spring Data 仓库。官方 `jimmer-spring-boot-starter` 中的配置、Bean 优先级和定制流程可作为上游对照，其 JDBC 客户端和连接管理不进入依赖树。Java 默认路径不引入 Kotlin SQL DSL。Kotlin 模式由应用追加 `jimmer-reactive-sql-kotlin`，沿用它对官方 Kotlin DSL 和 `jimmer-sql` 排除规则的处理。
 
 ## 与 Quarkus 对照
 
@@ -203,7 +203,7 @@ ReactiveJSqlClient client = ReactiveJSqlClient.newBuilder()
 
 [R2dbcReactiveConnection](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveConnection.java) 的 `manager(factory)` 只关闭自己创建的连接。直接包装外部连接时，关闭与事务结束都由调用方负责。独立模式通过驱动的 `isAutoCommit()` 观察当前连接。Spring 启动时用同一工厂构建基础客户端，执行时通过 `withConnectionManager` 切换到订阅对应的 Spring 管理器。
 
-**DR 阶段**　[独立 R2DBC 配置](DATABASE-TASKS.md#独立-r2dbc-配置) 已验证 MySQL 驱动取键和实体回查。Spring 借用连接时复用工厂的驱动信息，`withContext` 保留显式连接的驱动。默认方言推断和 MySQL 框架事务留给 DS、RM03。应用仍只提供一个连接工厂。
+[独立 R2DBC 配置](DATABASE-TASKS.md#独立-r2dbc-配置) 已验证 MySQL 驱动取键和实体回查。Spring 启动和订阅都从同一个工厂的元数据识别驱动，`withContext` 保留显式连接的驱动。[DS 验收](DATABASE-TASKS.md#ds-验收记录) 覆盖直连、连接池、缓存回源和事务内读取。MySQL 上通过 Jimmer 写入和声明式事务的验证留给 RM03。
 
 [R2dbcReactiveExecutor](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveExecutor.java) 在默认执行器解包前保留 `DbNull` 的类型。需要拦截 SQL 时用 `new R2dbcReactiveExecutor(customExecutor)`，由自定义执行器继续委托 `ReactiveExecutor.DEFAULT`。单独使用默认执行器可能使 `$1 is null` 这类无法推断类型的表达式失败。
 
@@ -238,7 +238,9 @@ RP 与 Vert.x 共用 [PostgresParameters](../jimmer-reactive-sql/src/main/java/i
 
 [JimmerReactiveProperties](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerReactiveProperties.java) 在 `jimmer.reactive` 下绑定 34 个配置键，starter JAR 包含 IDE 配置元数据。Spring 和 Quarkus 通过 [ReactiveSqlClientConfig](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/ReactiveSqlClientConfig.java) 共用 16 个同名选项的 Builder 映射和方言选择。两端自行处理属性默认值、可选整数、容器候选和驱动实现。SQL 模块不依赖 Spring、Quarkus 或 R2DBC。
 
-**方言优先级**　参照 [Quarkus 的 JimmerMetadataBeans](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/di/JimmerMetadataBeans.java)，依次选择 `jimmer.reactive.dialect` 指定的类、应用提供的 `Dialect` Bean、默认的 `R2dbcPostgresDialect`。显式配置通用 `PostgresDialect` 类名时映射到 R2DBC 实现，应用自定义 Bean 保持原实例。其他数据库还需单独适配参数、类型与错误诊断。
+**方言优先级**　[Spring 元数据装配](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerMetadataBeans.java) 和 [Quarkus 装配](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/di/JimmerMetadataBeans.java) 共用 `ReactiveSqlClientConfig.resolveDialect`。Spring 依次选择 `jimmer.reactive.dialect` 指定的类、应用提供的 `Dialect` Bean、由当前 `ConnectionFactory` 推断的方言。显式配置通用 `PostgresDialect` 类名时仍映射到 `R2dbcPostgresDialect`。Bean 保持原实例。
+
+`R2dbcDriver.from(factory)` 只读取工厂元数据，选择方言时无需借连接。PostgreSQL 使用 `R2dbcPostgresDialect`，MySQL、MariaDB、Microsoft SQL Server、Oracle、H2 分别使用 Jimmer 的 `MySqlDialect`、`MariaDbDialect`、`SqlServerDialect`、`OracleDialect` 和 `H2Dialect`。MariaDB 缺少版本信息时使用无参构造器。驱动的参数标记和绑定仍需识别产品，代理隐藏工厂产品名时即使配置了方言也会启动失败。各库实际验证范围见[交付记录](DATABASE-TASKS.md#交付记录)。
 
 ```yaml
 jimmer:
@@ -253,7 +255,7 @@ jimmer:
 
 | 范围 | 配置与默认值 |
 | --- | --- |
-| 映射 | `dialect` 默认 R2DBC PostgreSQL 方言、`default-schema` 未指定、`zone-id` 默认系统时区、`default-enum-strategy=NAME`、`is-foreign-key-enabled-by-default=true` |
+| 映射 | `dialect` 未配置且无方言 Bean 时按连接工厂推断、`default-schema` 未指定、`zone-id` 默认系统时区、`default-enum-strategy=NAME`、`is-foreign-key-enabled-by-default=true` |
 | 抓取 | `default-reference-fetch-type=SELECT`、`default-batch-size=128`、`default-list-batch-size=16`、`max-join-fetch-depth=3` |
 | SQL 形态 | `in-list-padding-enabled=false`、`expanded-in-list-padding-enabled=false`、`offset-optimizing-threshold=2147483647`、`reverse-sort-optimization-enabled=false` |
 | 保存 | `constraint-violation-translatable=true`、`mutation-transaction-required=false`、`id-only-target-checking-level=NONE`、`default-dissociation-action-checkable=true`、`target-transferable=false`、`dissociation-logical-delete-enabled=false`、`max-command-join-count=2` |
@@ -280,7 +282,9 @@ jimmer:
 
 ### 事件与启动顺序
 
-Spring 负责数据库初始化。Builder 和 `ReactiveInitializer` 完成后，按下列顺序接入校验、缓存和事件。
+Spring 负责数据库初始化。数据库校验与事务缓存日志目前仅支持 PostgreSQL。其他方言使用 `WARNING` 时会记录告警并跳过校验，`ERROR` 会阻止启动。若启用事务缓存，Builder 会在日志表初始化之前拒绝不支持的方言。普通对象缓存可独立使用。
+
+Builder 和 `ReactiveInitializer` 完成后，按下列顺序接入校验、缓存和事件。
 
 1. `database-validation-mode=NONE` 跳过校验，默认不会为此借连接。`WARNING` 汇总并记录差异，`ERROR` 归还连接后中止启动。两个模式都在事务缓存建表前完成。R2DBC 与 Vert.x 共用 [PostgreSQL 元数据与校验规则](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresDatabaseValidator.java)，通过 `ReactiveConnection` 读取当前连接能看到的 schema、表、列、主外键及中间表。
 2. 开启自动事务缓存时，[ReactorCacheFlusher](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/cache/ReactorCacheFlusher.java) 在单例就绪后初始化日志表，再安排首轮消费。等待初始化的操作只在容器启动线程上执行。

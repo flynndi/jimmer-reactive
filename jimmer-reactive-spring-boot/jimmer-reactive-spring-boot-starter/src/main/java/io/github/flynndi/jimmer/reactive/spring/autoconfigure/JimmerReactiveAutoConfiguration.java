@@ -39,6 +39,7 @@ import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import io.github.flynndi.jimmer.reactive.cache.TransactionCacheTargets;
 import io.github.flynndi.jimmer.reactive.kt.runtime.KotlinFilters;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcDriver;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.runtime.PostgresDatabaseValidator;
@@ -75,13 +76,14 @@ public final class JimmerReactiveAutoConfiguration {
         }
         var builder = ReactiveJSqlClient.newBuilder();
         properties.configure(builder);
-        JimmerMetadataBeans.configure(beans, builder, properties);
+        var driver = R2dbcDriver.from(factory);
+        JimmerMetadataBeans.configure(beans, builder, properties, driver);
         JimmerProviderBeans.configure(beans, builder);
         configureExtensions(beans, builder, properties.language());
         var operator = properties.transactionCache().enabled() ? beans.optional(ReactiveTransactionCacheOperator.class) : null;
 
         // Keep both ordinary and cache-backed reads on Spring's selected factory after customization.
-        var connections = R2dbcReactiveConnection.manager(factory);
+        var connections = R2dbcReactiveConnection.manager(factory, driver);
         builder.addCustomizers(b -> {
             b.setConnectionManager(connections).setSlaveConnectionManager(null);
             if (operator != null)

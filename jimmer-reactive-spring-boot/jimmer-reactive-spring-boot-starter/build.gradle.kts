@@ -28,3 +28,6 @@ dependencies {
     testImplementation(libs.jackson3.databind)
     testRuntimeOnly(libs.r2dbc.postgresql)
 }
+
+// Keep the starter's MySQL smoke test independent of the optional JSON codecs.
+configurations.named("mysqlTestRuntimeClasspath") { exclude(module = "jackson-databind") }

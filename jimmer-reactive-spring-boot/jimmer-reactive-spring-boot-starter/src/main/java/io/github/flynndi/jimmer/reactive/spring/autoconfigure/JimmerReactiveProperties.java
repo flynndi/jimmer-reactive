@@ -21,7 +21,7 @@ import io.github.flynndi.jimmer.reactive.runtime.ReactiveSqlClientConfig;
  * @param enabled enable the Jimmer reactive client auto-configuration
  * @param language client language. Kotlin requires jimmer-reactive-sql-kotlin
  * @param databaseValidationMode validate PostgreSQL mappings at startup before cache log initialization
- * @param dialect fully qualified dialect class name. Takes precedence over an application Dialect bean
+ * @param dialect fully qualified dialect class name, overriding the Dialect bean or the ConnectionFactory metadata
  * @param defaultSchema schema used if the application supplies no DatabaseSchemaStrategy
  * @param zoneId time zone for mapping temporal values if the application supplies no ZoneId
  * @param defaultEnumStrategy mapping for enum properties with no explicit strategy
