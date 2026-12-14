@@ -244,6 +244,8 @@ RP 与 Vert.x 共用 [PostgresParameters](../jimmer-reactive-sql/src/main/java/i
 
 [SQL Server](DATABASE-TASKS.md#sql-server-验收记录) 的连接工厂报告 `Microsoft SQL Server`，连接元数据还可能包含版本和发行版。R2DBC 用 `@P0` 起始的命名参数，按 `P0` 绑定。插入时由 `SqlServerDialect` 提供 `OUTPUT INSERTED`，沿用返回行的查询通道。
 
+[Oracle](DATABASE-TASKS.md#oracle-验收记录) 使用应用提供的 `oracle-r2dbc`。参数从 `:P0` 开始，按 `P0` 绑定。自增键通过 `returnGeneratedValues` 请求物理 ID 列，序列使用 `OracleDialect` 生成取值 SQL。驱动依赖 Oracle JDBC Reactive Extensions，无需配置 JDBC 数据源。
+
 [H2 内存测试](DATABASE-TASKS.md#h2-验收记录) 使用 Boot 创建的 `ConnectionFactory` 和已有的 `H2Dialect`。保存与回滚由同一个 Spring 响应式事务管理器协调。测试保留一条连接，直到回滚后查完数据才关闭，防止内存库提前销毁。H2 驱动仅加入 `h2Test`，验证范围限于内存模式。
 
 ```yaml

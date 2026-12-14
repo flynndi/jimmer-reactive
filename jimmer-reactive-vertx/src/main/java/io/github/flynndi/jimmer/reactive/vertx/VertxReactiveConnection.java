@@ -116,6 +116,8 @@ public final class VertxReactiveConnection implements ReactiveConnection {
     @Override
     public boolean supportsGeneratedKeys() {
         var database = product();
+        if (database == DatabaseProduct.ORACLE)
+            return OracleGeneratedKeys.AVAILABLE;
         return (database == DatabaseProduct.MYSQL || database == DatabaseProduct.MARIADB) && MySqlGeneratedKeys.AVAILABLE;
     }
 
@@ -125,6 +127,8 @@ public final class VertxReactiveConnection implements ReactiveConnection {
             return ReactiveConnection.super.insertReturningKey(sql, args, column);
         if (column.isBlank())
             return CompletableFuture.failedFuture(new IllegalArgumentException("A generated column name is required"));
+        if (product() == DatabaseProduct.ORACLE)
+            return OracleGeneratedKeys.insert(connection, sql, tuple(args), column);
         return connection.preparedQuery(sql).execute(tuple(args))
                 .map(rows -> MySqlGeneratedKeys.read(rows, column)).toCompletionStage();
     }
@@ -163,6 +167,8 @@ public final class VertxReactiveConnection implements ReactiveConnection {
                 // A MySQL driver alone cannot distinguish MySQL from MariaDB.
                 if (name == null && isType(driver, "io.vertx.pgclient.spi.PgDriver"))
                     resolved = DatabaseProduct.POSTGRESQL;
+                else if (name == null && isType(driver, "io.vertx.oracleclient.spi.OracleDriver"))
+                    resolved = DatabaseProduct.ORACLE;
             }
             product = resolved;
         }
@@ -213,7 +219,7 @@ public final class VertxReactiveConnection implements ReactiveConnection {
                 : null;
     }
 
-    // Only link the optional PostgreSQL adapter for objects from that driver.
+    // Check the actual driver type without linking optional clients.
     private static boolean isType(Object value, String name) {
         for (Class<?> type = value.getClass(); type != null; type = type.getSuperclass()) {
             if (type.getName().equals(name))

@@ -132,6 +132,7 @@ for (module in
     module.registerIsolatedDatabaseTest("MySql", libs.r2dbc.mysql.get(), libs.r2dbc.postgresql.get())
     module.registerIsolatedDatabaseTest("MariaDb", libs.r2dbc.mariadb.get(), libs.r2dbc.postgresql.get())
     module.registerIsolatedDatabaseTest("SqlServer", libs.r2dbc.mssql.get(), libs.r2dbc.postgresql.get())
+    module.registerIsolatedDatabaseTest("Oracle", libs.r2dbc.oracle.get(), libs.r2dbc.postgresql.get())
 }
 
 for (prefix in listOf("MySql", "MariaDb")) {
@@ -141,6 +142,9 @@ for (prefix in listOf("MySql", "MariaDb")) {
 
 project(":jimmer-reactive-vertx")
     .registerIsolatedDatabaseTest("SqlServer", libs.vertx.mssql.client.get(), libs.vertx.pg.client.get())
+
+project(":jimmer-reactive-vertx")
+    .registerIsolatedDatabaseTest("Oracle", libs.vertx.oracle.client.get(), libs.vertx.pg.client.get())
 
 fun Project.publishLibrary(summary: String, artifact: String = name) {
     val library = this

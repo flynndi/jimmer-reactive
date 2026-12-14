@@ -7,6 +7,7 @@ import java.util.List;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.common.SqlTestClients;
 import org.babyfish.jimmer.sql.dialect.DefaultDialect;
+import org.babyfish.jimmer.sql.dialect.OracleDialect;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeDraft;
@@ -40,6 +41,28 @@ class InsertColumnsTest {
         var plan = InsertPlan.prepare(client, (ImmutableSpi) sequence);
         assertEquals("select nextval('tree_node_id_seq')", plan.sequenceSql());
         assertEquals(List.of(41L, "node"), plan.withSequenceId(41L).variables());
+    }
+
+    @Test
+    void oracleUsesTheSequenceValueAsTheFirstInsertBinding() {
+        var oracle = SqlTestClients.forPlanning(new OracleDialect(), new EntityManager(TreeNode.class));
+        var input = TreeNodeDraft.$.produce(d -> d.setName("node"));
+        var plan = InsertPlan.prepare(oracle, (ImmutableSpi) input);
+        assertEquals("select tree_node_id_seq.nextval from dual", plan.sequenceSql());
+        assertEquals("insert into TREE_NODE(NODE_ID, NAME) values(?, ?)", plan.sql());
+        assertFalse(plan.returnsRows());
+        var bound = plan.withSequenceId(41L);
+        assertEquals(List.of(41L, "node"), bound.variables());
+        assertEquals(41L, bound.assignedId());
+        assertNull(bound.sequenceSql());
+    }
+
+    @Test
+    void oraclePreservesTheCaseOfQuotedKeyColumnNames() {
+        assertEquals("BOOK_ID", OracleDialect.generatedKeyColumn("book_id"));
+        assertEquals("BookId", OracleDialect.generatedKeyColumn("\"BookId\""));
+        assertThrows(IllegalArgumentException.class, () -> OracleDialect.generatedKeyColumn("rowid"));
+        assertThrows(IllegalArgumentException.class, () -> OracleDialect.generatedKeyColumn("\" \""));
     }
 
     @Test

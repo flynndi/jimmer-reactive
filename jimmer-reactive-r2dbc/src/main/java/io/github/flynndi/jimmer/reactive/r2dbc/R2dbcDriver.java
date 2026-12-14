@@ -48,10 +48,13 @@ public enum R2dbcDriver {
     }
 
     boolean supportsGeneratedKeys() {
-        return this == MYSQL || this == MARIADB;
+        return this == MYSQL || this == MARIADB || this == ORACLE;
     }
 
     boolean hasGeneratedKey(@Nullable Object key) {
+        // Oracle identity columns are numeric. Never treat a ROWID as an entity ID.
+        if (this == ORACLE)
+            return key instanceof Number;
         // A connector can synthesize a row with a zero key when no AUTO_INCREMENT value was generated.
         if (supportsGeneratedKeys() && key instanceof Number number)
             return number instanceof BigInteger id ? id.signum() != 0 : number.longValue() != 0;

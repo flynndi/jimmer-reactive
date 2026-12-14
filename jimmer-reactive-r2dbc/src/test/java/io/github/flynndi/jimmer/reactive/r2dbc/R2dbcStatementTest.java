@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.time.Instant;
@@ -43,6 +44,7 @@ class R2dbcStatementTest {
     private int executions;
     private int consumed;
     private String column;
+    private String keyName;
     private String statementSql;
 
     private static <T> T proxy(Class<T> type, InvocationHandler handler) {
@@ -160,7 +162,12 @@ class R2dbcStatementTest {
                 });
                 RowMetadata metadata = proxy(RowMetadata.class, (o, getter, ignored) -> {
                     assertEquals("getColumnMetadatas", getter.getName());
-                    return Collections.nCopies(values.length, null);
+                    ColumnMetadata column = keyName == null ? null
+                            : proxy(ColumnMetadata.class, (c, methodName, ignoredArgs) -> {
+                                assertEquals("getName", methodName.getName());
+                                return keyName;
+                            });
+                    return Collections.nCopies(values.length, column);
                 });
                 var mapped = mapper.apply(row, metadata);
                 Arrays.fill(values, null);
@@ -209,6 +216,34 @@ class R2dbcStatementTest {
         var id = connection(R2dbcDriver.MYSQL).insertReturningKey("insert ...", List.of(), "id");
         assertEquals(key, id.toCompletableFuture().resultNow());
         assertEquals(1, consumed);
+    }
+
+    @Test
+    void oracleChecksThePhysicalColumnAndRejectsRowIdWithoutRetrying() {
+        var db = connection(R2dbcDriver.ORACLE);
+        var rowId = db.insertReturningKey("insert ...", List.of(), "rowid").toCompletableFuture();
+        assertInstanceOf(IllegalArgumentException.class, rowId.exceptionNow());
+        assertEquals(0, executions);
+        for (String name : List.of("ROWID", "OTHER", "MixedId")) {
+            keyName = name;
+            results.clear();
+            results.add(result(name.equals("ROWID") ? "AAABb" : BigDecimal.ZERO));
+            var stage = db.insertReturningKey("insert ...", List.of(), "\"MixedId\"").toCompletableFuture();
+            assertEquals("\"MixedId\"", column);
+            if ("MixedId".equals(name))
+                assertEquals(BigDecimal.ZERO, stage.join());
+            else
+                assertInstanceOf(ExecutionException.class, stage.exceptionNow());
+        }
+        assertEquals(3, executions);
+        results.clear();
+        for (var keys : List.of(result(), result((Object) null), result("AAABb"), result(1L, 2L))) {
+            results.add(keys);
+            var stage = db.insertReturningKey("insert ...", List.of(), "\"MixedId\"").toCompletableFuture();
+            assertInstanceOf(ExecutionException.class, stage.exceptionNow());
+            results.clear();
+        }
+        assertEquals(7, executions);
     }
 
     @Test

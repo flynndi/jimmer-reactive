@@ -15,6 +15,9 @@ dependencies {
     compileOnly(libs.vertx.mysql.client)
     testCompileOnly(libs.vertx.mysql.client)
     testCompileOnly(libs.vertx.mssql.client)
+    // Keep Oracle and its JDBC implementation off the default runtime classpath.
+    compileOnly(libs.vertx.oracle.client) { isTransitive = false }
+    testCompileOnly(libs.vertx.oracle.client) { isTransitive = false }
     testImplementation(libs.vertx.pg.client)
     testImplementation(testFixtures(project(":jimmer-reactive-sql")))
     testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))

@@ -3,6 +3,7 @@ package org.babyfish.jimmer.sql.dialect;
 
 import java.math.BigDecimal;
 import java.time.*;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.function.IntSupplier;
 
@@ -12,11 +13,21 @@ import org.babyfish.jimmer.sql.ast.impl.query.ForUpdate;
 import org.babyfish.jimmer.sql.ast.impl.render.AbstractSqlBuilder;
 import org.babyfish.jimmer.sql.ast.query.LockMode;
 import org.babyfish.jimmer.sql.ast.query.LockWait;
+import org.babyfish.jimmer.sql.meta.impl.DatabaseIdentifiers;
 import org.jetbrains.annotations.Nullable;
 
 public class OracleDialect extends DefaultDialect {
 
     public static final String OPTIMIZE_CORE_ROW_NUMBER_ALIAS = "optimize_rn__";
+
+    // Jimmer Reactive: compare result metadata, keeping the SQL spelling for the driver's RETURNING clause.
+    public static String generatedKeyColumn(String column) {
+        String name = DatabaseIdentifiers.rawIdentifier(column);
+        name = name.equals(column) ? name.toUpperCase(Locale.ROOT) : name.replace("\"\"", "\"");
+        if (name.isBlank() || "ROWID".equals(name))
+            throw new IllegalArgumentException("Oracle generated keys require a physical ID column");
+        return name;
+    }
 
     @Override
     public void paginate(PaginationContext ctx) {

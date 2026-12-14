@@ -6,6 +6,7 @@ plugins {
 val requireMySql = providers.gradleProperty("requireMySql").isPresent
 val requireMariaDb = providers.gradleProperty("requireMariaDb").isPresent
 val requireSqlServer = providers.gradleProperty("requireSqlServer").isPresent
+val requireOracle = providers.gradleProperty("requireOracle").isPresent
 
 dependencies {
     implementation(enforcedPlatform(libs.quarkus.bom))
@@ -21,6 +22,12 @@ dependencies {
     if (requireSqlServer) {
         testImplementation(libs.quarkus.reactive.mssql.client)
     }
+    if (requireOracle) {
+        testImplementation(libs.quarkus.reactive.oracle.client) {
+            // Quarkus already supplies ojdbc17. Vert.x also brings ojdbc11 with the same classes.
+            exclude(group = "com.oracle.database.jdbc", module = "ojdbc11")
+        }
+    }
     testImplementation(libs.quarkus.junit)
     testImplementation(libs.quarkus.reactive.transactions)
     testImplementation(project(":jimmer-reactive-vertx"))
@@ -31,12 +38,13 @@ dependencies {
 }
 
 tasks.test {
-    if (requireMySql || requireMariaDb || requireSqlServer) {
+    if (requireMySql || requireMariaDb || requireSqlServer || requireOracle) {
         outputs.upToDateWhen { false }
         outputs.doNotCacheIf("Uses live databases") { true }
     }
     if (!requireMySql) exclude("**/MySqlDataSourceTest*.class")
     if (!requireMariaDb) exclude("**/MariaDbDataSourceTest*.class")
     if (!requireSqlServer) exclude("**/SqlServerDataSourceTest*.class")
+    if (!requireOracle) exclude("**/OracleDataSourceTest*.class")
     systemProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager")
 }

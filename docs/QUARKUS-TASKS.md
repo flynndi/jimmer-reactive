@@ -1029,6 +1029,8 @@ Vert.x、R2DBC、Kotlin 消费模块和 [Spring Boot 子项目](SPRING-BOOT-TASK
 
 [SQL Server 回滚用例](DATABASE-TASKS.md#sql-server-验收记录) 通过 `./gradlew -PrequireSqlServer :quarkus-jimmer-reactive:integration-tests-java:test --tests '*SqlServerDataSourceTest'` 单独执行。仅该开关为 Java 集成测试引入 `quarkus-reactive-mssql-client`，由 Quarkus 为 `ledger` 数据源提供 Vert.x 连接池。
 
+[Oracle 回滚用例](DATABASE-TASKS.md#oracle-验收记录) 通过 `./gradlew -PrequireOracle :quarkus-jimmer-reactive:integration-tests-java:test --tests '*OracleDataSourceTest'` 单独执行。测试应用使用 `quarkus-reactive-oracle-client` 和具名池 `ledger`。
+
 Quarkus 扩展可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-tests-java:test :quarkus-jimmer-reactive:integration-tests-kotlin:test`。可使用 Docker Dev Services，也可将 `QUARKUS_DATASOURCE_REACTIVE_URL`、`QUARKUS_DATASOURCE_USERNAME`、`QUARKUS_DATASOURCE_PASSWORD` 指向现有 PostgreSQL。双库用例的第二个库使用 `QUARKUS_DATASOURCE__INVENTORY__REACTIVE_URL`、`QUARKUS_DATASOURCE__INVENTORY__USERNAME`、`QUARKUS_DATASOURCE__INVENTORY__PASSWORD`，两个 URL 的数据库名须不同。用例使用会话临时表验证连接池隔离。
 
 本机没有测试库且 5432 端口空闲时，可以用 Docker 临时启动 PostgreSQL。端口仅绑定本机，退出子 Shell 时删除容器。

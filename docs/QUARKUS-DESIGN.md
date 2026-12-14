@@ -888,7 +888,9 @@ quarkus.jimmer-reactive."inventory".default-list-batch-size=32
 | `mssql` | `SqlServerDialect` | 不探测服务端版本 |
 | `oracle` | `OracleDialect` | 不探测服务端版本 |
 
-[异构库验证](DATABASE-TASKS.md#dq-验收记录) 覆盖默认 PostgreSQL 与具名 MySQL。[VM03](DATABASE-TASKS.md#mysql-验收记录) 还验证了同一组 `Uni` 在每次订阅时使用当次事务，Jimmer 与 `TransactionalContextPool` 中的 SQL 共用 MySQL 连接。[VA02](DATABASE-TASKS.md#mariadb-验收记录) 验证了 MariaDB 和 MySQL 两个具名数据源同时使用时的方言、主键策略与事务隔离。[SQL Server](DATABASE-TASKS.md#sql-server-验收记录) 使用 `db-kind=mssql`，由应用选择 `quarkus-reactive-mssql-client`。`OUTPUT INSERTED` 通过已有的查询通道取键，后续框架 SQL 失败时统一回滚。Oracle 目前只验证了受控数据源的装配。
+[异构库验证](DATABASE-TASKS.md#dq-验收记录) 覆盖默认 PostgreSQL 与具名 MySQL。[VM03](DATABASE-TASKS.md#mysql-验收记录) 还验证了同一组 `Uni` 在每次订阅时使用当次事务，Jimmer 与 `TransactionalContextPool` 中的 SQL 共用 MySQL 连接。[VA02](DATABASE-TASKS.md#mariadb-验收记录) 验证了 MariaDB 和 MySQL 两个具名数据源同时使用时的方言、主键策略与事务隔离。[SQL Server](DATABASE-TASKS.md#sql-server-验收记录) 使用 `db-kind=mssql`，由应用选择 `quarkus-reactive-mssql-client`。`OUTPUT INSERTED` 通过已有的查询通道取键，后续框架 SQL 失败时统一回滚。
+
+[Oracle](DATABASE-TASKS.md#oracle-验收记录) 使用 `db-kind=oracle` 和 `quarkus-reactive-oracle-client`。Vert.x 通过 `OraclePrepareOptions` 指定取键列，事务内其他 SQL 沿用同名池的当前连接。驱动依赖 Oracle JDBC，应用只需配置响应式连接池。测试应用保留平台提供的 `ojdbc17`，排除重复的 `ojdbc11`。
 
 每个客户端独立解析配置。构建期固定的 `trigger-type` 可按库选择[事件来源](#quarkus-多数据源与-cdi)。某一池或其 Jimmer 配置停用后，其他客户端继续使用各自的池。[双库查询与配置测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MultipleDataSourcesTest.java)
 

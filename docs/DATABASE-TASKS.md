@@ -2,11 +2,11 @@
 
 [核心设计](QUARKUS-DESIGN.md#设计约束--优先复用-jimmer-的类与接口) · [Spring 复用约束](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施) · [每轮设计检查](QUARKUS-TASKS.md#每轮设计检查) · [评审预算](QUARKUS-TASKS.md#如何控制每次-review-的大小)
 
-2026 年 12 月 13 日调研，代码基线 `c41a547`。PostgreSQL 已有端到端验收记录。MySQL 8.4 的两个驱动已通过查询、显式与自增主键、默认保存、批量写入和框架事务的 [Java 真库验收](#mysql-验收记录)。关联、Kotlin、Native、元数据校验和事务缓存分别记录，具体边界见[交付记录](#交付记录)。MariaDB 11.4 的两条驱动、Spring 原生连接和 Quarkus 双库事务已通过 [Java 真库验收](#mariadb-验收记录)。H2 的 [R2DBC 内存测试](#h2-验收记录) 已通过，SQL Server 2022 的两个驱动和框架事务已通过 [Java 真库验收](#sql-server-验收记录)。Oracle 待验证。
+2026 年 12 月 13 日调研，代码基线 `c41a547`。PostgreSQL 已有端到端验收记录。MySQL 8.4 的两个驱动已通过查询、显式与自增主键、默认保存、批量写入和框架事务的 [Java 真库验收](#mysql-验收记录)。关联、Kotlin、Native、元数据校验和事务缓存分别记录，具体边界见[交付记录](#交付记录)。MariaDB 11.4 的两条驱动、Spring 原生连接和 Quarkus 双库事务已通过 [Java 真库验收](#mariadb-验收记录)。H2 的 [R2DBC 内存测试](#h2-验收记录) 已通过，SQL Server 2022 的两个驱动和框架事务已通过 [Java 真库验收](#sql-server-验收记录)。Oracle Free 的两条驱动已通过[查询、单行取键和框架回滚验收](#oracle-验收记录)。
 
 [驱动矩阵](#支持范围) · [复用点](#复用边界与现有缺口) · [实施顺序](#实施顺序) · [分库任务](#分库任务) · [逐库验收](#逐库验收)
 
-**建议先做 MySQL。** 它能同时检验两端的匿名参数、无 `RETURNING` 写入、自增键和框架事务。先让同一段 `Book` 查询和 `INSERT_ONLY` 在两个驱动跑通，再验证默认 `save` 的 UPSERT 语义。MariaDB 可复用这条链路，仍须独立跑库。之后依次验证 SQL Server 和 Oracle 的返回键与方言。H2 仅用于 R2DBC 内存测试，可并行推进。
+**当前进度**　各驱动已完成首轮接入。接下来按 [DA 清单](#逐库验收)逐项核对不同组合的类型、写入、事务和框架能力。H2 仅用于 R2DBC 内存测试。
 
 ## 支持范围
 
@@ -18,7 +18,7 @@
 
 ### R2DBC 与 Spring Boot
 
-[R2DBC 驱动目录](https://r2dbc.io/drivers/)与 Jimmer 方言取交集后保留以下 6 项。本项目使用 Spring R2DBC 提供的连接与事务，无需引入 Spring Data。候选版本来自 [Spring Boot BOM](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-dependencies/4.2.0/spring-boot-dependencies-4.2.0.pom)，Asyncer 仅在 MySQL 测试任务中加载，其他新增驱动仍待接入。
+[R2DBC 驱动目录](https://r2dbc.io/drivers/)与 Jimmer 方言取交集后保留以下 6 项。本项目使用 Spring R2DBC 提供的连接与事务，无需引入 Spring Data。候选版本来自 [Spring Boot BOM](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-dependencies/4.2.0/spring-boot-dependencies-4.2.0.pom)。除 PostgreSQL 基线外，各厂商驱动只在对应的数据库专项中加载。
 
 | 数据库 | R2DBC 驱动与候选版本 | 标记与键值路径 | 目标 |
 | --- | --- | --- | --- |
@@ -26,7 +26,7 @@
 | MySQL | [io.asyncer:r2dbc-mysql](https://github.com/asyncer-io/r2dbc-mysql) 1.4.3 | `?`，单行 `returnGeneratedValues` 取最后插入的 ID | 首批读写 |
 | MariaDB | [org.mariadb:r2dbc-mariadb](https://github.com/mariadb-corporation/mariadb-connector-r2dbc) 1.4.2 | `?`，独立验证驱动对 10.5 起 `RETURNING` 的使用 | 首批读写 |
 | SQL Server | [io.r2dbc:r2dbc-mssql](https://github.com/r2dbc/r2dbc-mssql) 1.0.7.RELEASE | `@P0`，按 `P0` 绑定，`OUTPUT INSERTED` | [查询与单行读写](#sql-server-验收记录) |
-| Oracle | [com.oracle.database.r2dbc:oracle-r2dbc](https://github.com/oracle/oracle-r2dbc) 1.3.0 | `:P0`，按 `P0` 绑定，取键必须指定实际 ID 列，空列名列表会返回 ROWID | 依赖与线程验收后开放 |
+| Oracle | [com.oracle.database.r2dbc:oracle-r2dbc](https://github.com/oracle/oracle-r2dbc) 1.3.0 | `:P0`，按 `P0` 绑定，取键必须指定实际 ID 列，空列名列表会返回 ROWID | [查询与单行读写](#oracle-验收记录) |
 | H2 | [io.r2dbc:r2dbc-h2](https://github.com/r2dbc/r2dbc-h2) 1.1.0.RELEASE | `$1`，`H2Dialect` 的 `FINAL TABLE` 已通过[内存测试](#h2-验收记录) | 仅内存测试，H2 的文件和网络 I/O 可能阻塞 |
 
 标记约定对照 [Spring 的解析器](https://github.com/spring-projects/spring-framework/blob/main/spring-r2dbc/src/main/java/org/springframework/r2dbc/core/binding/BindMarkersFactoryResolver.java)和本地 Spring Framework 7.1.0 源码。命名方式只是所选驱动的一种可验证用法。
@@ -41,9 +41,9 @@
 | MySQL / `mysql` | [mysql](https://vertx.io/docs/vertx-mysql-client/java/) | `?`，单行 `MySQLClient.LAST_INSERTED_ID` | `MySqlDialect` |
 | MariaDB / `mariadb` | [mysql](https://vertx.io/docs/vertx-mysql-client/java/) | `?`，先验证单行 ID 属性，显式配置 `db-kind=mariadb` | `MariaDbDialect`，按版本启用锁语法 |
 | SQL Server / `mssql` | [mssql](https://vertx.io/docs/vertx-mssql-client/java/) | `@P1` 起，`OUTPUT INSERTED.id` 位于 `VALUES` 前 | `SqlServerDialect` |
-| Oracle / `oracle` | [oracle](https://vertx.io/docs/vertx-oracle-client/java/) | `?`，`OraclePrepareOptions` 指定键列，取 `OracleClient.GENERATED_KEYS` | `OracleDialect` |
+| Oracle / `oracle` | [oracle](https://vertx.io/docs/vertx-oracle-client/java/) | `?`，`OraclePrepareOptions` 指定键列，取 `OracleClient.GENERATED_KEYS` | [`OracleDialect`](#oracle-验收记录) |
 
-Vert.x 文档随版本更新，标记优先交给实际 `Driver`，例如 [5.2.3 的 MSSQL 源码](https://repo.maven.apache.org/maven2/io/vertx/vertx-mssql-client/5.2.3/vertx-mssql-client-5.2.3-sources.jar)。[Oracle R2DBC](https://github.com/oracle/oracle-r2dbc) 使用 Oracle JDBC Reactive Extensions，[Vert.x Oracle 5.2.3](https://repo.maven.apache.org/maven2/io/vertx/vertx-oracle-client/5.2.3/vertx-oracle-client-5.2.3.pom) 也依赖 `ojdbc11`。这项依赖仅限实际选择 Oracle 的应用。若部署要求运行时完全不含 JDBC 驱动，两端 Oracle 组合都不符合该条件。
+Vert.x 文档随版本更新，标记优先交给实际 `Driver`，例如 [5.2.3 的 MSSQL 源码](https://repo.maven.apache.org/maven2/io/vertx/vertx-mssql-client/5.2.3/vertx-mssql-client-5.2.3-sources.jar)。[Oracle R2DBC](https://github.com/oracle/oracle-r2dbc) 使用 Oracle JDBC Reactive Extensions，[Vert.x Oracle 5.2.3](https://repo.maven.apache.org/maven2/io/vertx/vertx-oracle-client/5.2.3/vertx-oracle-client-5.2.3.pom) 也依赖 `ojdbc11`。这项依赖仅限实际选择 Oracle 的应用。Quarkus 组合使用平台选定的 `ojdbc17`，版本见[依赖边界](#oracle-验收记录)。若部署要求运行时完全不含 JDBC 驱动，两端 Oracle 组合都不符合该条件。
 
 ## 复用边界与现有缺口
 
@@ -144,7 +144,7 @@ var user = client.findById(SysUserFetcher.$.description(), 41L);
 )
 ```
 
-MySQL 8.4.13 和 Asyncer 1.4.3 实测自增键 41，复用 `SysUserFetcher` 按 ID 回查成功。无自增列的写入报缺键，回查只有一行。独立驱动的普通 `test` 排除真库测试，`-PrequirePostgres` 只加入 PG。MariaDB 的原生驱动见 [RA 验收](#mariadb-验收记录)。H2 的内存测试见 [RH 验收](#h2-验收记录)。SQL Server 见 [RS 验收](#sql-server-验收记录)。Oracle 待验证。
+MySQL 8.4.13 和 Asyncer 1.4.3 实测自增键 41，复用 `SysUserFetcher` 按 ID 回查成功。无自增列的写入报缺键，回查只有一行。独立驱动的普通 `test` 排除真库测试，`-PrequirePostgres` 只加入 PG。MariaDB 的原生驱动见 [RA 验收](#mariadb-验收记录)。H2 的内存测试见 [RH 验收](#h2-验收记录)。SQL Server 见 [RS 验收](#sql-server-验收记录)。Oracle 见 [RO 验收](#oracle-验收记录)。
 
 2026 年 12 月 14 日用 JDK 21、PostgreSQL 17.12 和 MySQL 8.4.13 验证。SQL 410 项，Vert.x 352 项，R2DBC 50 项和独立 MySQL 3 项，Kotlin 消费模块 35 项，Spring 148 项，Quarkus 104 项。合计 1,102 项，零失败、零跳过。另跑 PG 专项 275 项，已包含在模块计数内。Spotless 通过，未重跑 Native Image。
 
@@ -177,7 +177,7 @@ CompletionStage<SysUser> user = client.findById(SysUserFetcher.$.description(), 
 
 #### DV 验收记录
 
-在[同一套本机测试库](#dr-验收记录)上执行 `./gradlew :jimmer-reactive-vertx:mysqlTest`。MySQL 驱动也服务 MariaDB，取键要求元数据明确报告 MySQL 或 MariaDB，见 [VA 验收](#mariadb-验收记录)。SQL Server 的驱动实测见 [VS 验收](#sql-server-验收记录)，Oracle 仅验证包装连接的标记。后续 ORM 写入结果见 DW，Quarkus 接线由 DQ 和 VM 验收。
+在[同一套本机测试库](#dr-验收记录)上执行 `./gradlew :jimmer-reactive-vertx:mysqlTest`。MySQL 驱动也服务 MariaDB，取键要求元数据明确报告 MySQL 或 MariaDB，见 [VA 验收](#mariadb-验收记录)。SQL Server 的驱动实测见 [VS 验收](#sql-server-验收记录)，Oracle 的两种驱动选择方式和原连接事务见 [VO 验收](#oracle-验收记录)。后续 ORM 写入结果见 DW，Quarkus 接线由 DQ 和 VM 验收。
 
 2026 年 12 月 14 日用 JDK 21、PostgreSQL 17.12 和 MySQL 8.4.13 验证。SQL 410 项、Vert.x 355 项、R2DBC 50 项、Kotlin 消费模块 35 项、Spring 148 项、Quarkus 104 项。另有 MySQL 专项 9 项，其中 Vert.x 4 项真库和 2 项结果集测试，R2DBC 3 项真库。合计 1,111 项通过，零失败、零跳过。PG 专项 276 项均已计入对应模块。Spotless 通过，未重跑 Native Image。
 
@@ -228,7 +228,7 @@ CompletionStage<SysUser> user = client.findById(SysUserFetcher.$.description(), 
 
 独立 Gradle 消费项目用 `--include-build` 引用本地工程，仅声明 starter 和 `io.asyncer:r2dbc-mysql`。Boot 4.2.0 选中 `MySqlDialect`，`DatabaseClient` 和事务管理器共用直连工厂，`select :v` 返回绑定值。需要连接池时由应用引入 `io.r2dbc:r2dbc-pool`。
 
-**标记解析的边界**　六种标准产品名使用可控工厂通过 Spring 上下文测试。另用代理工厂报告短名 `SQL Server`，独立 `R2dbcDriver` 能识别，Spring R2DBC 7.1.0 只匹配 `Microsoft SQL Server`，短名会触发 `NoBindMarkersFactoryException`。在临时消费应用通过 `META-INF/spring.factories` 注册 `BindMarkersFactoryResolver.BindMarkerFactoryProvider` 后，`DatabaseClient` 创建成功，首个标记为 `@P0`。starter 未注册全局 provider。RS01 再核对真实驱动元数据。MariaDB 的 Spring 真库结果见 [RA01](#mariadb-验收记录)。H2 的 Spring 内存事务见 [RH02](#h2-验收记录)。真实 SQL Server 的工厂报告 `Microsoft SQL Server`，见 [RS02](#sql-server-验收记录)。Oracle 待验证。
+**标记解析的边界**　六种标准产品名使用可控工厂通过 Spring 上下文测试。另用代理工厂报告短名 `SQL Server`，独立 `R2dbcDriver` 能识别，Spring R2DBC 7.1.0 只匹配 `Microsoft SQL Server`，短名会触发 `NoBindMarkersFactoryException`。在临时消费应用通过 `META-INF/spring.factories` 注册 `BindMarkersFactoryResolver.BindMarkerFactoryProvider` 后，`DatabaseClient` 创建成功，首个标记为 `@P0`。starter 未注册全局 provider。RS01 再核对真实驱动元数据。MariaDB 的 Spring 真库结果见 [RA01](#mariadb-验收记录)。H2 的 Spring 内存事务见 [RH02](#h2-验收记录)。真实 SQL Server 的工厂报告 `Microsoft SQL Server`，见 [RS02](#sql-server-验收记录)。Oracle 的 Spring 事务回滚见 [RO02](#oracle-验收记录)。
 
 2026 年 12 月 14 日用 JDK 21、PostgreSQL 17.12 和 MySQL 8.4.13 运行 JVM 回归。SQL 424 项、Vert.x 364 项、R2DBC 50 项、Kotlin 消费模块 35 项、Spring 151 项、Quarkus 104 项。另有 MySQL 专项 29 项，包含 Spring 3 项、R2DBC 5 项和 Vert.x 21 项。合计 1,157 项通过，零失败、零跳过。PG 专项 278 项均已计入对应模块。改动涉及的 Spotless 检查通过，独立消费项目另计，本轮未重跑 Native Image。
 
@@ -253,7 +253,7 @@ CompletionStage<SysUser> user = client.findById(SysUserFetcher.$.description(), 
 ./gradlew -PrequireMySql :quarkus-jimmer-reactive:integration-tests-java:test --tests '*MySqlDataSourceTest'
 ```
 
-Quarkus 4.0.1 的测试报告确认同时加载 `reactive-pg-client` 和 `reactive-mysql-client`。报告位于 `quarkus-jimmer-reactive/integration-tests-java/build/reports/tests/test/index.html`。[VA02](#mariadb-验收记录) 已验证 MariaDB 与 MySQL 两个具名数据源。SQL Server 具名库的回滚见 [VS02](#sql-server-验收记录)。Oracle 只验证了合成数据源的客户端注册和方言选择。[VM03](#mysql-验收记录) 已验证 MySQL 上的框架 SQL 混用与强制事务配置，Kotlin 的 MySQL 验收留给 DA06。
+Quarkus 4.0.1 的测试报告确认同时加载 `reactive-pg-client` 和 `reactive-mysql-client`。报告位于 `quarkus-jimmer-reactive/integration-tests-java/build/reports/tests/test/index.html`。[VA02](#mariadb-验收记录) 已验证 MariaDB 与 MySQL 两个具名数据源。SQL Server 具名库的回滚见 [VS02](#sql-server-验收记录)。Oracle 具名数据源的事务读写和回滚见 [VO02](#oracle-验收记录)。[VM03](#mysql-验收记录) 已验证 MySQL 上的框架 SQL 混用与强制事务配置，Kotlin 的 MySQL 验收留给 DA06。
 
 2026 年 12 月 14 日用 JDK 21、PostgreSQL 17.12 和 MySQL 8.4.13 运行 JVM 回归。Quarkus 110 项（deployment 15 项、Java 72 项、Kotlin 23 项），其中 Java 包含 2 项异构库测试。SQL 424 项、Vert.x 364 项、R2DBC 50 项、Kotlin 消费模块 35 项、Spring 151 项。另有 MySQL 专项 29 项。合计 1,163 项通过，零失败、零跳过。PG 专项 278 项均已计入对应模块。改动模块的 Spotless 检查通过，本轮未重跑 Native Image。
 
@@ -395,11 +395,62 @@ done
 
 ### Oracle · 两端先核对线程和依赖
 
-- [ ] **RO01 消费端验证**（20 + 80 = 100 行） 只在 Oracle 测试应用引入驱动。验证 `:P0`、Oracle NUMBER、空字符串、NULL 和时间值。检查冷启动、首次查询与取消时的调用线程。
-- [ ] **VO01 消费端验证**（20 + 80 = 100 行） 以 `vertx-oracle-client` 验证 `?`、元数据和原连接事务。对照[锁定版本源码](https://repo.maven.apache.org/maven2/io/vertx/vertx-oracle-client/5.2.3/vertx-oracle-client-5.2.3-sources.jar)检查驱动内部调度，确认事件循环无同步数据库调用。不得自行包装阻塞 JDBC。
-- [ ] **OR01 SQL 方言**（45 + 65 = 110 行） 对照 `OracleDialect` 验证分页、序列、标识符大小写与参数上限。`isMultiInsertionSupported` 为 false 时，关联写入改为单条有序执行。
-- [ ] **RO02 返回键**（40 + 70 = 110 行） 选择物理 ID 列，验证返回 NUMBER 到 ID 的精确转换，防止将 ROWID 作为实体 ID。覆盖序列和 Spring 事务回滚。
-- [ ] **VO02 返回键**（40 + 70 = 110 行） 用 `OraclePrepareOptions.setAutoGeneratedKeysIndexes` 指明键列，从 `OracleClient.GENERATED_KEYS` 取回 `Row`，验证无键和错列失败。覆盖序列和 Quarkus 事务回滚。
+相对 `ce78339` 增删 777 行，含生产代码 106 行、构建配置 23 行、测试与夹具 648 行。Spring 和 Quarkus 的生产代码、客户端接口以及 Java / Kotlin 模型均未改动。沿用 `QueryPlan`、`SequenceIdGenerator`、`StatementExecution.generatedId` 和框架事务。新增的生产类型 [OracleGeneratedKeys](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/OracleGeneratedKeys.java) 隔离 Vert.x 的可选 Oracle API。
+
+- [x] **RO01 消费端验证**（3 + 130 = 133 行）
+  - **a 参数与类型**（3 + 54 = 57 行）[OracleConnectionTest](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/OracleConnectionTest.java) 复用 `R2dbcDriver`，以 `:P0` 渲染、`P0` 绑定。覆盖精确小数、中文、空字符串转 NULL、有类型的 NULL 和微秒时间。
+  - **b 首次订阅与取消**（0 + 76 = 76 行）[OracleSubscriptionTest](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/OracleSubscriptionTest.java) 在驱动回调尚未完成时确认订阅线程能继续执行，取消后等首条 SQL 完成再归还连接。
+- [x] **VO01 消费端验证**（7 + 67 = 74 行）[OracleDatabaseTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/OracleDatabaseTest.java) 对照显式驱动和连接元数据，验证匿名参数 `?`、NUMBER 和查询回调所在的事件循环。驱动调度见[验收记录](#oracle-验收记录)。
+- [x] **OR01 SQL 方言**（11 + 108 = 119 行）沿用 [OracleDialect](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/dialect/OracleDialect.java) 的 `rownum` 分页、序列和 1,000 项 IN 列表上限。只为结果列校验增加物理列名处理。[关联测试](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/OracleAssociationTest.java) 验证 `isMultiInsertionSupported()` 为 false 时复用原有串行写入，第二条失败即停止，连接只归还一次。
+- [x] **RO02 返回键**（31 + 120 = 151 行）
+  - **a 驱动取键**（29 + 79 = 108 行）[R2dbcReactiveConnection](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveConnection.java) 通过 `returnGeneratedValues(column)` 请求 ID，读取时校验列名和类型。覆盖缺键、错列、多列和 ROWID，失败不重发 INSERT。
+  - **b Spring 回滚**（2 + 41 = 43 行）[OracleStarterTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/OracleStarterTest.java) 复用 `SpringClientTestSupport`，在同一事务里通过 `DatabaseClient` 用生成的主键回读业务字段，回滚后确认表为空。
+- [x] **VO02 返回键**（77 + 223 = 300 行）
+  - **a 驱动取键**（66 + 62 = 128 行）[OracleGeneratedKeys](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/OracleGeneratedKeys.java) 使用 `OraclePrepareOptions.setAutoGeneratedKeysIndexes` 指定列名，从 `OracleClient.GENERATED_KEYS` 读取单行数字键。缺键、错列和多列按失败处理。
+  - **b 外部事务**（0 + 66 = 66 行）同一连接写入带双引号的混合大小写主键和序列主键，按 ID 回查、分页、回滚，确认表为空。
+  - **c Quarkus 回滚**（11 + 95 = 106 行）[OracleDataSourceTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/OracleDataSourceTest.java) 复用具名数据源和框架事务，在 `TransactionalContextPool` 中读取未提交的行，业务异常触发回滚。
+
+#### Oracle 验收记录
+
+2026 年 12 月 14 日，JDK 21、Oracle Database Free 23.26.4.0.0（Linux arm64）。Oracle 专项共 16 项通过，零失败、零跳过。7 项使用真库，含 R2DBC 3 项、Vert.x 2 项、Spring 1 项和 Quarkus 1 项。另有 SQL 6 项、R2DBC 1 项和 Vert.x 2 项使用 SQL 计划或受控连接。Spotless 检查通过。完成测试后检查 `DBA_OBJECTS`，`TEST` 用户下无残留对象。本轮仅执行 Oracle 相关用例。
+
+**主键**　两端显式请求物理 ID 列，避免收到驱动默认返回的 `ROWID`。SQL 中的列名保留引号，核对结果元数据时将无引号列名转为大写，带引号列名保留大小写。两端均写入并回查自增主键 `9007199254740993`，通过既有的精确整数转换保留超过 2^53 的值。序列通过 `select …nextval from dual` 取值，再以显式键插入。R2DBC 真库查询的 1,001 个 ID 分落在两组 IN 列表中，首尾两个 ID 均命中。受控测试验证关联单条执行，真库关联、默认 UPSERT、批量、Kotlin、Native Image、元数据校验和事务缓存仍待 DA 验收。
+
+[NativeDatabases](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/NativeDatabases.java) 使用 `localhost:1521/FREEPDB1`，应用用户为 `test`。Oracle 的 DDL 会隐式提交。用例在业务事务外创建随机命名的表和序列，结束时显式清理。仅在独立测试库运行。
+
+```sh
+./gradlew oracleTest
+./gradlew -PrequireOracle :quarkus-jimmer-reactive:integration-tests-java:test --tests '*OracleDataSourceTest'
+```
+
+第一条执行 R2DBC、Vert.x 和 Spring，可分别使用 `:jimmer-reactive-r2dbc:oracleTest`、`:jimmer-reactive-vertx:oracleTest` 和 `:jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter:oracleTest`。报告位于相应模块的 `build/reports/tests/oracleTest/index.html`。第二条只在 Quarkus Java 集成模块引入 Oracle 扩展，报告位于该模块的 `build/reports/tests/test/index.html`。
+
+需要本机临时库时，先阅读并接受 [Oracle Free Use 条款](https://www.oracle.com/downloads/licenses/oracle-free-license.html)，按 [Oracle Database Free 说明](https://www.oracle.com/database/free/get-started/)启动容器。确认日志出现 `DATABASE IS READY TO USE` 后创建测试用户。验收结束运行 `docker stop "$ora"`，容器自动删除。
+
+```sh
+ora=$(docker run -d --rm -p 127.0.0.1:1521:1521 \
+  -e ORACLE_PWD="TmpOra$(openssl rand -hex 9)" container-registry.oracle.com/database/free:latest-lite)
+docker logs -f "$ora"
+```
+
+退出日志跟踪后，在同一终端中执行以下命令。此版 Lite 镜像未预建 `USERS` 表空间。下面在新容器中创建独立表空间，避免将测试表写入 `SYSTEM`。
+
+```sh
+docker exec -i "$ora" sqlplus -s / as sysdba <<'SQL'
+whenever sqlerror exit failure
+alter session set container=FREEPDB1;
+create tablespace jr_test datafile '/opt/oracle/oradata/FREE/FREEPDB1/jr_test01.dbf' size 128M;
+create user test identified by "TestOracle26" default tablespace jr_test quota 128M on jr_test;
+grant create session, create table, create sequence to test;
+exit
+SQL
+```
+
+**依赖边界**　独立 R2DBC 使用 `ojdbc11:23.6.0.24.10`，Spring Boot 的 BOM 选择 `ojdbc11:23.26.4.0.0`，独立 Vert.x 使用 `ojdbc11:23.4.0.24.05`。Quarkus 4.0.1 的 `quarkus-reactive-oracle-client` 经 `quarkus-jdbc-oracle` 带入 `ojdbc17:23.26.3.0.0`，测试依赖排除 Vert.x 传递的 `ojdbc11`，避免类重复。24 组 Gradle 运行时类路径检查通过，普通运行、普通测试和其他数据库专项均未带入 Oracle 驱动。
+
+**线程与连接**　[Oracle R2DBC 1.3.0](https://repo.maven.apache.org/maven2/com/oracle/database/r2dbc/oracle-r2dbc/1.3.0/oracle-r2dbc-1.3.0-sources.jar) 通过 Oracle JDBC Reactive Extensions 建连、执行。测试通过 `oracle.r2dbc.executor` 分别暂停建连和首条查询的异步回调，在 Reactor 单线程提交操作和取消。取消外层 future 后，已发送的查询仍可完成，连接在查询结束后才关闭。该断言不代表服务端取消 SQL。
+
+[Vert.x Oracle 5.2.3](https://repo.maven.apache.org/maven2/io/vertx/vertx-oracle-client/5.2.3/vertx-oracle-client-5.2.3-sources.jar) 的 `OracleConnectionFactory` 将连接和元数据读取交给工作线程。执行预编译语句时，驱动在工作线程准备语句、调用 `executeAsyncOracle`、解码并关闭语句。取键前同步调用的 `supportsGetGeneratedKeys()` 在上述 Vert.x 组合中只读取本地能力。验收覆盖本次标量读写路径，未验证 LOB、数组或其他驱动版本。
 
 ## 逐库验收
 
@@ -432,5 +483,7 @@ done
 | H2 2.4.240 / 2.5.252（内存） | `io.r2dbc:r2dbc-h2:1.1.0.RELEASE` | 标量、表投影、多 ID、单行插入和更新通过，默认保存与关联未测 | 独立事务、Spring 同事务读取和回滚通过 | 未测 / 未测 | Java JVM 通过，Kotlin 和 Native 未测 | `./gradlew h2Test`，独立 R2DBC 4 项、Spring 1 项。见 [H2 验收记录](#h2-验收记录) |
 | SQL Server 2022 16.0.4335.5 | `io.r2dbc:r2dbc-mssql:1.0.7.RELEASE` | 复合 ID、锁定分页、命名绑定、单行取键及默认列、更新、删除通过，启用 INSERT 触发器时返回错误 334 | 调用方回滚、Spring 事务取键和回滚通过 | 未测 / 未测 | Java JVM 通过，Kotlin 和 Native 未测 | `:jimmer-reactive-r2dbc:sqlserverTest` 6 项，Spring 1 项。见 [SQL Server 验收记录](#sql-server-验收记录) |
 | SQL Server 2022 16.0.4335.5 | `io.vertx:vertx-mssql-client:5.2.3` | 显式驱动和元数据推断、分页、单行取键、更新及删除通过，默认保存和关联未测 | Quarkus 具名数据源事务失败回滚通过，独立事务未测 | 未测 / 未测 | Java JVM 通过，Kotlin 和 Native 未测 | `:jimmer-reactive-vertx:sqlserverTest` 2 项，Quarkus 1 项。见 [SQL Server 验收记录](#sql-server-验收记录) |
+| Oracle Free 23.26.4.0.0 | `com.oracle.database.r2dbc:oracle-r2dbc:1.3.0` | 命名参数、NUMBER、空字符串、时间、1,001 项 IN、单行自增和序列主键通过，默认保存和关联未测 | 独立连接取消后关闭、Spring 同事务回读与回滚通过，独立事务未测 | 未测 / 未测 | Java JVM 通过，Kotlin 和 Native 未测 | `:jimmer-reactive-r2dbc:oracleTest` 3 项，Spring 1 项。见 [Oracle 验收记录](#oracle-验收记录) |
+| Oracle Free 23.26.4.0.0 | `io.vertx:vertx-oracle-client:5.2.3` | 匿名参数、分页、带引号的自增键和序列主键通过，默认保存和关联未测 | 调用方回滚、Quarkus 具名池同事务回读与回滚通过 | 未测 / 未测 | Java JVM 通过，Kotlin 和 Native 未测 | `:jimmer-reactive-vertx:oracleTest` 2 项真库、1 项受控，Quarkus 1 项。见 [Oracle 验收记录](#oracle-验收记录) |
 
 状态使用“通过、失败、未测、不适用”。记录中注明使用目标数据库、H2 内存库或可控连接。只有真实目标环境执行通过的能力进入支持清单。未启动的测试、旧报告和其他数据库的结果均不能代替。现有 PG 验收命令与本机测试库配置见[核心与 Quarkus](QUARKUS-TASKS.md#postgresql-真库测试)和 [Spring Boot](SPRING-BOOT-TASKS.md#运行本轮测试)。每个新组合在 DB04 接通后补充可复现的独立命令。

@@ -22,6 +22,7 @@ r2dbcH2 = "1.1.0.RELEASE"
 r2dbcMariadb = "1.4.2"
 r2dbcMssql = "1.0.7.RELEASE"
 r2dbcMysql = "1.4.3"
+r2dbcOracle = "1.3.0"
 r2dbcPostgresql = "1.1.3.RELEASE"
 r2dbcSpi = "1.0.0.RELEASE"
 reactor = "3.9.0"
@@ -60,6 +61,7 @@ quarkus-reactive-datasource = { module = "io.quarkus:quarkus-reactive-datasource
 quarkus-reactive-datasource-deployment = { module = "io.quarkus:quarkus-reactive-datasource-deployment" }
 quarkus-reactive-mssql-client = { module = "io.quarkus:quarkus-reactive-mssql-client" }
 quarkus-reactive-mysql-client = { module = "io.quarkus:quarkus-reactive-mysql-client" }
+quarkus-reactive-oracle-client = { module = "io.quarkus:quarkus-reactive-oracle-client" }
 quarkus-reactive-pg-client = { module = "io.quarkus:quarkus-reactive-pg-client" }
 quarkus-reactive-transactions = { module = "io.quarkus:quarkus-reactive-transactions" }
 quarkus-reactive-transactions-deployment = { module = "io.quarkus:quarkus-reactive-transactions-deployment" }
@@ -67,6 +69,7 @@ r2dbc-h2 = { module = "io.r2dbc:r2dbc-h2", version.ref = "r2dbcH2" }
 r2dbc-mariadb = { module = "org.mariadb:r2dbc-mariadb", version.ref = "r2dbcMariadb" }
 r2dbc-mssql = { module = "io.r2dbc:r2dbc-mssql", version.ref = "r2dbcMssql" }
 r2dbc-mysql = { module = "io.asyncer:r2dbc-mysql", version.ref = "r2dbcMysql" }
+r2dbc-oracle = { module = "com.oracle.database.r2dbc:oracle-r2dbc", version.ref = "r2dbcOracle" }
 r2dbc-pool = { module = "io.r2dbc:r2dbc-pool" }
 r2dbc-postgresql = { module = "org.postgresql:r2dbc-postgresql", version.ref = "r2dbcPostgresql" }
 r2dbc-spi = { module = "io.r2dbc:r2dbc-spi", version.ref = "r2dbcSpi" }
@@ -80,6 +83,7 @@ spring-boot-starter-webflux = { module = "org.springframework.boot:spring-boot-s
 spring-test = { module = "org.springframework:spring-test" }
 vertx-mssql-client = { module = "io.vertx:vertx-mssql-client", version.ref = "vertx" }
 vertx-mysql-client = { module = "io.vertx:vertx-mysql-client", version.ref = "vertx" }
+vertx-oracle-client = { module = "io.vertx:vertx-oracle-client", version.ref = "vertx" }
 vertx-pg-client = { module = "io.vertx:vertx-pg-client", version.ref = "vertx" }
 vertx-sql-client = { module = "io.vertx:vertx-sql-client", version.ref = "vertx" }
 

@@ -7,6 +7,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.Predicate;
 
 import org.babyfish.jimmer.sql.dialect.Dialect;
+import org.babyfish.jimmer.sql.dialect.OracleDialect;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
 import org.jspecify.annotations.Nullable;
 
@@ -116,7 +117,7 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
 
     @Override
     public CompletionStage<ReactiveResultSet> select(String sql, List<@Nullable Object> args) {
-        return rows(sql, args).contextWrite(context).toFuture();
+        return rows(sql, args, null).contextWrite(context).toFuture();
     }
 
     @Override
@@ -126,16 +127,17 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
         }
         // Keep each RETURNING result with its tuple, even when ON CONFLICT returns no row.
         return Flux.fromIterable(batch)
-                .concatMap(args -> rows(sql, args), 1)
+                .concatMap(args -> rows(sql, args, null), 1)
                 .collectList().contextWrite(context).toFuture();
     }
 
-    private Mono<ReactiveResultSet> rows(String sql, List<@Nullable Object> args) {
-        return rows(execute(sql, args, null));
-    }
-
-    private Mono<ReactiveResultSet> rows(Flux<? extends Result> results) {
-        return results.concatMap(result -> result.map(this::snapshot), 1)
+    private Mono<ReactiveResultSet> rows(String sql, List<@Nullable Object> args, @Nullable String column) {
+        // Keep SQL quoting in returnGeneratedValues, but compare the physical name reported by Oracle.
+        String expected = driver == R2dbcDriver.ORACLE && column != null
+                ? OracleDialect.generatedKeyColumn(column)
+                : null;
+        return execute(sql, args, column)
+                .concatMap(result -> result.map((row, metadata) -> snapshot(row, metadata, expected)), 1)
                 .collectList().map(ReactiveResultSet::new);
     }
 
@@ -163,7 +165,7 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
                 throw new UnsupportedOperationException("Generated keys are not enabled for " + driver);
             if (column.isBlank())
                 throw new IllegalArgumentException("A generated column name is required");
-            return rows(execute(sql, args, column));
+            return rows(sql, args, column);
         }).map(result -> {
             var rows = result.rows();
             var key = rows.size() == 1 ? rows.getFirst().get(0) : null;
@@ -185,8 +187,10 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
     }
 
     // R2DBC rows expire when the mapping callback returns. Names need not be unique.
-    private ReactiveResultSet.Row snapshot(Row row, RowMetadata metadata) {
+    private ReactiveResultSet.Row snapshot(Row row, RowMetadata metadata, @Nullable String expected) {
         var columns = metadata.getColumnMetadatas();
+        if (expected != null && (columns.size() != 1 || !expected.equals(columns.getFirst().getName())))
+            throw new ExecutionException("Expected one generated column named " + expected);
         Object[] values = new Object[columns.size()];
         for (int i = 0; i < values.length; i++) {
             // Decode JSON here, even if the driver is configured to retain attached buffers.

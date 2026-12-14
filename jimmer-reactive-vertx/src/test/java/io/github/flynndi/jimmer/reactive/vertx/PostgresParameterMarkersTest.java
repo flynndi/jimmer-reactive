@@ -47,6 +47,7 @@ class PostgresParameterMarkersTest {
         for (var name : List.of("MySQL", "MariaDB", "Oracle Database")) {
             var other = new VertxReactiveConnection(wrapped(name));
             assertEquals(sql, other.renderSql(sql, List.of(14, 22), 2));
+            assertFalse(other.supportsGeneratedKeys());
         }
     }
 

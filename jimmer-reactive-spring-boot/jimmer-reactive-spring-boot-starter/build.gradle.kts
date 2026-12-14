@@ -30,6 +30,6 @@ dependencies {
 }
 
 // Keep standalone driver tests independent of the optional JSON codecs.
-for (database in listOf("h2", "mysql", "mariadb", "sqlserver")) {
+for (database in listOf("h2", "mysql", "mariadb", "sqlserver", "oracle")) {
     configurations.named("${database}TestRuntimeClasspath") { exclude(module = "jackson-databind") }
 }

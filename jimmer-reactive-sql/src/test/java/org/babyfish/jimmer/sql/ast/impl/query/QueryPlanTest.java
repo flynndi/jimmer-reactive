@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import org.babyfish.jimmer.sql.JoinType;
 import org.babyfish.jimmer.sql.ast.Expression;
@@ -164,7 +165,24 @@ public class QueryPlanTest {
         var book = BookTable.$;
         var plan = QueryPlan.prepare(MutableRootQueryImpl.forTable(client, book)
                 .where(book.name().eq(TITLE)).select(book.id()).limit(3, 4));
+        assertTrue(plan.sql().startsWith("select * from (select core__.*, rownum rn__ from ("), plan.sql());
+        assertTrue(plan.sql().endsWith(") core__ where rownum <= ?) limited__ where rn__ > ?"), plan.sql());
         assertEquals(List.of(TITLE, 7L, 4L), plan.variables());
+        assertPositions(plan);
+    }
+
+    @Test
+    public void oracleSplitsLongInListsBeforeApplyingTheFirstPageLimit() {
+        var client = SqlTestClients.forPlanning(new OracleDialect(), null);
+        var book = BookTable.$;
+        var editions = IntStream.rangeClosed(1, 1001).boxed().toList();
+        var plan = QueryPlan.prepare(MutableRootQueryImpl.forTable(client, book)
+                .where(book.edition().in(editions)).select(book.name()).limit(5));
+        assertTrue(plan.sql().contains("?) or tb_1_.EDITION in (?)"), plan.sql());
+        assertTrue(plan.sql().endsWith(") core__ where rownum <= ?"), plan.sql());
+        assertFalse(plan.sql().contains("rn__"));
+        assertEquals(editions, plan.variables().subList(0, 1001));
+        assertEquals(5L, plan.variables().getLast());
         assertPositions(plan);
     }
 
