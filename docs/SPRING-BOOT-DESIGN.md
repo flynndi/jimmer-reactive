@@ -242,6 +242,8 @@ RP 与 Vert.x 共用 [PostgresParameters](../jimmer-reactive-sql/src/main/java/i
 
 `R2dbcDriver.from(factory)` 只读取工厂元数据，选择方言时无需借连接。PostgreSQL 使用 `R2dbcPostgresDialect`，MySQL、MariaDB、Microsoft SQL Server、Oracle、H2 分别使用 Jimmer 的 `MySqlDialect`、`MariaDbDialect`、`SqlServerDialect`、`OracleDialect` 和 `H2Dialect`。[MariaDB](DATABASE-TASKS.md#mariadb-验收记录) 使用原生 `org.mariadb:r2dbc-mariadb`，缺少版本信息时使用无参方言。单行插入取键委托给驱动，带返回列的 SQL 通过查询通道读取。驱动的参数标记和绑定仍需识别产品，代理隐藏工厂产品名时即使配置了方言也会启动失败。各库实际验证范围见[交付记录](DATABASE-TASKS.md#交付记录)。
 
+[SQL Server](DATABASE-TASKS.md#sql-server-验收记录) 的连接工厂报告 `Microsoft SQL Server`，连接元数据还可能包含版本和发行版。R2DBC 用 `@P0` 起始的命名参数，按 `P0` 绑定。插入时由 `SqlServerDialect` 提供 `OUTPUT INSERTED`，沿用返回行的查询通道。
+
 [H2 内存测试](DATABASE-TASKS.md#h2-验收记录) 使用 Boot 创建的 `ConnectionFactory` 和已有的 `H2Dialect`。保存与回滚由同一个 Spring 响应式事务管理器协调。测试保留一条连接，直到回滚后查完数据才关闭，防止内存库提前销毁。H2 驱动仅加入 `h2Test`，验证范围限于内存模式。
 
 ```yaml

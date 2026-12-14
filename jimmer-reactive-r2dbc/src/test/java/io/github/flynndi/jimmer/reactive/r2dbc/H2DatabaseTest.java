@@ -17,7 +17,6 @@ import org.babyfish.jimmer.sql.model.issue1084.DocumentStorageTable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import reactor.core.publisher.Mono;
@@ -32,10 +31,7 @@ class H2DatabaseTest extends R2dbcTestSupport {
     }
 
     private ReactiveJSqlClient client(Class<?> type) {
-        return clientBuilder(type).setExecutor(new R2dbcReactiveExecutor((c, sql, args) -> {
-            statements.add(sql.toLowerCase(Locale.ROOT));
-            return ReactiveExecutor.DEFAULT.select(c, sql, args);
-        })).build();
+        return recordingClient(sql -> statements.add(sql.toLowerCase(Locale.ROOT)), type);
     }
 
     @Test

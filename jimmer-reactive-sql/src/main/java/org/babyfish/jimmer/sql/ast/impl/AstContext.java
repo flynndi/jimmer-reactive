@@ -1,4 +1,4 @@
-// Jimmer Reactive: Scope root ORDER BY suppression and scalar IN binding to a single plan.
+// Jimmer Reactive: Scope sorting, IN binding and table lock hints to the query being rendered.
 package org.babyfish.jimmer.sql.ast.impl;
 
 import java.util.*;
@@ -11,6 +11,7 @@ import org.babyfish.jimmer.sql.ast.impl.associated.VirtualPredicateMergedResult;
 import org.babyfish.jimmer.sql.ast.impl.base.BaseTableImplementor;
 import org.babyfish.jimmer.sql.ast.impl.base.BaseTableOwner;
 import org.babyfish.jimmer.sql.ast.impl.base.BaseTableSymbol;
+import org.babyfish.jimmer.sql.ast.impl.query.ForUpdate;
 import org.babyfish.jimmer.sql.ast.impl.query.MergedBaseQueryImpl;
 import org.babyfish.jimmer.sql.ast.impl.query.MutableStatementImplementor;
 import org.babyfish.jimmer.sql.ast.impl.query.QueryRenderMode;
@@ -104,7 +105,16 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
     }
 
     public void pushStatement(AbstractMutableStatementImpl statement) {
-        this.statementFrame = new StatementFrame(statement, this.statementFrame);
+        pushStatement(statement, null);
+    }
+
+    public void pushStatement(AbstractMutableStatementImpl statement, @Nullable ForUpdate tableLock) {
+        this.statementFrame = new StatementFrame(statement, this.statementFrame, tableLock);
+    }
+
+    @Nullable
+    public ForUpdate getTableLock() {
+        return statementFrame != null ? statementFrame.tableLock : null;
     }
 
     public void popStatement() {
@@ -530,7 +540,10 @@ public class AstContext extends AbstractIdentityDataManager<RealTable, TableUsed
 
         private VirtualPredicateFrame vpFrame;
 
-        private StatementFrame(AbstractMutableStatementImpl statement, StatementFrame parent) {
+        private final @Nullable ForUpdate tableLock;
+
+        private StatementFrame(AbstractMutableStatementImpl statement, StatementFrame parent, @Nullable ForUpdate tableLock) {
+            this.tableLock = tableLock;
             this.statement = statement;
             this.parent = parent;
             boolean usingBaseQuery;

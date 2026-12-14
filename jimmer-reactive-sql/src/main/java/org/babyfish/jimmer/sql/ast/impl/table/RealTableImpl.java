@@ -317,6 +317,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                                 .getTableName(builder.getAstContext().getSqlClient().getMetadataStrategy()))
                         .sql(" ")
                         .sqlAlias(this);
+                renderTableLock(builder);
                 filterPredicate = null;
             }
             if (filterPredicate != null) {
@@ -340,6 +341,14 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
         }
     }
 
+    private void renderTableLock(SqlBuilder builder) {
+        var ctx = builder.getAstContext();
+        var lock = ctx.getTableLock();
+        if (parent == null && lock != null) {
+            ctx.getSqlClient().getDialect().renderForUpdate(builder, lock);
+        }
+    }
+
     private void renderJoinedTypeBranchRoot(
             SqlBuilder builder,
             TableImplementor<?> tableImplementor,
@@ -357,6 +366,7 @@ class RealTableImpl extends AbstractDataManager<RealTable.Key, RealTable> implem
                     .sql(rootType.getTableName(strategy))
                     .sql(" ")
                     .sql(rootAlias);
+            renderTableLock(builder);
         } else {
             builder
                     .sql(rootType.getTableName(strategy))

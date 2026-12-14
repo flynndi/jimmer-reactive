@@ -4,6 +4,7 @@ import static java.util.concurrent.CompletableFuture.completedFuture;
 
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactories;
@@ -45,6 +47,13 @@ abstract class R2dbcTestSupport {
                 .setEntityManager(new EntityManager(types))
                 .setConnectionManager(ReactiveConnectionManager.of(
                         () -> completedFuture(db), used -> completedFuture(null)));
+    }
+
+    ReactiveJSqlClient recordingClient(Consumer<String> onSelect, Class<?>... types) {
+        return clientBuilder(types).setExecutor(new R2dbcReactiveExecutor((c, sql, args) -> {
+            onSelect.accept(sql);
+            return ReactiveExecutor.DEFAULT.select(c, sql, args);
+        })).build();
     }
 
     @AfterEach

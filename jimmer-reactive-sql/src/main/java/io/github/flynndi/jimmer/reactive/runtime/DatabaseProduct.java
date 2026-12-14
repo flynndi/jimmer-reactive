@@ -28,6 +28,8 @@ public enum DatabaseProduct {
             case String name when name.startsWith("mysql ") -> MYSQL;
             case "mariadb" -> MARIADB;
             case "sql server", "microsoft sql server" -> SQL_SERVER;
+            // r2dbc-mssql includes the server version and edition in connection metadata.
+            case String name when name.startsWith("microsoft sql server ") -> SQL_SERVER;
             case "oracle", "oracle database" -> ORACLE;
             case "h2" -> H2;
             default -> null;

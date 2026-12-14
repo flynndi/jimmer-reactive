@@ -196,6 +196,8 @@
 
 [H2 内存事务](DATABASE-TASKS.md#h2-验收记录) 运行 `./gradlew :jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter:h2Test`。根目录的 `./gradlew h2Test` 同时验证独立 R2DBC 和 Spring，无需外部数据库。
 
+[SQL Server 事务用例](DATABASE-TASKS.md#sql-server-验收记录) 使用本机 `localhost:1433/test`，单独运行 `./gradlew :jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter:sqlserverTest`。
+
 在仓库根目录运行 `./gradlew -p jimmer-reactive-spring-boot test` 可一次执行四个 Spring 子项目的测试。也可用 `./gradlew :jimmer-reactive-spring-boot:integration-tests-kotlin:test` 单独验证 Kotlin 应用。
 
 使用[本机 PostgreSQL 测试库](QUARKUS-TASKS.md#postgresql-真库测试) `localhost:5432/test`。测试账号需要能创建临时表和测试 schema。下列命令包含真库用例。去掉 `-PrequirePostgres` 可只运行离线测试，两个 WebFlux HTTP 用例也会被排除。

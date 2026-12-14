@@ -11,16 +11,26 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
 
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
+import org.babyfish.jimmer.sql.dialect.SqlServerDialect;
 import org.babyfish.jimmer.sql.exception.ExecutionException;
+import org.babyfish.jimmer.sql.model.SysUser;
+import org.babyfish.jimmer.sql.model.SysUserDraft;
+import org.babyfish.jimmer.sql.model.SysUserFetcher;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.r2dbc.spi.*;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -33,6 +43,7 @@ class R2dbcStatementTest {
     private int executions;
     private int consumed;
     private String column;
+    private String statementSql;
 
     private static <T> T proxy(Class<T> type, InvocationHandler handler) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type }, handler));
@@ -40,7 +51,10 @@ class R2dbcStatementTest {
 
     private R2dbcReactiveConnection connection(R2dbcDriver driver) {
         Connection raw = proxy(Connection.class, (c, method, args) -> {
+            if (method.getName().equals("isAutoCommit"))
+                return true;
             assertEquals("createStatement", method.getName());
+            statementSql = (String) args[0];
             return proxy(Statement.class, (stmt, action, params) -> switch (action.getName()) {
                 case "bind" -> {
                     indices.add(params[0]);
@@ -67,7 +81,8 @@ class R2dbcStatementTest {
     @ParameterizedTest
     @CsvSource({
             "PostgreSQL,$1,$2", "H2,$1,$2", "MySQL,?,?", "MariaDB,?,?",
-            "Microsoft SQL Server,@P0,@P1", "Oracle Database,:P0,:P1"
+            "Microsoft SQL Server,@P0,@P1", "Microsoft SQL Server 2022 (RTM) - Developer Edition (64-bit),@P0,@P1",
+            "Oracle Database,:P0,:P1"
     })
     void markersMatchBindings(String product, String first, String second) {
         var db = connection(R2dbcDriver.forProduct(product));
@@ -82,6 +97,37 @@ class R2dbcStatementTest {
         assertEquals(first.endsWith("P0") ? List.of("P0", "P1") : List.of(0, 1), indices);
         assertEquals("x", values.getFirst());
         assertNull(assertInstanceOf(Parameter.class, values.getLast()).getValue());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 0, 1, 2 })
+    void sqlServerUsesOneOutputStatementEvenForMissingOrAmbiguousIds(int rowCount) {
+        var db = connection(R2dbcDriver.SQL_SERVER);
+        var client = ReactiveJSqlClient.newBuilder().setDialect(new SqlServerDialect())
+                .setEntityManager(new EntityManager(SysUser.class))
+                .setExecutor(R2dbcReactiveExecutor.INSTANCE)
+                .setConnectionManager(ReactiveConnectionManager.of(
+                        () -> CompletableFuture.completedFuture(db), c -> CompletableFuture.completedFuture(null)))
+                .build();
+        results.add(result());
+        for (int i = 0; i < rowCount; i++)
+            results.add(result(41L + i, "generated"));
+        results.add(result());
+        var input = SysUserDraft.$.produce(d -> d.setAccount("first"));
+        var stage = client.saveCommand(input).setMode(SaveMode.INSERT_ONLY).setSaveReturningEnabled()
+                .execute(SysUserFetcher.$.description()).toCompletableFuture();
+        if (rowCount == 1) {
+            var saved = stage.join().getModifiedEntity();
+            assertEquals(41L, saved.id());
+            assertEquals("generated", saved.description());
+        } else {
+            assertInstanceOf(ExecutionException.class, stage.exceptionNow());
+        }
+        assertEquals("insert into SYS_USER(ACCOUNT) output inserted.ID, inserted.DESCRIPTION values(@P0)", statementSql);
+        assertEquals(List.of("P0"), indices);
+        assertNull(column, "OUTPUT already provides generated values");
+        assertEquals(1, executions);
+        assertEquals(results.size(), consumed);
     }
 
     @Test

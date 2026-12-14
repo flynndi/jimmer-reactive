@@ -14,6 +14,7 @@ dependencies {
     // MySQLClient exposes the generated ID as a RowSet property.
     compileOnly(libs.vertx.mysql.client)
     testCompileOnly(libs.vertx.mysql.client)
+    testCompileOnly(libs.vertx.mssql.client)
     testImplementation(libs.vertx.pg.client)
     testImplementation(testFixtures(project(":jimmer-reactive-sql")))
     testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))

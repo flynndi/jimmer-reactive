@@ -33,6 +33,10 @@ public interface Dialect extends SqlTypeStrategy {
 
     void paginate(PaginationContext ctx);
 
+    /** Supply a required ORDER BY only when the paged query has no effective ordering. */
+    default void renderUnorderedPagination(AbstractSqlBuilder<?> builder, boolean distinct) {
+    }
+
     /**
      * Feedback from issue #1170
      */
@@ -690,6 +694,10 @@ public interface Dialect extends SqlTypeStrategy {
 
     default Timestamp getTimestamp(ResultSet rs, int col) throws SQLException {
         return rs.getTimestamp(col);
+    }
+
+    default boolean isForUpdateTableHint() {
+        return false;
     }
 
     void renderForUpdate(AbstractSqlBuilder<?> builder, ForUpdate forUpdate);

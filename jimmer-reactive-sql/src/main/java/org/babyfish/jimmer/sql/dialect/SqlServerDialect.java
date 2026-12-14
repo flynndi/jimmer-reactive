@@ -15,6 +15,21 @@ import org.jetbrains.annotations.Nullable;
 public class SqlServerDialect extends DefaultDialect {
 
     @Override
+    public boolean isInsertReturningSupported() {
+        return true;
+    }
+
+    @Override
+    public void insertReturning(InsertReturningContext ctx) {
+        // Jimmer Reactive: OUTPUT belongs between the column list and VALUES.
+        ctx.sql("insert into ").appendTableName()
+                .enter(AbstractSqlBuilder.ScopeType.MULTIPLE_LINE_TUPLE)
+                .appendInsertedColumns().leave()
+                .sql(" output ").appendReturning("inserted.")
+                .sql(" values").appendInsertingValues();
+    }
+
+    @Override
     public boolean isTupleSupported() {
         return false;
     }
@@ -85,6 +100,12 @@ public class SqlServerDialect extends DefaultDialect {
             return "datetime";
         }
         return null;
+    }
+
+    // Jimmer Reactive: OFFSET requires ordering, including when an existence probe removes the original sort.
+    @Override
+    public void renderUnorderedPagination(AbstractSqlBuilder<?> builder, boolean distinct) {
+        builder.sql(distinct ? " order by 1" : " order by (select null)");
     }
 
     @Override
@@ -212,6 +233,11 @@ public class SqlServerDialect extends DefaultDialect {
         builder.sql(", ");
         builder.ast(otherAst, 0);
         builder.sql(")").sql(op);
+    }
+
+    @Override
+    public boolean isForUpdateTableHint() {
+        return true;
     }
 
     @Override

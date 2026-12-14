@@ -5,6 +5,7 @@ plugins {
 
 val requireMySql = providers.gradleProperty("requireMySql").isPresent
 val requireMariaDb = providers.gradleProperty("requireMariaDb").isPresent
+val requireSqlServer = providers.gradleProperty("requireSqlServer").isPresent
 
 dependencies {
     implementation(enforcedPlatform(libs.quarkus.bom))
@@ -17,6 +18,9 @@ dependencies {
     if (requireMySql || requireMariaDb) {
         testImplementation(libs.quarkus.reactive.mysql.client)
     }
+    if (requireSqlServer) {
+        testImplementation(libs.quarkus.reactive.mssql.client)
+    }
     testImplementation(libs.quarkus.junit)
     testImplementation(libs.quarkus.reactive.transactions)
     testImplementation(project(":jimmer-reactive-vertx"))
@@ -27,11 +31,12 @@ dependencies {
 }
 
 tasks.test {
-    if (requireMySql || requireMariaDb) {
+    if (requireMySql || requireMariaDb || requireSqlServer) {
         outputs.upToDateWhen { false }
         outputs.doNotCacheIf("Uses live databases") { true }
     }
     if (!requireMySql) exclude("**/MySqlDataSourceTest*.class")
     if (!requireMariaDb) exclude("**/MariaDbDataSourceTest*.class")
+    if (!requireSqlServer) exclude("**/SqlServerDataSourceTest*.class")
     systemProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager")
 }

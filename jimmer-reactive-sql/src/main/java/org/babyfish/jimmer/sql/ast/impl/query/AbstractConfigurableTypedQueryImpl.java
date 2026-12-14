@@ -224,10 +224,13 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
             boolean renderCte) {
         SqlBuilder builder = abstractBuilder.assertSimple();
         AstContext astContext = builder.getAstContext();
-        astContext.pushStatement(getMutableQuery());
+        boolean tableHint = data.forUpdate != null && getSqlClient().getDialect().isForUpdateTableHint();
+        if (tableHint && !(mutableQuery.getTableLikeImplementor() instanceof TableImplementor<?>)) {
+            throw new IllegalArgumentException("Lock hints require a root entity table");
+        }
+        astContext.pushStatement(getMutableQuery(), tableHint ? data.forUpdate : null);
         try {
-            if (data.withoutSortingAndPaging || astContext.isQueryWithoutSortingAndPaging() ||
-                    (data.offset == 0 && data.limit == Integer.MAX_VALUE)) {
+            if (!isPaged(astContext)) {
                 renderWithoutPaging(builder, null, render, renderCte);
             } else {
                 PropExpressionImplementor<?> idPropExpr = idOnlyPropExprByOffset(astContext);
@@ -250,7 +253,7 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
                     });
                 }
             }
-            if (data.forUpdate != null) {
+            if (data.forUpdate != null && !tableHint) {
                 getSqlClient().getDialect().renderForUpdate(builder, data.forUpdate);
             }
         } finally {
@@ -382,6 +385,10 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
                 data.withoutSortingAndPaging || builder.getAstContext().isQueryWithoutSortingAndPaging() ||
                         builder.getAstContext().isRootSortingIgnored(),
                 data.reverseSorting);
+        AstContext ctx = builder.getAstContext();
+        if (isPaged(ctx) && (ctx.isRootSortingIgnored() || mutableQuery.getOrders().isEmpty())) {
+            getSqlClient().getDialect().renderUnorderedPagination(builder, data.distinct);
+        }
     }
 
     private void renderSelections(SqlBuilder builder) {
@@ -406,9 +413,13 @@ abstract class AbstractConfigurableTypedQueryImpl implements TypedQueryImplement
         }
     }
 
+    private boolean isPaged(AstContext ctx) {
+        return !data.withoutSortingAndPaging && !ctx.isQueryWithoutSortingAndPaging() &&
+                (data.offset != 0 || data.limit != Integer.MAX_VALUE);
+    }
+
     private PropExpressionImplementor<?> idOnlyPropExprByOffset(AstContext ctx) {
-        if (data.withoutSortingAndPaging || ctx.isQueryWithoutSortingAndPaging() ||
-                data.offset == 0 && data.limit == Integer.MAX_VALUE) {
+        if (!isPaged(ctx)) {
             return null;
         }
         var client = mutableQuery.getSqlClient();

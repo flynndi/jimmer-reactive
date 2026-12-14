@@ -7,16 +7,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.dialect.MySqlDialect;
-import org.babyfish.jimmer.sql.meta.DatabaseNamingStrategy;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserDraft;
 import org.babyfish.jimmer.sql.model.SysUserFetcher;
-import org.babyfish.jimmer.sql.runtime.DefaultDatabaseNamingStrategy;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -102,17 +99,10 @@ class MySqlStarterTest {
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
     void databaseClientSeesJimmerWritesBeforeCommitOrRollback(boolean declarative) {
-        // A temporary table would be invisible to the fresh connections used after each transaction.
-        String table = "jr_user_" + UUID.randomUUID().toString().replace("-", "");
         try (var context = R2dbcStarterTest.application(Map.of(
                 "spring.r2dbc.url", URL, "spring.r2dbc.pool.enabled", false,
                 "jimmer.reactive.mutation-transaction-required", true))) {
-            context.registerBean(DatabaseNamingStrategy.class, () -> new DefaultDatabaseNamingStrategy(false) {
-                @Override
-                public String tableName(ImmutableType type) {
-                    return type.getJavaClass() == SysUser.class ? table : super.tableName(type);
-                }
-            });
+            String table = SpringClientTestSupport.isolatedUserTable(context);
             context.register(Writer.class);
             context.refresh();
             assertFalse(context.getBean(ConnectionFactory.class) instanceof ConnectionPool);
