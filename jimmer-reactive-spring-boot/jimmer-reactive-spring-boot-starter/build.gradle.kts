@@ -16,7 +16,9 @@ dependencies {
     compileOnly(libs.jackson3.databind)
     annotationProcessor(libs.spring.boot.configuration.processor)
 
-    testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
+    testAnnotationProcessor(libs.jimmer.apt) {
+        exclude(group = "org.springframework", module = "spring-core")
+    }
     testFixturesImplementation(libs.junit.jupiter.api)
     testFixturesImplementation(testFixtures(project(":jimmer-reactive-sql")))
     testImplementation(libs.junit.jupiter)

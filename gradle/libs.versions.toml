@@ -8,7 +8,6 @@ antlr = "4.13.0"
 jackson2 = "2.15.2"
 jackson3 = "3.0.3"
 jacksonAnnotations = "2.21"
-javaxValidation = "2.0.1.Final"
 jetbrainsAnnotations = "24.0.0"
 graalvmNative = "1.1.21"
 jimmer = "0.12.6"
@@ -16,7 +15,6 @@ junit = "5.13.4"
 kotlin = "2.1.20"
 kotlinxCoroutines = "1.9.0"
 ksp = "2.1.20-2.0.0"
-lombok = "1.18.38"
 quarkus = "4.0.1"
 r2dbcH2 = "1.1.0.RELEASE"
 r2dbcMariadb = "1.4.2"
@@ -36,7 +34,6 @@ antlr-tool = { module = "org.antlr:antlr4", version.ref = "antlr" }
 jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jacksonAnnotations" }
 jackson2-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson2" }
 jackson3-databind = { module = "tools.jackson.core:jackson-databind", version.ref = "jackson3" }
-javax-validation-api = { module = "javax.validation:validation-api", version.ref = "javaxValidation" }
 jetbrains-annotations = { module = "org.jetbrains:annotations", version.ref = "jetbrainsAnnotations" }
 jimmer-apt = { module = "org.babyfish.jimmer:jimmer-apt", version.ref = "jimmer" }
 jimmer-core = { module = "org.babyfish.jimmer:jimmer-core", version.ref = "jimmer" }
@@ -51,7 +48,6 @@ kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-c
 kotlin-bom = { module = "org.jetbrains.kotlin:kotlin-bom", version.ref = "kotlin" }
 kotlinx-coroutines-reactor = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-reactor" }
 kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
-lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }
 mutiny = { module = "io.smallrye.reactive:mutiny" }
 quarkus-bom = { module = "io.quarkus.platform:quarkus-bom", version.ref = "quarkus" }
 quarkus-junit = { module = "io.quarkus:quarkus-junit" }

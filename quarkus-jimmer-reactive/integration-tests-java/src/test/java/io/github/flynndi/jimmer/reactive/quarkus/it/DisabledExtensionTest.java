@@ -8,6 +8,7 @@ import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 
 import org.babyfish.jimmer.meta.ImmutableType;
+import org.babyfish.jimmer.sql.model.DatabaseItem;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
@@ -41,6 +42,8 @@ class DisabledExtensionTest {
         assertTrue(clients.isUnsatisfied());
         assertTrue(mutinyClients.isUnsatisfied());
         assertTrue(resources.isUnsatisfied());
-        assertTrue(EntityManager.fromResources(null, null).getAllTypes("").contains(ImmutableType.get(Book.class)));
+        var types = EntityManager.fromResources(null, null).getAllTypes("");
+        assertTrue(types.contains(ImmutableType.get(Book.class)));
+        assertFalse(types.contains(ImmutableType.get(DatabaseItem.class)));
     }
 }

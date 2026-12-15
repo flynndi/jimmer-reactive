@@ -11,9 +11,6 @@ import org.babyfish.jimmer.sql.exception.SaveException;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserDraft;
 import org.babyfish.jimmer.sql.model.SysUserProps;
-import org.babyfish.jimmer.sql.model.issue888.Item;
-import org.babyfish.jimmer.sql.model.issue888.Structure;
-import org.babyfish.jimmer.sql.model.issue888.StructureDraft;
 import org.babyfish.jimmer.sql.model.wild.DissociationChild;
 import org.babyfish.jimmer.sql.model.wild.DissociationParent;
 import org.babyfish.jimmer.sql.model.wild.DissociationParentDraft;
@@ -21,6 +18,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataIntegrityViolationException;
+
+import io.github.flynndi.jimmer.reactive.spring.model.issue888.Item;
+import io.github.flynndi.jimmer.reactive.spring.model.issue888.Structure;
+import io.github.flynndi.jimmer.reactive.spring.model.issue888.StructureDraft;
 
 class PostgresSaveConfigTest extends PostgresConfigTestSupport {
 

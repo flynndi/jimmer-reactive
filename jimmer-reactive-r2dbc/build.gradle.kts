@@ -8,7 +8,9 @@ dependencies {
     api(libs.reactor.core)
     compileOnly(libs.r2dbc.postgresql)
 
-    testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
+    testAnnotationProcessor(libs.jimmer.apt) {
+        exclude(group = "org.springframework", module = "spring-core")
+    }
     testImplementation(testFixtures(project(":jimmer-reactive-sql")))
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

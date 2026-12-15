@@ -53,10 +53,13 @@ class BinLogTest {
                 events.stream().map(EntityEvent::getType).toList());
         assertEquals("replication", events.getFirst().getReason());
         assertEquals(7L, events.getFirst().getId());
+        assertEquals("leaf", events.getFirst().getUnchangedRef(TreeNodeProps.NAME).getValue());
         assertEquals("leaf", events.get(1).getOldEntity().name());
+        assertNull(events.get(1).getUnchangedRef(TreeNodeProps.NAME));
         assertFalse(ImmutableObjects.isLoaded(events.get(1).getOldEntity(), TreeNodeProps.PARENT));
         assertTrue(ImmutableObjects.isLoaded(events.get(1).getNewEntity(), TreeNodeProps.PARENT));
         assertNull(events.get(1).getNewEntity().parent());
+        assertNull(events.get(1).getUnchangedRef(TreeNodeProps.PARENT).getValue());
         assertEquals("moved", events.getLast().getOldEntity().name());
         assertNull(events.getLast().getNewEntity());
     }

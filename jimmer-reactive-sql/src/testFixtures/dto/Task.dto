@@ -1,0 +1,7 @@
+export org.babyfish.jimmer.sql.model.wild.Task
+    -> package org.babyfish.jimmer.sql.model.wild.dto
+
+dynamic input TaskInput {
+    taskName
+    id(owner)
+}

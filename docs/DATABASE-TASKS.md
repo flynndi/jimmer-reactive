@@ -265,7 +265,7 @@ Quarkus 4.0.1 的测试报告确认同时加载 `reactive-pg-client` 和 `reacti
 相对 `cde993b` 增删 509 行，含生产代码 3 行、测试构建配置 2 行、测试与模型 504 行。两端共用 JUnit 接口中的断言，驱动负责创建连接和管理测试事务。下列行数含删除，共用代码只计一次。
 
 - [x] **RM01 独立查询**
-  - **a 模型与查询**（2 + 74 = 76 行）[Book](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-model/src/main/java/org/babyfish/jimmer/sql/model/mysql/Book.java) 用单一业务键和自增 ID 覆盖原生 UPSERT。原有通用 Book 是 UUID 与复合业务键，保留原样。共用 [MySqlBookTests](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/MySqlBookTests.java) 对同一组数据按多个参数筛选、降序分页和计数，校验二进制投影与 NULL。使用 `byte @Nullable []` 让 APT 将数组本身标记为可空。
+  - **a 模型与查询**（2 + 74 = 76 行）[Book](../jimmer-reactive-sql/src/testFixtures/java/org/babyfish/jimmer/sql/model/mysql/Book.java) 用单一业务键和自增 ID 覆盖原生 UPSERT。原有通用 Book 是 UUID 与复合业务键，保留原样。共用 [MySqlBookTests](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/MySqlBookTests.java) 对同一组数据按多个参数筛选、降序分页和计数，校验二进制投影与 NULL。使用 `byte @Nullable []` 让 APT 将数组本身标记为可空。
   - **b R2DBC 连接**（0 + 84 = 84 行）[MySqlBookTest](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/MySqlBookTest.java) 复用 Asyncer 和 `R2dbcReactiveExecutor`。挂起真库计数结果的传递，取消分页，确认释放回调等到结果处理结束、没有第二条分页 SQL 且原连接仍能查询。
 - [x] **VM01 独立查询**（0 + 77 = 77 行）[Vert.x 入口](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/MySqlBookTest.java) 复用 RM01 断言和已有 `Tuple`、`Buffer` 转换。[连接用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/MySqlConnectionTest.java) 在显式事务里读到未提交值，调用方回滚归还连接，单连接池随后两次独立查询都看不到该行。
 - [x] **RM02 自增 ID**（3 + 16 = 19 行）[InsertColumns](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/InsertColumns.java) 放行驱动和 Reader 已支持的 `byte[]` 单列标量。共享用例通过 `INSERT_ONLY` 写入显式 ID 7 和自增 ID 41，同连接核对标量、实体、NULL 和二进制。沿用 DR05 的单列取键和缺失键不重试用例。
@@ -458,7 +458,7 @@ SQL
 
 ### 查询、写入和框架
 
-以 [DatabaseItem](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-model/src/main/java/org/babyfish/jimmer/sql/model/DatabaseItem.java) 的 APT 生成物为共同输入，复用 [DatabaseTests](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/DatabaseTests.java) 和随机命名的 [DatabaseTables](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/DatabaseTables.java)。以下每一项都可以用对应的测试方法单独 review。
+以 [DatabaseItem](../jimmer-reactive-sql/src/testFixtures/java/org/babyfish/jimmer/sql/model/DatabaseItem.java) 的 APT 生成物为共同输入，复用 [DatabaseTests](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/DatabaseTests.java) 和随机命名的 [DatabaseTables](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/DatabaseTables.java)。以下每一项都可以用对应的测试方法单独 review。
 
 - [x] **DA01 类型与读取**　`readsTheSameAptProjectionAndAssociationAcrossDrivers` 验证中文与问号、布尔、长整型上下界、超过 double 精度的十进制数、微秒时间、二进制和 NULL。用 `findById`、父级 Fetcher 和分页核对投影、总数与关联。JSONB 和数组仅计入既有 PG 回归。其他产品的 JSON、数组和所有产品的流式 LOB 未验收，二进制列不计为 LOB。驱动适配器不提供通用的字符串兜底转换。
 - [x] **DA02 写入语义**　`commitsUpsertsAndRollsBackAnUpdateAndDelete` 覆盖显式 ID 默认保存、改值与同值更新、删除与空结果。`failedBatchDoesNotPersistTheSuccessfulPrefixAfterRollback` 验证成功批次的行数、实体顺序、唯一键冲突和外部回滚。自增或序列回填另见各库专项，未将显式 ID 批量结果外推到批量生成键。

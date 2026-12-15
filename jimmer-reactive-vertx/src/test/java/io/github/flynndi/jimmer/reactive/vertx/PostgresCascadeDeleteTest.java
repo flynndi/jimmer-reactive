@@ -14,10 +14,10 @@ import org.babyfish.jimmer.sql.exception.SaveException;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.FilterArgs;
 import org.babyfish.jimmer.sql.model.TreeNode;
-import org.babyfish.jimmer.sql.model.flat.*;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.flat.*;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookProps;

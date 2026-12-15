@@ -8,14 +8,14 @@ import java.util.concurrent.ExecutionException;
 
 import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
 import org.babyfish.jimmer.sql.event.AssociationEvent;
-import org.babyfish.jimmer.sql.model.ld.Category;
-import org.babyfish.jimmer.sql.model.ld.CategoryProps;
-import org.babyfish.jimmer.sql.model.ld.Post;
-import org.babyfish.jimmer.sql.model.ld.PostProps;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.model.ld.Category;
+import io.github.flynndi.jimmer.reactive.vertx.model.ld.CategoryProps;
+import io.github.flynndi.jimmer.reactive.vertx.model.ld.Post;
+import io.github.flynndi.jimmer.reactive.vertx.model.ld.PostProps;
 
 class PostgresMiddleTableTriggerTest extends PostgresSaveSupport {
 

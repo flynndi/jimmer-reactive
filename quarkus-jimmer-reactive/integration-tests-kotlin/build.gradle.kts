@@ -14,7 +14,7 @@ dependencies {
     implementation(enforcedPlatform(libs.quarkus.bom))
     implementation(project(":quarkus-jimmer-reactive:runtime"))
     implementation(project(":jimmer-reactive-sql-kotlin"))
-    implementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-kotlin"))
+    implementation(testFixtures(project(":jimmer-reactive-sql-kotlin")))
     implementation(libs.quarkus.reactive.pg.client)
     runtimeOnly(libs.quarkus.kotlin)
 

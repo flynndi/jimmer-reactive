@@ -1,0 +1,12 @@
+BookNameView {
+    name
+}
+
+BookViewForTupleTest {
+    id
+    name
+    store {
+        id
+        name
+    }
+}

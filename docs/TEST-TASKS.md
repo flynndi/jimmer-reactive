@@ -2,18 +2,20 @@
 
 [设计约束](QUARKUS-DESIGN.md#设计约束--优先复用-jimmer-的类与接口) · [Spring 复用约束](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施) · [评审预算](QUARKUS-TASKS.md#如何控制每次-review-的大小) · [数据库基线](DATABASE-TASKS.md#框架与数据库验收)
 
+**进度**　[TR01–TR04](#tr-验收记录) 和 [TF01–TF07](#tf-验收记录) 已完成。下一阶段从 TB01 的 R2DBC H2 套件开始。
+
 **目标**　移除 `jimmer-reactive-sql-test` 及其三个子项目。只为响应式行为、模型生成与实际消费、驱动和框架集成保留测试。共用断言写一次，数据库之间只分开驱动、建表差异和专有行为。生产 API、依赖和发布坐标保持不变。
 
 ## 哪些用例值得保留
 
 判断标准是 **上游测试全通过时，本项目的哪种改动仍可能让这条断言失败**。能指到具体差异就保留最小回归。仅复测上游生成器或工具本身的行为交给上游。按断言判断，包名、文件名或是否访问真库都不能单独决定去留。
 
-| 现有位置 | 核查结果与处理 |
+| 基线位置 | 核查结果与处理 |
 | --- | --- |
 | [SQL 测试](../jimmer-reactive-sql/src/test) | `2b095c9` 下 107 个 Java 源文件，与本地 Jimmer `7f8aec13a` 的 `project/jimmer-sql/src/test/java` 对照，73 个同路径，其中 55 个去掉导入和空白后相同。这些数字包括辅助类，只用于筛选。优先清理 DTO 文档、生成器及通用工具的重复断言。 |
 | SQL 中已经分叉的用例 | 保留 `BinLogTest` 的响应式事件与失败原子性、`ReaderCacheTest` 的客户端隔离、查询计划、关联抓取、写入、行读取、取消和连接归还。即使同名，也要检查本地 ASM、JDK 21 和 Kotlin DSL 实际调用路径。 |
-| Java 模型项目 | `model-base` 只提供 `DocumentedBase`。`model` 提供 262 个 Java 源文件、39 个 DTO 文件及 2 个 bundle 文件。两者都没有测试方法。先清用例，再按保留用例实际需要的关联、继承和生成物精简模型。 |
-| Kotlin 消费项目 | 4 个 Kotlin 主源文件、`Book.dto`、18 个测试源文件。Quarkus 的 `KotlinNativeSmoke` 在主源码引用生成模型，Spring Kotlin 测试也引用它。保留独立消费、编译反例、协程与真库执行。 |
+| Java 模型项目 | 原 `model-base` 只提供 `DocumentedBase`，已在 TR02 移除。`model` 从 262 个 Java 源文件、39 份 DTO、2 个 bundle 文件收敛到 241 个 Java 源文件和 5 份 DTO。TF02 继续清理没有消费者的关联实体和继承链，保留 87 个 Java 源文件。 |
+| Kotlin 消费项目 | 原有 4 个 Kotlin 主源文件、`Book.dto`、18 个测试源文件分别迁到 Kotlin 适配模块的 `testFixtures` 与 `test`。Quarkus 的 `KotlinNativeSmoke` 在主源码引用生成模型，Spring Kotlin 测试也引用它。保留独立消费、编译反例、协程与真库执行。 |
 | [SQL 共用夹具](../jimmer-reactive-sql/src/testFixtures) | 保留 `DatabaseTests`、`CacheLogTests`、`MySqlBookTests`、`ReactiveApiParity`、`TestCache` 等已有消费者的代码。模型随使用范围放置，只有单个模块使用的留在该模块。 |
 
 ## 构建和运行方式
@@ -37,20 +39,92 @@
 
 ### TR · 删除重复上游测试
 
-- [ ] **TR01 记录现有覆盖**（40–70 行） 核对 `2b095c9` 的 JUnit XML、源码与任务归属，区分未发现、跳过、已执行。按模块、任务、类和方法比对，参数化用例保留各组输入和执行次数。评审只列变化项及理由。缺失报告按原任务补跑。
-- [ ] **TR02 移除文档继承样例**（105–130 行） 删除 `DtoDocumentationTest`、`DocumentedEntity.dto`、`DocumentedEntity` 和 `DocumentedBase`。`model` 改为直接依赖 SQL，移除 `model-base` 项目与 IDE 引用。干净构建 APT 模型并跑 SQL 测试。
-- [ ] **TR03 精简 DTO 与工具测试**（分批，每批 80–140 行） 分开处理 DTO 生成、序列化、元数据与集合工具。逐项对照上游测试和本地实现。纯上游断言与仅供其使用的输入一起清理。保留实际用于响应式 View、Input、Fetcher 或 JSON 转换的调用。
-- [ ] **TR04 收敛混合用例**（分批，每批 60–120 行） 先处理 `ReaderCacheTest`，再看 BinLog、事件、继承查询和弱连接。相同断言已有响应式路径覆盖时合并，保留不同的异常、冷启动和类路径条件。复跑对应的客户端测试。
+- [x] **TR01 记录现有覆盖**（40–70 行） 核对 `2b095c9` 的 JUnit XML、源码与任务归属，区分未发现、跳过、已执行。按模块、任务、类和方法比对，参数化用例保留各组输入和执行次数。评审只列变化项及理由。缺失报告按原任务补跑。
+- [x] **TR02 移除文档继承样例**（105–130 行） 删除 `DtoDocumentationTest`、`DocumentedEntity.dto`、`DocumentedEntity` 和 `DocumentedBase`。`model` 改为直接依赖 SQL，移除 `model-base` 项目与 IDE 引用。干净构建 APT 模型并跑 SQL 测试。
+- [x] **TR03 精简 DTO 与工具测试**（分批，每批 80–140 行） 分开处理 DTO 生成、序列化、元数据与集合工具。逐项对照上游测试和本地实现。纯上游断言与仅供其使用的输入一起清理。保留实际用于响应式 View、Input、Fetcher 或 JSON 转换的调用。
+- [x] **TR04 收敛混合用例**（分批，每批 60–120 行） 先处理 `ReaderCacheTest`，再看 BinLog、事件、继承查询和弱连接。相同断言已有响应式路径覆盖时合并，保留不同的异常、冷启动和类路径条件。复跑对应的客户端测试。
+
+#### TR 验收记录
+
+**TR01 基线**　代码 `2b095c9`，计划 `9a71115`，对照本地 Jimmer `7f8aec13a`。以[上次全量命令](DATABASE-TASKS.md#框架与数据库验收)实际执行的任务为准。JUnit XML 共 1,443 项，零失败、零跳过。另有旧 `postgresTest` 的 23 项未计入。按模块、任务、类、方法或参数显示名和出现次数比对，未发现缺失报告。`DatabaseTests`、`CacheLogTests` 和 `MySqlBookTests` 的默认方法分别计入各具体测试类。
+
+| 模块 | test | mysqlTest | mariadbTest | h2Test | sqlserverTest | oracleTest |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SQL / 独立 Kotlin 消费端 | 438 / 35 | — | — | — | — | — |
+| Vert.x | 380 | 48 | 22 | — | 16 | 17 |
+| R2DBC | 77 | 28 | 24 | 19 | 21 | 18 |
+| Spring starter Java / Kotlin | 130 / 23 | 6 / 1 | 3 / 1 | 2 / 1 | 2 / 1 | 2 / 1 |
+| Spring 应用 Java / Kotlin | 1 / 1 | — | — | — | — | — |
+| Quarkus deployment / Java / Kotlin | 16 / 82 / 27 | — | — | — | — | — |
+| 合计 | 1,210 | 83 | 50 | 22 | 40 | 38 |
+
+SQL 基线有 103 个测试类，399 个普通方法和 8 个参数化方法。后者实际执行 39 次。例如 `InListPaddingTest` 的两种查询各有 `false` 和 `true`，XML 显示名相同也按四次计。`InstantEnhancementDemo` 的两项也在基线内。
+
+**TR02–TR04 变化**　下表只统计 SQL 模块的执行项。上游对应文件在 `project/jimmer-sql/src/test/java/org/babyfish/jimmer/sql` 下，沿用同包同名。测试输入随最后一个消费者移除。
+
+| 批次 | 减少 | 上游覆盖与本项目保留的行为 |
+| --- | ---: | --- |
+| TR02 | 1 | `DtoDocumentationTest` 只验证跨模块属性文档。移除 `model-base` 后，模型工程直接依赖 SQL，干净重建通过 437 项。 |
+| TR03a | 142 | `dto` 的 26 个类覆盖生成器、注解和 DTO 自身行为。含 `EmbeddedInputTest` 的 24 组参数。改由 [InsertColumnsTest](../jimmer-reactive-sql/src/test/java/org/babyfish/jimmer/sql/ast/impl/mutation/InsertColumnsTest.java) 验证动态输入未赋值时省略外键列、显式 null 时写入该列。 |
+| TR03b | 9 | `json`、`RectTest`、`FlatTest` 的独立序列化与属性访问交给上游。保留响应式 View、嵌套抓取、元组和扁平投影的实际查询。至此通过 286 项。 |
+| TR03c | 62 | 清理 `api`、`association/meta`、`model` 的独立测试，以及表达式、`InsertFromSelectRendererTest`、Fetcher 编译与元数据、`CoalesceTest`、`PrettySqlAppenderTest`。保留 MariaDB 锁语法、参数标记、查询计划、实际关联加载和保存失败转换。 |
+| TR03d | 66 | `util` 的 17 个类复测生成、转换、集合、元数据和逻辑删除工具。保留客户端元数据策略、全局过滤和逻辑删除的响应式执行。干净重建通过 158 项。 |
+| TR04a | 2 | [ReaderCacheTest](../jimmer-reactive-sql/src/test/java/org/babyfish/jimmer/sql/runtime/ReaderCacheTest.java) 移除旧生成器兼容和元数据自身检查。保留同客户端复用，验证不同客户端及同一实体的两个 View 彼此隔离。 |
+| TR04b | 11 | `EntityEventTest` 手工构造事件的组合交给上游。在 [BinLogTest](../jimmer-reactive-sql/src/test/java/org/babyfish/jimmer/sql/binlog/BinLogTest.java) 的真实派发中检查未变值、改变值与缺列后显式置空。其余三项 BinLog 回归全部保留。 |
+| TR04c | 5 | 清理 `cache` 的草稿反序列化、缓存模式和方法覆写判断。保留 `EntityRowsTest`、`PostgresDraftInterceptorTest` 和 `ReactiveCacheTest` 的草稿生命周期、缓存命中及取消回归。 |
+| TR04d | 6 | 两个继承查询类只检查上游 Table 和 Fetcher。弱连接的字节码比较交给上游，JDK 21 下用 `PostgresBaseQueryTest` 和 `PostgresReactorSetTest` 验证递归连接的 Lambda 执行和重复订阅。最终通过 134 项。 |
+
+**评审顺序**　先看以上三个改写用例和五份保留的 `.dto`，再按表中批次看纯删除。大文件可按 `9a71115` 的原始行号分段核对，每个数字为该段末行，最后一段读到文件结尾。
+
+- TR03a　`InputModifierPropTest` 116、216，`NullityTest` 126、230，`PolymorphicDtoInputTest` 124、222，`Book.dto` 126、235、346。
+- TR03b–TR03d　`FlatTest` 123，`InsertFromSelectRendererTest` 123、245、330，`MetadataTest` 107、205，`EntityManagerTest` 121，`MapsIdMetadataTest` 96。
+- TR04b　`EntityEventTest` 102。
+
+**复跑范围**　JDK 21 和临时 PostgreSQL 17.12，使用 [Quarkus 双库设置](QUARKUS-TASKS.md#postgresql-真库测试)。清空 Java 模型输出，执行 `./gradlew test --rerun -PrequirePostgres h2Test checkDatabaseDependencies spotlessCheck --no-build-cache --continue`。共 917 项通过，零失败、零跳过。`test` 895 项，`h2Test` 22 项。发布依赖和格式检查通过。
+
+比基线减少 304 项 SQL 测试。MySQL、MariaDB、SQL Server、Oracle 四套专项共 211 项及 Quarkus 对应的 11 项本轮未启用。按各模块实际执行的任务核对，其他用例和参数组均无增减。未构建 Native Image。
 
 ### TF · 移出必要的模型与响应式回归
 
-- [ ] **TF01 验证 Java 生成路径**（70–110 行） 用一个独立实体和一个实际使用的 DTO 验证 SQL 的 `testFixturesAnnotationProcessor`、生成物消费和仅改 DTO 后的增量编译。上游 `JimmerProcessor` 根据输出目录识别 `test`，`jimmer.dto.dirs` 要求 `src/main/` 前缀。先验证仓库锁定的 APT 版本，不能假定 `src/testFixtures/dto` 会自动生效。必要时只给夹具编译任务指定合法的 DTO 输入目录，生产 JAR 不含这些文件。
-- [ ] **TF02 清理无消费者的模型**（分批，每批 80–140 行） 从保留的 Java、Kotlin 和框架调用反查 Table、Fetcher、Draft、DTO 及其依赖。分组清理未使用实体、DTO、bundle 和对应处理器依赖。用干净构建检查隐式关联与 `META-INF/jimmer/entities`，避免旧生成文件掩盖缺失。
-- [ ] **TF03 迁移共享 Java 模型**（分批，每批 80–140 行） 先迁 `DatabaseItem` 与 MySQL 的 `Book`，再迁关联模型和 DTO。共用的放入 SQL 现有夹具，私有的留在使用模块。核对 `DatabaseTests`、`CacheLogTests`、`KotlinJavaClientTest`、`EmployeeView` 和 `FlatTreeNode` 的实际消费。每次移动后检查生成类只有一个来源。
-- [ ] **TF04 移除 Java 模型工程**（40–80 行） SQL、Vert.x、R2DBC 和 Spring 去掉对 `model` 的直接依赖，移除 SQL 的 `testFixturesCompileOnly(model)`。不让夹具反向依赖 `test`。核对 Quarkus 实体扫描、Spring 无 Databind 启动和发布物中没有测试模型。
-- [ ] **TF05 验证 Kotlin 独立消费**（80–120 行） 先在 `jimmer-reactive-sql-kotlin` 验证用测试夹具共享 `Book` 和 `Book.dto`。实测 KSP、单改 DTO 重生成、Quarkus 测试应用主源码与 Spring 测试的可见性。复用独立的 Spring Kotlin 应用验证外部 KSP 编译。编译探针不得借助同模块 `internal` 可见性通过。若需复制模型或破坏独立编译，先保留原消费者并单列评审，不新增同用途空壳项目。
-- [ ] **TF06 迁移 Kotlin 回归**（分批，每批 70–130 行） 依次迁移模型消费与编译反例、DSL 和协程、PostgreSQL 测试。保留 `verifySqlClasspaths` 的编译与运行检查，确保 `AbstractTypedTable` 只由响应式 SQL 提供。切换两个框架的依赖，跑外部编译、Kotlin 真库和 Quarkus `kotlin-smoke`。
-- [ ] **TF07 移除旧目录**（50–100 行） TF05、TF06 通过后，删除剩余 Kotlin 项目和聚合目录。同步 `settings.gradle.kts`、构建脚本、`.idea/gradle.xml`、设计说明、任务链接和命令。核对 `./gradlew projects`、干净编译、类路径与发布检查。
+- [x] **TF01 验证 Java 生成路径**（70–110 行） 用一个独立实体和一个实际使用的 DTO 验证 SQL 的 `testFixturesAnnotationProcessor`、生成物消费和仅改 DTO 后的增量编译。上游 `JimmerProcessor` 根据输出目录识别 `test`，`jimmer.dto.dirs` 要求 `src/main/` 前缀。先验证仓库锁定的 APT 版本，不能假定 `src/testFixtures/dto` 会自动生效。必要时只给夹具编译任务指定合法的 DTO 输入目录，生产 JAR 不含这些文件。
+- [x] **TF02 清理无消费者的模型**（分批，每批 80–140 行） 从保留的 Java、Kotlin 和框架调用反查 Table、Fetcher、Draft、DTO 及其依赖。分组清理未使用实体、DTO、bundle 和对应处理器依赖。用干净构建检查隐式关联与 `META-INF/jimmer/entities`，避免旧生成文件掩盖缺失。
+- [x] **TF03 迁移共享 Java 模型**（分批，每批 80–140 行） 先迁 `DatabaseItem` 与 MySQL 的 `Book`，再迁关联模型和 DTO。共用的放入 SQL 现有夹具，私有的留在使用模块。核对 `DatabaseTests`、`CacheLogTests`、`KotlinJavaClientTest`、`EmployeeView` 和 `FlatTreeNode` 的实际消费。每次移动后检查生成类只有一个来源。
+- [x] **TF04 移除 Java 模型工程**（40–80 行） SQL、Vert.x、R2DBC 和 Spring 去掉对 `model` 的直接依赖，移除 SQL 的 `testFixturesCompileOnly(model)`。不让夹具反向依赖 `test`。核对 Quarkus 实体扫描、Spring 无 Databind 启动和发布物中没有测试模型。
+- [x] **TF05 验证 Kotlin 独立消费**（80–120 行） 先在 `jimmer-reactive-sql-kotlin` 验证用测试夹具共享 `Book` 和 `Book.dto`。实测 KSP、单改 DTO 重生成、Quarkus 测试应用主源码与 Spring 测试的可见性。复用独立的 Spring Kotlin 应用验证外部 KSP 编译。编译探针不得借助同模块 `internal` 可见性通过。若需复制模型或破坏独立编译，先保留原消费者并单列评审，不新增同用途空壳项目。
+- [x] **TF06 迁移 Kotlin 回归**（分批，每批 70–130 行） 依次迁移模型消费与编译反例、DSL 和协程、PostgreSQL 测试。保留 `verifySqlClasspaths` 的编译与运行检查，确保 `AbstractTypedTable` 只由响应式 SQL 提供。切换两个框架的依赖，跑外部编译、Kotlin 真库和 Quarkus `kotlin-smoke`。
+- [x] **TF07 移除旧目录**（50–100 行） TF05、TF06 通过后，删除剩余 Kotlin 项目和聚合目录。同步 `settings.gradle.kts`、构建脚本、`.idea/gradle.xml`、设计说明、任务链接和命令。核对 `./gradlew projects`、干净编译、类路径与发布检查。
+
+#### TF 验收记录
+
+**TF01、TF05 生成路径**　沿用官方 APT 和 KSP 0.12.6 的 DTO bundle 机制。两份 `META-INF/jimmer/dto-bundle.properties` 都放在夹具的 DTO 目录中。通过 [testFixturesAnnotationProcessor](../jimmer-reactive-sql/build.gradle.kts) 和 [kspTestFixtures](../jimmer-reactive-sql-kotlin/build.gradle.kts) 直接提供目录，生产源码不需要 DTO 占位目录。单独改 `TreeNode.dto` 和 `Book.dto`、生成临时投影再撤销，全程不执行 `clean`，两次增量编译分别验证新增和移除。
+
+**TF02–TF04 Java**　按生成类引用、关联、继承和 DTO 依赖反查。241 个 Java 源文件留下 87 个，5 份 DTO 全部保留。共享模型沿用原包名。私有模型放在模块自己的包中，避免 APT 为同一包重复生成入口类。
+
+| 批次 | 文件与评审要点 |
+| --- | --- |
+| TF02a–c | 移除无消费者的继承模型 64 个、`mapsid` 模型 17 个，其余 73 个包括旧元组、注解和已移除的测试输入。清理 Lombok 和 Bean Validation 依赖。 |
+| TF03a–b | [共享 Java 模型](../jimmer-reactive-sql/src/testFixtures/java/org/babyfish/jimmer/sql/model) 46 个。先看 `DatabaseItem`、`mysql/Book` 和五份 [DTO](../jimmer-reactive-sql/src/testFixtures/dto)，再看 `Book`、`BookStore`、`filter/User` 解除校验和样例注解依赖。其他共享 Java 文件原样移动。 |
+| TF03c–f | [SQL](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/model) 4 个，[Vert.x](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/model) 30 个，[R2DBC](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/model) 2 个，[Spring](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/model) 5 个。各模块仅在测试编译时使用 APT。 |
+| TF04 | [Quarkus 扫描断言](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/DisabledExtensionTest.java) 确认应用能发现自己的 `Book`，不会发现共享的 `DatabaseItem`。Spring H2 套件启动成功，`dependencyInsight` 确认 `h2TestRuntimeClasspath` 不含 `jackson-databind`。 |
+
+Java 夹具单独设置 `jimmer.buddy.ignoreResourceGeneration=true`，防止向应用注册测试实体。Jimmer 0.12.6 读取了这个参数，但未在 `@SupportedOptions` 声明，javac 会报告未识别选项。核对编译目录、夹具 JAR 和扫描结果均未引入共享实体索引。
+
+**TF06a–c Kotlin**　4 个 Kotlin 源文件和 `Book.dto` 进入 [Kotlin 夹具](../jimmer-reactive-sql-kotlin/src/testFixtures)，18 个测试源文件进入 [Kotlin 测试](../jimmer-reactive-sql-kotlin/src/test)。先看 [外部编译反例](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinQueryCompilationTest.kt)，再看 DSL、协程与 PostgreSQL 测试。新增反例确认外部调用方不能使用 `internal` 构造器。`ReadingList` 只由 `kspTest` 处理，夹具索引仅含 `Book`、`BookStore`、`TreeNode`。Spring 独立应用仍自行运行 KSP。`verifySqlClasspaths` 检查三个源集的六条编译及运行类路径，`AbstractTypedTable` 只由响应式 SQL 提供。
+
+**评审拆分**　纯移动可按原包名逐个文件比对。将删除与新增一起计数时，`Book.java`、`Medicine.java` 分别按前 50、40 行和余下部分评审。Kotlin 按每 60 行一段核对原文件和目标文件，除上述编译反例外内容相同。
+
+**TF07 干净构建**　从 Gradle 和 IDEA 移除旧聚合工程和全部子项目。JDK 21 和临时 PostgreSQL 17.12，沿用 [Quarkus 双库设置](QUARKUS-TASKS.md#postgresql-真库测试)。首次全量构建遇到 Gradle 守护进程耗尽默认的 384 MiB 元空间，以下参数仅用于本次重跑。
+
+```sh
+./gradlew projects clean test --rerun -PrequirePostgres h2Test checkDatabaseDependencies spotlessCheck \
+  --continue --no-build-cache --no-daemon --max-workers=4 \
+  '-Dorg.gradle.jvmargs=-Xmx1536m -XX:MaxMetaspaceSize=1024m'
+```
+
+- `test` 896 项，`h2Test` 22 项，零失败、零跳过。将原 Kotlin 项目映射到 Kotlin 适配模块后，按任务、类、方法、参数组和次数比对，TR 的 917 项全部保留，新增 1 项编译反例。
+- 7 个生产 JAR 和发布元数据均未带入夹具。两份 SQL 夹具的类与各模块测试输出没有重名。类路径、格式和 `git diff --check` 通过。
+- 清空 Quarkus 构建输出后，用本机 GraalVM 25 重建 [Kotlin Native 冒烟程序](QUARKUS-TASKS.md#quarkus-native-image-冒烟)。确认打包输入仅含新的 Kotlin 夹具和生产 SQL 库，旧模型 JAR 已移除。`inventory` 上的 Mutiny、协程 KSP 查询通过，退出码为 0。
+- 本轮未跑 MySQL、MariaDB、SQL Server、Oracle 专项和 Java Native 程序。
 
 ### TB · 收敛 Gradle 测试配置
 

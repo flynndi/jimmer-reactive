@@ -1,0 +1,7 @@
+export org.babyfish.jimmer.sql.model.hr.Employee
+    -> package org.babyfish.jimmer.sql.model.hr.dto
+
+EmployeeView {
+    id
+    name
+}

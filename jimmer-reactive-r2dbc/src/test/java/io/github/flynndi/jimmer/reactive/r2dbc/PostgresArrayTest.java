@@ -12,12 +12,12 @@ import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.collection.TypedList;
 import org.babyfish.jimmer.sql.model.*;
 import org.babyfish.jimmer.sql.model.embedded.*;
-import org.babyfish.jimmer.sql.model.pg.PgArrayModel;
-import org.babyfish.jimmer.sql.model.pg.PgArrayModelDraft;
-import org.babyfish.jimmer.sql.model.pg.PgArrayModelFetcher;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.r2dbc.model.pg.PgArrayModel;
+import io.github.flynndi.jimmer.reactive.r2dbc.model.pg.PgArrayModelDraft;
+import io.github.flynndi.jimmer.reactive.r2dbc.model.pg.PgArrayModelFetcher;
 
 class PostgresArrayTest extends PostgresTestSupport {
 

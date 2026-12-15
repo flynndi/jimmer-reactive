@@ -1,0 +1,11 @@
+export org.babyfish.jimmer.sql.model.TreeNode
+
+FlatTreeNode {
+    #allScalars
+    flat(parent) {
+        as(^ -> parent) {
+            #allScalars
+        }
+        id(parent) as grandParentId
+    }
+}

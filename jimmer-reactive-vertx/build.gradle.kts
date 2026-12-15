@@ -20,7 +20,6 @@ dependencies {
     testCompileOnly(libs.vertx.oracle.client) { isTransitive = false }
     testImplementation(libs.vertx.pg.client)
     testImplementation(testFixtures(project(":jimmer-reactive-sql")))
-    testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

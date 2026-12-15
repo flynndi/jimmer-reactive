@@ -7,7 +7,7 @@ dependencies {
     testCompileOnly(enforcedPlatform(libs.kotlin.bom))
     testImplementation(testFixtures(project(":jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter")))
     testImplementation(project(":jimmer-reactive-sql-kotlin"))
-    testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-kotlin"))
+    testImplementation(testFixtures(project(":jimmer-reactive-sql-kotlin")))
     testImplementation(testFixtures(project(":jimmer-reactive-sql")))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlinx.coroutines.reactor)

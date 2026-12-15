@@ -7,7 +7,6 @@ import java.util.concurrent.ExecutionException;
 
 import org.babyfish.jimmer.sql.ast.mutation.DeleteMode;
 import org.babyfish.jimmer.sql.model.embedded.*;
-import org.babyfish.jimmer.sql.model.fetcher.*;
 import org.babyfish.jimmer.sql.model.hr.Department;
 import org.babyfish.jimmer.sql.model.hr.DepartmentTable;
 import org.babyfish.jimmer.sql.model.hr.Employee;
@@ -17,6 +16,8 @@ import org.babyfish.jimmer.sql.runtime.LogicalDeletedBehavior;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.junit.jupiter.api.Test;
 
+import io.github.flynndi.jimmer.reactive.vertx.model.fetcher.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.ld.*;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
 
 class PostgresEntityDeleteTest extends PostgresSaveSupport {

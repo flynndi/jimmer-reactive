@@ -26,17 +26,25 @@ dependencies {
     compileOnly(libs.jackson2.databind)
     compileOnly(libs.jackson3.databind)
 
-    testImplementation(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
-    // The two driver suites already supply the APT models at test runtime.
-    testFixturesCompileOnly(project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-model"))
+    testAnnotationProcessor(libs.jimmer.apt) {
+        exclude(group = "org.springframework", module = "spring-core")
+    }
+    testFixturesAnnotationProcessor(libs.jimmer.apt) {
+        exclude(group = "org.springframework", module = "spring-core")
+    }
+    testFixturesAnnotationProcessor(files("src/testFixtures/dto"))
+    testFixturesCompileOnly(libs.jackson3.databind)
     testFixturesImplementation(platform(libs.junit.bom))
     testFixturesImplementation(libs.junit.jupiter.api)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
-    testImplementation(libs.antlr.runtime)
     testImplementation(libs.bundles.jackson.databind)
-    testCompileOnly(libs.jetbrains.annotations)
+}
+
+// Shared fixtures must not register their entities in applications that scan the classpath.
+tasks.compileTestFixturesJava {
+    options.compilerArgs.add("-Ajimmer.buddy.ignoreResourceGeneration=true")
 }
 
 // Keep the grammar generator off the library's public classpath.

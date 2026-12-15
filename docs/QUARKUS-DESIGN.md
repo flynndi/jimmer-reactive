@@ -123,17 +123,17 @@ ls "$repo/io/github/flynndi"
 
 `jimmer-reactive-sql` 的生产代码、测试代码和测试模型不依赖应用框架。Quarkus、Spring、Hibernate 和 Vert.x 的集成留在 SQL 模块外。SQL 模块提供[查询缓存](#查询缓存)的异步接口，存储后端由应用通过工厂提供。同步上游时检查新增的框架引用，尤其是 `compileOnly` 及注解处理器的传递依赖。
 
-动态字符串解析入口 [FetcherCompiler](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/compiler/FetcherCompiler.java) 需要 `org.antlr:antlr4-runtime`。SQL 模块只在编译和测试时引入它。使用动态解析的应用应显式添加与 [ANTLR 工具版本](../gradle/libs.versions.toml) 一致的运行库。APT/KSP 生成的强类型 Fetcher 无需这项依赖。
+动态字符串解析入口 [FetcherCompiler](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/compiler/FetcherCompiler.java) 需要 `org.antlr:antlr4-runtime`。SQL 模块通过 `compileOnly` 引用运行库，解析器生成工具留在 `antlr` 配置中。使用动态解析的应用应显式添加与 [ANTLR 工具版本](../gradle/libs.versions.toml) 一致的运行库。APT/KSP 生成的强类型 Fetcher 无需这项依赖。
 
-SQL 模块的单元测试覆盖模型、SQL 规则、连接与执行契约，Vert.x 测试从 Java API 验证 PostgreSQL 查询和保存。Java 测试模型使用官方 APT。
+SQL 模块用官方 APT 的生成物验证响应式查询计划、写入、事件和连接生命周期。DTO 生成器和通用工具自身的行为由上游覆盖。驱动和框架测试负责验证实际读写与事务。详见[测试范围与验收记录](TEST-TASKS.md#tr-验收记录)。
 
-`jimmer-reactive-sql-test` 聚合 Java 测试模型与 Kotlin 消费端，供模型生成和响应式行为测试使用。
+跨模块模型复用 Gradle 测试夹具，只有单个模块使用的模型随测试保留在该模块的 `src/test` 下。两份 `src/testFixtures/dto` 都用 Jimmer 的 `META-INF/jimmer/dto-bundle.properties` 声明 DTO 输入。目录仅加入相应夹具的处理器路径，单改 DTO 也会触发生成。发布时排除夹具变体。
 
-| 测试辅助项目 | 单独编译的原因 |
+| 来源 | 使用范围 |
 | --- | --- |
-| `jimmer-reactive-sql-test-model-base` | 先编译 `DocumentedBase`，让 [DtoDocumentationTest](../jimmer-reactive-sql/src/test/java/org/babyfish/jimmer/sql/dto/DtoDocumentationTest.java) 验证从已编译依赖中继承属性文档的行为 |
-| `jimmer-reactive-sql-test-model` | 编译测试实体和 DTO，生成 Table、Fetcher、Draft 等供 SQL 测试使用。两个 Java 辅助项目都只经 `testImplementation` 进入 SQL 测试类路径 |
-| `jimmer-reactive-sql-test-kotlin` | 独立用 KSP 编译 Kotlin 实体，检查编译及运行类路径上的 SQL 实现，执行生成模型的加载状态测试 |
+| [Java 夹具](../jimmer-reactive-sql/src/testFixtures) | 官方 APT 生成 Table、Fetcher、Draft 和投影，供 SQL、驱动和框架的测试使用。共享实体不写入应用扫描的实体索引。 |
+| [Kotlin 夹具](../jimmer-reactive-sql-kotlin/src/testFixtures) | 官方 KSP 生成 `Book`、`BookStore` 和 `TreeNode` 相关类型。Spring Kotlin 测试和 Quarkus Kotlin 测试应用直接消费夹具，后者在原生程序中也需要实体索引。 |
+| [Kotlin 回归](../jimmer-reactive-sql-kotlin/src/test) | 只在测试源集生成 `ReadingList`，检查 DSL、协程和 PostgreSQL 执行。编译反例使用独立编译器，不能访问适配模块的 `internal` 成员。 |
 
 ### 应用与测试的两条依赖路径
 
@@ -175,7 +175,7 @@ dependencies {
 }
 ```
 
-只生成模型、独立于客户端的模块也可直接声明响应式 SQL 和官方 Kotlin DSL，并由该模块排除官方 Java SQL。示例使用 Kotlin 2.1.20 与 KSP 2.1.20-2.0.0。[KSP 模型模块](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/build.gradle.kts)
+只生成模型、独立于客户端的模块也可直接声明响应式 SQL 和官方 Kotlin DSL，并由该模块排除官方 Java SQL。示例使用 Kotlin 2.1.20 与 KSP 2.1.20-2.0.0。[独立应用的 KSP 配置](../jimmer-reactive-spring-boot/integration-tests-kotlin/build.gradle.kts)
 
 ### Kotlin 兼容计划
 
@@ -188,7 +188,7 @@ Kotlin 可以使用 Java APT 模型调用 `ReactiveJSqlClient`。使用 KSP 实�
 | Quarkus 的 Kotlin DSL | `MutinyKSqlClient`，查询返回 `Uni<List<R>>` | 按库注入，支持分页、组合查询、实体读写、直接更新与删除、绑定连接 |
 | Kotlin 原生 DSL | `ReactiveKSqlClient`，挂起查询返回 `List<R>`，按 ID 查询返回 `E?`，保存返回 `KSimpleSaveResult<E>` | 支持独立构造和 Quarkus 按库注入，已验证投影、子查询、递归 Fetcher、实体读写和外部事务 |
 
-Kotlin 入口从 `Book::class` 取得 `ImmutableType`，以实体元数据创建根查询。DSL 复用官方 `KNonNullTable`、`KMutableQuery` 和 `subQueries`，将选定的标量或 Fetcher 投影交给与 Java 查询相同的 `QueryExecution`。协程通过 `await()` 等待驱动完成。业务代码按以下方式调用，KSP 生成的属性扩展和官方 `eq` 运算符需导入当前作用域。[DSL](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKMutableRootQuery.kt) · [协程回归](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinCoroutineQueryTest.kt)
+Kotlin 入口从 `Book::class` 取得 `ImmutableType`，以实体元数据创建根查询。DSL 复用官方 `KNonNullTable`、`KMutableQuery` 和 `subQueries`，将选定的标量或 Fetcher 投影交给与 Java 查询相同的 `QueryExecution`。协程通过 `await()` 等待驱动完成。业务代码按以下方式调用，KSP 生成的属性扩展和官方 `eq` 运算符需导入当前作用域。[DSL](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKMutableRootQuery.kt) · [协程回归](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinCoroutineQueryTest.kt)
 
 ```kotlin
 suspend fun names(client: ReactiveKSqlClient): List<String> =
@@ -198,7 +198,7 @@ suspend fun names(client: ReactiveKSqlClient): List<String> =
     }
 ```
 
-按 ID 查询和保存直接复用 Java 实体入口。普通 `findById` 接受实体类型或 Fetcher，在根实体和关联集合上应用相应的用户过滤器，缺失或被根过滤器排除时返回 `null`。`save` 返回 Jimmer 的 `KSimpleSaveResult<E>`，数据库生成的主键在 `modifiedEntity` 上读取。[PostgreSQL 实体读写测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinEntitiesTest.kt)
+按 ID 查询和保存直接复用 Java 实体入口。普通 `findById` 接受实体类型或 Fetcher，在根实体和关联集合上应用相应的用户过滤器，缺失或被根过滤器排除时返回 `null`。`save` 返回 Jimmer 的 `KSimpleSaveResult<E>`，数据库生成的主键在 `modifiedEntity` 上读取。[PostgreSQL 实体读写测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinEntitiesTest.kt)
 
 ```kotlin
 suspend fun saveAndRead(
@@ -211,7 +211,7 @@ suspend fun saveAndRead(
 }
 ```
 
-示例中的事务由提供连接的一方开启和收尾。`withConnection` 将客户端绑定到该连接，直到挂起回调及其作用域内启动的子协程结束。回调接收 `CoroutineScope`，协程依赖由 Kotlin 适配模块提供。回调成功或抛错后，连接都交回调用方继续使用。普通查询自借连接时，取消协程会停止后续关联批次，在途 SQL 完成后才归还连接。流式 `Flow` 的游标生命周期和背压留待单独设计。[外部事务测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinExternalTransactionTest.kt) · [批次取消测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinFetchCancellationTest.kt)
+示例中的事务由提供连接的一方开启和收尾。`withConnection` 将客户端绑定到该连接，直到挂起回调及其作用域内启动的子协程结束。回调接收 `CoroutineScope`，协程依赖由 Kotlin 适配模块提供。回调成功或抛错后，连接都交回调用方继续使用。普通查询自借连接时，取消协程会停止后续关联批次，在途 SQL 完成后才归还连接。流式 `Flow` 的游标生命周期和背压留待单独设计。[外部事务测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinExternalTransactionTest.kt) · [批次取消测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinFetchCancellationTest.kt)
 
 #### Kotlin 调用体验的设计约束
 
@@ -263,7 +263,7 @@ class BookService @Inject constructor(private val sql: MutinyKSqlClient) {
 
 **结果与升级。** Kotlin 使用官方 `KSimpleSaveResult`、`KBatchSaveResult`，保留 `modifiedEntity`、`isAccepted` 与 `items`。实体表用 `affectedRowCount(Book::class)`，中间表用对应的多对多属性引用。一对多外键更新计入子实体。原来显式声明 Java `SimpleSaveResult` 的 Kotlin 代码需要改用 Kotlin 结果类型。保存配置块采用上游的无泛型接收者形式，使 `save(input) { … }` 可以区分 KSP Input 和实体。KSP 生成的 Input 若引用 Jackson 构建器注解，模型编译类路径需提供相应注解。
 
-[协程与事务](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinEntitiesTest.kt) · [Uni 订阅与投影](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinClientTest.kt) · [Kotlin 过滤器](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinFilterTest.kt)
+[协程与事务](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinEntitiesTest.kt) · [Uni 订阅与投影](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinClientTest.kt) · [Kotlin 过滤器](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinFilterTest.kt)
 
 #### Kotlin DSL 的二进制兼容性
 
@@ -278,9 +278,9 @@ MutableSubQueryImpl.<init>:(Lorg/babyfish/jimmer/sql/runtime/JSqlClientImplement
 
 `AbstractMutableStatementImpl.getSqlClient()` 和 `AbstractSqlBuilder.sqlClient()` 使用协变返回类型。Java 编译器生成返回旧类型的桥接方法，供官方 Kotlin 字节码调用。参数类型也属于 JVM 描述符，因此 `MutableSubQueryImpl` 和 `Variables.process(Object, Class, JSqlClientImplementor)` 保留接收旧类型的重载，委托给响应式实现。[子查询构造器](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/MutableSubQueryImpl.java) · [变量绑定](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/Variables.java)
 
-KT04a 用 `javap -s` 核对了响应式 JAR 中的两个描述符，并通过 KSP 生成的 `table.books { … }` 运行了相关 `exists` 查询。KT04b 用 `subQueries` 取得工厂，用 `parentTable.id` 关联外层书店。这条路径的根查询已有 `StatementContext`，因此官方 `KSubQueriesImpl.forEntity` 调用接收父语句的构造器。公开 DSL 只暴露查询构造接口。升级官方 Kotlin JAR 时，还要核对 `KMutableRootQueryImpl.ForEntityImpl` 与 `KSimpleSaveResultImpl`、`KBatchSaveResultImpl` 的构造签名。A10 对可暴露 `applier.query` 的任意 Specification 回调仍有限制。[上游子查询工厂](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql-kotlin/src/main/kotlin/org/babyfish/jimmer/sql/kt/impl/KSubQueriesImpl.kt) · [SQL 与绑定值断言](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinSubQueryTest.kt) · [PostgreSQL 查询结果](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinQueryTest.kt)
+KT04a 用 `javap -s` 核对了响应式 JAR 中的两个描述符，并通过 KSP 生成的 `table.books { … }` 运行了相关 `exists` 查询。KT04b 用 `subQueries` 取得工厂，用 `parentTable.id` 关联外层书店。这条路径的根查询已有 `StatementContext`，因此官方 `KSubQueriesImpl.forEntity` 调用接收父语句的构造器。公开 DSL 只暴露查询构造接口。升级官方 Kotlin JAR 时，还要核对 `KMutableRootQueryImpl.ForEntityImpl` 与 `KSimpleSaveResultImpl`、`KBatchSaveResultImpl` 的构造签名。A10 对可暴露 `applier.query` 的任意 Specification 回调仍有限制。[上游子查询工厂](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql-kotlin/src/main/kotlin/org/babyfish/jimmer/sql/kt/impl/KSubQueriesImpl.kt) · [SQL 与绑定值断言](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinSubQueryTest.kt) · [PostgreSQL 查询结果](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinQueryTest.kt)
 
-KSP Fetcher 的字段 `filter { orderBy(...) }` 在每批关联查询上生效。响应式加载器复用 Jimmer 的 `FieldFilterArgsImpl`，把当前查询、绑定表和该批父键传给官方 `JavaFieldFilter`。例如两层递归 Fetcher 的两个子批次都能覆盖模型默认排序。字段回调目前只支持排序，其中的 `where`（包括相关子查询谓词）在发送关联 SQL 前抛出 `UnsupportedOperationException`。根查询的相关子查询仍可正常执行。[关联查询实现](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationQueries.java) · [PostgreSQL 排序测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinTreeFetchTest.kt) · [字段谓词测试](../jimmer-reactive-sql-test/jimmer-reactive-sql-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinFieldFilterTest.kt)
+KSP Fetcher 的字段 `filter { orderBy(...) }` 在每批关联查询上生效。响应式加载器复用 Jimmer 的 `FieldFilterArgsImpl`，把当前查询、绑定表和该批父键传给官方 `JavaFieldFilter`。例如两层递归 Fetcher 的两个子批次都能覆盖模型默认排序。字段回调目前只支持排序，其中的 `where`（包括相关子查询谓词）在发送关联 SQL 前抛出 `UnsupportedOperationException`。根查询的相关子查询仍可正常执行。[关联查询实现](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationQueries.java) · [PostgreSQL 排序测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinTreeFetchTest.kt) · [字段谓词测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinFieldFilterTest.kt)
 
 ### 上游维护成本
 

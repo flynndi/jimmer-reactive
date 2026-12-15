@@ -11,8 +11,6 @@ import org.babyfish.jimmer.sql.dialect.PostgresDialect;
 import org.babyfish.jimmer.sql.meta.DatabaseNamingStrategy;
 import org.babyfish.jimmer.sql.meta.DatabaseSchemaStrategy;
 import org.babyfish.jimmer.sql.meta.DefaultDatabaseSchemaStrategy;
-import org.babyfish.jimmer.sql.model.ld.LifecycleItem;
-import org.babyfish.jimmer.sql.model.ld.LifecycleItemProps;
 import org.babyfish.jimmer.sql.runtime.DefaultDatabaseNamingStrategy;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.BeansException;
@@ -20,6 +18,8 @@ import org.springframework.beans.factory.NoUniqueBeanDefinitionException;
 import org.springframework.core.NestedExceptionUtils;
 
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcPostgresDialect;
+import io.github.flynndi.jimmer.reactive.spring.model.ld.LifecycleItem;
+import io.github.flynndi.jimmer.reactive.spring.model.ld.LifecycleItemProps;
 
 class MappingConfigTest {
 

@@ -11,11 +11,12 @@ import java.util.concurrent.CompletionStage;
 import org.babyfish.jimmer.ImmutableObjects;
 import org.babyfish.jimmer.runtime.ImmutableSpi;
 import org.babyfish.jimmer.sql.model.embedded.*;
-import org.babyfish.jimmer.sql.model.generic.*;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.embedded.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.generic.*;
 
 class DerivedProjectionTest implements ReactiveConnection {
 

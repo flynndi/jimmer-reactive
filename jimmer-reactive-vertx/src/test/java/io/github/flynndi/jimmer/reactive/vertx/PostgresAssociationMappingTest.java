@@ -10,14 +10,14 @@ import java.util.stream.IntStream;
 
 import org.babyfish.jimmer.sql.ast.tuple.Tuple2;
 import org.babyfish.jimmer.sql.model.embedded.*;
-import org.babyfish.jimmer.sql.model.issue1125.SysPerm;
-import org.babyfish.jimmer.sql.model.issue1125.SysPermProps;
-import org.babyfish.jimmer.sql.model.issue1125.SysRole;
 import org.babyfish.jimmer.sql.model.middle.*;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.issue1125.SysPerm;
+import io.github.flynndi.jimmer.reactive.vertx.model.issue1125.SysPermProps;
+import io.github.flynndi.jimmer.reactive.vertx.model.issue1125.SysRole;
 
 class PostgresAssociationMappingTest extends PostgresSaveSupport {
 

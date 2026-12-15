@@ -11,9 +11,6 @@ import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.meta.LogicalDeletedValueGenerator;
 import org.babyfish.jimmer.sql.meta.UUIDIdGenerator;
 import org.babyfish.jimmer.sql.meta.UserIdGenerator;
-import org.babyfish.jimmer.sql.model.idonly.Document;
-import org.babyfish.jimmer.sql.model.idonly.DocumentDraft;
-import org.babyfish.jimmer.sql.model.idonly.File;
 import org.babyfish.jimmer.sql.model.provider.ArchivableItem;
 import org.babyfish.jimmer.sql.model.provider.GeneratedUuidItem;
 import org.babyfish.jimmer.sql.model.provider.GeneratedUuidItemDraft;
@@ -24,6 +21,9 @@ import org.springframework.aop.support.AopUtils;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.spring.model.idonly.Document;
+import io.github.flynndi.jimmer.reactive.spring.model.idonly.DocumentDraft;
+import io.github.flynndi.jimmer.reactive.spring.model.idonly.File;
 
 class PostgresGeneratorProviderTest extends PostgresTestSupport {
 

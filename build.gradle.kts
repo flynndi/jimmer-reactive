@@ -69,7 +69,7 @@ configure(
     listOf(
         project(":jimmer-reactive-vertx"),
         project(":jimmer-reactive-r2dbc"),
-        project(":jimmer-reactive-sql-test:jimmer-reactive-sql-test-kotlin"),
+        project(":jimmer-reactive-sql-kotlin"),
     ) + project(":jimmer-reactive-spring-boot").subprojects
 ) {
     tasks.withType<Test>().configureEach {
@@ -221,8 +221,7 @@ tasks.register("checkDatabaseDependencies") {
                 it in setOf("postgresql", "mysql-connector-j", "mariadb-java-client", "mssql-jdbc") ||
                 (it.startsWith("ojdbc") && driver != "oracle-r2dbc" && driver != "vertx-oracle-client") ||
                 (it.startsWith("spring-") && !owner.startsWith("jimmer-reactive-spring")) ||
-                (it.startsWith("quarkus-") && !owner.startsWith("quarkus-")) ||
-                (driver == null && it.startsWith("jimmer-reactive-sql-test"))
+                (it.startsWith("quarkus-") && !owner.startsWith("quarkus-"))
         }
         check(forbidden.isEmpty()) { "$owner $source includes $forbidden" }
     }

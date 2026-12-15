@@ -7,10 +7,6 @@ import java.util.Map;
 
 import org.babyfish.jimmer.jackson.v2.JsonCodecV2;
 import org.babyfish.jimmer.sql.common.SqlTestClients;
-import org.babyfish.jimmer.sql.model.arrays.ArrayModel;
-import org.babyfish.jimmer.sql.model.arrays.ArrayModelProps;
-import org.babyfish.jimmer.sql.model.ld.validate.InstantEntity;
-import org.babyfish.jimmer.sql.model.ld.validate.InstantEntityTable;
 import org.babyfish.jimmer.sql.model.pg.JsonWrapper;
 import org.babyfish.jimmer.sql.model.pg.JsonWrapperProps;
 import org.babyfish.jimmer.sql.model.pg.Point;
@@ -28,6 +24,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.model.arrays.ArrayModel;
+import io.github.flynndi.jimmer.reactive.model.arrays.ArrayModelProps;
+import io.github.flynndi.jimmer.reactive.model.ld.validate.InstantEntity;
+import io.github.flynndi.jimmer.reactive.model.ld.validate.InstantEntityTable;
 
 class ClientMetadataStrategiesTest {
 

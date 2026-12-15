@@ -12,12 +12,12 @@ import org.babyfish.jimmer.sql.dialect.H2Dialect;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserDraft;
 import org.babyfish.jimmer.sql.model.SysUserFetcher;
-import org.babyfish.jimmer.sql.model.issue1084.DocumentStorage;
-import org.babyfish.jimmer.sql.model.issue1084.DocumentStorageTable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.r2dbc.model.issue1084.DocumentStorage;
+import io.github.flynndi.jimmer.reactive.r2dbc.model.issue1084.DocumentStorageTable;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import reactor.core.publisher.Mono;
 

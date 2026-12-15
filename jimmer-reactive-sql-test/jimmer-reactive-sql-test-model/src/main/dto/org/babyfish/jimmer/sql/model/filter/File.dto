@@ -1,3 +1,0 @@
-specification FileSpecification {
-    associatedIdEq(parent)
-}

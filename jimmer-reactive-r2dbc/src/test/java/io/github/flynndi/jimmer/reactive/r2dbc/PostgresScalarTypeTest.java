@@ -10,8 +10,6 @@ import java.util.List;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.model.*;
-import org.babyfish.jimmer.sql.model.issue1084.DocumentStorage;
-import org.babyfish.jimmer.sql.model.issue1084.DocumentStorageTable;
 import org.babyfish.jimmer.sql.model.time.TimeRow;
 import org.babyfish.jimmer.sql.model.time.TimeRowDraft;
 import org.babyfish.jimmer.sql.model.time.TimeRowTable;
@@ -19,6 +17,8 @@ import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.r2dbc.model.issue1084.DocumentStorage;
+import io.github.flynndi.jimmer.reactive.r2dbc.model.issue1084.DocumentStorageTable;
 
 class PostgresScalarTypeTest extends PostgresTestSupport {
 

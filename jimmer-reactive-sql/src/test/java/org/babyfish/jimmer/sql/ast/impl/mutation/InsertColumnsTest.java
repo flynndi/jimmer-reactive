@@ -16,6 +16,7 @@ import org.babyfish.jimmer.sql.model.embedded.MachineDraft;
 import org.babyfish.jimmer.sql.model.wild.Task;
 import org.babyfish.jimmer.sql.model.wild.TaskDraft;
 import org.babyfish.jimmer.sql.model.wild.Worker;
+import org.babyfish.jimmer.sql.model.wild.dto.TaskInput;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.junit.jupiter.api.Test;
@@ -27,9 +28,11 @@ class InsertColumnsTest {
 
     @Test
     void omitsGeneratedKeyAndUnloadedFieldsButKeepsExplicitNull() {
-        var task = TaskDraft.$.produce(d -> d.setTaskName("task"));
-        assertEquals(List.of("NAME"), columns(task));
-        assertEquals(List.of("NAME", "OWNER_ID"), columns(TaskDraft.$.produce(task, d -> d.setOwner(null))));
+        var input = new TaskInput();
+        input.setTaskName("task");
+        assertEquals(List.of("NAME"), columns(input.toEntity()));
+        input.setOwnerId(null);
+        assertEquals(List.of("NAME", "OWNER_ID"), columns(input.toEntity()));
     }
 
     @Test

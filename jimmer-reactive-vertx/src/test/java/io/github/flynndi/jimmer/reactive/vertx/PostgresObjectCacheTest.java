@@ -18,7 +18,6 @@ import org.babyfish.jimmer.sql.fetcher.ReferenceFetchType;
 import org.babyfish.jimmer.sql.filter.CacheableFilter;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.FilterArgs;
-import org.babyfish.jimmer.sql.model.steam.Game;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -33,6 +32,7 @@ import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookFetcher;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookProps;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreFetcher;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreProps;
+import io.github.flynndi.jimmer.reactive.vertx.model.steam.Game;
 
 class PostgresObjectCacheTest extends PostgresSaveSupport {
 
