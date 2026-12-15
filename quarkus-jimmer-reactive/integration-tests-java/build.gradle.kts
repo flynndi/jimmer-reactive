@@ -7,6 +7,8 @@ plugins {
 val smoke = providers.systemProperty("quarkus.package.main-class").orNull == "native-smoke"
 val kind = if (smoke) providers.systemProperty("quarkus.datasource.db-kind").orElse("postgresql").get() else "postgresql"
 
+quarkusDatabaseTests("postgres", "postgresMysql", "mysqlMariadb", "sqlserver", "oracle")
+
 dependencies {
     implementation(enforcedPlatform(libs.quarkus.bom))
     implementation(project(":quarkus-jimmer-reactive:runtime"))

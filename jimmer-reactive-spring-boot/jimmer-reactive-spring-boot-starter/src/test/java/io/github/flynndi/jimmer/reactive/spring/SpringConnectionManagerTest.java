@@ -89,7 +89,7 @@ class SpringConnectionManagerTest implements ConnectionFactory {
     @Test
     void subscriptionOwnsTheContextAndKeepsTheCoreCacheAndZeroLimit() {
         var original = new RecordingConnection();
-        var cache = new SubscriptionIsolationTest.WarmCache();
+        var cache = new WarmCache();
         var core = original.builder(TreeNode.class).setCacheFactory(cache).build();
         var client = ReactorJSqlClient.create(this, core);
         var read = client.findById(TreeNodeFetcher.$.name(), 1L);

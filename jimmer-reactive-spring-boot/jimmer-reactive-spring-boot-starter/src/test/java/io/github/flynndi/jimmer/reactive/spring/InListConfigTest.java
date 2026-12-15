@@ -19,7 +19,7 @@ class InListConfigTest {
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
     void scalarAndExpandedPaddingAreIndependentOnDialectsWithoutTupleIn(boolean scalar) {
-        var factory = new JimmerReactiveAutoConfigurationTest.Factory();
+        var factory = new ProbeConnectionFactory();
         try (var context = SpringClientTestSupport.context(factory,
                 beans -> beans.registerBean(EntityManager.class,
                         () -> new EntityManager(TreeNode.class, Order.class, OrderItem.class, Product.class)),

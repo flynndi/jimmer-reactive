@@ -1,16 +1,18 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    `java-test-fixtures`
 }
 
+// Compile the KSP consumer with the repository compiler, run with Spring Boot's BOM.
+configurations.matching { it.name.endsWith("CompileOnly") }.configureEach { extendsFrom(configurations.compileOnly.get()) }
+
 dependencies {
-    // Compile the KSP consumer with the repository compiler, run with Spring Boot's BOM.
-    testCompileOnly(enforcedPlatform(libs.kotlin.bom))
-    testImplementation(testFixtures(project(":jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter")))
-    testImplementation(project(":jimmer-reactive-sql-kotlin"))
-    testImplementation(testFixtures(project(":jimmer-reactive-sql-kotlin")))
-    testImplementation(testFixtures(project(":jimmer-reactive-sql")))
+    compileOnly(enforcedPlatform(libs.kotlin.bom))
+    testFixturesApi(testFixtures(project(":jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter")))
+    testFixturesApi(project(":jimmer-reactive-sql-kotlin"))
+    testFixturesApi(testFixtures(project(":jimmer-reactive-sql-kotlin")))
+    testFixturesImplementation(libs.junit.jupiter.api)
     testImplementation(libs.junit.jupiter)
-    testImplementation(libs.kotlinx.coroutines.reactor)
     testRuntimeOnly(libs.junit.platform.launcher)
-    testRuntimeOnly(libs.r2dbc.postgresql)
+    "postgresTestImplementation"(libs.kotlinx.coroutines.reactor)
 }

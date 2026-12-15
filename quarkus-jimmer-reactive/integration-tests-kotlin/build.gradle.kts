@@ -9,6 +9,8 @@ val consumerCompiler by configurations.creating {
     isCanBeConsumed = false
 }
 
+quarkusDatabaseTests("postgres", "mysql", "mariadb", "sqlserver", "oracle")
+
 dependencies {
     consumerCompiler(libs.kotlin.compiler.embeddable)
     implementation(enforcedPlatform(libs.quarkus.bom))

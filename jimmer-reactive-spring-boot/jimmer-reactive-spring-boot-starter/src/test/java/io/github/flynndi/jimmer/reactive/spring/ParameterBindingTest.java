@@ -68,7 +68,7 @@ class ParameterBindingTest {
 
     @Test
     void explicitConnectionsForwardGeneratedKeysWithoutClaimingASpringTransaction() {
-        var manager = SpringConnectionManager.forFactory(new JimmerReactiveAutoConfigurationTest.Factory())
+        var manager = SpringConnectionManager.forFactory(new ProbeConnectionFactory())
                 .toFuture().resultNow();
         assertTrue(connection.isTransactionActive());
         var key = manager.execute(connection, scoped -> {

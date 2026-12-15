@@ -21,6 +21,18 @@ val driver =
         else -> error("Unsupported nativeDatabase: $nativeDatabase")
     }
 
+configure(listOf(starter, project("jimmer-reactive-spring-boot-starter-test-kotlin"))) {
+    plugins.withId("java-test-fixtures") {
+        databaseTest("postgres", libs.r2dbc.postgresql, driverTests = project == starter)
+        databaseTest("h2", libs.r2dbc.h2)
+        databaseTest("mysql", libs.r2dbc.mysql)
+        databaseTest("mariadb", libs.r2dbc.mariadb)
+        databaseTest("sqlserver", libs.r2dbc.mssql)
+        databaseTest("oracle", libs.r2dbc.oracle)
+        checkDatabaseClasspath(configurations["testRuntimeClasspath"])
+    }
+}
+
 configure(listOf(javaApp, kotlinApp)) {
     plugins.withId("java") {
         apply(plugin = "org.springframework.boot")
@@ -35,10 +47,16 @@ configure(listOf(javaApp, kotlinApp)) {
             }
         }
 
+        databaseTest("postgres", libs.r2dbc.postgresql)
+        configurations.named("postgresTestImplementation") { extendsFrom(configurations["implementation"]) }
+        // The HTTP contract always uses PostgreSQL, even when the native executable targets another database.
+        if (nativeDatabase != "postgresql") {
+            configurations.named("postgresTestRuntimeClasspath") { exclude(module = driver.get().name) }
+        }
         extensions.configure<SourceSetContainer> {
             if (project == kotlinApp) {
                 // Compile the HTTP test against the Kotlin application and its KSP model.
-                named("test") { java.srcDir(sharedSources.dir("test/java")) }
+                named("postgresTest") { java.srcDir(sharedSources.dir("postgresTest/java")) }
             }
             if (nativeBuild) {
                 // Netty's ResourceLeakDetector looks up exclusions with getDeclaredMethods().
@@ -50,10 +68,8 @@ configure(listOf(javaApp, kotlinApp)) {
             add("implementation", starter)
             add("implementation", libs.spring.boot.starter.webflux)
             add("runtimeOnly", driver)
-            add("testImplementation", testFixtures(starter))
-            add("testImplementation", libs.spring.test)
-            add("testImplementation", libs.junit.jupiter)
-            add("testRuntimeOnly", libs.junit.platform.launcher)
+            add("postgresTestImplementation", testFixtures(starter))
+            add("postgresTestImplementation", libs.spring.test)
         }
     }
 }

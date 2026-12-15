@@ -26,8 +26,7 @@ class NamedOnlyDataSourceTest {
         public Map<String, String> getConfigOverrides() {
             return Map.of("quarkus.datasource.reactive", "false",
                     "quarkus.datasource.devservices.enabled", "false",
-                    "quarkus.datasource.\"inventory\".db-kind", "postgresql",
-                    "quarkus.datasource.\"inventory\".devservices.db-name", "inventory");
+                    "quarkus.datasource.\"inventory\".db-kind", "postgresql");
         }
     }
 

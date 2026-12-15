@@ -58,7 +58,7 @@ class ResolverScopeTest {
     }
 
     private static AnnotationConfigApplicationContext context(ReactiveTransientResolver<Long, List<Long>> related) {
-        return SpringClientTestSupport.context(new JimmerReactiveAutoConfigurationTest.Factory(), ctx -> {
+        return SpringClientTestSupport.context(new ProbeConnectionFactory(), ctx -> {
             ctx.registerBean(EntityManager.class, () -> new EntityManager(ResolverNode.class));
             ctx.registerBean("related", ReactiveTransientResolver.class, () -> related);
         });

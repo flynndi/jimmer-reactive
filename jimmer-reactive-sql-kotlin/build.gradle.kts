@@ -10,6 +10,10 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+databaseTest("postgres", libs.vertx.pg.client)
+
+checkDatabaseClasspath(configurations.testRuntimeClasspath.get())
+
 dependencies {
     api(project(":jimmer-reactive-sql"))
     api(libs.jimmer.sql.kotlin) {
@@ -22,10 +26,9 @@ dependencies {
     testFixturesCompileOnly(libs.jackson2.databind)
 
     kspTest(libs.jimmer.ksp)
-    testImplementation(project(":jimmer-reactive-vertx"))
-    testImplementation(libs.vertx.pg.client)
+    "postgresTestImplementation"(project(":jimmer-reactive-vertx"))
     testImplementation(libs.kotlin.compiler.embeddable)
-    testImplementation(testFixtures(project(":jimmer-reactive-sql")))
+    "postgresTestImplementation"(testFixtures(project(":jimmer-reactive-sql")))
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
@@ -53,6 +56,8 @@ val verifySqlClasspaths =
                 "testFixturesRuntimeClasspath",
                 "testCompileClasspath",
                 "testRuntimeClasspath",
+                "postgresTestCompileClasspath",
+                "postgresTestRuntimeClasspath",
             )
         for (name in classpaths) {
             val artifacts = configurations[name].incoming.artifacts

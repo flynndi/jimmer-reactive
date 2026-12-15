@@ -63,76 +63,9 @@ subprojects {
 
 val checkDatabaseDependencies = tasks.register<CheckDatabaseDependencies>("checkDatabaseDependencies")
 
-// Spring and the Kotlin adapter still use tagged tests until their suites migrate in TI.
-configure(listOf(project(":jimmer-reactive-sql-kotlin")) + project(":jimmer-reactive-spring-boot").subprojects) {
-    tasks.withType<Test>().configureEach {
-        if (name == "test" && !providers.gradleProperty("requirePostgres").isPresent) {
-            useJUnitPlatform { excludeTags("postgres") }
-        } else {
-            outputs.upToDateWhen { false }
-            outputs.doNotCacheIf("Uses a live database") { true }
-        }
-    }
-}
-
-fun Project.registerDatabaseTest(database: String) {
-    plugins.withId("java") {
-        val tests = the<SourceSetContainer>().named("test")
-        tasks.register<Test>("${database}Test") {
-            group = "verification"
-            description = "Runs the $database integration tests with the selected driver."
-            testClassesDirs = tests.get().output.classesDirs
-            classpath = tests.get().runtimeClasspath
-            useJUnitPlatform { includeTags(database) }
-        }
-    }
-}
-
-// Use the same fixtures but load only the driver under test.
-fun Project.registerIsolatedDatabaseTest(
-    prefix: String,
-    driver: MinimalExternalModuleDependency,
-    postgres: MinimalExternalModuleDependency,
-) {
-    val database = prefix.lowercase()
-    registerDatabaseTest(database)
-    plugins.withId("java") {
-        val sources = the<SourceSetContainer>()
-        val runtime =
-            configurations.create("${database}TestRuntimeClasspath") {
-                isCanBeConsumed = false
-                extendsFrom(configurations.getByName("testRuntimeClasspath"))
-                attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME)) }
-                exclude(group = postgres.module.group, module = postgres.module.name)
-            }
-        dependencies.add(runtime.name, driver)
-        checkDatabaseClasspath(runtime, driver)
-        // JUnit resolves driver-specific test classes before applying tag filters.
-        val patterns = listOf("**/${prefix}*Test.class", "**/${prefix}*TestSupport.class")
-        tasks.withType<Test>().configureEach {
-            if (name == "${database}Test") {
-                include(patterns)
-                classpath = sources.getByName("test").output + sources.getByName("main").output + runtime
-            } else {
-                exclude(patterns)
-            }
-        }
-    }
-}
-
-for (module in
-    listOf(
-        project(":jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter"),
-        project(":jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter-test-kotlin"),
-    )) {
-    module.plugins.withId("java") {
-        module.checkDatabaseClasspath(module.configurations.getByName("testRuntimeClasspath"), libs.r2dbc.postgresql.get())
-    }
-    module.registerIsolatedDatabaseTest("H2", libs.r2dbc.h2.get(), libs.r2dbc.postgresql.get())
-    module.registerIsolatedDatabaseTest("MySql", libs.r2dbc.mysql.get(), libs.r2dbc.postgresql.get())
-    module.registerIsolatedDatabaseTest("MariaDb", libs.r2dbc.mariadb.get(), libs.r2dbc.postgresql.get())
-    module.registerIsolatedDatabaseTest("SqlServer", libs.r2dbc.mssql.get(), libs.r2dbc.postgresql.get())
-    module.registerIsolatedDatabaseTest("Oracle", libs.r2dbc.oracle.get(), libs.r2dbc.postgresql.get())
+tasks.register("integrationTest") {
+    group = "verification"
+    description = "Runs the database suites, including framework and cross-database tests."
 }
 
 fun Project.publishLibrary(summary: String, artifact: String = name) {

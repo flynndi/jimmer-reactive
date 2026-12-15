@@ -19,7 +19,7 @@ class ReactorConnectionScopeTest {
     private final RecordingConnection first = new RecordingConnection();
     private final RecordingConnection second = new RecordingConnection();
     private final ReactorJSqlClient sql = ReactorJSqlClient.create(
-            new JimmerReactiveAutoConfigurationTest.Factory(), first.builder(SysUser.class).build());
+            new ProbeConnectionFactory(), first.builder(SysUser.class).build());
 
     @Test
     void nestedCallbackUsesItsOwnConnectionThenRestoresTheOuterScope() {
@@ -60,7 +60,7 @@ class ReactorConnectionScopeTest {
 
     @Test
     void strictWritesRejectUnverifiableConnectionsWithoutDisablingReads() {
-        var client = ReactorJSqlClient.create(new JimmerReactiveAutoConfigurationTest.Factory(),
+        var client = ReactorJSqlClient.create(new ProbeConnectionFactory(),
                 first.builder(SysUser.class).setMutationTransactionRequired(true).build());
         first.transaction = true;
         first.reply(1L, "open");

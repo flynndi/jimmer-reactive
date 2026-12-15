@@ -4,7 +4,7 @@ val kotlinVersion = libs.versions.kotlin.get()
 subprojects {
     plugins.withId("org.jetbrains.kotlin.jvm") {
         configurations
-            .matching { it.name == "compileClasspath" || it.name == "testCompileClasspath" }
+            .matching { it.name == "compileClasspath" || it.name.endsWith("TestCompileClasspath", ignoreCase = true) }
             .configureEach {
                 resolutionStrategy.force(
                     "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion",
@@ -14,35 +14,21 @@ subprojects {
     }
 }
 
-val optionalDatabases = listOf("MySql", "MariaDb", "SqlServer", "Oracle")
-val enabledDatabases = optionalDatabases.filter { providers.gradleProperty("require$it").isPresent }
-
+// Quarkus augments one test application per project from testRuntimeClasspath.
+// Register the extensions there so @TestProfile can select pools in each suite.
 configure(listOf(project("integration-tests-java"), project("integration-tests-kotlin"))) {
     plugins.withId("java") {
         dependencies {
-            if ("MySql" in enabledDatabases || "MariaDb" in enabledDatabases) {
-                add("testImplementation", libs.quarkus.reactive.mysql.client)
-            }
-            if ("SqlServer" in enabledDatabases) {
-                add("testImplementation", libs.quarkus.reactive.mssql.client)
-            }
-            if ("Oracle" in enabledDatabases) {
-                "testImplementation"(libs.quarkus.reactive.oracle.client) {
-                    // Quarkus already supplies ojdbc17. Vert.x also brings ojdbc11 with the same classes.
-                    exclude(group = "com.oracle.database.jdbc", module = "ojdbc11")
-                }
-            }
             add("testImplementation", testFixtures(project(":jimmer-reactive-sql")))
+            add("testImplementation", libs.quarkus.reactive.mysql.client)
+            add("testImplementation", libs.quarkus.reactive.mssql.client)
+            "testImplementation"(libs.quarkus.reactive.oracle.client) {
+                // Quarkus supplies ojdbc17, which overlaps Vert.x's ojdbc11.
+                exclude(group = "com.oracle.database.jdbc", module = "ojdbc11")
+            }
         }
 
-        tasks.named<Test>("test") {
-            if (enabledDatabases.isNotEmpty()) {
-                outputs.upToDateWhen { false }
-                outputs.doNotCacheIf("Uses live databases") { true }
-            }
-            for (database in optionalDatabases - enabledDatabases) {
-                exclude("**/${database}DataSourceTest*.class", "**/${database}KotlinDatabaseTest*.class")
-            }
+        tasks.withType<Test>().configureEach {
             systemProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager")
         }
     }

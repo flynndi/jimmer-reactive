@@ -2,7 +2,7 @@
 
 [设计约束](QUARKUS-DESIGN.md#设计约束--优先复用-jimmer-的类与接口) · [Spring 复用约束](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施) · [评审预算](QUARKUS-TASKS.md#如何控制每次-review-的大小) · [数据库基线](DATABASE-TASKS.md#框架与数据库验收)
 
-**进度**　[TR01–TR04](#tr-验收记录)、[TF01–TF07](#tf-验收记录) 和 [TB01–TB04](#tb-验收记录) 已完成。下一阶段从 TI01 的 Spring Java 套件开始。
+**进度**　[TR01–TR04](#tr-验收记录)、[TF01–TF07](#tf-验收记录)、[TB01–TB04](#tb-验收记录) 和 [TI01–TI06](#ti-验收记录) 已完成。
 
 **目标**　移除 `jimmer-reactive-sql-test` 及其三个子项目。只为响应式行为、模型生成与实际消费、驱动和框架集成保留测试。共用断言写一次，数据库之间只分开驱动、建表差异和专有行为。生产 API、依赖和发布坐标保持不变。
 
@@ -24,13 +24,17 @@
 
 优先用 [JVM Test Suite](https://docs.gradle.org/current/userguide/jvm_test_suite_plugin.html) 隔离源码和类路径。`src/test` 放不需要外部数据库的测试，`src/testFixtures` 放共用夹具，`src/mysqlTest` 等目录放对应的数据库套件。每个套件显式依赖被测项目、所需夹具和目标驱动，不继承带 PostgreSQL 的整套 `testRuntimeClasspath`。不按数据库新建 Gradle 子项目，不把现有注册、排除和过滤逻辑整段搬入 `buildSrc`。
 
-以下为**完成后的目标命令**。迁移中仍按[现行命令](DATABASE-TASKS.md#交付记录)和已切换的套件逐项核对。
+从仓库根目录运行。数据库使用 [NativeDatabases](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/NativeDatabases.java) 约定的本机端口和测试账号，Quarkus 的 [PG 双池](QUARKUS-TASKS.md#postgresql-真库测试) 还需要 `inventory` 库。测试会建表和清理数据，请使用专用测试库。显式指定的库不可用时直接失败。
+
+下方 TR、TF、TB 验收记录保留各阶段当时的命令和计数。TI 起删除了 `-Prequire*` 开关，当前命令如下。
 
 | 命令 | 应执行的范围 |
 | --- | --- |
 | `./gradlew test` | 无外部数据库即可运行的回归。含连接替身、计划、API 对齐、模型生成与编译探针。 |
 | `./gradlew :jimmer-reactive-vertx:mysqlTest` | 只跑 Vert.x 的 MySQL 套件。 |
 | `./gradlew mysqlTest` | 各模块只依赖 MySQL 的套件。同理有 `postgresTest`、`mariadbTest`、`sqlserverTest`、`oracleTest` 和内存 `h2Test`。H2 仅走 R2DBC。 |
+| `./gradlew postgresMysqlTest` | 仅运行 Quarkus Java 的 PostgreSQL + MySQL 组合。 |
+| `./gradlew mysqlMariadbTest` | 仅运行 Quarkus Java 的 MySQL + MariaDB 组合。 |
 | `./gradlew integrationTest` | 聚合所有数据库套件、框架集成和跨库场景，同一用例在同一组合上只执行一次。Native 单独验收。 |
 
 ## 拆分任务
@@ -154,7 +158,7 @@ Java 夹具单独设置 `jimmer.buddy.ignoreResourceGeneration=true`，防止向
 | R2DBC | 30 | 47 | 28 | 24 | 19 | 21 | 18 | 187 | 90 |
 | Vert.x | 122 | 261 | 46 | 22 | — | 16 | 16 | 483 | 70 |
 
-驱动模块共 670 项通过。原 Vert.x 的 MySQL 和 Oracle 专项各有 2 项和 1 项转入离线，按测试类和方法核对，没有跨套件重复。普通 `test` 不再因 `-PrequirePostgres` 加跑这两个模块的 PG 用例。迁移期间，Kotlin 与 Spring 的 PG 测试仍需该开关，Quarkus 继续使用[双库设置](QUARKUS-TASKS.md#postgresql-真库测试)。
+驱动模块共 670 项通过。原 Vert.x 的 MySQL 和 Oracle 专项各有 2 项和 1 项转入离线，按测试类和方法核对，没有跨套件重复。普通 `test` 不再因 `-PrequirePostgres` 加跑这两个模块的 PG 用例。在 TB 基线，Kotlin 与 Spring 的 PG 测试仍需该开关，Quarkus 使用[双库设置](QUARKUS-TASKS.md#postgresql-真库测试)。
 
 ```sh
 ./gradlew :jimmer-reactive-r2dbc:test :jimmer-reactive-vertx:test
@@ -169,12 +173,63 @@ Java 夹具单独设置 `jimmer.buddy.ignoreResourceGeneration=true`，防止向
 
 ### TI · 框架与全量验收
 
-- [ ] **TI01 Spring Java**（分批，每批 70–130 行） 将 `R2dbcStarterTest` 的离线自动配置与 PG 真库方法拆开，各库复用 `SpringClientTestSupport`。保留无 PG、无 Databind、仅 Jackson 2 或 3 的独立启动条件。Java 和 Kotlin 示例应用共用的 WebFlux HTTP 测试独立执行，保留 Native 的单驱动选择。
-- [ ] **TI02 Spring Kotlin 与核心 Kotlin**（分批，每批 60–120 行） 将 `ReactorKDatabaseTest` 的具体实现分到对应套件，保留共享逻辑、Kotlin BOM 和 KSP 模型。核心挂起查询、保存与取消的 PG 真库用例归入 `postgresTest`，编译反例可离线执行。
-- [ ] **TI03 Quarkus**（分批，每批 80–140 行） 先用一个 `@QuarkusTest` 验证自定义套件能否完成增强、加载配置与 CDI 注入，再迁 Java 和 Kotlin。保留 `@TestProfile`、原生构建和数据源限定符。PG + MySQL、MySQL + MariaDB 的跨库测试独立运行，PG 双池仍验证缓存分区。若插件只支持原有测试任务，优先保留框架入口，单列差异，避免仿写 Quarkus 启动过程。
-- [ ] **TI04 清理根脚本**（70–120 行） 删除 Spring 过渡期的 `registerDatabaseTest`、`registerIsolatedDatabaseTest`、按前缀排除类和重复的数据库标签。全局 `testDrivers` 已在 TB02 移除。根项目只聚合任务，模块声明使用的套件。真库任务不复用旧结果，离线任务保留正常增量检查。用 `--dry-run` 和实际报告分别核对任务图及发现结果。
-- [ ] **TI05 汇总命令**（50–90 行） 汇总各套件和跨库测试，确认不启动无关数据库。继续使用 `NativeDatabases` 的本地测试库约定，显式指定的数据库不可用时测试应失败。接入新命令后再去掉已替代的 `-Prequire*` 开关。更新文档中当前可执行的命令，历史验收结果注明对应基线。
-- [ ] **TI06 最终验收**（40–80 行记录） JDK 21 干净构建，先在无外部数据库的环境跑 `test`，再逐库和聚合跑集成。执行 `checkDatabaseDependencies`、`spotlessCheck` 和 `git diff --check`。检查生产 JAR 与发布元数据。受影响的 Native 示例单独记录构建和启动结果。
+- [x] **TI01 Spring Java**（分批，每批 70–130 行） 将 `R2dbcStarterTest` 的离线自动配置与 PG 真库方法拆开，各库复用 `SpringClientTestSupport`。保留无 PG、无 Databind、仅 Jackson 2 或 3 的独立启动条件。Java 和 Kotlin 示例应用共用的 WebFlux HTTP 测试独立执行，保留 Native 的单驱动选择。
+- [x] **TI02 Spring Kotlin 与核心 Kotlin**（分批，每批 60–120 行） 将 `ReactorKDatabaseTest` 的具体实现分到对应套件，保留共享逻辑、Kotlin BOM 和 KSP 模型。核心挂起查询、保存与取消的 PG 真库用例归入 `postgresTest`，编译反例可离线执行。
+- [x] **TI03 Quarkus**（分批，每批 80–140 行） 先用一个 `@QuarkusTest` 验证自定义套件能否完成增强、加载配置与 CDI 注入，再迁 Java 和 Kotlin。保留 `@TestProfile`、原生构建和数据源限定符。PG + MySQL、MySQL + MariaDB 的跨库测试独立运行，PG 双池仍验证缓存分区。若插件只支持原有测试任务，优先保留框架入口，单列差异，避免仿写 Quarkus 启动过程。
+- [x] **TI04 清理根脚本**（70–120 行） 删除 Spring 过渡期的 `registerDatabaseTest`、`registerIsolatedDatabaseTest`、按前缀排除类和重复的数据库标签。全局 `testDrivers` 已在 TB02 移除。根项目只聚合任务，模块声明使用的套件。真库任务不复用旧结果，离线任务保留正常增量检查。用 `--dry-run` 和实际报告分别核对任务图及发现结果。
+- [x] **TI05 汇总命令**（50–90 行） 汇总各套件和跨库测试，确认不启动无关数据库。继续使用 `NativeDatabases` 的本地测试库约定，显式指定的数据库不可用时测试应失败。接入新命令后再去掉已替代的 `-Prequire*` 开关。更新文档中当前可执行的命令，历史验收结果注明对应基线。
+- [x] **TI06 最终验收**（40–80 行记录） JDK 21 干净构建，先在无外部数据库的环境跑 `test`，再逐库和聚合跑集成。执行 `checkDatabaseDependencies`、`spotlessCheck` 和 `git diff --check`。检查生产 JAR 与发布元数据。受影响的 Native 示例单独记录构建和启动结果。
+
+#### TI 验收记录
+
+**评审顺序**　以 `1524298` 为起点。98 个同名迁移的 Java 和 Kotlin 文件中，82 个内容未变。重点查看拆开的方法、共享夹具和运行类路径。
+
+| 批次 | 迁移去向与验证重点 |
+| --- | --- |
+| TI01a | [离线自动配置](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test) 使用连接替身，保留空批次零借用。带 PG 驱动的两项 Boot 启动检查移入 [postgresDriverTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/postgresDriverTest)，其余三个原 `R2dbcStarterTest` 真库方法在 `PostgresStarterTest`。 |
+| TI01b | [Spring 夹具](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/testFixtures) 复用连接探针、上下文和缓存断言。按 [六库配置](../jimmer-reactive-spring-boot/build.gradle.kts) 分别核对 Java 与 Kotlin 套件。H2 和 MySQL 启动不带 PG 和 Databind。 |
+| TI01c | [Jackson 2](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/jackson2Test) 和 [Jackson 3](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/jackson3Test) 各自启动，断言另一代缺席。注册应用 Mapper 后验证属性命名、往返转换与零借用。默认测试中 APT 生成的逻辑删除默认值和缓存日志序列化仍需要 Databind。 |
+| TI01d | [WebFlux HTTP 用例](../jimmer-reactive-spring-boot/integration-tests-java/src/postgresTest) 在 Java、Kotlin 两个应用中各运行一次。示例原生程序可单独选驱动，HTTP 套件固定使用 PG。 |
+| TI02a | [ReactorKDatabaseTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter-test-kotlin/src/testFixtures/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKDatabaseTest.kt) 用一份事务回滚断言覆盖六个库，保留 Kotlin BOM 与 KSP 模型。 |
+| TI02b | [核心 Kotlin](../jimmer-reactive-sql-kotlin/build.gradle.kts) 把 15 项真库测试分到 PG，22 项离线检查保留编译反例。`verifySqlClasspaths` 同时检查 PG 编译和运行类路径。 |
+| TI03a | 先以 `DefaultDialectTest` 验证自定义套件能增强、注入并执行分页查询。再用 `ClientCallbacksTest` 和 `MultipleDataSourcesTest` 核查配置覆盖、CDI 生产方法和两个真实库。 |
+| TI03b–c | [Java](../quarkus-jimmer-reactive/integration-tests-java/src) 和 [Kotlin](../quarkus-jimmer-reactive/integration-tests-kotlin/src) 各自复用 Quarkus 插件从 `testRuntimeClasspath` 增强的一份应用模型。驱动扩展在测试应用中共存，`@TestProfile` 指定本轮使用的池。共享 CDI 类型留在 `test` 输出中。Kotlin 类路径断言移入 `KotlinClasspathTest`，避免仅检查依赖也执行删表。 |
+| TI04–05 | [根脚本](../build.gradle.kts) 从 180 行减到 113 行。由 [套件约定](../buildSrc/src/main/kotlin/DatabaseSuite.kt) 接入离线或集成入口。移除按测试类前缀筛选和数据库标签。 |
+
+**TI06 · JDK 21 验收**
+
+1. 未启动外部数据库时执行 `./gradlew clean test --no-build-cache checkDatabaseDependencies spotlessCheck`。普通 `test` 392 项，独立离线套件 12 项。H2 另跑。PG 关闭时点名 `PostgresContractTest.cacheLogRemovesOnlyTheNoOpMarkerAndKeepsIncompleteChanges`，得到 5432 端口拒绝连接，Gradle 失败。启动 PG 后同一用例通过。
+2. `--dry-run` 核对 `test`、`mysqlTest` 和 `integrationTest`。`test` 不调真库，`mysqlTest` 只选中五个单库任务。`integrationTest` 包含 34 个单库与 2 个跨库任务。每次执行真库任务都重新运行，保留离线任务的增量检查。
+3. 单库分别执行，再用 `./gradlew integrationTest` 核对聚合发现结果。MySQL 8.4.13 与 MariaDB 11.4.14 的 `@@performance_schema` 均为 0，应用使用普通 `test` 账号。Quarkus Java 单列两组跨库用例，避免计入某个单库。H2 仅使用 R2DBC。
+4. 检查七个生产库的 JAR、POM 与 Gradle Module Metadata。生产 JAR 含项目 LICENSE 和 NOTICE，无测试模型或测试夹具。运行依赖和发布元数据通过 `checkDatabaseDependencies`。另以 `-Pnative -PnativeDatabase=mysql` 重跑依赖检查，WebFlux 的 PG 套件使用单一 PG 驱动。
+
+| 模块 | 离线 | PG | MySQL | MariaDB | H2 | SQL Server | Oracle | 跨库 | 合计 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| SQL | 134 | — | — | — | — | — | — | — | 134 |
+| SQL Kotlin | 22 | 15 | — | — | — | — | — | — | 37 |
+| R2DBC | 30 | 47 | 28 | 24 | 19 | 21 | 18 | — | 187 |
+| Vert.x | 122 | 261 | 46 | 22 | — | 16 | 16 | — | 483 |
+| Spring Java | 59 | 73 | 6 | 3 | 2 | 2 | 2 | — | 147 |
+| Spring Kotlin | 2 | 21 | 1 | 1 | 1 | 1 | 1 | — | 28 |
+| WebFlux 两个示例 | — | 2 | — | — | — | — | — | — | 2 |
+| Quarkus deployment | 16 | — | — | — | — | — | — | — | 16 |
+| Quarkus Java | 11 | 64 | — | — | — | 1 | 1 | 5 | 82 |
+| Quarkus Kotlin | 8 | 15 | 1 | 1 | — | 1 | 1 | — | 27 |
+| 合计 | 404 | 498 | 82 | 51 | 22 | 42 | 39 | 5 | 1,143 |
+
+**与 TC09 对照**　逐项比较模块、测试类、方法或参数组显示名及出现次数。对 Kotlin 模块和拆分后的方法按迁移去向映射。原 1,443 项减去 [TR 的 304 项](#tr-验收记录)，增加 TF 的外部编译反例、TB 的 KSP 扫描回归和 TI 的两项 Jackson 独立启动，合计 **1,143 项通过，零失败、零跳过**。其中 404 项离线，739 项集成。
+
+- 单库合计 734 项。聚合只增加 PG + MySQL 的 3 项和 MySQL + MariaDB 的 2 项。实际执行的 36 个集成任务与任务图一致，全部重新执行。无跨套件重复。两个 WebFlux 示例与 Quarkus runtime 的普通 `test` 无源码，前两者由 PG 套件验证，后者由 deployment 与两个消费模块验证。
+- R2DBC 六库和 Vert.x 五库保留 160 项共享契约，含 61 项 `cacheLog*`。Spring 六库、Quarkus 五库的事务缓存用例各执行一次，验证提交、回滚和刷新。以上均已包含在总数内。
+- `checkDatabaseDependencies`、`spotlessCheck` 和 `git diff --check` 通过。根脚本减少 67 行，计入 `buildSrc` 与各模块脚本后构建代码合计减少 33 行。
+
+**Native 示例**　使用 GraalVM 25 在 macOS arm64 重新构建并启动四个程序。此次执行使用 PostgreSQL 17.12，其他数据库的逐库 Native 结果保留在 [DA 历史记录](DATABASE-TASKS.md#逐库验收)。
+
+| 入口 | 启动与执行结果 |
+| --- | --- |
+| [Quarkus Java](QUARKUS-TASKS.md#quarkus-native-image-冒烟) | 仅加载 PG 客户端。APT 查询、实体与关联回滚通过，退出码 0。 |
+| [Quarkus Kotlin](QUARKUS-TASKS.md#quarkus-native-image-冒烟) | 仅加载 PG 客户端。Mutiny 和协程在 `inventory` 读取 KSP 实体与投影，退出码 0。 |
+| [Spring Java 和 Kotlin](SPRING-BOOT-DESIGN.md#原生验收) | 分别使用空表运行 WebFlux。两轮 HTTP 状态均为 404、200、200、409、404，查库均只保留 ID 1、书名 Jimmer。 |
 
 ## 完成条件
 

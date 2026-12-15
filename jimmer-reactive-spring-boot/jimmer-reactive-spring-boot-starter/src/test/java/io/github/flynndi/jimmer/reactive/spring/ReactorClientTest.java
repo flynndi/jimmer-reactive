@@ -1,7 +1,11 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
+import static io.github.flynndi.jimmer.reactive.spring.SpringPostgresTestSupport.await;
+import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
+import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -19,7 +23,7 @@ class ReactorClientTest {
 
     private final RecordingConnection connection = new RecordingConnection();
     private final ReactorJSqlClient sql = ReactorJSqlClient.create(
-            new JimmerReactiveAutoConfigurationTest.Factory(), connection.builder(SysUser.class).build());
+            new ProbeConnectionFactory(), connection.builder(SysUser.class).build());
 
     @Test
     void executesTheCallbackOncePerSubscriptionAndReportsFailuresAsSignals() {
@@ -44,7 +48,7 @@ class ReactorClientTest {
     @SuppressWarnings("deprecation")
     void exposesTheConfiguredFiltersTriggersCachesAndBinLog() {
         var core = connection.builder(SysUser.class).setTriggerType(TriggerType.BOTH).build();
-        var client = ReactorJSqlClient.create(new JimmerReactiveAutoConfigurationTest.Factory(), core);
+        var client = ReactorJSqlClient.create(new ProbeConnectionFactory(), core);
         assertSame(client, client.filters(config -> {
         }));
         assertSame(core.getFilters(), client.getFilters());
@@ -74,6 +78,16 @@ class ReactorClientTest {
         assertTrue(connection.statements.getFirst().contains("for update"));
         assertFalse(connection.statements.getLast().contains("for update"));
         assertEquals(0, connection.borrows);
+    }
+
+    @Test
+    void emptyBatchesDoNotBorrowEvenInStrictMode() {
+        var client = PostgresTestSupport.client(new ProbeConnectionFactory(), true);
+        var save = client.getEntities().saveEntities(List.<SysUser> of(), INSERT_ONLY, APPEND);
+        assertTrue(await(save).getItems().isEmpty());
+        assertTrue(await(save).getItems().isEmpty());
+        assertTrue(await(client.findByIds(SysUser.class, List.of())).isEmpty());
+        assertEquals(0, await(client.deleteByIds(SysUser.class, List.of())).getTotalAffectedRowCount());
     }
 
     @Test

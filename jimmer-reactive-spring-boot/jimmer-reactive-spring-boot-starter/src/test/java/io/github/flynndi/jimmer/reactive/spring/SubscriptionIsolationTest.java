@@ -1,15 +1,10 @@
 package io.github.flynndi.jimmer.reactive.spring;
 
-import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.Duration;
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CompletionStage;
 
-import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.FilterArgs;
 import org.babyfish.jimmer.sql.model.*;
@@ -17,8 +12,6 @@ import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 import reactor.util.context.Context;
@@ -39,7 +32,7 @@ class SubscriptionIsolationTest {
         var first = new RecordingConnection();
         var second = new RecordingConnection();
         var pool = new RecordingConnection();
-        var client = ReactorJSqlClient.create(new JimmerReactiveAutoConfigurationTest.Factory(),
+        var client = ReactorJSqlClient.create(new ProbeConnectionFactory(),
                 pool.builder(TreeNode.class).addDisabledFilters(a, b).build());
         var table = TreeNodeTable.$;
         var fields = TreeNodeFetcher.$.name().childNodes(TreeNodeFetcher.$.name());
@@ -92,36 +85,5 @@ class SubscriptionIsolationTest {
         assertEquals(1, cache.reads);
         assertEquals(2, pool.releases);
         assertEquals(0, existing.releases);
-    }
-
-    static final class WarmCache implements ReactiveCacheFactory, ReactiveCache<Long, TreeNode> {
-        int reads;
-
-        @Override
-        public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
-            return this;
-        }
-
-        @Override
-        public CompletionStage<Snapshot<Long, TreeNode>> getAll(Scope scope, Collection<Long> keys) {
-            reads++;
-            var node = TreeNodeDraft.$.produce(d -> d.setId(1L).setName("cached"));
-            return completedFuture(new Snapshot<>(Map.of(1L, node), 0));
-        }
-
-        @Override
-        public CompletionStage<Boolean> putAllIfUnchanged(Scope scope, Map<Long, TreeNode> values, Object version) {
-            throw new AssertionError("Unexpected cache write");
-        }
-
-        @Override
-        public CompletionStage<Void> deleteAll(String source, Collection<Long> keys, Object reason) {
-            throw new AssertionError("Unexpected eviction");
-        }
-
-        @Override
-        public CompletionStage<Void> invalidateAll(String source) {
-            throw new AssertionError("Unexpected invalidation");
-        }
     }
 }
