@@ -15,9 +15,9 @@ import org.junit.jupiter.api.Test;
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.RequiredLink;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.RequiredLinkDraft;
-import io.github.flynndi.jimmer.reactive.vertx.model.save.RequiredLinkProps;
+import io.github.flynndi.jimmer.reactive.vertx.model.offline.save.RequiredLink;
+import io.github.flynndi.jimmer.reactive.vertx.model.offline.save.RequiredLinkDraft;
+import io.github.flynndi.jimmer.reactive.vertx.model.offline.save.RequiredLinkProps;
 
 class RequiredReferenceSaveTest {
 

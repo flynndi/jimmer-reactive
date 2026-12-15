@@ -1,3 +1,4 @@
+import com.google.devtools.ksp.gradle.KspAATask
 import java.util.zip.ZipFile
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
@@ -28,6 +29,14 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+// Jimmer KSP merges the previous test entity index into testFixtures on incremental builds.
+// Only the shared models need an index for application discovery.
+tasks.withType<KspAATask>().configureEach {
+    if (name == "kspTestKotlin") {
+        kspConfig.processorOptions.put("jimmer.buddy.ignoreResourceGeneration", "true")
+    }
 }
 
 val verifySqlClasspaths =

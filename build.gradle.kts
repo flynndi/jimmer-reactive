@@ -1,10 +1,6 @@
 import com.diffplug.gradle.spotless.SpotlessExtension
 import com.vanniktech.maven.publish.MavenPublishBaseExtension
-import groovy.json.JsonSlurper
-import javax.xml.parsers.DocumentBuilderFactory
-import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.component.AdhocComponentWithVariants
-import org.w3c.dom.Element
 
 plugins {
     base
@@ -33,11 +29,11 @@ allprojects {
         }
         kotlin {
             // Jimmer tuple extensions also live alongside Java sources.
-            target("src/*/kotlin/**/*.kt", "src/*/java/**/*.kt")
+            target("src/*/kotlin/**/*.kt", "src/*/java/**/*.kt", "buildSrc/src/main/kotlin/**/*.kt")
             ktfmt(ktfmtVersion).kotlinlangStyle().configure { it.setMaxWidth(128) }
         }
         kotlinGradle {
-            target("*.gradle.kts")
+            target("*.gradle.kts", "buildSrc/*.gradle.kts")
             ktfmt(ktfmtVersion).kotlinlangStyle().configure { it.setMaxWidth(128) }
         }
     }
@@ -65,13 +61,10 @@ subprojects {
     }
 }
 
-configure(
-    listOf(
-        project(":jimmer-reactive-vertx"),
-        project(":jimmer-reactive-r2dbc"),
-        project(":jimmer-reactive-sql-kotlin"),
-    ) + project(":jimmer-reactive-spring-boot").subprojects
-) {
+val checkDatabaseDependencies = tasks.register<CheckDatabaseDependencies>("checkDatabaseDependencies")
+
+// Spring and the Kotlin adapter still use tagged tests until their suites migrate in TI.
+configure(listOf(project(":jimmer-reactive-sql-kotlin")) + project(":jimmer-reactive-spring-boot").subprojects) {
     tasks.withType<Test>().configureEach {
         if (name == "test" && !providers.gradleProperty("requirePostgres").isPresent) {
             useJUnitPlatform { excludeTags("postgres") }
@@ -82,7 +75,6 @@ configure(
     }
 }
 
-// Select the driver by project and the database by task, e.g. :jimmer-reactive-vertx:postgresTest.
 fun Project.registerDatabaseTest(database: String) {
     plugins.withId("java") {
         val tests = the<SourceSetContainer>().named("test")
@@ -95,12 +87,6 @@ fun Project.registerDatabaseTest(database: String) {
         }
     }
 }
-
-configure(listOf(project(":jimmer-reactive-r2dbc"), project(":jimmer-reactive-vertx"))) {
-    registerDatabaseTest("postgres")
-}
-
-val testDrivers = mutableMapOf<Pair<Project, Configuration>, String>()
 
 // Use the same fixtures but load only the driver under test.
 fun Project.registerIsolatedDatabaseTest(
@@ -120,8 +106,7 @@ fun Project.registerIsolatedDatabaseTest(
                 exclude(group = postgres.module.group, module = postgres.module.name)
             }
         dependencies.add(runtime.name, driver)
-        testDrivers[project to runtime] = driver.module.name
-        testDrivers[project to configurations.getByName("testRuntimeClasspath")] = postgres.module.name
+        checkDatabaseClasspath(runtime, driver)
         // JUnit resolves driver-specific test classes before applying tag filters.
         val patterns = listOf("**/${prefix}*Test.class", "**/${prefix}*TestSupport.class")
         tasks.withType<Test>().configureEach {
@@ -137,10 +122,12 @@ fun Project.registerIsolatedDatabaseTest(
 
 for (module in
     listOf(
-        project(":jimmer-reactive-r2dbc"),
         project(":jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter"),
         project(":jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter-test-kotlin"),
     )) {
+    module.plugins.withId("java") {
+        module.checkDatabaseClasspath(module.configurations.getByName("testRuntimeClasspath"), libs.r2dbc.postgresql.get())
+    }
     module.registerIsolatedDatabaseTest("H2", libs.r2dbc.h2.get(), libs.r2dbc.postgresql.get())
     module.registerIsolatedDatabaseTest("MySql", libs.r2dbc.mysql.get(), libs.r2dbc.postgresql.get())
     module.registerIsolatedDatabaseTest("MariaDb", libs.r2dbc.mariadb.get(), libs.r2dbc.postgresql.get())
@@ -148,22 +135,9 @@ for (module in
     module.registerIsolatedDatabaseTest("Oracle", libs.r2dbc.oracle.get(), libs.r2dbc.postgresql.get())
 }
 
-for (prefix in listOf("MySql", "MariaDb")) {
-    project(":jimmer-reactive-vertx")
-        .registerIsolatedDatabaseTest(prefix, libs.vertx.mysql.client.get(), libs.vertx.pg.client.get())
-}
-
-project(":jimmer-reactive-vertx")
-    .registerIsolatedDatabaseTest("SqlServer", libs.vertx.mssql.client.get(), libs.vertx.pg.client.get())
-
-project(":jimmer-reactive-vertx")
-    .registerIsolatedDatabaseTest("Oracle", libs.vertx.oracle.client.get(), libs.vertx.pg.client.get())
-
-val libraries = mutableMapOf<Project, String>()
-
 fun Project.publishLibrary(summary: String, artifact: String = name) {
     val library = this
-    libraries[library] = artifact
+    checkDatabaseDependencies.configure { publication(library, artifact) }
     // Fixtures are for project dependencies only. Keep their test BOM and libraries out of consumer metadata.
     plugins.withId("java-test-fixtures") {
         afterEvaluate {
@@ -204,85 +178,3 @@ project(":quarkus-jimmer-reactive:runtime")
 
 project(":quarkus-jimmer-reactive:deployment")
     .publishLibrary("Quarkus build-time integration for Jimmer Reactive", "quarkus-jimmer-reactive-deployment")
-
-// The same registrations select the publications and driver classpaths under verification.
-tasks.register("checkDatabaseDependencies") {
-    group = "verification"
-    description =
-        "Checks generated publication metadata, runtime dependencies and isolated database drivers without publishing."
-    val drivers = testDrivers.values.toSet()
-
-    fun verify(owner: String, source: String, modules: Set<String>, driver: String? = null) {
-        val actual = modules.intersect(drivers)
-        check(actual == setOfNotNull(driver)) { "$owner $source expected driver $driver, found $actual" }
-        val forbidden = modules.filter {
-            it == "jimmer-sql" ||
-                it == "spring-jdbc" ||
-                it in setOf("postgresql", "mysql-connector-j", "mariadb-java-client", "mssql-jdbc") ||
-                (it.startsWith("ojdbc") && driver != "oracle-r2dbc" && driver != "vertx-oracle-client") ||
-                (it.startsWith("spring-") && !owner.startsWith("jimmer-reactive-spring")) ||
-                (it.startsWith("quarkus-") && !owner.startsWith("quarkus-"))
-        }
-        check(forbidden.isEmpty()) { "$owner $source includes $forbidden" }
-    }
-
-    fun verifyClasspath(owner: String, config: Configuration, driver: String? = null) {
-        val name = config.name
-        val modules =
-            config.incoming.artifacts.resolvedArtifacts.map { artifacts ->
-                artifacts.mapNotNull { (it.id.componentIdentifier as? ModuleComponentIdentifier)?.module }.toSet()
-            }
-        inputs.property("$owner-$name", modules)
-        doLast { verify(owner, name, modules.get(), driver) }
-    }
-
-    for ((library, artifact) in libraries) {
-        val dir = library.layout.buildDirectory.dir("publications/maven")
-        val pom = dir.map { it.file("pom-default.xml").asFile }
-        val metadata = dir.map { it.file("module.json").asFile }
-        dependsOn(
-            "${library.path}:generatePomFileForMavenPublication",
-            "${library.path}:generateMetadataFileForMavenPublication",
-        )
-        inputs.files(pom, metadata)
-        verifyClasspath(artifact, library.configurations.getByName("runtimeClasspath"))
-        doLast {
-            val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(pom.get())
-            val dependencies = document.getElementsByTagName("dependency")
-            val names =
-                (0 until dependencies.length).map { index ->
-                    val ids = (dependencies.item(index) as Element).getElementsByTagName("artifactId")
-                    val id = ids.item(0).textContent
-                    if (id == "jimmer-sql-kotlin") {
-                        check((1 until ids.length).any { ids.item(it).textContent == "jimmer-sql" }) {
-                            "$artifact POM lost jimmer-sql exclusion"
-                        }
-                    }
-                    id
-                }
-            verify(artifact, "POM", names.toSet())
-            val module = JsonSlurper().parse(metadata.get()) as Map<*, *>
-            val variants = (module["variants"] as List<*>).filterIsInstance<Map<*, *>>()
-            check(variants.any { it["name"] == "runtimeElements" }) { "$artifact missing runtimeElements" }
-            for (variant in variants) {
-                val name = variant["name"].toString()
-                check(!name.startsWith("testFixtures")) { "$artifact published $name" }
-                val deps = variant["dependencies"] as? List<*> ?: continue
-                val ids =
-                    deps.filterIsInstance<Map<*, *>>().map { dep ->
-                        if (dep["module"] == "jimmer-sql-kotlin") {
-                            val excludes = dep["excludes"] as? List<*> ?: emptyList<Any>()
-                            check(excludes.any { (it as Map<*, *>)["module"] == "jimmer-sql" }) {
-                                "$artifact $name lost jimmer-sql exclusion"
-                            }
-                        }
-                        dep["module"].toString()
-                    }
-                verify(artifact, name, ids.toSet())
-            }
-        }
-    }
-    for ((path, driver) in testDrivers) {
-        verifyClasspath(path.first.name, path.second, driver)
-    }
-}

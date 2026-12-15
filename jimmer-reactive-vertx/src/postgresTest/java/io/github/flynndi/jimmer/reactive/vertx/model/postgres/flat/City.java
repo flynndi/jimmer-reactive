@@ -1,0 +1,20 @@
+// Jimmer Reactive: Move the test model to its consuming module.
+package io.github.flynndi.jimmer.reactive.vertx.model.postgres.flat;
+
+import org.babyfish.jimmer.jackson.JsonConverter;
+import org.babyfish.jimmer.jackson.LongToStringConverter;
+import org.babyfish.jimmer.sql.*;
+
+@Entity
+public interface City {
+
+    @Id
+    @JsonConverter(LongToStringConverter.class)
+    long id();
+
+    String cityName();
+
+    @ManyToOne
+    @OnDissociate(DissociateAction.DELETE)
+    Province province();
+}

@@ -22,8 +22,8 @@ import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.vertx.model.inheritance.Administrator;
-import io.github.flynndi.jimmer.reactive.vertx.model.inheritance.AdministratorMetadataProps;
+import io.github.flynndi.jimmer.reactive.vertx.model.offline.inheritance.Administrator;
+import io.github.flynndi.jimmer.reactive.vertx.model.offline.inheritance.AdministratorMetadataProps;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.Store;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBook;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StoreBookProps;

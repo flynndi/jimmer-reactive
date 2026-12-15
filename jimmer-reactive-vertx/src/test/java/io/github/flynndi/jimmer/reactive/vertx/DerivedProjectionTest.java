@@ -15,8 +15,8 @@ import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.*;
-import io.github.flynndi.jimmer.reactive.vertx.model.embedded.*;
-import io.github.flynndi.jimmer.reactive.vertx.model.generic.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.offline.embedded.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.offline.generic.*;
 
 class DerivedProjectionTest implements ReactiveConnection {
 

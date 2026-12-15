@@ -1,6 +1,6 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
-import static io.github.flynndi.jimmer.reactive.vertx.PostgresSaveSupport.book;
+import static io.github.flynndi.jimmer.reactive.vertx.VertxTestSupport.book;
 import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
 import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.vertx.model.*;
+import io.github.flynndi.jimmer.reactive.vertx.model.offline.*;
 
 class FetchConversionTest {
 

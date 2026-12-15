@@ -4,14 +4,22 @@ import kotlin.reflect.KProperty1
 import org.babyfish.jimmer.UnloadedException
 import org.babyfish.jimmer.kt.isLoaded
 import org.babyfish.jimmer.kt.new
+import org.babyfish.jimmer.meta.ImmutableType
 import org.babyfish.jimmer.sql.kt.ast.expression.KNonNullPropExpression
 import org.babyfish.jimmer.sql.kt.ast.expression.KNullablePropExpression
 import org.babyfish.jimmer.sql.kt.ast.table.KNonNullTable
 import org.babyfish.jimmer.sql.kt.fetcher.newFetcher
+import org.babyfish.jimmer.sql.runtime.EntityManager
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class KotlinBookModelTest {
+    @Test
+    fun applicationScanningIncludesSharedModelsButSkipsTestOnlyEntities() {
+        val types = EntityManager.fromResources(null, null).getAllTypes("")
+        assertTrue(ImmutableType.get(Book::class.java) in types)
+        assertFalse(ImmutableType.get(ReadingList::class.java) in types)
+    }
 
     @Test
     fun generatedPropertiesAndFetcherDescribeTheSelectedColumns() {
