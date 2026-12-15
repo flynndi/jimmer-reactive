@@ -11,7 +11,7 @@ import io.r2dbc.spi.ConnectionFactory;
 
 public class SpringContextTestSupport {
 
-    static AnnotationConfigApplicationContext context(
+    public static AnnotationConfigApplicationContext context(
             ConnectionFactory factory, Consumer<AnnotationConfigApplicationContext> beans, String... keyValuePairs) {
         var context = new AnnotationConfigApplicationContext();
         var options = new LinkedHashMap<String, Object>();

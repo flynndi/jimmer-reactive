@@ -23,39 +23,39 @@ import io.vertx.core.Context;
 import io.vertx.core.Vertx;
 import io.vertx.sqlclient.Pool;
 
-class TransactionTestSupport {
-    static Context safeContext(Vertx vertx) {
+public class TransactionTestSupport {
+    public static Context safeContext(Vertx vertx) {
         var context = VertxContext.getOrCreateDuplicatedContext(vertx);
         VertxContextSafetyToggle.setContextSafe(context, true);
         return context;
     }
 
-    static <T> CompletionStage<T> onContext(Context context, Supplier<Uni<T>> work) {
+    public static <T> CompletionStage<T> onContext(Context context, Supplier<Uni<T>> work) {
         var result = new CompletableFuture<T>();
         context.runOnContext(ignored -> Uni.createFrom().deferred(work::get).subscribe()
                 .with(result::complete, result::completeExceptionally));
         return result;
     }
 
-    static Uni<String> assertStoredCode(MutinyJSqlClient client, long id, String expected) {
+    public static Uni<String> assertStoredCode(MutinyJSqlClient client, long id, String expected) {
         var table = AuditedEntryTable.$;
         return client.createQuery(table).where(table.id().eq(id)).select(table.code()).fetchOne()
                 .invoke(code -> assertEquals(expected, code));
     }
 
-    static void assertPending(Pool pool, ReactiveCacheFlusher flusher, int expected) throws Exception {
+    public static void assertPending(Pool pool, ReactiveCacheFlusher flusher, int expected) throws Exception {
         var sql = "select count(*) from " + TABLE_NAME + " where data_source = ?";
         var result = await(VertxReactiveConnection.manager(pool).execute(db -> db.select(
                 db.renderSql(sql, List.of(sql.length()), 1), List.of(flusher.operator().getDataSource()))));
         assertEquals(expected, ((Number) result.rows().getFirst().get(0)).intValue());
     }
 
-    static void assertFlushedOnce(Pool pool, ReactiveCacheFlusher flusher, MutinyJSqlClient client) throws Exception {
+    public static void assertFlushedOnce(Pool pool, ReactiveCacheFlusher flusher, MutinyJSqlClient client) throws Exception {
         assertFlushedOnce(pool, flusher,
                 assertInstanceOf(TestCache.class, client.getCaches().getObjectCache(AuditedEntry.class)));
     }
 
-    static void assertFlushedOnce(Pool pool, ReactiveCacheFlusher flusher, TestCache cache) throws Exception {
+    public static void assertFlushedOnce(Pool pool, ReactiveCacheFlusher flusher, TestCache cache) throws Exception {
         assertPending(pool, flusher, 1);
         int before = cache.clears;
         assertEquals(1, await(flusher.flush().subscribeAsCompletionStage()));

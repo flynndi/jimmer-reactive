@@ -18,13 +18,13 @@ import reactor.core.publisher.Mono;
 
 public abstract class SpringPostgresTestSupport {
 
-    ConnectionFactory factory;
-    DatabaseClient db;
-    TransactionalOperator tx;
+    protected ConnectionFactory factory;
+    protected DatabaseClient db;
+    protected TransactionalOperator tx;
     private String schema;
 
     @BeforeEach
-    void createSchema() {
+    protected void createSchema() {
         String name = "jr_" + UUID.randomUUID().toString().replace("-", "");
         var options = ConnectionFactoryOptions.parse("r2dbc:" + NativeDatabases.POSTGRES).mutate()
                 .option(Option.valueOf("currentSchema"), name);
@@ -36,13 +36,13 @@ public abstract class SpringPostgresTestSupport {
     }
 
     @AfterEach
-    void dropSchema() {
+    protected void dropSchema() {
         if (schema != null) {
             await(db.sql("drop schema " + schema + " cascade").then());
         }
     }
 
-    static <T> T await(Mono<T> work) {
+    public static <T> T await(Mono<T> work) {
         return work.block(Duration.ofSeconds(15));
     }
 }

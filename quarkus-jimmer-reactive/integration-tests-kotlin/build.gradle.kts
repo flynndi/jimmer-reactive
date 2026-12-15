@@ -5,9 +5,10 @@ plugins {
 }
 
 // Keep the source-compatibility compiler out of the Quarkus application and its platform BOM.
-val consumerCompiler by configurations.creating {
-    isCanBeConsumed = false
-}
+val consumerCompiler =
+    configurations.create("consumerCompiler") {
+        isCanBeConsumed = false
+    }
 
 quarkusDatabaseTests("postgres", "mysql", "mariadb", "sqlserver", "oracle")
 

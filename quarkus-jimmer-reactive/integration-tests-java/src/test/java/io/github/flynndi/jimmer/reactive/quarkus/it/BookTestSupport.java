@@ -11,14 +11,14 @@ import org.junit.jupiter.api.BeforeEach;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.vertx.sqlclient.Pool;
 
-abstract class BookTestSupport {
+public abstract class BookTestSupport {
     @Inject
-    ReactiveJSqlClient client;
+    protected ReactiveJSqlClient client;
     @Inject
-    Pool pool;
+    protected Pool pool;
 
     @BeforeEach
-    void createBook() throws Exception {
+    protected void createBook() throws Exception {
         await(pool.query("""
                 create temporary table jimmer_book as
                 select 1::bigint as id, 'original'::text as name
@@ -26,11 +26,11 @@ abstract class BookTestSupport {
     }
 
     @AfterEach
-    void dropBooks() throws Exception {
+    protected void dropBooks() throws Exception {
         await(pool.query("drop table if exists pg_temp.jimmer_book").execute().toCompletionStage());
     }
 
-    static <T> T await(CompletionStage<T> stage) throws Exception {
+    public static <T> T await(CompletionStage<T> stage) throws Exception {
         return stage.toCompletableFuture().get(10, TimeUnit.SECONDS);
     }
 }

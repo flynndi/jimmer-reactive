@@ -14,15 +14,15 @@ import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 
 /** One in-memory backend shared by the clients in a test. */
-final class TestCache implements ReactiveCache<Object, Object> {
+public final class TestCache implements ReactiveCache<Object, Object> {
     final Map<Scope, Map<Object, Object>> data = new HashMap<>();
-    int reads;
-    int writes;
-    int clears;
-    boolean failNextEviction;
+    public int reads;
+    public int writes;
+    public int clears;
+    public boolean failNextEviction;
     private long version;
 
-    static ReactiveCacheFactory entries() {
+    public static ReactiveCacheFactory entries() {
         return new ReactiveCacheFactory() {
             @Override
             public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {

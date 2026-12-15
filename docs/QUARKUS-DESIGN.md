@@ -125,7 +125,7 @@ ls "$repo/io/github/flynndi"
 
 动态字符串解析入口 [FetcherCompiler](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/compiler/FetcherCompiler.java) 需要 `org.antlr:antlr4-runtime`。SQL 模块通过 `compileOnly` 引用运行库，解析器生成工具留在 `antlr` 配置中。使用动态解析的应用应显式添加与 [ANTLR 工具版本](../gradle/libs.versions.toml) 一致的运行库。APT/KSP 生成的强类型 Fetcher 无需这项依赖。
 
-SQL 模块用官方 APT 的生成物验证响应式查询计划、写入、事件和连接生命周期。DTO 生成器和通用工具自身的行为由上游覆盖。驱动和框架测试负责验证实际读写与事务。详见[测试范围与验收记录](TEST-TASKS.md#tr-验收记录)。
+SQL 模块用官方 APT 的生成物验证响应式查询计划、写入、事件和连接生命周期。DTO 生成器和通用工具自身的行为由上游覆盖。驱动和框架测试负责验证实际读写与事务。详见[测试范围与验收记录](TEST-TASKS.md#tr-验收记录)。数据库用例在各模块的 `src/test` 下[按包组织](TEST-TASKS.md#按包组织测试)。Quarkus 测试应用通过 `@TestProfile` 选择连接池，跨库场景单独运行。
 
 跨模块模型复用 Gradle 测试夹具，只有单个模块使用的模型随测试保留在该模块的 `src/test` 下。两份 `src/testFixtures/dto` 都用 Jimmer 的 `META-INF/jimmer/dto-bundle.properties` 声明 DTO 输入。目录仅加入相应夹具的处理器路径，单改 DTO 也会触发生成。发布时排除夹具变体。
 
@@ -198,7 +198,7 @@ suspend fun names(client: ReactiveKSqlClient): List<String> =
     }
 ```
 
-按 ID 查询和保存直接复用 Java 实体入口。普通 `findById` 接受实体类型或 Fetcher，在根实体和关联集合上应用相应的用户过滤器，缺失或被根过滤器排除时返回 `null`。`save` 返回 Jimmer 的 `KSimpleSaveResult<E>`，数据库生成的主键在 `modifiedEntity` 上读取。[PostgreSQL 实体读写测试](../jimmer-reactive-sql-kotlin/src/postgresTest/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinEntitiesTest.kt)
+按 ID 查询和保存直接复用 Java 实体入口。普通 `findById` 接受实体类型或 Fetcher，在根实体和关联集合上应用相应的用户过滤器，缺失或被根过滤器排除时返回 `null`。`save` 返回 Jimmer 的 `KSimpleSaveResult<E>`，数据库生成的主键在 `modifiedEntity` 上读取。[PostgreSQL 实体读写测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/postgres/PostgresKotlinEntitiesTest.kt)
 
 ```kotlin
 suspend fun saveAndRead(
@@ -211,7 +211,7 @@ suspend fun saveAndRead(
 }
 ```
 
-示例中的事务由提供连接的一方开启和收尾。`withConnection` 将客户端绑定到该连接，直到挂起回调及其作用域内启动的子协程结束。回调接收 `CoroutineScope`，协程依赖由 Kotlin 适配模块提供。回调成功或抛错后，连接都交回调用方继续使用。普通查询自借连接时，取消协程会停止后续关联批次，在途 SQL 完成后才归还连接。流式 `Flow` 的游标生命周期和背压留待单独设计。[外部事务测试](../jimmer-reactive-sql-kotlin/src/postgresTest/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinExternalTransactionTest.kt) · [批次取消测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinFetchCancellationTest.kt)
+示例中的事务由提供连接的一方开启和收尾。`withConnection` 将客户端绑定到该连接，直到挂起回调及其作用域内启动的子协程结束。回调接收 `CoroutineScope`，协程依赖由 Kotlin 适配模块提供。回调成功或抛错后，连接都交回调用方继续使用。普通查询自借连接时，取消协程会停止后续关联批次，在途 SQL 完成后才归还连接。流式 `Flow` 的游标生命周期和背压留待单独设计。[外部事务测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/postgres/KotlinExternalTransactionTest.kt) · [批次取消测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinFetchCancellationTest.kt)
 
 #### Kotlin 调用体验的设计约束
 
@@ -263,7 +263,7 @@ class BookService @Inject constructor(private val sql: MutinyKSqlClient) {
 
 **结果与升级。** Kotlin 使用官方 `KSimpleSaveResult`、`KBatchSaveResult`，保留 `modifiedEntity`、`isAccepted` 与 `items`。实体表用 `affectedRowCount(Book::class)`，中间表用对应的多对多属性引用。一对多外键更新计入子实体。原来显式声明 Java `SimpleSaveResult` 的 Kotlin 代码需要改用 Kotlin 结果类型。保存配置块采用上游的无泛型接收者形式，使 `save(input) { … }` 可以区分 KSP Input 和实体。KSP 生成的 Input 若引用 Jackson 构建器注解，模型编译类路径需提供相应注解。
 
-[协程与事务](../jimmer-reactive-sql-kotlin/src/postgresTest/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinEntitiesTest.kt) · [Uni 订阅与投影](../quarkus-jimmer-reactive/integration-tests-kotlin/src/postgresTest/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinClientTest.kt) · [Kotlin 过滤器](../quarkus-jimmer-reactive/integration-tests-kotlin/src/postgresTest/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinFilterTest.kt)
+[协程与事务](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/postgres/PostgresKotlinEntitiesTest.kt) · [Uni 订阅与投影](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/KotlinClientTest.kt) · [Kotlin 过滤器](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/KotlinFilterTest.kt)
 
 #### Kotlin DSL 的二进制兼容性
 
@@ -278,9 +278,9 @@ MutableSubQueryImpl.<init>:(Lorg/babyfish/jimmer/sql/runtime/JSqlClientImplement
 
 `AbstractMutableStatementImpl.getSqlClient()` 和 `AbstractSqlBuilder.sqlClient()` 使用协变返回类型。Java 编译器生成返回旧类型的桥接方法，供官方 Kotlin 字节码调用。参数类型也属于 JVM 描述符，因此 `MutableSubQueryImpl` 和 `Variables.process(Object, Class, JSqlClientImplementor)` 保留接收旧类型的重载，委托给响应式实现。[子查询构造器](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/MutableSubQueryImpl.java) · [变量绑定](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/Variables.java)
 
-KT04a 用 `javap -s` 核对了响应式 JAR 中的两个描述符，并通过 KSP 生成的 `table.books { … }` 运行了相关 `exists` 查询。KT04b 用 `subQueries` 取得工厂，用 `parentTable.id` 关联外层书店。这条路径的根查询已有 `StatementContext`，因此官方 `KSubQueriesImpl.forEntity` 调用接收父语句的构造器。公开 DSL 只暴露查询构造接口。升级官方 Kotlin JAR 时，还要核对 `KMutableRootQueryImpl.ForEntityImpl` 与 `KSimpleSaveResultImpl`、`KBatchSaveResultImpl` 的构造签名。A10 对可暴露 `applier.query` 的任意 Specification 回调仍有限制。[上游子查询工厂](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql-kotlin/src/main/kotlin/org/babyfish/jimmer/sql/kt/impl/KSubQueriesImpl.kt) · [SQL 与绑定值断言](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinSubQueryTest.kt) · [PostgreSQL 查询结果](../jimmer-reactive-sql-kotlin/src/postgresTest/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinQueryTest.kt)
+KT04a 用 `javap -s` 核对了响应式 JAR 中的两个描述符，并通过 KSP 生成的 `table.books { … }` 运行了相关 `exists` 查询。KT04b 用 `subQueries` 取得工厂，用 `parentTable.id` 关联外层书店。这条路径的根查询已有 `StatementContext`，因此官方 `KSubQueriesImpl.forEntity` 调用接收父语句的构造器。公开 DSL 只暴露查询构造接口。升级官方 Kotlin JAR 时，还要核对 `KMutableRootQueryImpl.ForEntityImpl` 与 `KSimpleSaveResultImpl`、`KBatchSaveResultImpl` 的构造签名。A10 对可暴露 `applier.query` 的任意 Specification 回调仍有限制。[上游子查询工厂](https://github.com/babyfish-ct/jimmer/blob/v0.12.6/project/jimmer-sql-kotlin/src/main/kotlin/org/babyfish/jimmer/sql/kt/impl/KSubQueriesImpl.kt) · [SQL 与绑定值断言](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinSubQueryTest.kt) · [PostgreSQL 查询结果](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/postgres/PostgresKotlinQueryTest.kt)
 
-KSP Fetcher 的字段 `filter { orderBy(...) }` 在每批关联查询上生效。响应式加载器复用 Jimmer 的 `FieldFilterArgsImpl`，把当前查询、绑定表和该批父键传给官方 `JavaFieldFilter`。例如两层递归 Fetcher 的两个子批次都能覆盖模型默认排序。字段回调目前只支持排序，其中的 `where`（包括相关子查询谓词）在发送关联 SQL 前抛出 `UnsupportedOperationException`。根查询的相关子查询仍可正常执行。[关联查询实现](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationQueries.java) · [PostgreSQL 排序测试](../jimmer-reactive-sql-kotlin/src/postgresTest/kotlin/io/github/flynndi/jimmer/reactive/kt/PostgresKotlinTreeFetchTest.kt) · [字段谓词测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinFieldFilterTest.kt)
+KSP Fetcher 的字段 `filter { orderBy(...) }` 在每批关联查询上生效。响应式加载器复用 Jimmer 的 `FieldFilterArgsImpl`，把当前查询、绑定表和该批父键传给官方 `JavaFieldFilter`。例如两层递归 Fetcher 的两个子批次都能覆盖模型默认排序。字段回调目前只支持排序，其中的 `where`（包括相关子查询谓词）在发送关联 SQL 前抛出 `UnsupportedOperationException`。根查询的相关子查询仍可正常执行。[关联查询实现](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/fetcher/impl/AssociationQueries.java) · [PostgreSQL 排序测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/postgres/PostgresKotlinTreeFetchTest.kt) · [字段谓词测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinFieldFilterTest.kt)
 
 ### 上游维护成本
 
@@ -359,9 +359,9 @@ Hibernate Reactive 继承 ORM 的查询计划，把可能触发数据库访问�
 
 `fetchPage(pageIndex, pageSize)` 的页码从 0 开始。普通页在同一连接上先计数，再读取本页，越界页只计数。独立调用 `fetchUnlimitedCount()` 会忽略根查询的排序、分页和锁，保留分组、去重和过滤语义。开启 `setReverseSortOptimizationEnabled(true)` 后，有排序的后半段页面可从尾部反向读取，再恢复调用方指定的顺序。`fetchSlice(limit, offset)` 多取一行判断是否到尾页，省去计数 SQL。[查询接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConfigurableRootQuery.java)
 
-需要跨语句持锁时，在框架开启的写事务内通过 `withConnection` 执行 `forUpdate()`。同一页的计数与取数沿用这条连接，行锁由取数 SQL 获取，持有到外层事务提交或回滚。普通分页同样沿用调用方的事务隔离级别。[PostgreSQL 行锁测试](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresLockTest.java)
+需要跨语句持锁时，在框架开启的写事务内通过 `withConnection` 执行 `forUpdate()`。同一页的计数与取数沿用这条连接，行锁由取数 SQL 获取，持有到外层事务提交或回滚。普通分页同样沿用调用方的事务隔离级别。[PostgreSQL 行锁测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresLockTest.java)
 
-以下示例使用测试模型 [Book](../jimmer-reactive-vertx/src/testFixtures/java/io/github/flynndi/jimmer/reactive/vertx/model/Book.java) 和应用提供的 Vert.x PostgreSQL 连接池。Vert.x 项目使用 `VertxPostgresDialect` 即可接入 PostgreSQL 的 JSONB 编解码。支持的关联加载范围见[下节](#fetcher-和-save-command)。
+以下示例使用测试模型 [Book](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/model/Book.java) 和应用提供的 Vert.x PostgreSQL 连接池。Vert.x 项目使用 `VertxPostgresDialect` 即可接入 PostgreSQL 的 JSONB 编解码。支持的关联加载范围见[下节](#fetcher-和-save-command)。
 
 ```java
 ReactiveJSqlClient reactiveClient = ReactiveJSqlClient.newBuilder()
@@ -388,7 +388,7 @@ PostgreSQL 使用 `$1`、`$2` 等占位符。Jimmer 0.12.6 的 `variablePosition
 
 ### 派生表、CTE 与集合写入
 
-`ReactiveJSqlClient` 和 `MutinyJSqlClient` 可以从实体、`AssociationTable` 或 `BaseTable` 发起查询。`createBaseQuery` 的普通重载和接收 `RecursiveRef` 的重载复用上游查询构造器，CTE 依赖顺序、递归引用和 WeakJoin 由 Jimmer 处理。同一语句的子查询、派生表、递归分支和 UNION 操作数须由同一个客户端创建。绑定连接或切换过滤器后，请通过当前客户端构造所有分支。跨客户端拼接在借连接前失败。执行时返回 Stage 或 Uni。[聚合与递归查询](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresBaseQueryTest.java)
+`ReactiveJSqlClient` 和 `MutinyJSqlClient` 可以从实体、`AssociationTable` 或 `BaseTable` 发起查询。`createBaseQuery` 的普通重载和接收 `RecursiveRef` 的重载复用上游查询构造器，CTE 依赖顺序、递归引用和 WeakJoin 由 Jimmer 处理。同一语句的子查询、派生表、递归分支和 UNION 操作数须由同一个客户端创建。绑定连接或切换过滤器后，请通过当前客户端构造所有分支。跨客户端拼接在借连接前失败。执行时返回 Stage 或 Uni。[聚合与递归查询](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresBaseQueryTest.java)
 
 以下片段从来源表选出两列。`game` 是同一张表的 APT Table，`sql` 是 Java 响应式客户端。`key` 确定冲突目标，`merge` 同时指定插入和更新的列值。
 
@@ -404,13 +404,13 @@ var affected = sql.createUpsert(game, source)
         .execute();
 ```
 
-`createInsert` 支持指定冲突键、忽略该键的冲突及写中间表。需要返回生成列时调用 `returning(…).execute()`，结果只包含实际写入的行。执行复用方言的 `InsertFromSelectRenderer`、响应式连接和 Reader。逐行主键生成、事务监听器、逻辑删除或受过滤约束的中间表，以及方言无法用单条语句实现的组合都会在写前拒绝。[PostgreSQL 写入](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresInsertFromSelectTest.java) · [写前检查](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/InsertFromSelectValidationTest.java)
+`createInsert` 支持指定冲突键、忽略该键的冲突及写中间表。需要返回生成列时调用 `returning(…).execute()`，结果只包含实际写入的行。执行复用方言的 `InsertFromSelectRenderer`、响应式连接和 Reader。逐行主键生成、事务监听器、逻辑删除或受过滤约束的中间表，以及方言无法用单条语句实现的组合都会在写前拒绝。[PostgreSQL 写入](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresInsertFromSelectTest.java) · [写前检查](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/InsertFromSelectValidationTest.java)
 
 ### PostgreSQL 类型和读行
 
-- **类型与参数。** PostgreSQL 方言沿用 Jimmer 的类型元数据，给无法从上下文推断的显式 NULL 生成带类型的参数，例如 `pg_typeof($1::uuid)`。按列保存时，未加载属性可使用数据库默认值，显式 NULL 和空字符串各自绑定。UUID 主键、可空外键直接读写 UUID。`timestamp` 保存本地日期时间，`timestamptz` 保存时刻。读为 `OffsetDateTime` 时按客户端时区呈现。真库用例覆盖微秒精度。[类型测试](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresScalarTypeTest.java)
-- **数组与 JSONB。** ORM 生成的 `TypedList` 在 Vert.x 连接处转为驱动数组。根查询和全局过滤器的多值 `IN` 可以共用这条路径。`VertxPostgresDialect` 继承 PostgreSQL 方言，在驱动边界处理对象、数组、JSON 字符串和 JSON `null`。Java `null` 表示 SQL NULL。通用 `PostgresDialect` 遇到 JSON 映射时会提示配置驱动方言，以免对象文本被存为 JSON 字符串。提供 JSON 文本的 `ScalarProvider` 可以直接使用，默认 `@Serialized` 属性沿用 Jimmer 的 JSON 编解码器。[驱动方言](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxPostgresDialect.java) · [数组往返](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresArrayTest.java) · [JSONB 往返](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresJsonbTest.java)
-- **自定义标量。** Builder 的 `addScalarProvider(provider)` 支持按类型注册或使用 `getHandledProps()`，`setScalarProvider(StoreProps.NAME, provider)` 指定单个属性。非空属性值在保存和谓词绑定时调用 `toSql`，读取时调用 `toScalar`。属性转换失败保留属性名和原始异常。[转换测试](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresScalarProviderTest.java)
+- **类型与参数。** PostgreSQL 方言沿用 Jimmer 的类型元数据，给无法从上下文推断的显式 NULL 生成带类型的参数，例如 `pg_typeof($1::uuid)`。按列保存时，未加载属性可使用数据库默认值，显式 NULL 和空字符串各自绑定。UUID 主键、可空外键直接读写 UUID。`timestamp` 保存本地日期时间，`timestamptz` 保存时刻。读为 `OffsetDateTime` 时按客户端时区呈现。真库用例覆盖微秒精度。[类型测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresScalarTypeTest.java)
+- **数组与 JSONB。** ORM 生成的 `TypedList` 在 Vert.x 连接处转为驱动数组。根查询和全局过滤器的多值 `IN` 可以共用这条路径。`VertxPostgresDialect` 继承 PostgreSQL 方言，在驱动边界处理对象、数组、JSON 字符串和 JSON `null`。Java `null` 表示 SQL NULL。通用 `PostgresDialect` 遇到 JSON 映射时会提示配置驱动方言，以免对象文本被存为 JSON 字符串。提供 JSON 文本的 `ScalarProvider` 可以直接使用，默认 `@Serialized` 属性沿用 Jimmer 的 JSON 编解码器。[驱动方言](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxPostgresDialect.java) · [数组往返](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresArrayTest.java) · [JSONB 往返](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresJsonbTest.java)
+- **自定义标量。** Builder 的 `addScalarProvider(provider)` 支持按类型注册或使用 `getHandledProps()`，`setScalarProvider(StoreProps.NAME, provider)` 指定单个属性。非空属性值在保存和谓词绑定时调用 `toSql`，读取时调用 `toScalar`。属性转换失败保留属性名和原始异常。[转换测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresScalarProviderTest.java)
 - **读行。** 驱动异步取回行后，原生 Jimmer Reader 通过包私有的 `MemoryResultSet` 按索引取值，并继续负责标量、实体和 Fetcher 映射。SQL 模块源码中的包私有基类 `AbstractResultSet` 实现 JDK 21 的 `ResultSet` 接口。`MemoryResultSet` 覆盖所需的 getter，直接读取内存中的驱动行。需要 JDBC Statement 的 Reader 会在取值时收到明确异常。[内存行适配器](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/MemoryResultSet.java) · [验证与性能测量](QUARKUS-TASKS.md#t--postgresql-类型)
 
 ### 查询结果与回调边界
@@ -451,7 +451,7 @@ var employees = entities.findByExample(example, EmployeeFetcher.$.name(), Employ
 var views = entities.findExample(EmployeeView.class, example, EmployeeProps.ID.desc());
 ```
 
-**按 ID 加锁**　事务内使用 `bound.getEntities().forUpdate().findOneById(Store.class, id)`。派生入口只对按 ID 查询加行锁，沿用已有的绑定连接，未绑定时选择主库。原入口保持普通读。要让锁跨语句生效，由调用方或框架维持同一笔事务。条件查询需要加锁时使用根查询的 `forUpdate()`。[ID、过滤器与 View](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresIdQueryTest.java) · [排序与示例查询](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityExampleTest.java) · [并发行锁](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityLockTest.java)
+**按 ID 加锁**　事务内使用 `bound.getEntities().forUpdate().findOneById(Store.class, id)`。派生入口只对按 ID 查询加行锁，沿用已有的绑定连接，未绑定时选择主库。原入口保持普通读。要让锁跨语句生效，由调用方或框架维持同一笔事务。条件查询需要加锁时使用根查询的 `forUpdate()`。[ID、过滤器与 View](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresIdQueryTest.java) · [排序与示例查询](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresEntityExampleTest.java) · [并发行锁](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresEntityLockTest.java)
 
 ### 实体删除
 
@@ -478,7 +478,7 @@ public Uni<DeleteResult> deleteCountry(long id) {
 
 **多条语句的原子性由外部事务保证。** 无依赖时直接写单表。有依赖时先筛选根 ID，再逐层检查引用，在同一连接上依次写入。事务内对待删除的根行和递归删除的子行使用 `FOR UPDATE`。`setTransactionRequired(true)` 只检查已有事务。未开启事务时，后续失败或取消无法撤销已提交的语句。取消后等待在途语句结束，停止调度后续写入。
 
-本阶段覆盖 Java 与 Mutiny Java。删除暂不支持实体继承及对应的 `setTypeMatchMode`。删除命令逐层查 ID，未按 JOIN 深度合并语句，因此也未开放 `setMaxCommandJoinCount`。JDBC 批处理选项 `setDumbBatchAcceptable` 不适用于响应式连接。[按 ID 删除测试](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresEntityDeleteTest.java) · [级联与外部事务测试](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresCascadeDeleteTest.java)
+本阶段覆盖 Java 与 Mutiny Java。删除暂不支持实体继承及对应的 `setTypeMatchMode`。删除命令逐层查 ID，未按 JOIN 深度合并语句，因此也未开放 `setMaxCommandJoinCount`。JDBC 批处理选项 `setDumbBatchAcceptable` 不适用于响应式连接。[按 ID 删除测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresEntityDeleteTest.java) · [级联与外部事务测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresCascadeDeleteTest.java)
 
 ### 关联表操作
 
@@ -515,7 +515,7 @@ return links.replaceAll(pairs);
 
 全局过滤器仍由 Jimmer 应用。批量关联的字段过滤器仅支持排序。`depth(0)` 时仍校验过滤器，子集合保持未加载。仅取外键 ID 或通过 JOIN 加载的引用不接受字段过滤器。
 
-以[两层树的 PostgreSQL 测试](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresTreeFetchTest.java)为例，客户端的 `EntityManager` 已包含 `TreeNode.class`。
+以[两层树的 PostgreSQL 测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresTreeFetchTest.java)为例，客户端的 `EntityManager` 已包含 `TreeNode.class`。
 
 ```java
 var node = TreeNodeTable.$;
@@ -545,7 +545,7 @@ CompletionStage<List<TreeNode>> roots = client.createQuery(node)
 | `setSerializedPropJsonCodec`、`setSerializedTypeJsonCodec` | 内置 JSON 转换按属性、类型、`setDefaultSerializedTypeJsonCodec`、`setJsonCodec` 的顺序选择。属性配置要求属性本身带 `@Serialized`，泛型集合保留元素类型。传 null 可移除覆盖。 |
 | `addDisabledFilters`、`filters(block)` | 先注册默认禁用的过滤器。用 Jimmer 的 `FilterConfig` 派生客户端，按类型启停过滤器或改变逻辑删除行为。原客户端的规则不变，禁用用户过滤器后仍应用逻辑删除规则。 |
 
-例如，`var sales = client.filters(cfg -> cfg.enableByTypes(SalesOnly.class))` 只改变 `sales` 发起的查询。`MutinyJSqlClient` 同样提供 `filters` 和 `getFilters`。在 `withConnection` 中派生的客户端继承同一连接和取消信号，回调结束后再次执行会失败。[SQL 与绑定参数](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresFilterTest.java)
+例如，`var sales = client.filters(cfg -> cfg.enableByTypes(SalesOnly.class))` 只改变 `sales` 发起的查询。`MutinyJSqlClient` 同样提供 `filters` 和 `getFilters`。在 `withConnection` 中派生的客户端继承同一连接和取消信号，回调结束后再次执行会失败。[SQL 与绑定参数](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresFilterTest.java)
 
 ### PostgreSQL 实体保存
 
@@ -566,9 +566,9 @@ MySQL 按业务键原生 UPSERT 需要确认只有一个冲突目标，且不能
 **保存结果**　单条和批量命令都能通过 `setSaveResultReadsAllProperties`、`setSaveReturningEnabled` 覆盖客户端默认值。Mutiny 命令使用同名方法。
 
 - `setDefaultSaveResultReadsAllProperties(false)` 是默认行为，允许复用已加载的值。开启后，投影内的已知值也从数据库获取，可以观察触发器的修改。此选项只影响显式 `execute(fetcher)`。无参 `execute()` 和 `save(entity)` 保持输入的加载范围及保存产生的 ID 等信息。需要完整表字段时，显式调用 `execute(StoreFetcher.$.allTableFields())`。
-- `setDefaultSaveReturningEnabled(true)` 默认开启。标量投影复用上游 [SaveFetcherAnalysis](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/SaveFetcherAnalysis.java)、方言和 Reader。默认读取策略下，`INSERT_ONLY` 优先返回数据库默认列，更新和 UPSERT 根据每条输入实际赋值的列排除已知值。关闭优化后，仍返回生成 ID 等写入所需的列。待补齐的投影在原连接上按 ID 回查，批量回查只替换缺少字段的项，保持输入顺序。[投影与 SQL 次数](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveProjectionTest.java)
+- `setDefaultSaveReturningEnabled(true)` 默认开启。标量投影复用上游 [SaveFetcherAnalysis](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/mutation/SaveFetcherAnalysis.java)、方言和 Reader。默认读取策略下，`INSERT_ONLY` 优先返回数据库默认列，更新和 UPSERT 根据每条输入实际赋值的列排除已知值。关闭优化后，仍返回生成 ID 等写入所需的列。待补齐的投影在原连接上按 ID 回查，批量回查只替换缺少字段的项，保持输入顺序。[投影与 SQL 次数](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresSaveProjectionTest.java)
 
-**单表继承**　插入时从具体类型推导判别值。已有 ID 对应另一类型时，默认拒绝变更，`isAccepted()` 为 false。通过 `setDefaultTypeChangeAllowed(true)` 开启，或在单条、批量命令上用 `setTypeChangeAllowed(boolean)` 覆盖默认值。允许变更时，`UPDATE_ONLY` 或 `UPSERT` 可以更新判别列，并清空旧类型独有的列。输入必须包含目标子类型必填的专属字段，缺少时仅允许同类型更新。`INSERT_IF_ABSENT` 始终保留已存在的行。同类型批量插入沿用 `Shape` 分组。拦截器通过根类型和分支 Fetcher 区分同类型、其他类型和不存在的行，允许切换时传给目标类型的 `original` 为空。[单表继承测试](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresInheritanceSaveTest.java)
+**单表继承**　插入时从具体类型推导判别值。已有 ID 对应另一类型时，默认拒绝变更，`isAccepted()` 为 false。通过 `setDefaultTypeChangeAllowed(true)` 开启，或在单条、批量命令上用 `setTypeChangeAllowed(boolean)` 覆盖默认值。允许变更时，`UPDATE_ONLY` 或 `UPSERT` 可以更新判别列，并清空旧类型独有的列。输入必须包含目标子类型必填的专属字段，缺少时仅允许同类型更新。`INSERT_IF_ABSENT` 始终保留已存在的行。同类型批量插入沿用 `Shape` 分组。拦截器通过根类型和分支 Fetcher 区分同类型、其他类型和不存在的行，允许切换时传给目标类型的 `original` 为空。[单表继承测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresInheritanceSaveTest.java)
 
 单条命令内的预查、写入和回查使用同一连接。需要让多条语句一起成功或回滚时，由调用方开启事务，并可用 `setTransactionRequired(true)` 检查。自动提交下发生错误，先前已提交的批组或父行会保留。
 
@@ -635,7 +635,7 @@ CompletionStage<Integer> renamed = client.createUpdate(book)
         .execute();
 ```
 
-事务监听通过 `client.getTriggers(true).addEntityListener(StoreBook.class, listener)` 注册。直接 UPDATE 按主键顺序读取并锁住匹配行，在同一连接上按这些主键更新、回读。即使更新改变了原过滤条件涉及的列，也能取得新值。带事务监听的更新要求主键稳定。无匹配行时只执行首次查询。给列赋相同值仍可返回非零的 PostgreSQL 影响行数，此时没有变更通知。[单表更新用例](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresUpdateTriggerTest.java)
+事务监听通过 `client.getTriggers(true).addEntityListener(StoreBook.class, listener)` 注册。直接 UPDATE 按主键顺序读取并锁住匹配行，在同一连接上按这些主键更新、回读。即使更新改变了原过滤条件涉及的列，也能取得新值。带事务监听的更新要求主键稳定。无匹配行时只执行首次查询。给列赋相同值仍可返回非零的 PostgreSQL 影响行数，此时没有变更通知。[单表更新用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresUpdateTriggerTest.java)
 
 ### 变更事件
 
@@ -696,7 +696,7 @@ void onCatalog(@Observes @Default EntityEvent<Book> event) { /* 默认库 */ }
 void onStock(@Observes @ReactiveDataSource("inventory") EntityEvent<Book> event) { /* 库存库 */ }
 ```
 
-`trigger-type` 是构建期固定配置，与事务缓存开关独立。使用 `@Default` 只接收默认库事件，使用 `@ReactiveDataSource` 选择具名库。未加限定符的 `@Observes` 按 CDI 规则接收所有匹配的数据源。支持具体实体类型、`EntityEvent<?>` 和 `AssociationEvent`。扩展按同步观察者注册监听器，单独声明 `@ObservesAsync` 不会启用事务快照。[分库与回滚测试](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutationEventTest.java)
+`trigger-type` 是构建期固定配置，与事务缓存开关独立。使用 `@Default` 只接收默认库事件，使用 `@ReactiveDataSource` 选择具名库。未加限定符的 `@Observes` 按 CDI 规则接收所有匹配的数据源。支持具体实体类型、`EntityEvent<?>` 和 `AssociationEvent`。扩展按同步观察者注册监听器，单独声明 `@ObservesAsync` 不会启用事务快照。[分库与回滚测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/MutationEventTest.java)
 
 ## 事务契约
 
@@ -765,9 +765,9 @@ public interface ReactiveConnection {
 | 加锁、写入、保存预查和回读 | 主库。加锁查询的分页计数也用主库。 |
 | `withConnection` 及其派生客户端 | 始终使用显式传入的连接。独立客户端在外部事务中应绑定事务连接。 |
 
-路由依据查询结构，无法判断原生 SQL 片段中的函数是否写入。需要调用有副作用的函数或保证刚写入的数据立即可见时，显式绑定主库连接。[独立客户端路由](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresConnectionRoutingTest.java)
+路由依据查询结构，无法判断原生 SQL 片段中的函数是否写入。需要调用有副作用的函数或保证刚写入的数据立即可见时，显式绑定主库连接。[独立客户端路由](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresConnectionRoutingTest.java)
 
-Quarkus 托管客户端按数据源固定使用本库事务池。事务首次读就可能确定事务归属，因此扩展在应用定制完成后清除副库设置，事务外也沿用该池。在同一事务内切换数据源，或框架已持有无法确认来源的连接时，操作失败。[双库事务测试](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionalPoolTest.java)
+Quarkus 托管客户端按数据源固定使用本库事务池。事务首次读就可能确定事务归属，因此扩展在应用定制完成后清除副库设置，事务外也沿用该池。在同一事务内切换数据源，或框架已持有无法确认来源的连接时，操作失败。[双库事务测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/TransactionalPoolTest.java)
 
 ### Vert.x 连接适配
 
@@ -786,7 +786,7 @@ CompletionStage<ReactiveResultSet> result = manager.execute(c ->
 
 连接管理器通过 `pool.getConnection()` 借用连接，等工作完成后调用该连接的 `close()`。应用负责关闭池。传入 `new VertxReactiveConnection(existing, PgDriver.INSTANCE)` 时，管理器不借还连接。两条路径都在具体连接上执行 `preparedQuery`。
 
-[withConnection](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/BoundClientTest.java) 只在回调返回的 Stage 存续期间绑定调用方连接。回调返回的 Stage 终结后，绑定失效。此后通过保存下来的实体入口、查询和命令发起操作会失败。原 Client 继续按自身配置获取连接，连接归属和事务提交或回滚仍由调用方决定。外层使用 `pool.withTransaction` 时，由 Vert.x 提交或回滚。
+[withConnection](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/BoundClientTest.java) 只在回调返回的 Stage 存续期间绑定调用方连接。回调返回的 Stage 终结后，绑定失效。此后通过保存下来的实体入口、查询和命令发起操作会失败。原 Client 继续按自身配置获取连接，连接归属和事务提交或回滚仍由调用方决定。外层使用 `pool.withTransaction` 时，由 Vert.x 提交或回滚。
 
 ```java
 Future<List<Book>> books = pool.withTransaction(raw ->
@@ -807,7 +807,7 @@ Future<ReactiveResultSet> result = pool.withTransaction(raw ->
 );
 ```
 
-`isTransactionActive()` 每次读取 `SqlConnection.transaction()`，只反映由 Vert.x API 管理的事务。直接执行 SQL `BEGIN` 不会建立这个标记，最终提交或回滚结果要在事务结束后验证。[事务测试](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/VertxTransactionTest.java) 在容量为 1 的池中用临时表验证事务内读回、回滚和提交。
+`isTransactionActive()` 每次读取 `SqlConnection.transaction()`，只反映由 Vert.x API 管理的事务。直接执行 SQL `BEGIN` 不会建立这个标记，最终提交或回滚结果要在事务结束后验证。[事务测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/VertxTransactionTest.java) 在容量为 1 的池中用临时表验证事务内读回、回滚和提交。
 
 ### 写操作何时要求事务
 
@@ -815,7 +815,7 @@ Future<ReactiveResultSet> result = pool.withTransaction(raw ->
 
 - 生效值为 `true` 时，在第一条写入前检查当前连接的活动事务，缺失时直接失败。Quarkus 应用可在构建 Client 时开启此检查。
 - 生效值为 `false` 时，有框架事务仍须加入。无事务时允许自动提交，级联保存不会隐式开启事务。例如书店已插入、图书插入失败，书店记录可能保留。要求原子性的业务应在外层开启事务。
-- [PostgreSQL 事务测试](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresSaveTransactionTest.java) 通过独立连接检查第二次插入冲突后的结果。外层事务回滚时两表均无新增，自动提交时书店保留一行，严格模式在首写前拒绝。另在外部事务中关闭强制检查，保存后能读到新书，调用方回滚后两表均无新增。
+- [PostgreSQL 事务测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresSaveTransactionTest.java) 通过独立连接检查第二次插入冲突后的结果。外层事务回滚时两表均无新增，自动提交时书店保留一行，严格模式在首写前拒绝。另在外部事务中关闭强制检查，保存后能读到新书，调用方回滚后两表均无新增。
 - `FOR UPDATE` 的锁持有时间、保存点和错误恢复另按数据库能力与操作语义校验。关闭写入事务检查无法保证这些能力可用。
 - 普通直接 UPDATE、DELETE 采用客户端的 `mutationTransactionRequired`。有相关事务监听器的写入始终检查事务，详见[变更事件](#变更事件)。
 
@@ -853,7 +853,7 @@ open class InventoryService(
 
 **事务边界。** Quarkus 4.0.1 在 EventLoop 上拦截 `@Transactional` 方法时返回延迟执行的 `Uni`。直接标注 `suspend fun` 的 CDI 验证中，调用方收到了 `Uni`，方法体没有执行。上例由框架入口或调用方订阅返回的 `Uni`，事务归 Quarkus 管理。`sql.uni` 每次订阅启动挂起代码，本身不会开启事务。`setTransactionRequired(true)` 在缺少事务时拒绝写入。独立管理连接的应用仍可用 `withConnection` 加入外部事务。
 
-**上下文与取消。** 在安全的 Vert.x duplicated context 内调用事务方法、订阅和取消。若在 Worker 线程调用 CDI 方法，仅切换订阅线程无法补上事务拦截。协程挂起后回到该次订阅的上下文。事务内按顺序执行数据库操作，避免在 `withContext(Dispatchers.IO)` 中访问客户端，否则可能失去事务连接。协程取消会使 Uni 失败。取消外层订阅时，Quarkus 处理回滚后向上游传递取消。已提交给驱动的 SQL 可能仍要等待数据库响应。[协程扩展函数](../quarkus-jimmer-reactive/runtime/src/main/kotlin/io/github/flynndi/jimmer/reactive/quarkus/ReactiveKSqlClientExtensions.kt) · [挂起、混合事务和取消](../quarkus-jimmer-reactive/integration-tests-kotlin/src/postgresTest/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyKTransactionTest.kt) · [消费端配置](../quarkus-jimmer-reactive/integration-tests-kotlin/build.gradle.kts) · [双库与事务测试](../quarkus-jimmer-reactive/integration-tests-kotlin/src/postgresTest/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinClientTest.kt)
+**上下文与取消。** 在安全的 Vert.x duplicated context 内调用事务方法、订阅和取消。若在 Worker 线程调用 CDI 方法，仅切换订阅线程无法补上事务拦截。协程挂起后回到该次订阅的上下文。事务内按顺序执行数据库操作，避免在 `withContext(Dispatchers.IO)` 中访问客户端，否则可能失去事务连接。协程取消会使 Uni 失败。取消外层订阅时，Quarkus 处理回滚后向上游传递取消。已提交给驱动的 SQL 可能仍要等待数据库响应。[协程扩展函数](../quarkus-jimmer-reactive/runtime/src/main/kotlin/io/github/flynndi/jimmer/reactive/quarkus/ReactiveKSqlClientExtensions.kt) · [挂起、混合事务和取消](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/MutinyKTransactionTest.kt) · [消费端配置](../quarkus-jimmer-reactive/integration-tests-kotlin/build.gradle.kts) · [双库与事务测试](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/KotlinClientTest.kt)
 
 ### 注入默认与命名客户端（K01–K02、DQ）
 
@@ -894,9 +894,9 @@ quarkus.jimmer-reactive."inventory".default-list-batch-size=32
 
 [Oracle](DATABASE-TASKS.md#oracle-验收记录) 使用 `db-kind=oracle` 和 `quarkus-reactive-oracle-client`。Vert.x 通过 `OraclePrepareOptions` 指定取键列，事务内其他 SQL 沿用同名池的当前连接。驱动依赖 Oracle JDBC，应用只需配置响应式连接池。测试应用保留平台提供的 `ojdbc17`，排除重复的 `ojdbc11`。
 
-每个客户端独立解析配置。构建期固定的 `trigger-type` 可按库选择[事件来源](#quarkus-多数据源与-cdi)。某一池或其 Jimmer 配置停用后，其他客户端继续使用各自的池。[双库查询与配置测试](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/MultipleDataSourcesTest.java)
+每个客户端独立解析配置。构建期固定的 `trigger-type` 可按库选择[事件来源](#quarkus-多数据源与-cdi)。某一池或其 Jimmer 配置停用后，其他客户端继续使用各自的池。[双库查询与配置测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/MultipleDataSourcesTest.java)
 
-`quarkus.jimmer-reactive.mutation-transaction-required` 默认为 `false`，允许自动提交。设为 `true` 后，缺少活动事务的写操作在首写前失败。当前可通过 `pool.withTransaction` 开启事务，在回调中用 `sqlClient.withConnection(new VertxReactiveConnection(connection), work)` 将该连接交给 Jimmer，提交与回滚由外层决定。使用声明式事务时，从安全的 Vert.x duplicated context 调用返回 `Uni` 的 `@Transactional` CDI 方法并订阅，方法内可直接使用注入的客户端。[PostgreSQL 事务用例](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutationTransactionTest.java)
+`quarkus.jimmer-reactive.mutation-transaction-required` 默认为 `false`，允许自动提交。设为 `true` 后，缺少活动事务的写操作在首写前失败。当前可通过 `pool.withTransaction` 开启事务，在回调中用 `sqlClient.withConnection(new VertxReactiveConnection(connection), work)` 将该连接交给 Jimmer，提交与回滚由外层决定。使用声明式事务时，从安全的 Vert.x duplicated context 调用返回 `Uni` 的 `@Transactional` CDI 方法并订阅，方法内可直接使用注入的客户端。[PostgreSQL 事务用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/MutationTransactionTest.java)
 
 以下运行期配置的默认数据源前缀为 `quarkus.jimmer-reactive.`，命名数据源前缀为 `quarkus.jimmer-reactive."<name>".`。连接 URL、凭据及连接池容量仍用 `quarkus.datasource` 配置。
 
@@ -960,9 +960,9 @@ DatabaseSchemaStrategy inventorySchema() {
 
 [构建处理器](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveProcessor.java) 在构建期选择 `JavaExtensions` 或 `KotlinExtensions`，也只注册应用类路径中存在的 Jackson 适配器。[客户端工厂](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/ReactiveSqlClientCreator.java) 只依赖共同的装配接口。将判断留在运行时会使 GraalVM 分析纯 Java 应用时仍尝试链接 `KFilter`，构建期选择使应用可以省去未使用的 Kotlin SQL 和 Jackson Databind 依赖。
 
-`AopProxyProvider` 只参与类型检查，调用仍经过 CDI 引用。普通 `KFilter<E>` 生产者被代理后如果丢失实体类型，扩展从实现类补回。涉及专用接口的 Kotlin 过滤器沿用官方转换器，需保留可解析的泛型。[Java 过滤](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/JavaFilterTest.java) · [Kotlin 关联子查询](../quarkus-jimmer-reactive/integration-tests-kotlin/src/postgresTest/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinFilterTest.kt) · [策略与拦截器](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/StrategyBeansTest.java)
+`AopProxyProvider` 只参与类型检查，调用仍经过 CDI 引用。普通 `KFilter<E>` 生产者被代理后如果丢失实体类型，扩展从实现类补回。涉及专用接口的 Kotlin 过滤器沿用官方转换器，需保留可解析的泛型。[Java 过滤](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/JavaFilterTest.java) · [Kotlin 关联子查询](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/KotlinFilterTest.kt) · [策略与拦截器](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/StrategyBeansTest.java)
 
-启动时先检查配置，再按需校验数据库结构，最后启动事务缓存。配置检查只读 Bean 的活动状态，跳过停用池和停用客户端。启用数据库结构校验会提前取得相应客户端。启用事务缓存时，先检查所有活动库的产品、方言和清理目标，再逐库用独立事务建表并启动定时器。每次初始化仍会检查实际连接，数据库故障不会触发跨库回滚。应用策略按客户端实际创建，`@Dependent` 实例随所属客户端销毁，构建失败时立即释放。应用级 Bean 的生命周期由 ArC 管理。[配置校验](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/InvalidDataSourceConfigTest.java) · [生命周期](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/ClientLifecycleTest.java) · [执行器与 JSON](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/ExecutionBeansTest.java)
+启动时先检查配置，再按需校验数据库结构，最后启动事务缓存。配置检查只读 Bean 的活动状态，跳过停用池和停用客户端。启用数据库结构校验会提前取得相应客户端。启用事务缓存时，先检查所有活动库的产品、方言和清理目标，再逐库用独立事务建表并启动定时器。每次初始化仍会检查实际连接，数据库故障不会触发跨库回滚。应用策略按客户端实际创建，`@Dependent` 实例随所属客户端销毁，构建失败时立即释放。应用级 Bean 的生命周期由 ArC 管理。[配置校验](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/InvalidDataSourceConfigTest.java) · [生命周期](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/ClientLifecycleTest.java) · [执行器与 JSON](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/ExecutionBeansTest.java)
 
 ### 数据库结构校验
 
@@ -970,7 +970,7 @@ DatabaseSchemaStrategy inventorySchema() {
 
 非 Quarkus 应用可在已有 Vert.x 连接上调用 `ReactiveDatabaseValidators.validate(client, connection)` 并组合返回的 `Future<Void>`。Vert.x 与 R2DBC 共用 [ReactiveDatabaseValidator](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/ReactiveDatabaseValidator.java)。读取目录前，先核对实际连接的产品与客户端方言是否匹配。产品未知或方言不匹配时，校验失败，框架按上述模式处理。校验器只读，按 Jimmer 映射核对物理列、可空性、主外键及中间表，遵守 `@DatabaseValidationIgnore`。
 
-[PostgreSQL 目录快照](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresDatabaseMetadata.java) 保留 `search_path`、关系 OID 和 DOMAIN 非空约束的处理。[其他产品的目录查询](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/CatalogQuery.java) 按映射表名读取元数据，用实际 schema 和表名区分同名表，按列对核对复合外键。H2 仅供 R2DBC 使用。见[多库校验](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/DatabaseValidationTest.java)和[逐库验收](DATABASE-TASKS.md#逐库验收)。
+[PostgreSQL 目录快照](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/PostgresDatabaseMetadata.java) 保留 `search_path`、关系 OID 和 DOMAIN 非空约束的处理。[其他产品的目录查询](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/CatalogQuery.java) 按映射表名读取元数据，用实际 schema 和表名区分同名表，按列对核对复合外键。H2 仅供 R2DBC 使用。见[多库校验](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/DatabaseValidationTest.java)和[逐库验收](DATABASE-TASKS.md#逐库验收)。
 
 ### 客户端生命周期
 
@@ -983,7 +983,7 @@ DatabaseSchemaStrategy inventorySchema() {
 
 定制、初始化和保存回调只做内存操作。依赖数据库的启动工作由应用在客户端创建后异步组合。Java Builder 将定制或初始化错误包装为 `ExecutionException`，原异常保留在 `getCause()`。CDI 构造失败时释放该客户端已经取得的依赖。
 
-[语言回调](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/di/JimmerLanguageBeans.java) 只选择配置语言的实现。两种模式都通过 [JimmerProviderBeans](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/di/JimmerProviderBeans.java) 合并全局和本库的 `DraftPreProcessor`、`DraftInterceptor` 和 `ReactiveExceptionTranslator`。例如，给翻译器标注 `@ReactiveDataSource("inventory")`，只会改变 inventory 上的异常。[保存回调和异常翻译](#保存回调和异常翻译) · [双库验证](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/SaveCallbacksTest.java)
+[语言回调](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/di/JimmerLanguageBeans.java) 只选择配置语言的实现。两种模式都通过 [JimmerProviderBeans](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/di/JimmerProviderBeans.java) 合并全局和本库的 `DraftPreProcessor`、`DraftInterceptor` 和 `ReactiveExceptionTranslator`。例如，给翻译器标注 `@ReactiveDataSource("inventory")`，只会改变 inventory 上的异常。[保存回调和异常翻译](#保存回调和异常翻译) · [双库验证](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/SaveCallbacksTest.java)
 
 ### 与旧 Quarkus 扩展的能力对照
 
@@ -1009,7 +1009,7 @@ DatabaseSchemaStrategy inventorySchema() {
 | `setLogicalDeletedValueGeneratorProvider` | 沿用 `@LogicalDeleted(generatorType = …)` 或 `generatorRef` 和原生 `LogicalDeletedValueGenerator<T>`。按 ID 或条件逻辑删除与启用逻辑删除的集合解离使用相同的生成器解析规则。 |
 | `setTransientResolverProvider` | `@Transient(MyResolver.class)` 或 `@Transient(ref = "entryLabel")` 对应 `ReactiveTransientResolver<ID, V>`。Fetcher 去重后按批传入父键和绑定客户端，等待 `CompletionStage<Map<ID, V>>`，再填充投影。关联值返回目标 ID 或 ID 列表。临时字段上的过滤、分页、递归配置和多态分支在构建加载计划时报错。 |
 
-三个 Provider 和共享的策略查找接口位于 `io.github.flynndi.jimmer.reactive.di`，业务实现的 `ReactiveTransientResolver` 与原生 Jimmer 的 Resolver 一样放在客户端的根包。独立客户端默认按类调用公开无参构造器。按名称解析或需要构造器注入时，通过上述 Builder 入口提供策略。Quarkus 管理的客户端优先使用带 `@ReactiveDataSource("inventory")` 等数据源限定符的 Provider，随后查找默认 Provider。内置 CDI 适配器同样按数据源优先选取具体实现，支持按类型或 `@Named` 引用。生成器与 Provider 在调用线程同步执行，应只做内存计算或实例解析。临时字段需要访问数据库时，在返回的异步链上使用传入的客户端，即可看见同一事务尚未提交的行。[多数据源用例](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/ProviderIntegrationTest.java) · [批量 Fetcher 用例](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresTransientResolverTest.java)
+三个 Provider 和共享的策略查找接口位于 `io.github.flynndi.jimmer.reactive.di`，业务实现的 `ReactiveTransientResolver` 与原生 Jimmer 的 Resolver 一样放在客户端的根包。独立客户端默认按类调用公开无参构造器。按名称解析或需要构造器注入时，通过上述 Builder 入口提供策略。Quarkus 管理的客户端优先使用带 `@ReactiveDataSource("inventory")` 等数据源限定符的 Provider，随后查找默认 Provider。内置 CDI 适配器同样按数据源优先选取具体实现，支持按类型或 `@Named` 引用。生成器与 Provider 在调用线程同步执行，应只做内存计算或实例解析。临时字段需要访问数据库时，在返回的异步链上使用传入的客户端，即可看见同一事务尚未提交的行。[多数据源用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/ProviderIntegrationTest.java) · [批量 Fetcher 用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresTransientResolverTest.java)
 
 ### 查询缓存
 
@@ -1054,7 +1054,7 @@ quarkus.jimmer-reactive."inventory".transaction-cache.flush-interval=1s
 
 已知对象或属性键时，可调用 `operator.deleteAll(connection, typeOrProp, keys, reason)`，按数据源注入 `io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher` 即可通过 `operator()` 取得同一实例，手动执行一批可在业务事务完成后订阅 `flush()` 返回的 `Uni<Integer>`，其结果为确认的记录数。精确键按主键类型使用 Jimmer JSON 编解码。默认编解码器需要 Jackson Databind，也可在独立构造操作器时传入 codec。整库失效无需序列化键。消费者按类型、属性与原因合并键。批内含有全域失效记录时，整库清理覆盖本批的精确键。业务回滚会撤销对应记录。Quarkus 使用逻辑数据源名分区，即使两个连接池指向同一数据库和 schema，各消费者也只确认本分区的记录。多个实例若共同服务一个数据源，应使用相同的数据源名和共享的缓存失效目标。
 
-每个数据源独立定时消费。[TransactionCacheLog](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/TransactionCacheLog.java) 复用方言分页和驱动参数标记。SQL Server 通过 `UPDLOCK`、`READPAST` 和 `READCOMMITTEDLOCK` 领取记录，其他产品使用 `FOR UPDATE SKIP LOCKED`。缓存操作成功后，按数据源和本批领取的日志 ID 删除记录。删除行数与领取数不符时，消费事务回滚。缓存故障或消费进程在确认前退出会留下可重试记录，因此实现应允许重复清理。提交和清理之间存在短暂的旧值可见窗口。若多个节点各有本地缓存，失效回调需要把消息送达所有持有副本的节点。[消费与重放用例](../jimmer-reactive-vertx/src/postgresTest/java/io/github/flynndi/jimmer/reactive/vertx/PostgresTransactionCacheOperatorTest.java) · [按键清理用例](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/KeyedCacheInvalidationTest.java)
+每个数据源独立定时消费。[TransactionCacheLog](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/TransactionCacheLog.java) 复用方言分页和驱动参数标记。SQL Server 通过 `UPDLOCK`、`READPAST` 和 `READCOMMITTEDLOCK` 领取记录，其他产品使用 `FOR UPDATE SKIP LOCKED`。缓存操作成功后，按数据源和本批领取的日志 ID 删除记录。删除行数与领取数不符时，消费事务回滚。缓存故障或消费进程在确认前退出会留下可重试记录，因此实现应允许重复清理。提交和清理之间存在短暂的旧值可见窗口。若多个节点各有本地缓存，失效回调需要把消息送达所有持有副本的节点。[消费与重放用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresTransactionCacheOperatorTest.java) · [按键清理用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/KeyedCacheInvalidationTest.java)
 
 ### 版本演进
 
@@ -1099,7 +1099,7 @@ public Uni<Page<String>> bookNames(int pageIndex) {
 
 直接 DSL 的 Uni 每次执行同一条已构造的查询。核心在首次生成 SQL 时应用全局过滤器并冻结查询树。如果租户等过滤条件随订阅上下文变化，应在每次订阅内重新构造整条查询，例如 `Uni.createFrom().deferred(() -> bookNames(pageIndex))`。
 
-每次订阅才开始本次执行，因此同一查询可以读到两次订阅之间提交的新值。重复订阅写操作也会再次写库。`chain` 只在保存成功后执行读取。需要原子性时，调用方可通过 `withConnection(connection, bound -> …)` 在自己的事务里串联操作。回调内使用 `bound`，返回整段工作对应的 Uni；订阅上下文传入回调，回调结束后绑定的客户端失效。声明式事务由扩展自动取当前事务的连接。[PostgreSQL 提交与回滚](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionalPoolTest.java)[连接作用域测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyConnectionScopeTest.java)
+每次订阅才开始本次执行，因此同一查询可以读到两次订阅之间提交的新值。重复订阅写操作也会再次写库。`chain` 只在保存成功后执行读取。需要原子性时，调用方可通过 `withConnection(connection, bound -> …)` 在自己的事务里串联操作。回调内使用 `bound`，返回整段工作对应的 Uni；订阅上下文传入回调，回调结束后绑定的客户端失效。声明式事务由扩展自动取当前事务的连接。[PostgreSQL 提交与回滚](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/TransactionalPoolTest.java)[连接作用域测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyConnectionScopeTest.java)
 
 [Quarkus 拦截器](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/reactive-transactions/runtime/src/main/java/io/quarkus/reactive/transaction/runtime/TransactionalInterceptorBase.java#L61-L89) 分两个时机工作。
 
@@ -1110,11 +1110,11 @@ Java 客户端已提供 `save(entity)` 和 `findById`。事务回调中通过绑
 
 ### 资源策略和限制
 
-两个返回 `Uni` 的 CDI 方法以 `REQUIRED` 嵌套时，共用同一个 PostgreSQL 连接和事务。内层可以读到外层刚写入的行，外层随后失败时两次写入一起回滚。[嵌套事务用例](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/NestedTransactionTest.java)
+两个返回 `Uni` 的 CDI 方法以 `REQUIRED` 嵌套时，共用同一个 PostgreSQL 连接和事务。内层可以读到外层刚写入的行，外层随后失败时两次写入一起回滚。[嵌套事务用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/NestedTransactionTest.java)
 
-并发请求各用独立的安全 duplicated context 时，两笔事务可以同时写同一张表。PostgreSQL 默认隔离级别下，每笔事务只读到自己尚未提交的行。用第三条连接观察，一笔回滚、另一笔提交后，表中只剩提交方的记录。[并发隔离用例](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/ConcurrentTransactionTest.java)
+并发请求各用独立的安全 duplicated context 时，两笔事务可以同时写同一张表。PostgreSQL 默认隔离级别下，每笔事务只读到自己尚未提交的行。用第三条连接观察，一笔回滚、另一笔提交后，表中只剩提交方的记录。[并发隔离用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/ConcurrentTransactionTest.java)
 
-提交或回滚由 Quarkus 按 `@Transactional` 规则决定。方法级 `rollbackOn` 可以覆盖异常类的 `@Rollback(false)`；同一个异常同时符合方法的两组规则时，`dontRollbackOn` 优先。即使事务按规则提交，调用方的 Uni 仍然以原异常失败。[回滚规则用例](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionRollbackRulesTest.java)
+提交或回滚由 Quarkus 按 `@Transactional` 规则决定。方法级 `rollbackOn` 可以覆盖异常类的 `@Rollback(false)`；同一个异常同时符合方法的两组规则时，`dontRollbackOn` 优先。即使事务按规则提交，调用方的 Uni 仍然以原异常失败。[回滚规则用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/TransactionRollbackRulesTest.java)
 
 拦截器通过 `Instance<ReactiveResource>.get()` 查找唯一可解析的 CDI Bean。扩展启用且存在受支持的响应式数据源时，只注册一个优先级为 0 的 Singleton 后备资源。Jimmer 把 SQL 执行放入业务返回的 Uni 链，`beforeCommit()` 返回已完成的 Uni。[资源实现](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerReactiveResource.java)[资源解析](https://github.com/quarkusio/quarkus/blob/4.0.1/extensions/reactive-transactions/runtime/src/main/java/io/quarkus/reactive/transaction/runtime/TransactionalInterceptorRequired.java#L17)
 
@@ -1125,7 +1125,7 @@ Java 客户端已提供 `save(entity)` 和 `findById`。事务回调中通过绑
 - 仅支持返回 `Uni` 的事务方法和 `REQUIRED` 传播。Jimmer 内部可以使用 `CompletionStage`，业务边界需要做延迟适配。
 - 同一事务限一个数据源，使用本地事务，无 XA。Quarkus 4.0.1 每个事务上下文只持有一个连接。扩展记下第一次借用的数据源和对应的连接 Future；若另一个 Jimmer 数据源尝试加入，或当前连接的归属无法验证，借用在发送 SQL 前失败。
 - 同一事务内的 SQL 顺序串联。避免默认线程池切换丢失上下文，以及多个并行分支共享同一事务。Panache 的 `@WithTransaction` 等机制与这里的声明式事务分开使用。
-- 在原事务的安全 duplicated context 上取消 Uni 订阅会触发回滚。在 PostgreSQL 实测中，已经送达且等待表锁的 INSERT 会在解锁后执行，随后随事务回滚。后续 `chain` 中的写入没有启动，池归还原连接后，可在同一上下文提交新事务。[取消用例](../quarkus-jimmer-reactive/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionCancellationTest.java)
+- 在原事务的安全 duplicated context 上取消 Uni 订阅会触发回滚。在 PostgreSQL 实测中，已经送达且等待表锁的 INSERT 会在解锁后执行，随后随事务回滚。后续 `chain` 中的写入没有启动，池归还原连接后，可在同一上下文提交新事务。[取消用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/TransactionCancellationTest.java)
 
 Java APT 实体查询、保存、关联写入和声明式回滚也已在 macOS arm64 原生可执行文件和 PostgreSQL 上验证。Java 冒烟应用通过 `-Dquarkus.package.main-class=native-smoke` 和 `-Dquarkus.datasource.db-kind` 选择单个驱动，Kotlin 原生应用继续使用具名 PostgreSQL 池。见[Native Image 冒烟与复现命令](QUARKUS-TASKS.md#quarkus-native-image-冒烟)和[逐库验收](DATABASE-TASKS.md#逐库验收)。
 

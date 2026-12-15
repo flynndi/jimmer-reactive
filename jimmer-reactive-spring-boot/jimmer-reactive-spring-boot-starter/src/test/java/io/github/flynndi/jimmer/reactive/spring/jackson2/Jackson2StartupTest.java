@@ -1,0 +1,21 @@
+package io.github.flynndi.jimmer.reactive.spring.jackson2;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.util.ClassUtils;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+
+import io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport;
+
+class Jackson2StartupTest {
+
+    @Test
+    void usesTheApplicationMapperWithoutJacksonThree() throws Exception {
+        assertFalse(ClassUtils.isPresent("tools.jackson.databind.json.JsonMapper", getClass().getClassLoader()));
+        var mapper = new ObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.UPPER_CAMEL_CASE);
+        SpringClientTestSupport.assertJsonMapping(ObjectMapper.class, mapper, "Name");
+    }
+}

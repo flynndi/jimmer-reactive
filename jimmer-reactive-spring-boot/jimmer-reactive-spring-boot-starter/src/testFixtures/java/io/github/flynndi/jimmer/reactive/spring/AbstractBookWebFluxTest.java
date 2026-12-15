@@ -22,7 +22,7 @@ public abstract class AbstractBookWebFluxTest extends SpringPostgresTestSupport 
     }
 
     @Test
-    void readsCommittedBooksAndRollsBackFailedRequests() {
+    protected void readsCommittedBooksAndRollsBackFailedRequests() {
         await(db.sql("create table book(id bigint primary key, name text not null)").then());
         try (var app = new SpringApplicationBuilder(applicationClass)
                 .initializers(ctx -> ctx.getBeanFactory().registerSingleton("connectionFactory", factory))

@@ -22,7 +22,7 @@ val driver =
     }
 
 configure(listOf(starter, project("jimmer-reactive-spring-boot-starter-test-kotlin"))) {
-    plugins.withId("java-test-fixtures") {
+    plugins.withId("java") {
         databaseTest("postgres", libs.r2dbc.postgresql, driverTests = project == starter)
         databaseTest("h2", libs.r2dbc.h2)
         databaseTest("mysql", libs.r2dbc.mysql)
@@ -50,7 +50,6 @@ configure(listOf(javaApp, kotlinApp)) {
         }
 
         databaseTest("postgres", libs.r2dbc.postgresql)
-        configurations.named("postgresTestImplementation") { extendsFrom(configurations["implementation"]) }
         // The HTTP contract always uses PostgreSQL, even when the native executable targets another database.
         if (nativeDatabase != "postgresql") {
             configurations.named("postgresTestRuntimeClasspath") { exclude(module = driver.get().name) }
@@ -59,8 +58,10 @@ configure(listOf(javaApp, kotlinApp)) {
             add("implementation", starter)
             add("implementation", libs.spring.boot.starter.webflux)
             add("runtimeOnly", driver)
-            add("postgresTestImplementation", testFixtures(starter))
-            add("postgresTestImplementation", libs.spring.test)
+            add("testImplementation", testFixtures(starter))
+            add("testImplementation", libs.spring.test)
+            add("testImplementation", libs.junit.jupiter)
+            add("testRuntimeOnly", libs.junit.platform.launcher)
         }
     }
 }

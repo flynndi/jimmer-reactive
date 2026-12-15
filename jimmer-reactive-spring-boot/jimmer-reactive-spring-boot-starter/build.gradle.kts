@@ -4,9 +4,14 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
 }
 
-testSuite("jackson2Test", offline = true).dependencies { implementation(libs.jackson2.databind) }
+isolatedTest("jackson2Test", libs.jackson2.databind, offline = true)
 
-testSuite("jackson3Test", offline = true).dependencies { implementation(libs.jackson3.databind) }
+isolatedTest("jackson3Test", libs.jackson3.databind, offline = true)
+
+// Ordinary lifecycle tests need JSON. Keep the driver startup tests free of Databind.
+val lifecycleRuntime = configurations.dependencyScope("lifecycleRuntime").get()
+
+configurations.testRuntimeClasspath { extendsFrom(lifecycleRuntime) }
 
 dependencies {
     api(platform(libs.spring.boot.bom))
@@ -20,13 +25,11 @@ dependencies {
     compileOnly(libs.jackson3.databind)
     annotationProcessor(libs.spring.boot.configuration.processor)
 
-    for (source in listOf("test", "postgresTest")) {
-        "${source}AnnotationProcessor"(libs.jimmer.apt) {
-            exclude(group = "org.springframework", module = "spring-core")
-        }
-        "${source}Implementation"(libs.reactor.test)
-        "${source}Implementation"(libs.r2dbc.pool)
+    testAnnotationProcessor(libs.jimmer.apt) {
+        exclude(group = "org.springframework", module = "spring-core")
     }
+    testImplementation(libs.reactor.test)
+    testImplementation(libs.r2dbc.pool)
     testFixturesApi(testFixtures(project(":jimmer-reactive-sql")))
     // Only the two WebFlux applications supply these dependencies at runtime.
     testFixturesCompileOnly(libs.spring.boot.starter.webflux)
@@ -36,8 +39,6 @@ dependencies {
     testFixturesRuntimeOnly(libs.r2dbc.pool)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
-    testRuntimeOnly(libs.jackson3.databind)
-    "mysqlTestImplementation"(libs.r2dbc.pool)
-    "postgresTestImplementation"(libs.jackson2.databind)
-    "postgresTestImplementation"(libs.jackson3.databind)
+    lifecycleRuntime(libs.jackson3.databind)
+    "postgresTestRuntimeClasspath"(libs.bundles.jackson.databind)
 }

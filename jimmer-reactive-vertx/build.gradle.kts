@@ -1,6 +1,5 @@
 plugins {
     `java-library`
-    `java-test-fixtures`
 }
 
 databaseTest("postgres", libs.vertx.pg.client, driverTests = true)
@@ -24,14 +23,10 @@ dependencies {
     compileOnly(libs.vertx.mysql.client)
     compileOnly(libs.vertx.oracle.client) { isTransitive = false }
 
-    testFixturesApi(testFixtures(project(":jimmer-reactive-sql")))
-    for (source in listOf("testFixtures", "test", "postgresTest")) {
-        "${source}AnnotationProcessor"(libs.jimmer.apt) {
-            exclude(group = "org.springframework", module = "spring-core")
-        }
+    testImplementation(testFixtures(project(":jimmer-reactive-sql")))
+    testAnnotationProcessor(libs.jimmer.apt) {
+        exclude(group = "org.springframework", module = "spring-core")
     }
-    testFixturesImplementation(platform(libs.junit.bom))
-    testFixturesImplementation(libs.junit.jupiter.api)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

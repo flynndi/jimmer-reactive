@@ -2,7 +2,7 @@
 
 [设计约束](QUARKUS-DESIGN.md#设计约束--优先复用-jimmer-的类与接口) · [Spring 复用约束](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施) · [评审预算](QUARKUS-TASKS.md#如何控制每次-review-的大小) · [数据库基线](DATABASE-TASKS.md#框架与数据库验收)
 
-**进度**　[TR01–TR04](#tr-验收记录)、[TF01–TF07](#tf-验收记录)、[TB01–TB04](#tb-验收记录) 和 [TI01–TI06](#ti-验收记录) 已完成。
+**进度**　[TR01–TR04](#tr-验收记录)、[TF01–TF07](#tf-验收记录)、[TB01–TB04](#tb-验收记录)、[TI01–TI06](#ti-验收记录) 和 [按包组织测试](#按包组织测试) 已完成。
 
 **目标**　移除 `jimmer-reactive-sql-test` 及其三个子项目。只为响应式行为、模型生成与实际消费、驱动和框架集成保留测试。共用断言写一次，数据库之间只分开驱动、建表差异和专有行为。生产 API、依赖和发布坐标保持不变。
 
@@ -22,7 +22,13 @@
 
 选用 Gradle 自动识别的 [buildSrc](https://docs.gradle.org/current/userguide/sharing_build_logic_between_subprojects.html)，本仓库只需共享少量测试约定。无需再通过 `includeBuild` 引入 `build-logic`。数据库与驱动配对由使用方声明，版本取自 [libs.versions.toml](../gradle/libs.versions.toml)。优先由模块传入依赖，如构建逻辑自身需要版本目录才[显式导入同一份目录](https://docs.gradle.org/current/userguide/version_catalogs.html)。
 
-优先用 [JVM Test Suite](https://docs.gradle.org/current/userguide/jvm_test_suite_plugin.html) 隔离源码和类路径。`src/test` 放不需要外部数据库的测试，`src/testFixtures` 放共用夹具，`src/mysqlTest` 等目录放对应的数据库套件。每个套件显式依赖被测项目、所需夹具和目标驱动，不继承带 PostgreSQL 的整套 `testRuntimeClasspath`。不按数据库新建 Gradle 子项目，不把现有注册、排除和过滤逻辑整段搬入 `buildSrc`。
+### 按包组织测试
+
+每个模块的 Java 和 Kotlin 测试分别放在 `src/test/java` 与 `src/test/kotlin`。例如 [R2DBC](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc) 下，`postgres`、`mysql`、`mariadb`、`h2`、`sqlserver` 和 `oracle` 是同级包。模块内共享的基类和模型也放在 `src/test`。只有 SQL、SQL Kotlin 和 Spring starter 的跨模块夹具保留 `src/testFixtures`。
+
+[Gradle 测试约定](../buildSrc/src/main/kotlin/DatabaseTests.kt) 从任务名去掉末尾的 `Test`，转为小写后匹配整个包名段。新用例放入现有包即可。比如 `mysqlTest` 运行 `mysql` 包，`mysqlDriverTest` 运行无需服务的 `mysqldriver` 包，`mysqlMariadbTest` 只运行 `mysqlmariadb` 包。默认 `test` 排除这些专用包，并依赖离线的驱动、Jackson 任务。每个任务使用同一份编译输出，分别生成报告。
+
+驱动模块和 Spring 的测试编译时可以引用各自支持的驱动。执行时单库任务只加载目标驱动，Jackson 2 和 3 各自验证独立启动。Quarkus 沿用插件生成的共享测试应用，通过 `@TestProfile` 选择连接池。[依赖检查](../buildSrc/src/main/kotlin/CheckDatabaseDependencies.kt) 核对驱动隔离、生产依赖与发布元数据。
 
 从仓库根目录运行。数据库使用 [NativeDatabases](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/NativeDatabases.java) 约定的本机端口和测试账号，Quarkus 的 [PG 双池](QUARKUS-TASKS.md#postgresql-真库测试) 还需要 `inventory` 库。测试会建表和清理数据，请使用专用测试库。显式指定的库不可用时直接失败。
 
@@ -139,13 +145,13 @@ Java 夹具单独设置 `jimmer.buddy.ignoreResourceGeneration=true`，防止向
 
 #### TB 验收记录
 
-**评审顺序**　先看 [测试套件约定](../buildSrc/src/main/kotlin/DatabaseSuite.kt) 与两个模块的驱动声明，再看 [依赖检查](../buildSrc/src/main/kotlin/CheckDatabaseDependencies.kt)。两端的普通 `testRuntimeClasspath` 均无数据库驱动。各库使用独立的 JVM Test Suite，直接依赖被测项目、夹具和指定驱动。真库任务关闭结果复用。根脚本从 288 行减到 180 行，保留 Spring 的过渡注册，TI04 再删除。
+**评审顺序**　先看 [测试套件约定](../buildSrc/src/main/kotlin/DatabaseTests.kt) 与两个模块的驱动声明，再看 [依赖检查](../buildSrc/src/main/kotlin/CheckDatabaseDependencies.kt)。两端的普通 `testRuntimeClasspath` 均无数据库驱动。TB 当时按库拆分 JVM Test Suite，现已[合并到标准测试目录](#按包组织测试)。真库任务关闭结果复用。根脚本从 288 行减到 180 行，保留 Spring 的过渡注册，TI04 再删除。
 
 | 批次 | 变更与验证 |
 | --- | --- |
-| TB01 | [H2 入口](../jimmer-reactive-r2dbc/src/h2Test) 运行 19 项。用 `--tests '*H2ContractTest'` 单独选中全部 15 项继承契约。`dependencyInsight` 确认没有 `r2dbc-postgresql`。 |
+| TB01 | [H2 入口](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/h2) 运行 19 项。用 `--tests '*H2ContractTest'` 单独选中全部 15 项继承契约。`dependencyInsight` 确认没有 `r2dbc-postgresql`。 |
 | TB02a–b | `checkDatabaseDependencies` 检查 28 条测试运行类路径和 7 个生产库的运行依赖、POM、Gradle Module Metadata。用临时 init 脚本分别从 H2 套件排除驱动、改为只带 PG，两次都按预期失败，实际驱动分别为 `[]` 和 `[r2dbc-postgresql]`。恢复后通过。 |
-| TB03a–e | [R2DBC](../jimmer-reactive-r2dbc/build.gradle.kts) 按 MySQL、MariaDB、SQL Server、Oracle、PostgreSQL 分批查看。保留 SPI 的建连和事务支持，`DocumentStorage` 供 H2 与 PG 共享，`PgArrayModel` 只在 PG 编译。 |
+| TB03a–e | [R2DBC](../jimmer-reactive-r2dbc/build.gradle.kts) 按 MySQL、MariaDB、SQL Server、Oracle、PostgreSQL 分批查看。保留 SPI 的建连和事务支持，`DocumentStorage` 供 H2 与 PG 共享，`PgArrayModel` 仅供 PG 用例使用。 |
 | TB04a–e | [Vert.x](../jimmer-reactive-vertx/build.gradle.kts) 按建池、PG、MySQL 与 MariaDB、SQL Server、Oracle 分批查看。两个 MySQL 协议套件复用夹具，各自选库。共享、离线与 PG 的 APT 模型分包，生成的 `Tables` 等入口没有重名。 |
 | TB04f | [可选驱动测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/OptionalPostgresDriverTest.java) 直接在缺少 PG 的类路径上运行。`test` 同时触发 `postgresDriverTest` 5 项、`mysqlDriverTest` 2 项、`oracleDriverTest` 1 项。三组只用驱动类型，无需服务器。 |
 
@@ -186,15 +192,15 @@ Java 夹具单独设置 `jimmer.buddy.ignoreResourceGeneration=true`，防止向
 
 | 批次 | 迁移去向与验证重点 |
 | --- | --- |
-| TI01a | [离线自动配置](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test) 使用连接替身，保留空批次零借用。带 PG 驱动的两项 Boot 启动检查移入 [postgresDriverTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/postgresDriverTest)，其余三个原 `R2dbcStarterTest` 真库方法在 `PostgresStarterTest`。 |
+| TI01a | [离线自动配置](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/JimmerReactiveAutoConfigurationTest.java) 使用连接替身，保留空批次零借用。带 PG 驱动的两项 Boot 启动检查移入 [postgresDriverTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgresdriver)，其余三个原 `R2dbcStarterTest` 真库方法在 `PostgresStarterTest`。 |
 | TI01b | [Spring 夹具](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/testFixtures) 复用连接探针、上下文和缓存断言。按 [六库配置](../jimmer-reactive-spring-boot/build.gradle.kts) 分别核对 Java 与 Kotlin 套件。H2 和 MySQL 启动不带 PG 和 Databind。 |
-| TI01c | [Jackson 2](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/jackson2Test) 和 [Jackson 3](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/jackson3Test) 各自启动，断言另一代缺席。注册应用 Mapper 后验证属性命名、往返转换与零借用。默认测试中 APT 生成的逻辑删除默认值和缓存日志序列化仍需要 Databind。 |
-| TI01d | [WebFlux HTTP 断言](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/testFixtures/java/io/github/flynndi/jimmer/reactive/spring/AbstractBookWebFluxTest.java) 在 starter 的 `testFixtures` 中维护。Java 与 Kotlin 分别从自己的 `src/postgresTest` 继承并执行，避免 IDEA 将同一目录分配给两个模块。示例原生程序可单独选驱动，HTTP 套件固定使用 PG。 |
-| TI02a | [ReactorKDatabaseTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter-test-kotlin/src/testFixtures/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKDatabaseTest.kt) 用一份事务回滚断言覆盖六个库，保留 Kotlin BOM 与 KSP 模型。 |
-| TI02b | [核心 Kotlin](../jimmer-reactive-sql-kotlin/build.gradle.kts) 把 15 项真库测试分到 PG，22 项离线检查保留编译反例。`verifySqlClasspaths` 同时检查 PG 编译和运行类路径。 |
-| TI03a | 先以 `DefaultDialectTest` 验证自定义套件能增强、注入并执行分页查询。再用 `ClientCallbacksTest` 和 `MultipleDataSourcesTest` 核查配置覆盖、CDI 生产方法和两个真实库。 |
+| TI01c | [Jackson 2](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/jackson2) 和 [Jackson 3](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/jackson3) 各自启动，断言另一代缺席。注册应用 Mapper 后验证属性命名、往返转换与零借用。默认测试中 APT 生成的逻辑删除默认值和缓存日志序列化仍需要 Databind。 |
+| TI01d | [WebFlux HTTP 断言](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/testFixtures/java/io/github/flynndi/jimmer/reactive/spring/AbstractBookWebFluxTest.java) 在 starter 的 `testFixtures` 中维护。Java 与 Kotlin 分别从各自 `src/test` 下的 `spring.postgres` 包继承并执行，避免 IDEA 将同一目录分配给两个模块。示例原生程序可单独选驱动，HTTP 套件固定使用 PG。 |
+| TI02a | [ReactorKDatabaseTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter-test-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKDatabaseTest.kt) 用一份事务回滚断言覆盖六个库，保留 Kotlin BOM 与 KSP 模型。 |
+| TI02b | [核心 Kotlin](../jimmer-reactive-sql-kotlin/build.gradle.kts) 把 15 项真库测试分到 PG，22 项离线检查保留编译反例。`verifySqlClasspaths` 检查统一的测试编译类路径和独立的 PG 运行类路径。 |
+| TI03a | 先以 `DefaultDialectTest` 验证 PG 任务能增强、注入并执行分页查询。再用 `ClientCallbacksTest` 和 `MultipleDataSourcesTest` 核查配置覆盖、CDI 生产方法和两个真实库。 |
 | TI03b–c | [Java](../quarkus-jimmer-reactive/integration-tests-java/src) 和 [Kotlin](../quarkus-jimmer-reactive/integration-tests-kotlin/src) 各自复用 Quarkus 插件从 `testRuntimeClasspath` 增强的一份应用模型。驱动扩展在测试应用中共存，`@TestProfile` 指定本轮使用的池。共享 CDI 类型留在 `test` 输出中。Kotlin 类路径断言移入 `KotlinClasspathTest`，避免仅检查依赖也执行删表。 |
-| TI04–05 | [根脚本](../build.gradle.kts) 从 180 行减到 113 行。由 [套件约定](../buildSrc/src/main/kotlin/DatabaseSuite.kt) 接入离线或集成入口。移除按测试类前缀筛选和数据库标签。 |
+| TI04–05 | [根脚本](../build.gradle.kts) 从 180 行减到 113 行。由 [套件约定](../buildSrc/src/main/kotlin/DatabaseTests.kt) 接入离线或集成入口。移除按测试类前缀筛选和数据库标签。 |
 
 **TI06 · JDK 21 验收**
 
@@ -236,3 +242,11 @@ Java 夹具单独设置 `jimmer.buddy.ignoreResourceGeneration=true`，防止向
 1. 清理前以 [TC09 的 1,443 项](DATABASE-TASKS.md#框架与数据库验收) 为对照。只统计本轮实际执行的任务，不叠加旧的 `postgresTest` 报告。删除与合并需列明上游对应行为或保留用例。纯移动不得出现未解释的减少、重复、跳过或空套件。
 2. 逐项核对 R2DBC 六库、Vert.x 五库的共用契约（基线 160 项，其中 61 项 `cacheLog*`）。Spring 六库与 Quarkus 五库各自验证提交、回滚和刷新。保留 MySQL、MariaDB 关闭 `performance_schema` 时的受限账号验收。
 3. 生产依赖与发布物不包含测试模型、夹具或测试驱动。新增一个数据库只需声明驱动、提供该库的测试入口与专属断言，根脚本不再识别测试类名。
+
+### 按包迁移验收
+
+以 `96f489c` 为基线，9 个模块合并 42 个自定义测试源集，移回 3 个仅限模块内部使用的夹具源集。IDEA 导入模块数从 98 减到 53。原有的按库任务继续可用。
+
+- [x] 在未启动测试库时执行 `./gradlew clean test checkDatabaseDependencies spotlessCheck --no-build-cache`。404 项离线测试全部通过。WebFlux 两个示例仅有 PostgreSQL 测试，默认 `test` 显示 `NO-SOURCE`。
+- [x] 执行 `./gradlew integrationTest`，34 个单库任务与 2 个跨库任务共通过 739 项。按包名迁移规则逐项对比 JUnit XML，模块、任务、类、方法或参数显示名和出现次数均与上表一致。无遗漏、新增重复或跳过。
+- [x] 通过 `./gradlew :jimmer-reactive-r2dbc:h2Test --tests '*H2ContractTest'` 单选 15 项继承契约。`mysqlTest --dry-run` 只选中 5 个 MySQL 任务。`-Pnative -PnativeDatabase=mysql checkDatabaseDependencies` 验证 WebFlux 的 PG 测试类路径保持隔离。

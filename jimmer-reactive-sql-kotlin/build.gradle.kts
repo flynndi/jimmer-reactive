@@ -26,9 +26,9 @@ dependencies {
     testFixturesCompileOnly(libs.jackson2.databind)
 
     kspTest(libs.jimmer.ksp)
-    "postgresTestImplementation"(project(":jimmer-reactive-vertx"))
+    testImplementation(project(":jimmer-reactive-vertx"))
     testImplementation(libs.kotlin.compiler.embeddable)
-    "postgresTestImplementation"(testFixtures(project(":jimmer-reactive-sql")))
+    testImplementation(testFixtures(project(":jimmer-reactive-sql")))
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
@@ -56,7 +56,6 @@ val verifySqlClasspaths =
                 "testFixturesRuntimeClasspath",
                 "testCompileClasspath",
                 "testRuntimeClasspath",
-                "postgresTestCompileClasspath",
                 "postgresTestRuntimeClasspath",
             )
         for (name in classpaths) {
