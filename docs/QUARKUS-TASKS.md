@@ -1079,7 +1079,7 @@ QUARKUS_DATASOURCE_REACTIVE_URL=postgresql://root:123456@localhost:5432/test \
 QUARKUS_JIMMER_REACTIVE_DEFAULT_SCHEMA="jr_native_$(date +%s)_$$" \
 QUARKUS_DATASOURCE_REACTIVE_MAX_SIZE=2 \
 QUARKUS_JIMMER_REACTIVE_MUTATION_TRANSACTION_REQUIRED=true \
-  ./quarkus-jimmer-reactive/integration-tests-java/build/integration-tests-java-0.1-preview-runner
+  ./quarkus-jimmer-reactive/integration-tests-java/build/integration-tests-java-0.1.0-preview-runner
 ```
 
 其余四种数据库运行时不设置 `QUARKUS_JIMMER_REACTIVE_DEFAULT_SCHEMA`，使用默认 schema 中尚无 `jr_tx_entry` 表的独立测试库。程序创建并清理本次用表，验证实体删除、保存、APT 查询、提交前事件和回滚。关联写入和锁定查询沿用 PostgreSQL 用例。
@@ -1095,7 +1095,7 @@ PostgreSQL 17.12 上，原生进程在同一事务中先按 ID 删除预置记�
   -Dquarkus.native.additional-build-args=-Ob,-J-XX:ActiveProcessorCount=4 \
   -Dquarkus.native.native-image-xmx=6g
 QUARKUS_DATASOURCE__INVENTORY__REACTIVE_URL=postgresql://root:123456@localhost:5432/inventory \
-  ./quarkus-jimmer-reactive/integration-tests-kotlin/build/integration-tests-kotlin-0.1-preview-runner
+  ./quarkus-jimmer-reactive/integration-tests-kotlin/build/integration-tests-kotlin-0.1.0-preview-runner
 ```
 
 两个原生程序均已在 macOS arm64 上连接 PostgreSQL 17.12 并以 0 退出。Kotlin 程序读取 `Book(7)` 并投影书名，输出 `Native Kotlin Mutiny and coroutine KSP queries passed on inventory`。同一入口通过 `-Dquarkus.package.main-class=kotlin-smoke` 构建 JVM 包后也已运行通过。扩展为 KSP 登记 `Draft$$.INSTANCE`、`getType()` 和存在时的 `$DefaultImpls`，由测试应用的 `quarkus-kotlin` 扩展提供通用反射资源。

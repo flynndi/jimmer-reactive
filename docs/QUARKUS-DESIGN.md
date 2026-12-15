@@ -60,7 +60,7 @@
 
 ### 模块边界和命名
 
-`jimmer-reactive-sql` 提供 Java 响应式客户端和 ORM 实现，`jimmer-reactive-vertx` 提供驱动适配。可选的 `jimmer-reactive-sql-kotlin` 提供 Kotlin 查询 DSL 和协程入口。官方 `org.babyfish.jimmer:jimmer-core` 是 SQL 模块的外部依赖，负责不可变模型、Draft 和元数据基础设施。根项目统一设置 `io.github.flynndi` 与 `0.1-preview`，外部依赖由版本目录管理。[项目定义](../settings.gradle.kts) · [根构建](../build.gradle.kts) · [版本目录](../gradle/libs.versions.toml)
+`jimmer-reactive-sql` 提供 Java 响应式客户端和 ORM 实现，`jimmer-reactive-vertx` 提供驱动适配。可选的 `jimmer-reactive-sql-kotlin` 提供 Kotlin 查询 DSL 和协程入口。官方 `org.babyfish.jimmer:jimmer-core` 是 SQL 模块的外部依赖，负责不可变模型、Draft 和元数据基础设施。根项目统一设置 `io.github.flynndi` 与 `0.1.0-preview`，外部依赖由版本目录管理。[项目定义](../settings.gradle.kts) · [根构建](../build.gradle.kts) · [版本目录](../gradle/libs.versions.toml)
 
 迁移基线取自本地 Jimmer 的 `7f8aec13a`，另从 `540f1cfbd` 引入 `MariaDbDialect` 和对应测试。迁入时的生产 Java、Kotlin 源码已与官方 0.12.6 源码包逐文件核对。ANTLR 解析器在构建时生成。
 
@@ -157,7 +157,7 @@ APT 和 KSP 根据模型声明生成对具体 Java 或 Kotlin 类型的引用。
 
 ```kotlin
 dependencies {
-    implementation("io.github.flynndi:jimmer-reactive-vertx:0.1-preview")
+    implementation("io.github.flynndi:jimmer-reactive-vertx:0.1.0-preview")
     annotationProcessor("org.babyfish.jimmer:jimmer-apt:0.12.6")
 }
 ```
@@ -170,7 +170,7 @@ SQL 模块通过 `api` 提供 `jackson-annotations`，供生成的 Draft 编译�
 
 ```kotlin
 dependencies {
-    implementation("io.github.flynndi:jimmer-reactive-sql-kotlin:0.1-preview")
+    implementation("io.github.flynndi:jimmer-reactive-sql-kotlin:0.1.0-preview")
     ksp("org.babyfish.jimmer:jimmer-ksp:0.12.6")
 }
 ```
