@@ -22,6 +22,11 @@ class H2StarterTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
 
     @Test
+    void transactionCacheFollowsBusinessCommitAndRollback() {
+        SpringClientTestSupport.assertTransactionCache(NativeDatabases.h2());
+    }
+
+    @Test
     void databaseClientReadsTheGeneratedRowBeforeSpringRollsItBack() {
         for (String type : List.of("io.r2dbc.postgresql.PostgresqlConnectionFactory",
                 "io.asyncer.r2dbc.mysql.MySqlConnectionFactory", "org.mariadb.r2dbc.MariadbConnectionFactory")) {

@@ -19,7 +19,9 @@ import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
@@ -39,12 +41,19 @@ class MariaDbDataSourceTest {
         public Map<String, String> getConfigOverrides() {
             return Map.of("quarkus.datasource.reactive", "false",
                     "quarkus.datasource.devservices.enabled", "false",
+                    "quarkus.jimmer-reactive.\"catalog\".transaction-cache.enabled", "true",
+                    "quarkus.jimmer-reactive.\"catalog\".transaction-cache.flush-interval", "1h",
                     "quarkus.datasource.\"catalog\".db-kind", "mariadb",
                     "quarkus.datasource.\"catalog\".reactive.url", NativeDatabases.MARIADB,
                     "quarkus.datasource.\"catalog\".reactive.max-size", "1",
                     "quarkus.datasource.\"warehouse\".db-kind", "mysql",
                     "quarkus.datasource.\"warehouse\".reactive.url", NativeDatabases.MYSQL,
                     "quarkus.datasource.\"warehouse\".reactive.max-size", "1");
+        }
+
+        @Produces
+        ReactiveCacheFactory caches() {
+            return TestCache.entries();
         }
 
         @Produces
@@ -71,6 +80,9 @@ class MariaDbDataSourceTest {
     @ReactiveDataSource("catalog")
     MutinyJSqlClient catalog;
     @Inject
+    @ReactiveDataSource("catalog")
+    ReactiveCacheFlusher flusher;
+    @Inject
     @ReactiveDataSource("warehouse")
     Pool mysql;
     @Inject
@@ -82,6 +94,23 @@ class MariaDbDataSourceTest {
         String drop = "drop temporary table if exists jr_audited_entry";
         await(maria.query(drop).execute().toCompletionStage());
         await(mysql.query(drop).execute().toCompletionStage());
+    }
+
+    @Test
+    void transactionCacheFollowsBusinessCommitAndRollback() throws Exception {
+        await(maria.query("create temporary table jr_audited_entry(id bigint auto_increment primary key, " +
+                "code varchar(32), audit varchar(32)) engine=InnoDB").execute().toCompletionStage());
+        var context = safeContext(vertx);
+        var write = insert(catalog, MariaDbDialect.class);
+        var rollback = new IllegalStateException("roll back MariaDB insert");
+        var failed = onContext(context, () -> boundary.run(() -> write.invoke(id -> {
+            throw rollback;
+        })));
+        assertSame(rollback, assertThrows(ExecutionException.class, () -> await(failed)).getCause());
+        assertEquals(0, await(maria.query("select id from jr_audited_entry").execute().toCompletionStage()).size());
+        assertPending(maria, flusher, 0);
+        assertEquals(await(onContext(context, () -> boundary.run(() -> write))), onlyId(maria));
+        assertFlushedOnce(maria, flusher, catalog);
     }
 
     @Test
@@ -103,6 +132,7 @@ class MariaDbDataSourceTest {
         // Only the first transaction on each pool committed.
         assertEquals(41L, onlyId(maria));
         assertEquals(501L, onlyId(mysql));
+        assertFlushedOnce(maria, flusher, catalog);
     }
 
     private static long onlyId(Pool pool) throws Exception {

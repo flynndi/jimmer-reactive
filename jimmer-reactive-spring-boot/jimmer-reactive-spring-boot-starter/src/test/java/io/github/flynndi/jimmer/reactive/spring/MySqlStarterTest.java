@@ -47,6 +47,11 @@ class MySqlStarterTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
 
     @Test
+    void transactionCacheFollowsBusinessCommitAndRollback() {
+        SpringClientTestSupport.assertTransactionCache(NativeDatabases.MYSQL);
+    }
+
+    @Test
     void bootResolvesNamedParametersAndJimmerWithoutPostgres() {
         for (String type : List.of("io.r2dbc.postgresql.PostgresqlConnectionFactory", "org.postgresql.Driver",
                 "com.fasterxml.jackson.databind.ObjectMapper", "tools.jackson.databind.json.JsonMapper")) {

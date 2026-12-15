@@ -11,7 +11,6 @@ import java.util.concurrent.ExecutionException;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
 
-import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.Expression;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.filter.Filter;
@@ -20,7 +19,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
@@ -55,12 +53,7 @@ class MySqlDataSourceTest {
 
         @Produces
         ReactiveCacheFactory caches() {
-            return new ReactiveCacheFactory() {
-                @Override
-                public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
-                    return type.getJavaClass() == AuditedEntry.class ? new TestCache() : null;
-                }
-            };
+            return TestCache.entries();
         }
 
         @Produces
@@ -151,7 +144,7 @@ class MySqlDataSourceTest {
     }
 
     @Test
-    void eachSubscriptionUsesTheCurrentMySqlTransactionForJimmerAndFrameworkSql() throws Exception {
+    void transactionCacheFollowsBusinessCommitAndRollback() throws Exception {
         var context = safeContext(vertx);
         var entry = AuditedEntryDraft.$.produce(d -> d.setId(3L).setCode("new").setAudit("jimmer"));
         var table = AuditedEntryTable.$;
@@ -176,10 +169,11 @@ class MySqlDataSourceTest {
         assertSame(rollback, assertThrows(ExecutionException.class, () -> await(failed)).getCause());
         assertNull(await(read.subscribeAsCompletionStage()));
 
+        assertPending(mysql, warehouseLog, 0);
         assertEquals(0, await(warehouseLog.flush().subscribeAsCompletionStage()));
         await(onContext(context, () -> boundary.run(() -> write)));
         assertEquals("framework", await(read.subscribeAsCompletionStage()).audit());
-        assertEquals(1, await(warehouseLog.flush().subscribeAsCompletionStage()));
+        assertFlushedOnce(mysql, warehouseLog, warehouse);
     }
 
     private Uni<Void> updateViaFrameworkConnection(long entryId, long connectionId) {

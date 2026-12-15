@@ -20,6 +20,11 @@ class OracleStarterTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
 
     @Test
+    void transactionCacheFollowsBusinessCommitAndRollback() {
+        SpringClientTestSupport.assertTransactionCache(NativeDatabases.ORACLE_R2DBC);
+    }
+
+    @Test
     void springReadsTheGeneratedNumberBeforeRollingBack() {
         try (var context = R2dbcStarterTest.application(Map.of(
                 "spring.r2dbc.url", "r2dbc:" + NativeDatabases.ORACLE_R2DBC, "spring.r2dbc.pool.enabled", false,

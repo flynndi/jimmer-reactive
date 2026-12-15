@@ -5,8 +5,10 @@ import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 import org.babyfish.jimmer.meta.ImmutableType;
@@ -24,6 +26,10 @@ import org.springframework.transaction.reactive.TransactionalOperator;
 
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
+import io.github.flynndi.jimmer.reactive.spring.cache.ReactorCacheFlusher;
 import io.github.flynndi.jimmer.reactive.testing.TestCache;
 import io.r2dbc.spi.ConnectionFactory;
 
@@ -80,6 +86,55 @@ final class SpringClientTestSupport extends SpringContextTestSupport {
         var timeout = Duration.ofSeconds(15);
         assertEquals(user.account(), read.block(timeout));
         assertEquals(0L, db.sql("select count(*) from " + table).mapValue(Long.class).one().block(timeout));
+    }
+
+    static void assertTransactionCache(String uri) {
+        var timeout = Duration.ofSeconds(15);
+        var deliveries = new AtomicInteger();
+        // Pooling also keeps H2 alive between the startup DDL and the first business transaction.
+        try (var context = R2dbcStarterTest.application(Map.of(
+                "spring.r2dbc.url", "r2dbc:" + uri, "spring.r2dbc.pool.initial-size", 0, "spring.r2dbc.pool.max-size", 1,
+                "jimmer.reactive.transaction-cache.enabled", true,
+                "jimmer.reactive.transaction-cache.flush-interval", "1h"))) {
+            String table = isolatedUserTable(context);
+            context.registerBean(ReactiveCacheInvalidator.class, () -> () -> {
+                deliveries.incrementAndGet();
+                return CompletableFuture.completedFuture(null);
+            });
+            context.refresh();
+            var db = context.getBean(DatabaseClient.class);
+            var client = context.getBean(ReactorJSqlClient.class);
+            var tx = TransactionalOperator.create(context.getBean(R2dbcTransactionManager.class));
+            var flusher = context.getBean(ReactorCacheFlusher.class);
+            var rows = db.sql("select count(*) from " + table).mapValue(Long.class).one();
+            var pending = db.sql("select count(*) from " + ReactiveTransactionCacheOperator.TABLE_NAME +
+                    " where data_source = :source").bind("source", ReactiveCaches.DEFAULT_DATA_SOURCE)
+                    .mapValue(Long.class).one();
+            assertEquals(0L, pending.block(timeout));
+            db.sql("create table " + table + " (ID integer primary key, ACCOUNT varchar(32) not null, " +
+                    "DESCRIPTION varchar(32))").then().block(timeout);
+            try {
+                var user = SysUserDraft.$.produce(d -> d.setId(41L).setAccount("spring"));
+                var write = client.save(user, INSERT_ONLY, APPEND).then(pending);
+                assertEquals(1L, tx.execute(status -> {
+                    status.setRollbackOnly();
+                    return write;
+                }).single().block(timeout));
+                assertEquals(0L, rows.block(timeout));
+                assertEquals(0L, pending.block(timeout));
+
+                assertEquals(1L, tx.transactional(write).block(timeout));
+                assertEquals(1L, rows.block(timeout));
+                assertEquals(1L, pending.block(timeout));
+                assertEquals(0, deliveries.get());
+                assertEquals(1, flusher.flush().block(timeout));
+                assertEquals(0L, pending.block(timeout));
+                assertEquals(0, flusher.flush().block(timeout));
+                assertEquals(1, deliveries.get());
+            } finally {
+                db.sql("drop table " + table).then().block(timeout);
+            }
+        }
     }
 
     static ReactiveJSqlClientImplementor runtime(AnnotationConfigApplicationContext context) {

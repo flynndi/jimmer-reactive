@@ -7,6 +7,7 @@ import java.util.concurrent.ExecutionException;
 
 import jakarta.inject.Inject;
 
+import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
@@ -80,6 +81,27 @@ class QueryCacheTest extends BookTestSupport {
     }
 
     @Test
+    void transactionCacheFollowsBusinessCommitAndRollback() throws Exception {
+        var context = safeContext(vertx);
+        var book = BookDraft.$.produce(d -> d.setId(2L).setName("new"));
+        var insert = mutiny.saveCommand(book).setMode(SaveMode.INSERT_ONLY).execute();
+        var rollback = new IllegalStateException("roll back book");
+        var failed = onContext(context, () -> boundary.run(() -> insert.invoke(row -> {
+            throw rollback;
+        })));
+        assertSame(rollback, assertThrows(ExecutionException.class, () -> await(failed)).getCause());
+        var rows = pool.query("select id from pg_temp.jimmer_book where id = 2");
+        assertEquals(0, await(rows.execute().toCompletionStage()).size());
+        assertPending(pool, flusher, 0);
+        await(onContext(context, () -> boundary.run(() -> insert)));
+        assertEquals(1, await(rows.execute().toCompletionStage()).size());
+        // Both pools see the same physical log. The named consumer cannot take the default row.
+        assertPending(stock, flusher, 1);
+        assertEquals(0, await(inventoryFlusher.flush().subscribeAsCompletionStage()));
+        assertFlushedOnce(pool, flusher, state.books);
+    }
+
+    @Test
     void evenTheFirstTransactionalReadBypassesTheCacheAndRollbackDoesNotPublish() throws Exception {
         assertEquals("original", await(client.findById(Book.class, 1L)).name());
         var reads = state.books.reads;
@@ -113,6 +135,7 @@ class QueryCacheTest extends BookTestSupport {
             var book = BookTable.$;
             assertEquals(1, await(onContext(safeContext(vertx),
                     () -> boundary.run(() -> inventoryMutiny.createUpdate(book).set(book.name(), "changed").execute()))));
+            assertPending(pool, inventoryFlusher, 1);
             assertEquals(0, await(flusher.flush().subscribeAsCompletionStage()));
             state.books.failNextEviction = true;
             assertThrows(ExecutionException.class, () -> await(inventoryFlusher.flush().subscribeAsCompletionStage()));

@@ -1032,6 +1032,8 @@ DatabaseSchemaStrategy inventorySchema() {
 
 ### 事务缓存失效
 
+[TC09b](DATABASE-TASKS.md#框架与数据库验收) 在五种外部数据库上显式开启事务缓存，验证框架事务回滚、提交和重复刷新。PostgreSQL 的默认库与 `inventory` 指向同一物理日志表，交叉刷新均未领取对方的记录。MySQL 8.4 和 MariaDB 11.4 的测试账号只获授 `test` 库权限，均已在关闭事务观测的环境通过。
+
 `io.github.flynndi.jimmer.reactive.cache` 中的 `ReactiveCaches` 已实现 `ReactiveCacheInvalidator`。Quarkus 可在上述五种数据库上按库开启事务缓存。扩展按 `db-kind` 创建操作器，构建客户端时检查方言。[启动流程](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/cache/TransactionCacheLifecycle.java) 先在所有启用事务缓存的活动库上核对实际连接，再逐库初始化日志表。关闭结构校验也不会跳过这些检查。
 
 允许只提供工厂、只提供应用失效处理器，或两者并用。两者并用时先清理客户端缓存，再调用应用处理器，全都成功才确认记录。应用处理器的 Stage 应在实际清理完成后结束。默认库使用默认处理器，命名库使用对应的 `@ReactiveDataSource` 处理器。下面为 inventory 启用消费。

@@ -860,7 +860,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 DB01–DB06 保留本阶段 PostgreSQL 范围。DA08 和 DA09 将[结构校验](QUARKUS-DESIGN.md#数据库结构校验)与[事务缓存](QUARKUS-DESIGN.md#事务缓存失效)扩展到五种 Vert.x 数据库。启用事务缓存时，`db-kind`、客户端方言与实际连接产品必须匹配。[TC08](DATABASE-TASKS.md#收敛缓存日志与启动检查) 保留 MySQL 和 MariaDB 的锁语法检查，已移除事务采集要求。验证范围见[逐库验收](DATABASE-TASKS.md#逐库验收)。
 
-**事务缓存**　[TC02、TC04、TC05b](DATABASE-TASKS.md#先验证框架的事务边界) 已通过 PostgreSQL 验收，覆盖事务归属、取消后复用连接和并发消费。五种数据库启用缓存的框架验收计划见 [TC09b](DATABASE-TASKS.md#框架与数据库验收)。
+**事务缓存**　[TC02、TC04、TC05b](DATABASE-TASKS.md#先验证框架的事务边界) 已通过 PostgreSQL 验收，覆盖事务归属、取消后复用连接和并发消费。五种数据库启用缓存的框架验收及同表双向隔离结果见 [TC09b](DATABASE-TASKS.md#框架与数据库验收)。
 
 **DB 复用与验收**　[校验器](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveDatabaseValidators.java)沿用 `EntityManager`、`MetadataStrategy`、`AssociationType` 和 `DatabaseValidationException.Item`。通过当前 Vert.x 连接读取 PostgreSQL 目录，按关系 OID 和复合外键列对匹配。[映射检查](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresDatabaseValidationTest.java)覆盖同名表、带引号的名称、嵌入列、DOMAIN 与列的非空约束和中间表。启动时默认跳过结构校验。`WARNING` 在双库启动后验证单连接池可继续初始化缓存，随后交替制造两库缺列并复用同一入口执行严格校验。独立 `ERROR` 用例验证阻断启动。[双库测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/DatabaseValidationTest.java) · [启动失败测试](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/DatabaseValidationStartupTest.java)
 

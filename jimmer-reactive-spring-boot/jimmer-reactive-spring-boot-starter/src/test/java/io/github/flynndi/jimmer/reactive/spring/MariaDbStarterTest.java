@@ -26,6 +26,11 @@ import io.r2dbc.spi.ConnectionFactory;
 class MariaDbStarterTest {
 
     @Test
+    void transactionCacheFollowsBusinessCommitAndRollback() {
+        SpringClientTestSupport.assertTransactionCache(NativeDatabases.MARIADB);
+    }
+
+    @Test
     void bootUsesTheNativeConnectorAndSharesTheTransactionWithJimmer() {
         for (String type : List.of("io.asyncer.r2dbc.mysql.MySqlConnectionFactory",
                 "io.r2dbc.postgresql.PostgresqlConnectionFactory", "org.mariadb.jdbc.Driver")) {

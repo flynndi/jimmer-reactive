@@ -8,7 +8,10 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletionStage;
 
+import org.babyfish.jimmer.meta.ImmutableType;
+
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 
 /** One in-memory backend shared by the clients in a test. */
 final class TestCache implements ReactiveCache<Object, Object> {
@@ -18,6 +21,15 @@ final class TestCache implements ReactiveCache<Object, Object> {
     int clears;
     boolean failNextEviction;
     private long version;
+
+    static ReactiveCacheFactory entries() {
+        return new ReactiveCacheFactory() {
+            @Override
+            public ReactiveCache<?, ?> createObjectCache(ImmutableType type) {
+                return type.getJavaClass() == AuditedEntry.class ? new TestCache() : null;
+            }
+        };
+    }
 
     @Override
     public synchronized CompletionStage<Snapshot<Object, Object>> getAll(Scope scope, Collection<Object> keys) {

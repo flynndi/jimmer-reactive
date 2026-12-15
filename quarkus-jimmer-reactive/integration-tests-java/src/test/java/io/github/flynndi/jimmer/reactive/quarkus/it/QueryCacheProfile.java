@@ -22,8 +22,9 @@ public class QueryCacheProfile implements QuarkusTestProfile {
     public Map<String, String> getConfigOverrides() {
         return Map.of("quarkus.datasource.\"inventory\".db-kind", "postgresql",
                 "quarkus.datasource.\"inventory\".reactive.max-size", "1",
-                "quarkus.jimmer-reactive.default-schema", "pg_temp",
-                "quarkus.jimmer-reactive.\"inventory\".default-schema", "pg_temp",
+                "quarkus.datasource.\"inventory\".reactive.url", "${quarkus.datasource.reactive.url}",
+                "quarkus.datasource.\"inventory\".username", "${quarkus.datasource.username:}",
+                "quarkus.datasource.\"inventory\".password", "${quarkus.datasource.password:}",
                 "quarkus.jimmer-reactive.transaction-cache.enabled", "true",
                 "quarkus.jimmer-reactive.\"inventory\".transaction-cache.enabled", "true",
                 "quarkus.jimmer-reactive.transaction-cache.flush-interval", "1h",

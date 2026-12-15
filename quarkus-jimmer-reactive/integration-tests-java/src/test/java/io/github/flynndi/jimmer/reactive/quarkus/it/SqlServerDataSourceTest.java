@@ -15,7 +15,9 @@ import org.babyfish.jimmer.sql.meta.impl.IdentityIdGenerator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
@@ -38,10 +40,17 @@ class SqlServerDataSourceTest {
         public Map<String, String> getConfigOverrides() {
             return Map.of("quarkus.datasource.reactive", "false",
                     "quarkus.datasource.devservices.enabled", "false",
+                    "quarkus.jimmer-reactive.\"ledger\".transaction-cache.enabled", "true",
+                    "quarkus.jimmer-reactive.\"ledger\".transaction-cache.flush-interval", "1h",
                     "quarkus.datasource.\"ledger\".db-kind", "mssql",
                     "quarkus.datasource.\"ledger\".reactive.url", NativeDatabases.SQL_SERVER,
                     "quarkus.datasource.\"ledger\".reactive.max-size", "1",
                     "quarkus.jimmer-reactive.\"ledger\".mutation-transaction-required", "true");
+        }
+
+        @Produces
+        ReactiveCacheFactory caches() {
+            return TestCache.entries();
         }
 
         @Produces
@@ -62,6 +71,9 @@ class SqlServerDataSourceTest {
     @Inject
     @ReactiveDataSource("ledger")
     MutinyJSqlClient client;
+    @Inject
+    @ReactiveDataSource("ledger")
+    ReactiveCacheFlusher flusher;
 
     @AfterEach
     void dropTable() throws Exception {
@@ -69,13 +81,13 @@ class SqlServerDataSourceTest {
     }
 
     @Test
-    void frameworkFailureAfterOutputRollsBackTheJimmerInsert() throws Exception {
+    void transactionCacheFollowsBusinessCommitAndRollback() throws Exception {
         await(pool.query("create table #jr_audited_entry(ID bigint identity(41, 1) primary key, " +
                 "CODE nvarchar(32) unique, AUDIT nvarchar(32))").execute().toCompletionStage());
         var entry = AuditedEntryDraft.$.produce(d -> d.setCode("new").setAudit("pending"));
         var framework = new TransactionalContextPool(pool);
-        var write = client.saveCommand(entry).setMode(SaveMode.INSERT_ONLY).execute()
-                .call(saved -> assertStoredCode(client, saved.getModifiedEntity().id(), entry.code()))
+        var insert = client.saveCommand(entry).setMode(SaveMode.INSERT_ONLY).execute();
+        var write = insert.call(saved -> assertStoredCode(client, saved.getModifiedEntity().id(), entry.code()))
                 .chain(saved -> {
                     long id = saved.getModifiedEntity().id();
                     assertEquals(41L, id);
@@ -89,6 +101,11 @@ class SqlServerDataSourceTest {
         var failed = onContext(safeContext(vertx), () -> boundary.run(() -> write));
         var cause = assertThrows(ExecutionException.class, () -> await(failed)).getCause();
         assertEquals(2627, assertInstanceOf(DatabaseException.class, cause).getErrorCode());
-        assertEquals(0, await(pool.query("select ID from #jr_audited_entry").execute().toCompletionStage()).size());
+        var rows = pool.query("select ID from #jr_audited_entry");
+        assertEquals(0, await(rows.execute().toCompletionStage()).size());
+        assertPending(pool, flusher, 0);
+        await(onContext(safeContext(vertx), () -> boundary.run(() -> insert)));
+        assertEquals(1, await(rows.execute().toCompletionStage()).size());
+        assertFlushedOnce(pool, flusher, client);
     }
 }

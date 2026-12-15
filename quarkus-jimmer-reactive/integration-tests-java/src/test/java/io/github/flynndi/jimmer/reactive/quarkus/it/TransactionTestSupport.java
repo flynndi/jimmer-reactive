@@ -1,7 +1,11 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it;
 
+import static io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator.TABLE_NAME;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
@@ -10,11 +14,14 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
+import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.vertx.core.runtime.context.VertxContextSafetyToggle;
 import io.smallrye.common.vertx.VertxContext;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Context;
 import io.vertx.core.Vertx;
+import io.vertx.sqlclient.Pool;
 
 class TransactionTestSupport {
     static Context safeContext(Vertx vertx) {
@@ -34,6 +41,28 @@ class TransactionTestSupport {
         var table = AuditedEntryTable.$;
         return client.createQuery(table).where(table.id().eq(id)).select(table.code()).fetchOne()
                 .invoke(code -> assertEquals(expected, code));
+    }
+
+    static void assertPending(Pool pool, ReactiveCacheFlusher flusher, int expected) throws Exception {
+        var sql = "select count(*) from " + TABLE_NAME + " where data_source = ?";
+        var result = await(VertxReactiveConnection.manager(pool).execute(db -> db.select(
+                db.renderSql(sql, List.of(sql.length()), 1), List.of(flusher.operator().getDataSource()))));
+        assertEquals(expected, ((Number) result.rows().getFirst().get(0)).intValue());
+    }
+
+    static void assertFlushedOnce(Pool pool, ReactiveCacheFlusher flusher, MutinyJSqlClient client) throws Exception {
+        assertFlushedOnce(pool, flusher,
+                assertInstanceOf(TestCache.class, client.getCaches().getObjectCache(AuditedEntry.class)));
+    }
+
+    static void assertFlushedOnce(Pool pool, ReactiveCacheFlusher flusher, TestCache cache) throws Exception {
+        assertPending(pool, flusher, 1);
+        int before = cache.clears;
+        assertEquals(1, await(flusher.flush().subscribeAsCompletionStage()));
+        assertEquals(before + 1, cache.clears);
+        assertPending(pool, flusher, 0);
+        assertEquals(0, await(flusher.flush().subscribeAsCompletionStage()));
+        assertEquals(before + 1, cache.clears);
     }
 
     @ApplicationScoped

@@ -300,6 +300,8 @@ Builder 和 `ReactiveInitializer` 完成后，按下列顺序接入校验、缓�
 
 ### 缓存与停机
 
+[TC09a](DATABASE-TASKS.md#框架与数据库验收) 在六种数据库中分别启动 Spring Boot 自动配置，开启事务缓存。测试通过 `TransactionalOperator` 回滚和提交同一条保存命令，核对业务行和失效日志，再通过 `ReactorCacheFlusher` 验证只投递一次。MySQL 8.4 和 MariaDB 11.4 在关闭事务观测、仅授权测试库的条件下通过。
+
 Spring Boot starter 的单数据源沿用核心的 `ReactiveCaches.DEFAULT_DATA_SOURCE`（`default`）。这个名称用于缓存键的作用域和失效日志的 `data_source` 列，与 Spring 的 Bean 名及数据库名无关。
 
 - 查询缓存沿用 `ReactiveCacheFactory` 和 `CacheAbandonedCallback`。事务与显式连接跳过共享对象缓存。按租户派生的过滤视图使用独立参数，无法区分参数的缓存会收到放弃原因。

@@ -48,6 +48,12 @@ class R2dbcStarterTest {
     }
 
     @Test
+    @Tag("postgres")
+    void transactionCacheFollowsBusinessCommitAndRollback() {
+        SpringClientTestSupport.assertTransactionCache(NativeDatabases.POSTGRES);
+    }
+
+    @Test
     void bootProvidesR2dbcWithoutJdbcOrAWebServer() {
         try (var context = start("postgresql://test@localhost/example")) {
             assertNotNull(ReactiveJSqlClient.newBuilder());

@@ -6,7 +6,7 @@
 
 [驱动矩阵](#支持范围) · [复用点](#复用边界与现有缺口) · [实施顺序](#实施顺序) · [分库任务](#分库任务) · [逐库验收](#逐库验收) · [TC 事务缓存改造](#框架托管的事务缓存)
 
-**当前进度**　已覆盖 6 种数据库、11 个驱动组合。[逐库验收](#逐库验收)记录共用测试、各组合的限制和复现命令。早期任务中的 PG 保护描述保留当时的验证范围。结构校验见 [DA08](#校验与事务缓存)，事务缓存的当前条件见 [TC06a–TC08](#收敛缓存日志与启动检查)。
+**当前进度**　已覆盖 6 种数据库、11 个驱动组合。[逐库验收](#逐库验收)记录共用测试、各组合的限制和复现命令。早期任务中的 PG 保护描述保留当时的验证范围。结构校验见 [DA08](#校验与事务缓存)，事务缓存的当前条件见 [TC06a–TC08](#收敛缓存日志与启动检查)，显式启用缓存的框架组合见 [TC09](#框架与数据库验收)。
 
 ## 支持范围
 
@@ -124,24 +124,23 @@ ReactiveJSqlClient client = ReactiveJSqlClient.newBuilder()
 var user = client.findById(SysUserFetcher.$.description(), 41L);
 ```
 
-工厂代理隐藏元数据时使用 `R2dbcReactiveConnection.manager(factory, R2dbcDriver.MYSQL)`。调用方持有原始连接时可用 `new R2dbcReactiveConnection(connection, R2dbcDriver.MYSQL)`，调用方仍负责事务与关闭。驱动选择只决定协议行为，数据库校验和事务缓存仍要求实际连接报告 PG 产品名。
+工厂代理隐藏元数据时使用 `R2dbcReactiveConnection.manager(factory, R2dbcDriver.MYSQL)`。调用方持有原始连接时可用 `new R2dbcReactiveConnection(connection, R2dbcDriver.MYSQL)`，调用方仍负责事务与关闭。驱动选择决定协议行为。结构校验和事务缓存还会核对实际连接与方言，支持范围见 [DA08](#校验与事务缓存) 和 [TC09](#框架与数据库验收)。
 
 #### DR 验收记录
 
-[R2DBC](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/MySqlConnectionTest.java) 和 [Vert.x](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/MySqlConnectionTest.java) 共用 `localhost:3306/test`，本机测试用户名 `root`、密码 `123456`。已有测试库时运行 `./gradlew mysqlTest` 同时验证两个适配器和 [Spring starter](#ds-验收记录)。只测驱动时按模块执行 `:jimmer-reactive-r2dbc:mysqlTest` 和 `:jimmer-reactive-vertx:mysqlTest`。需要临时实例时，在端口空闲的机器上执行以下命令。
+[R2DBC](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/MySqlConnectionTest.java) 和 [Vert.x](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/MySqlConnectionTest.java) 共用 `localhost:3306/test`，本机测试用户名 `test`、密码 `123456`。已有测试库时运行 `./gradlew mysqlTest` 同时验证两个适配器和 [Spring starter](#ds-验收记录)。只测驱动时按模块执行 `:jimmer-reactive-r2dbc:mysqlTest` 和 `:jimmer-reactive-vertx:mysqlTest`。需要临时实例时，在端口空闲的机器上执行以下命令。
+
+启动后可继续运行多库验收，结束时用 `docker stop "$my"` 清理临时实例。
 
 ```sh
-(
-  set -e
-  my=$(docker run -d --rm -p 127.0.0.1:3306:3306 --tmpfs /var/lib/mysql \
-      -e MYSQL_ROOT_PASSWORD=123456 -e MYSQL_DATABASE=test mysql:8.4 --performance-schema=OFF)
-  trap 'docker rm -f "$my" >/dev/null' EXIT
-  for i in $(seq 1 65); do
-    docker exec -e MYSQL_PWD=123456 "$my" mysql -h127.0.0.1 -uroot test -Nse 'select 1' 2>/dev/null && break
-    sleep 1
-  done
-  ./gradlew mysqlTest
-)
+my=$(docker run -d --rm -p 127.0.0.1:3306:3306 --tmpfs /var/lib/mysql \
+  -e MYSQL_ROOT_PASSWORD=123456 -e MYSQL_DATABASE=test -e MYSQL_USER=test -e MYSQL_PASSWORD=123456 \
+  mysql:8.4 --performance-schema=OFF)
+for i in $(seq 1 65); do
+  docker exec -e MYSQL_PWD=123456 "$my" mysql -h127.0.0.1 -utest test -Nse 'select 1' 2>/dev/null && break
+  sleep 1
+done
+./gradlew mysqlTest
 ```
 
 MySQL 8.4.13 和 Asyncer 1.4.3 实测自增键 41，复用 `SysUserFetcher` 按 ID 回查成功。无自增列的写入报缺键，回查只有一行。独立驱动的普通 `test` 排除真库测试，`-PrequirePostgres` 只加入 PG。MariaDB 的原生驱动见 [RA 验收](#mariadb-验收记录)。H2 的内存测试见 [RH 验收](#h2-验收记录)。SQL Server 见 [RS 验收](#sql-server-验收记录)。Oracle 见 [RO 验收](#oracle-验收记录)。
@@ -304,7 +303,7 @@ JVM 回归共 1,184 项通过，零失败、零跳过。包括上述 49 项、SQ
 
 #### MariaDB 验收记录
 
-[测试地址](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/NativeDatabases.java)采用 `mariadb://root:123456@localhost:3307/test`，R2DBC 加 `r2dbc:` 前缀。容器内仍使用 3306，宿主机的 3306 留给同时运行的 [MySQL](#dr-验收记录)。单独测试 MariaDB 只需运行第一条 Gradle 命令，第二条还需要 MySQL。
+[测试地址](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/NativeDatabases.java)采用 `mariadb://test:123456@localhost:3307/test`，R2DBC 加 `r2dbc:` 前缀。容器内仍使用 3306，宿主机的 3306 留给同时运行的 [MySQL](#dr-验收记录)。单独测试 MariaDB 只需运行第一条 Gradle 命令，第二条还需要 MySQL。
 
 ```sh
 ./gradlew mariadbTest
@@ -315,8 +314,8 @@ JVM 回归共 1,184 项通过，零失败、零跳过。包括上述 49 项、SQ
 
 ```sh
 ma=$(docker run -d --rm -p 127.0.0.1:3307:3306 --tmpfs /var/lib/mysql \
-  -e MARIADB_ROOT_PASSWORD=123456 -e MARIADB_DATABASE=test mariadb:11.4 \
-  --performance-schema=OFF)
+  -e MARIADB_ROOT_PASSWORD=123456 -e MARIADB_DATABASE=test -e MARIADB_USER=test -e MARIADB_PASSWORD=123456 \
+  mariadb:11.4 --performance-schema=OFF)
 for i in $(seq 1 60); do
   docker exec "$ma" healthcheck.sh --connect --innodb_initialized && break
   sleep 1
@@ -532,7 +531,7 @@ JDK 21 的全量 JVM 回归共 **1,423 项通过，零失败、零跳过**。其
 
 ## 框架托管的事务缓存
 
-**TC01–TC08 已完成，TC09a–TC09c 待实施**　以 `6d91031` 的 [DA09](#校验与事务缓存) 为基线。事务归属由框架和连接适配器保证。六种数据库的缓存 SQL 都已移除服务端事务 ID。MySQL 和 MariaDB 可关闭 `performance_schema`。
+**TC01–TC09c 已完成**　以 `6d91031` 的 [DA09](#校验与事务缓存) 为基线。事务归属由框架和连接适配器保证。六种数据库的缓存 SQL 都已移除服务端事务 ID。MySQL 和 MariaDB 可关闭 `performance_schema`。
 
 **范围**　只覆盖 [Spring Boot + Reactor/R2DBC](SPRING-BOOT-DESIGN.md#缓存与停机) 和 [Quarkus + Mutiny/Vert.x](QUARKUS-DESIGN.md#事务缓存失效) 托管的事务。调用方自行提前结束事务、复用裸连接的场景不纳入 TC。不为独立使用新增事务 SPI、配置、数据库探测或专项测试。事务缓存默认关闭，日志表按逻辑数据源分区。SQL 模块不依赖框架。
 
@@ -565,12 +564,45 @@ JDK 21 的全量 JVM 回归共 **1,423 项通过，零失败、零跳过**。其
 
 **事务缓存 SQL 验收（2026 年 12 月 15 日）**　按[完整回归命令](#交付记录)为 `test` 添加 `--rerun`。JDK 21 下共 **1,432 项通过，零失败、零跳过**。含 PostgreSQL 的常规任务 1,204 项，专项 MySQL 82 项、MariaDB 49 项、SQL Server 39 项、Oracle 37 项、H2 21 项。11 个驱动组合共用 160 项测试，其中 61 项为 `cacheLog*`。依赖、格式和 `git diff --check` 检查通过。
 
-MySQL 8.4.13 和 MariaDB 11.4.14 临时实例均以 `--performance-schema=OFF` 启动，`SELECT @@performance_schema` 均返回 `0`。本轮使用本机测试库的 `root` 账号。受限账号及 11 个显式启用事务缓存的框架组合单独在 TC09 验收。
+MySQL 8.4.13 和 MariaDB 11.4.14 临时实例均以 `--performance-schema=OFF` 启动，`SELECT @@performance_schema` 均返回 `0`。TC06a–TC08 使用本机测试库的 `root` 账号。[TC09](#框架与数据库验收) 改用仅有 `test` 库权限的应用账号。
 
 **缓存数据源命名验收**　核心与 [Spring Boot](SPRING-BOOT-DESIGN.md#缓存与停机) 共用 `ReactiveCaches.DEFAULT_DATA_SOURCE`（`default`）。[Quarkus](QUARKUS-DESIGN.md#查询缓存) 传入默认库的 `<default>` 或实际的具名库名称。命名调整后运行核心、Spring 和 Quarkus 专项测试，34 项通过，零失败、零跳过。PostgreSQL 17.12 验证了 Spring 写入的日志分区及 Quarkus 默认库与 `inventory` 的缓存和消费隔离。
 
 ### 框架与数据库验收
 
-- [ ] **TC09a Spring 六种数据库**（10 + 90 = 100 行） 复用 `MySqlStarterTest` 及各产品的 starter 测试，在 PostgreSQL、MySQL、MariaDB、SQL Server、Oracle 和 H2 内存库显式开启事务缓存。每个组合都断言回滚后业务行和日志均不存在，提交后可消费一次，再次刷新为空。
-- [ ] **TC09b Quarkus 五种数据库**（10 + 90 = 100 行） 复用 `MySqlDataSourceTest` 及各产品的集成测试，在上述五种外部数据库上启用事务缓存，检查相同的业务行、日志和刷新结果。额外验证默认库和命名库不会互相消费。
-- [ ] **TC09c 关闭事务观测后验收并更新文档**（仅验收与文档） 在隔离的 MySQL 8.4 和 MariaDB 11.4 上用 `--performance-schema=OFF` 启动，记录 `SELECT @@performance_schema` 为 `0`。用无额外系统表读权限的应用账号验证两端的建表、业务写入和刷新，核对没有事务观测 SQL。运行[完整回归命令](#交付记录)，单列 11 个启用缓存的框架组合、数据库版本、失败与跳过数。驱动测试和未启用缓存的应用测试不计入该结果。通过后同步更新数据库条件、启动示例及两份框架设计文档，保留 DA09 历史记录。
+- [x] **TC09a Spring Boot 4.2.0**（86 行测试） 六个 starter 测试复用 [SpringClientTestSupport](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SpringClientTestSupport.java) 的独立业务表。由自动配置提供客户端、事务管理器和 `ReactorCacheFlusher`。事务内可见一条失效日志，回滚后业务与日志均为零。再次订阅同一保存操作并提交，业务和日志各一条。手动刷新返回 1，日志清空，再次刷新返回 0，失效回调总计一次。
+- [x] **TC09b Quarkus 4.0.1**（163 行测试） 在安全 Vert.x Context 中调用已有的 `@Transactional` CDI 方法。复用 [TransactionTestSupport](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TransactionTestSupport.java) 和 [TestCache](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TestCache.java) 检查业务行、分区内的日志数和实际清理次数。建议分两组评审。
+  - **共用断言和 PostgreSQL**（69 行）[QueryCacheProfile](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/QueryCacheProfile.java) 让两个池共享物理日志表。默认库写入后，`inventory` 池能查到该行，自己的刷新返回 0。反方向由 [QueryCacheTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/QueryCacheTest.java) 的 `committedKeysAreRetriedAndOnlyTheWritingSourceIsEvicted` 验证，另覆盖失败重试。
+  - **四个具名库**（94 行）保留 MySQL 的框架连接、MariaDB 的自增主键、SQL Server 的唯一冲突和 Oracle 的取键断言。回滚后业务和日志均为空，提交后验证业务行，按分区领取一条日志。首次刷新使缓存清理次数加一，再刷返回零，计数保持不变。
+- [x] **TC09c 关闭事务观测**　[NativeDatabases](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/NativeDatabases.java) 中的 MySQL 和 MariaDB 测试共用受限账号 `test`。两库均以 `--performance-schema=OFF` 启动，`SELECT @@performance_schema` 都返回 0。核对 `test@%` 的全局权限仅为 `USAGE`，授权范围为 `test.*`。两套框架分别从空库建表。临时实例的服务端查询日志中均可见该账号的建表、两次日志写入、锁行和一次确认删除。两个应用的执行记录中均未查询 `performance_schema` 或服务端事务 ID。已有 MySQL 用例通过 `connection_id()` 对照物理连接。
+
+#### 启用事务缓存的 11 个组合
+
+2026 年 12 月 15 日，JDK 21。每格只计一个 `transactionCacheFollowsBusinessCommitAndRollback`，仅纳入明确开启事务缓存的 Java 框架用例。额外的反向隔离用例单独验证。驱动契约测试、普通应用测试、Kotlin 和 Native 不计入本表。
+
+| 数据库 | Spring Boot + R2DBC | Quarkus + Vert.x |
+| --- | --- | --- |
+| PostgreSQL 17.12 | [通过](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/R2dbcStarterTest.java) | [通过](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/QueryCacheTest.java) |
+| MySQL 8.4.13 | [通过](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/MySqlStarterTest.java) | [通过](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MySqlDataSourceTest.java) |
+| MariaDB 11.4.14 | [通过](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/MariaDbStarterTest.java) | [通过](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/MariaDbDataSourceTest.java) |
+| SQL Server 2022 16.0.4335.5 | [通过](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/SqlServerStarterTest.java) | [通过](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/SqlServerDataSourceTest.java) |
+| Oracle Free 23.26.4.0.0 | [通过](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/OracleStarterTest.java) | [通过](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/OracleDataSourceTest.java) |
+| H2 2.5.252 内存库 | [通过](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/H2StarterTest.java) | 不适用 |
+| 通过 / 失败 / 跳过 | 6 / 0 / 0 | 5 / 0 / 0 |
+
+#### 复现 TC09
+
+使用独立测试库，确认相关分区没有待消费记录。测试会创建和删除业务表，并消费真实日志。准备 [PostgreSQL 双库](QUARKUS-TASKS.md#postgresql-真库测试)、[MySQL](#dr-验收记录)、[MariaDB](#mariadb-验收记录)、[SQL Server](#sql-server-验收记录) 和 [Oracle](#oracle-验收记录)。H2 由测试创建。MySQL 和 MariaDB 的本机测试账号是 `test`，密码 `123456`，启动示例已包含账号配置。需要核对 SQL 时，仅在临时实例额外启用 `--general-log=ON --log-output=TABLE`，用管理账号检查 `mysql.general_log` 中应用会话的语句。无需给应用授予日志读取权限。
+
+```sh
+spring=:jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter
+caseName='*.transactionCacheFollowsBusinessCommitAndRollback'
+for task in test mysqlTest mariadbTest h2Test sqlserverTest oracleTest; do
+  ./gradlew -PrequirePostgres "$spring:$task" --tests "$caseName" || break
+done
+./gradlew -PrequirePostgres -PrequireMySql -PrequireMariaDb -PrequireSqlServer -PrequireOracle \
+  :quarkus-jimmer-reactive:integration-tests-java:test --tests "$caseName" \
+  --tests '*QueryCacheTest.committedKeysAreRetriedAndOnlyTheWritingSourceIsEvicted'
+```
+
+**全量回归（2026 年 12 月 15 日）**　按[交付记录](#交付记录)的命令为 `test` 加上 `--rerun`。JDK 21 下共 **1,443 项通过，零失败、零跳过**。常规任务 1,210 项，专项 MySQL 83 项、MariaDB 50 项、H2 22 项、SQL Server 40 项、Oracle 38 项。上表 11 项已计入该总数。数据库依赖、Spotless 和 `git diff --check` 均通过。本轮未运行 Native Image。
