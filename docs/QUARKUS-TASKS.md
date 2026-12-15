@@ -1,6 +1,6 @@
 # Jimmer Reactive 核心与 Quarkus 任务清单
 
-[架构与事务设计](QUARKUS-DESIGN.md) · [连接与驱动](#连接与驱动) · [基础查询](#基础查询) · [关联加载](#关联加载) · [级联保存](#级联保存) · [扩展覆盖](#扩展覆盖) · [Kotlin 兼容](#kotlin-兼容) · [独立 Quarkus 扩展](#独立-quarkus-扩展) · [下一轮开发任务](#下一轮开发任务) · [验收方法](#验收方法) · [R2DBC 与 Vert.x 数据库适配](DATABASE-TASKS.md)
+[架构与事务设计](QUARKUS-DESIGN.md) · [连接与驱动](#连接与驱动) · [基础查询](#基础查询) · [关联加载](#关联加载) · [级联保存](#级联保存) · [扩展覆盖](#扩展覆盖) · [Kotlin 兼容](#kotlin-兼容) · [独立 Quarkus 扩展](#独立-quarkus-扩展) · [下一轮开发任务](#下一轮开发任务) · [验收方法](#验收方法) · [R2DBC 与 Vert.x 数据库适配](DATABASE-TASKS.md) · [响应式测试收敛](TEST-TASKS.md)
 
 Spring Boot 与 R2DBC 的后续任务见 [WebFlux 任务清单](SPRING-BOOT-TASKS.md)，对应 [Spring 设计](SPRING-BOOT-DESIGN.md)。
 
@@ -31,7 +31,7 @@ Spring Boot 与 R2DBC 的后续任务见 [WebFlux 任务清单](SPRING-BOOT-TASK
 - 一项超过 180 行，或需要同时判断两种独立行为，就在动手前拆成 `a/b`。例如 Q02 可先提取原方法并跑查询计划测试，再暴露只读计划并测试。移动大段代码也计入，避免夹带格式化。前三次 review 后按实际反馈调整预算。
 - 同节默认从上往下做，节首注明跨节前置条件。中间步骤先用内部类型和可控的 Future 测试，接通后再公开能力。未支持的路径在发 SQL 前明确拒绝，禁止退回 JDBC、`join()`、`get()` 或用线程池包同步调用。
 
-**已完成的基线**包括迁入 `jimmer-reactive-sql`、保留上游包名、统一 JDK 21、版本目录和测试模型分层。`jimmer-reactive-sql-test` 继续放共享模型，实际测试跟随被测模块。本轮覆盖 Java APT、响应式 API 与真实 PostgreSQL。Kotlin 调用 Java 客户端及 KSP 模型生成见 [KT01–KT03](#kotlin-兼容)。
+**已完成的基线**包括迁入 `jimmer-reactive-sql`、保留上游包名、统一 JDK 21、版本目录和测试模型分层。当前 `jimmer-reactive-sql-test` 提供 Java 模型与 Kotlin 消费测试，后续按[测试收敛计划](TEST-TASKS.md)移除。本轮覆盖 Java APT、响应式 API 与真实 PostgreSQL。Kotlin 调用 Java 客户端及 KSP 模型生成见 [KT01–KT03](#kotlin-兼容)。
 
 下文的 **SQL 模块** 即 [jimmer-reactive-sql](../jimmer-reactive-sql)，包含 Java 响应式客户端、连接契约、ORM 规则和 SQL 准备代码。它依赖官方 `jimmer-core`。**Vert.x 模块** 即 [jimmer-reactive-vertx](../jimmer-reactive-vertx)，依赖 SQL 模块并对接 Vert.x SQL Client。Java 包与生成模型所需签名保持稳定。
 

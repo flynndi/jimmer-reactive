@@ -1,6 +1,6 @@
 # Spring Boot 与 WebFlux 任务清单
 
-[Spring Boot 接入设计](SPRING-BOOT-DESIGN.md) · [核心与 Quarkus 任务清单](QUARKUS-TASKS.md) · [每轮设计检查](QUARKUS-TASKS.md#每轮设计检查) · [R2DBC 与 Vert.x 数据库适配](DATABASE-TASKS.md)
+[Spring Boot 接入设计](SPRING-BOOT-DESIGN.md) · [核心与 Quarkus 任务清单](QUARKUS-TASKS.md) · [每轮设计检查](QUARKUS-TASKS.md#每轮设计检查) · [R2DBC 与 Vert.x 数据库适配](DATABASE-TASKS.md) · [响应式测试收敛](TEST-TASKS.md)
 
 **每轮第一项检查是[最大限度复用已有基础设施](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施)。** 开工前对照 Quarkus、Vert.x、SQL 核心与上游 Jimmer 的同一调用链。优先直接复用，其次共享纯逻辑。无法复用或有更好的设计时，先提出具体差异、取舍与验证方法。评审记录须列出复用的实现、必要新增和回归证据。
 

@@ -1,6 +1,6 @@
 # R2DBC 与 Vert.x 数据库适配任务清单
 
-[核心设计](QUARKUS-DESIGN.md#设计约束--优先复用-jimmer-的类与接口) · [Spring 复用约束](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施) · [每轮设计检查](QUARKUS-TASKS.md#每轮设计检查) · [评审预算](QUARKUS-TASKS.md#如何控制每次-review-的大小)
+[核心设计](QUARKUS-DESIGN.md#设计约束--优先复用-jimmer-的类与接口) · [Spring 复用约束](SPRING-BOOT-DESIGN.md#首要约束--最大限度复用已有基础设施) · [每轮设计检查](QUARKUS-TASKS.md#每轮设计检查) · [评审预算](QUARKUS-TASKS.md#如何控制每次-review-的大小) · [响应式测试收敛](TEST-TASKS.md)
 
 2026 年 12 月 13 日调研，代码基线 `c41a547`。PostgreSQL 已有端到端验收记录。MySQL 8.4 的两个驱动已通过查询、显式与自增主键、默认保存、批量写入和框架事务的 [Java 真库验收](#mysql-验收记录)。关联、Kotlin、Native、元数据校验和事务缓存分别记录，具体边界见[交付记录](#交付记录)。MariaDB 11.4 的两条驱动、Spring 原生连接和 Quarkus 双库事务已通过 [Java 真库验收](#mariadb-验收记录)。H2 的 [R2DBC 内存测试](#h2-验收记录) 已通过，SQL Server 2022 的两个驱动和框架事务已通过 [Java 真库验收](#sql-server-验收记录)。Oracle Free 的两条驱动已通过[查询、单行取键和框架回滚验收](#oracle-验收记录)。
 
