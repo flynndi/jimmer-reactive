@@ -3,8 +3,13 @@ package io.github.flynndi.jimmer.reactive.vertx;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.babyfish.jimmer.jackson.ClassUtils;
 import org.babyfish.jimmer.sql.dialect.Dialect;
@@ -18,17 +23,24 @@ import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
 import io.github.flynndi.jimmer.reactive.runtime.DatabaseProduct;
 import io.github.flynndi.jimmer.reactive.runtime.ParameterMarkers;
 import io.github.flynndi.jimmer.reactive.runtime.PostgresParameters;
+import io.vertx.core.Context;
+import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.sqlclient.DatabaseException;
 import io.vertx.sqlclient.Pool;
 import io.vertx.sqlclient.Row;
 import io.vertx.sqlclient.RowSet;
 import io.vertx.sqlclient.SqlConnection;
+import io.vertx.sqlclient.Transaction;
 import io.vertx.sqlclient.Tuple;
 import io.vertx.sqlclient.data.Numeric;
 import io.vertx.sqlclient.spi.Driver;
 
-/** Adapts a Vert.x connection without taking ownership of it or its transaction. */
+/**
+ * Adapts a Vert.x connection without taking ownership of it or its transaction.
+ * An adapter created on a Vert.x context inside an active transaction is scoped to that
+ * transaction. A callback resuming on another thread submits SQL on the original context.
+ */
 public final class VertxReactiveConnection implements ReactiveConnection {
 
     // Check the classpath before Native Image links helpers that reference optional driver classes.
@@ -44,6 +56,10 @@ public final class VertxReactiveConnection implements ReactiveConnection {
 
     private final @Nullable Driver<?> driver;
 
+    private final @Nullable Context owner;
+    private final @Nullable Transaction transaction;
+    private @Nullable BooleanSupplier cancelled;
+
     private @Nullable DatabaseProduct product;
 
     public VertxReactiveConnection(SqlConnection connection) {
@@ -54,6 +70,11 @@ public final class VertxReactiveConnection implements ReactiveConnection {
     public VertxReactiveConnection(SqlConnection connection, @Nullable Driver<?> driver) {
         this.connection = Objects.requireNonNull(connection, "connection");
         this.driver = driver;
+        // A pool callback runs on the owning context. Wrapping a connection before begin()
+        // must still allow its caller to start a transaction later.
+        var context = Vertx.currentContext();
+        transaction = context == null ? null : connection.transaction();
+        owner = transaction == null ? null : context;
     }
 
     /** Borrows a connection for each operation. The application retains ownership of the pool. */
@@ -63,14 +84,52 @@ public final class VertxReactiveConnection implements ReactiveConnection {
 
     public static ReactiveConnectionManager manager(Pool pool, @Nullable Driver<?> driver) {
         Objects.requireNonNull(pool, "pool");
-        return ReactiveConnectionManager.of(
+        var connections = ReactiveConnectionManager.of(
                 () -> pool.getConnection().map(c -> new VertxReactiveConnection(c, driver)).toCompletionStage(),
                 borrowed -> borrowed.connection.close().toCompletionStage());
+        return new ReactiveConnectionManager() {
+            @Override
+            public <R> CompletionStage<R> execute(Function<ReactiveConnection, CompletionStage<R>> work) {
+                return execute(null, work);
+            }
+
+            @Override
+            public <R> CompletionStage<R> executeCancellable(@Nullable ReactiveConnection existing,
+                    BiFunction<ReactiveConnection, BooleanSupplier, CompletionStage<R>> work) {
+                if (existing != null)
+                    return ReactiveConnectionManager.super.executeCancellable(existing, work);
+                Objects.requireNonNull(work, "work");
+                return connections.executeCancellable(null, (db, cancelled) -> {
+                    // The adapter is new for each borrow. Keep the manager's cancellation signal
+                    // until queued callbacks have run and the underlying operation has drained.
+                    ((VertxReactiveConnection) db).cancelled = cancelled;
+                    return work.apply(db, cancelled);
+                });
+            }
+        };
+    }
+
+    private <T> CompletionStage<T> submit(Supplier<CompletionStage<T>> statement) {
+        if (owner != null && (Vertx.currentContext() != owner || !Context.isOnEventLoopThread())) {
+            return CompletableFuture.completedFuture(null).thenComposeAsync(
+                    ignored -> dispatch(statement), command -> owner.runOnContext(v -> command.run()));
+        }
+        return dispatch(statement);
+    }
+
+    // Check on the same context turn that submits the command, including after asynchronous listeners.
+    private <T> CompletionStage<T> dispatch(Supplier<CompletionStage<T>> statement) {
+        if (cancelled != null && cancelled.getAsBoolean())
+            return CompletableFuture.failedFuture(new CancellationException());
+        if (transaction != null && transaction != connection.transaction())
+            return CompletableFuture.failedFuture(new IllegalStateException("The owning Vert.x transaction has ended"));
+        return statement.get();
     }
 
     @Override
     public CompletionStage<ReactiveResultSet> select(String sql, List<@Nullable Object> args) {
-        return connection.preparedQuery(sql).execute(tuple(args)).map(VertxReactiveConnection::rows).toCompletionStage();
+        return submit(() -> connection.preparedQuery(sql).execute(tuple(args))
+                .map(VertxReactiveConnection::rows).toCompletionStage());
     }
 
     private static ReactiveResultSet rows(RowSet<Row> rows) {
@@ -93,8 +152,8 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         if (bindings.isEmpty())
             return CompletableFuture.completedFuture(List.of());
         var tuples = bindings.stream().map(this::tuple).toList();
-        return connection.preparedQuery(sql).executeBatch(tuples)
-                .map(first -> batchRows(first, tuples.size())).toCompletionStage();
+        return submit(() -> connection.preparedQuery(sql).executeBatch(tuples)
+                .map(first -> batchRows(first, tuples.size())).toCompletionStage());
     }
 
     static List<ReactiveResultSet> batchRows(RowSet<Row> first, int expected) {
@@ -111,7 +170,8 @@ public final class VertxReactiveConnection implements ReactiveConnection {
 
     @Override
     public CompletionStage<Integer> update(String sql, List<@Nullable Object> args) {
-        return connection.preparedQuery(sql).execute(tuple(args)).map(rows -> rows.rowCount()).toCompletionStage();
+        return submit(() -> connection.preparedQuery(sql).execute(tuple(args))
+                .map(rows -> rows.rowCount()).toCompletionStage());
     }
 
     @Override
@@ -134,10 +194,10 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         if (column.isBlank())
             return CompletableFuture.failedFuture(new IllegalArgumentException("A generated column name is required"));
         if (ORACLE_AVAILABLE && product() == DatabaseProduct.ORACLE)
-            return OracleGeneratedKeys.insert(connection, sql, tuple(args), column);
+            return submit(() -> OracleGeneratedKeys.insert(connection, sql, tuple(args), column));
         if (MYSQL_AVAILABLE)
-            return connection.preparedQuery(sql).execute(tuple(args))
-                    .map(rows -> MySqlGeneratedKeys.read(rows, column)).toCompletionStage();
+            return submit(() -> connection.preparedQuery(sql).execute(tuple(args))
+                    .map(rows -> MySqlGeneratedKeys.read(rows, column)).toCompletionStage());
         return ReactiveConnection.super.insertReturningKey(sql, args, column);
     }
 
@@ -208,9 +268,13 @@ public final class VertxReactiveConnection implements ReactiveConnection {
     @Override
     public CompletionStage<@Nullable Savepoint> createSavepoint() {
         if (isTransactionActive() && product() == DatabaseProduct.POSTGRESQL) {
-            return PostgresSavepoint.create(connection);
+            return PostgresSavepoint.create(this);
         }
         return ReactiveConnection.super.createSavepoint();
+    }
+
+    CompletionStage<Void> savepointCommand(String sql) {
+        return submit(() -> connection.query(sql).execute().<Void> mapEmpty().toCompletionStage());
     }
 
     @Override
@@ -236,9 +300,10 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         return false;
     }
 
-    /** Reflects transactions started through the Vert.x API on this connection. */
+    /** A new transaction on the same connection does not reactivate a scoped adapter. */
     @Override
     public boolean isTransactionActive() {
-        return connection.transaction() != null;
+        var current = connection.transaction();
+        return current != null && (transaction == null || transaction == current);
     }
 }

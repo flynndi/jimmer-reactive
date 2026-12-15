@@ -9,18 +9,24 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
+import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
 
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
+import io.quarkus.reactive.transaction.runtime.pool.TransactionalContextPool;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
+import io.smallrye.common.vertx.VertxContext;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Context;
 import io.vertx.sqlclient.Pool;
@@ -31,6 +37,12 @@ import io.vertx.sqlclient.Tuple;
 class TransactionCancellationTest extends TransactionRowsTestSupport {
 
     public static class SingleConnection extends Strict {
+        @Produces
+        @Singleton
+        TrackedPgPool trace() {
+            return new TrackedPgPool();
+        }
+
         @Override
         public Map<String, String> getConfigOverrides() {
             var config = new HashMap<>(super.getConfigOverrides());
@@ -51,6 +63,8 @@ class TransactionCancellationTest extends TransactionRowsTestSupport {
     TransactionTestSupport.Boundary boundary;
     @Inject
     MutinyJSqlClient sql;
+    @Inject
+    TrackedPgPool trace;
 
     @Override
     Pool observerPool() {
@@ -75,12 +89,41 @@ class TransactionCancellationTest extends TransactionRowsTestSupport {
     }
 
     @Test
+    void cancellationWhileReturningToTheOwnerPreventsDriverSubmission() throws Exception {
+        var owner = safeContext(vertx);
+        var other = VertxContext.createNewDuplicatedContext(owner);
+        var manager = VertxReactiveConnection.manager(new TransactionalContextPool(pool));
+        var borrowed = new CompletableFuture<Void>();
+        var resume = new CompletableFuture<Void>();
+        var drained = new CompletableFuture<Throwable>();
+        String insert = "insert into " + schema + ".jr_tx_entry values (7)";
+        var error = await(onContext(owner, () -> boundary.run(() -> {
+            var work = manager.execute(connection -> {
+                borrowed.complete(null);
+                return resume.thenCompose(ignored -> connection.update(insert, List.of()))
+                        .whenComplete((count, failure) -> drained.complete(failure));
+            });
+            return Uni.createFrom().completionStage(borrowed.thenCompose(ignored -> onContext(other, () -> {
+                // Both contexts share one event loop. The queued statement cannot run until this turn returns.
+                resume.complete(null);
+                assertTrue(work.toCompletableFuture().cancel(false));
+                return Uni.createFrom().completionStage(drained);
+            })));
+        })));
+        assertFalse(trace.statements.contains(insert), "The queued INSERT reached the driver");
+        assertNotNull(error);
+        assertInstanceOf(CancellationException.class, error.getCause());
+        assertEquals(List.of(), ids());
+    }
+
+    @Test
     void cancellingDuringALockedInsertDrainsOnlyTheSubmittedStatement() throws Exception {
         var context = safeContext(vertx);
         int pid = applicationPid();
         // Sequence increments survive rollback and reveal every INSERT that reached row execution.
         await(observer.query("alter table " + schema + ".jr_tx_entry add column attempt bigserial")
                 .execute().toCompletionStage());
+        int released = trace.releases.get();
         var followup = new AtomicBoolean();
         var lock = await(observer.begin().toCompletionStage());
         try {
@@ -100,6 +143,7 @@ class TransactionCancellationTest extends TransactionRowsTestSupport {
             } finally {
                 cancel(context, pending);
             }
+            assertEquals(released, trace.releases.get(), "The connection still has work in flight");
             assertTrue(blockedByObserver(pid), "The Vert.x PostgreSQL driver still has an in-flight statement");
         } finally {
             await(lock.rollback().toCompletionStage());
@@ -107,6 +151,8 @@ class TransactionCancellationTest extends TransactionRowsTestSupport {
 
         // Waiting for the size-one pool establishes that framework cleanup has finished at the database.
         assertEquals(pid, applicationPid());
+        assertEquals(released + 1, trace.releases.get(), "Quarkus releases the cancelled transaction once");
+        assertEquals(trace.releases.get(), trace.closeRequests.get());
         var sequence = await(observer.query("select is_called, last_value from " + schema + ".jr_tx_entry_attempt_seq")
                 .execute().toCompletionStage()).iterator().next();
         assertTrue(sequence.getBoolean(0), "The in-flight INSERT ran after the lock was released");

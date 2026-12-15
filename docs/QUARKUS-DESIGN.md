@@ -1042,7 +1042,7 @@ quarkus.jimmer-reactive."inventory".transaction-cache.flush-interval=1s
 
 扩展在启动时使用该库的独立事务，通过产品默认方言的 `transCacheOperatorTableDDL` 在配置的默认 schema 或连接的当前命名空间中创建 `JIMMER_REACTIVE_CACHE_INVALIDATION` 表。启用后，每条 ORM 写命令都需要活动事务。核心在同一连接、同一事务内记录失效，涵盖单条/批量保存、级联和直接 UPDATE/DELETE。写前先记录整个数据源失效。已有事务监听器获得完整新旧行的直接 UPDATE、可通过 RETURNING 确认两端的中间表写入，可以在同一事务内将本条标记替换为对象与相关属性键，外键变更包含旧、新父键。已确认的零行操作只移除自己的标记。保存、级联、用户过滤器、Resolver 缓存、快照不完整、缺少 JSON 支持等情况保留整库清理。取消或通知失败不会清掉同一事务的其他记录。
 
-**[TC 阶段](DATABASE-TASKS.md#框架托管的事务缓存)的设计目标（待实现）**　复用 `JimmerTransactionalPool` 的数据源和连接归属，在原 Vert.x Context 中检查事务对象并提交语句。消费继续使用 `pool.withTransaction`。待两端验证过期回调无法向下一笔事务发送 SQL 后，再移除缓存日志对数据库事务 ID 的依赖。当前版本仍需满足上述 MySQL 和 MariaDB 的事务观测条件。
+**[TC 事务边界](DATABASE-TASKS.md#先验证框架的事务边界)**　`JimmerTransactionalPool` 负责核对数据源和连接归属。`VertxReactiveConnection` 在活动事务内捕获原 Vert.x Context 和事务对象。跨上下文恢复时，先回到原 Context，再核对取消状态和事务引用，随即提交语句。取消业务操作会阻止后续 SQL，已交给驱动的语句结束后连接才可复用。定时和手动消费各用 `pool.withTransaction`，取消等待不会提前释放行锁。当前版本仍按 DA09 校验数据库事务 ID。
 
 独立构建客户端时，工厂只接通读写缓存。若数据会变化，应用须负责失效。使用事务日志时，按实际数据库选择带 `DatabaseProduct` 参数的构造器，省略产品的重载默认使用 PostgreSQL。通过 `setTransactionCacheOperator` 注册同名操作器，将消费回调接到 `client.getCaches()`，在调用方提供的事务中执行 `initialize` 并提交后再写业务数据，另用独立事务定期 `flush`。外部 SQL 或其他进程的写入也须接入失效机制。[核心实现](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveTransactionCacheOperator.java)
 

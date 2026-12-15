@@ -13,20 +13,25 @@ import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.event.EntityEvent;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserFetcher;
+import org.babyfish.jimmer.sql.model.SysUserProps;
 import org.babyfish.jimmer.sql.model.SysUserTable;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.r2dbc.connection.R2dbcTransactionManager;
+import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.reactive.TransactionalOperator;
 
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCache;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import io.github.flynndi.jimmer.reactive.spring.cache.ReactorCacheFlusher;
+import io.github.flynndi.jimmer.reactive.spring.transaction.SpringConnectionManager;
 import io.github.flynndi.jimmer.reactive.testing.TestCache;
+import io.r2dbc.spi.ConnectionFactory;
 import reactor.core.publisher.Mono;
 
 class PostgresTransactionCacheTest extends PostgresTestSupport {
@@ -44,6 +49,11 @@ class PostgresTransactionCacheTest extends PostgresTestSupport {
     private final TestCache cache = new TestCache();
 
     private AnnotationConfigApplicationContext context(Consumer<AnnotationConfigApplicationContext> setup) {
+        return context(factory, setup);
+    }
+
+    private AnnotationConfigApplicationContext context(
+            ConnectionFactory factory, Consumer<AnnotationConfigApplicationContext> setup) {
         return SpringClientTestSupport.context(factory, ctx -> {
             ctx.registerBean(EntityManager.class, () -> new EntityManager(SysUser.class));
             ctx.registerBean(R2dbcTransactionManager.class, () -> new R2dbcTransactionManager(factory));
@@ -99,6 +109,51 @@ class PostgresTransactionCacheTest extends PostgresTestSupport {
             assertEquals(writes, cache.writes);
             assertEquals("updated", await(first));
             assertEquals(writes + 1, cache.writes);
+        }
+    }
+
+    @Test
+    void cancelledWriteDrainsBeforeReuseAndCannotReplaceItsMarker() {
+        try (var trace = new PostgresCacheTrace(factory); var ctx = context(trace.pool, c -> {
+        })) {
+            var operator = ctx.getBean(ReactiveTransactionCacheOperator.class);
+            var transaction = TransactionalOperator.create(ctx.getBean(R2dbcTransactionManager.class));
+            var written = new CompletableFuture<Integer>();
+            var resume = new CompletableFuture<Integer>();
+            var operation = SpringConnectionManager.forFactory(trace.pool).flatMap(manager -> {
+                var work = manager.executeCancellable(null, (connection, cancelled) -> operator.recordChanges(connection,
+                        cancelled,
+                        collect -> connection.update("insert into sys_user(id) values (1)", List.of()).thenCompose(count -> {
+                            collect.accept(SysUserProps.ID.unwrap(), 1L);
+                            written.complete(count);
+                            return resume;
+                        })));
+                return Mono.fromCompletionStage(work);
+            });
+            var check = DatabaseClient.create(trace.pool).sql(
+                    "select (select count(*) from sys_user) + (select count(*) from " + TABLE_NAME + ")")
+                    .mapValue(Long.class).one();
+            trace.reset();
+            var pending = transaction.transactional(operation).toFuture();
+            CompletableFuture<Long> next;
+            try {
+                assertEquals(1, await(Mono.fromFuture(written)));
+                assertTrue(pending.cancel(false));
+                // The next transaction must wait for the uncancelled work and rollback on this connection.
+                next = transaction.transactional(check).toFuture();
+                assertFalse(next.isDone());
+                trace.assertRollbacks(0);
+                trace.assertReleases(0);
+            } finally {
+                resume.complete(1);
+            }
+
+            assertEquals(0L, await(Mono.fromFuture(next)));
+            trace.assertRollbacks(1);
+            trace.assertReleases(2);
+            var writes = trace.logWrites();
+            assertEquals(1, writes.size(), writes::toString);
+            assertTrue(writes.getFirst().contains("insert into " + TABLE_NAME + " (data_source)"), writes::toString);
         }
     }
 

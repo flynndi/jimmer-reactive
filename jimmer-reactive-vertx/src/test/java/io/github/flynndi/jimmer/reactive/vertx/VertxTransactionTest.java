@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.vertx.core.Future;
+import io.vertx.core.Vertx;
 
 class VertxTransactionTest extends PostgresTestSupport {
 
@@ -22,6 +23,38 @@ class VertxTransactionTest extends PostgresTestSupport {
             assertTrue(connection.isTransactionActive());
             await(tx.rollback());
             assertFalse(connection.isTransactionActive());
+        } finally {
+            await(raw.close());
+        }
+    }
+
+    @Test
+    void callbackFromAnotherThreadCanOnlySubmitInItsOriginalTransaction() throws Exception {
+        var raw = await(pool.getConnection());
+        try {
+            await(raw.query("create temporary table tx_probe (id int)").execute());
+            var adapter = await(raw.begin().map(tx -> {
+                assertNotNull(Vertx.currentContext());
+                return new VertxReactiveConnection(raw);
+            }));
+            String insert = "insert into pg_temp.tx_probe values ($1)";
+            assertEquals(1, await(adapter.update(insert, List.of(1))));
+            var point = await(adapter.createSavepoint());
+            assertNotNull(point);
+            await(raw.transaction().commit());
+
+            var next = await(raw.begin());
+            assertFalse(adapter.isTransactionActive());
+            for (var stale : List.of(adapter.update(insert, List.of(2)), adapter.select("select 1", List.of()),
+                    adapter.selectBatch(insert + " returning id", List.of(List.of(3))), point.release())) {
+                var failure = assertThrows(ExecutionException.class, () -> await(stale));
+                assertInstanceOf(IllegalStateException.class, failure.getCause());
+            }
+            // Even trying the stale savepoint on the driver would abort this transaction.
+            var rows = await(raw.query("select id from pg_temp.tx_probe").execute());
+            assertEquals(1, rows.size());
+            assertEquals(1, rows.iterator().next().getInteger(0));
+            await(next.commit());
         } finally {
             await(raw.close());
         }
