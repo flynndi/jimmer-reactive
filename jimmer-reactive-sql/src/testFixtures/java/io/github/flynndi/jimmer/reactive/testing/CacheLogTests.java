@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive.testing;
 import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -116,7 +117,7 @@ public interface CacheLogTests {
     }
 
     @Test
-    default void cacheLogKeepsTheMarkerAfterCancellationOrAChangeOfTransaction() throws Exception {
+    default void cacheLogKeepsMarkersAfterCancellationOrListenerFailure() throws Exception {
         var log = log(UUID.randomUUID().toString(), () -> completedFuture(null));
         begin();
         result(log.initialize(session()));
@@ -127,25 +128,15 @@ public interface CacheLogTests {
             cancelled.set(true);
             return completedFuture(0);
         })));
-        commit();
-        begin();
-        assertEquals(1, result(log.flush(session())));
-        commit();
-
-        var started = new CompletableFuture<Void>();
-        var work = new CompletableFuture<Integer>();
-        begin();
-        var pending = log.recordChanges(session(), () -> false, collect -> {
+        var failure = new IllegalStateException("listener failed");
+        var failed = log.recordChanges(session(), () -> false, collect -> {
             collect.accept(DatabaseItemProps.ID.unwrap(), 41L);
-            started.complete(null);
-            return work;
+            return CompletableFuture.failedFuture(failure);
         });
-        result(started);
+        assertSame(failure, assertThrows(ExecutionException.class, () -> result(failed)).getCause());
+        // If the caller recovers and commits, neither incomplete command may lose its marker.
         commit();
         begin();
-        result(log.recordAll(session()));
-        work.complete(1);
-        assertEquals(1, result(pending));
         assertEquals(1, result(log.flush(session())));
         assertEquals(1, result(log.flush(session())));
         assertEquals(0, result(log.flush(session())));
@@ -153,35 +144,32 @@ public interface CacheLogTests {
     }
 
     @Test
-    default void cacheLogRejectsStaleAcknowledgementsOnReusedConnections() throws Exception {
-        var name = UUID.randomUUID().toString();
-        var started = new CompletableFuture<Void>();
-        var release = new CompletableFuture<Void>();
-        var log = log(name, () -> {
-            started.complete(null);
-            return release;
-        });
+    default void cacheLogRemovesOnlyTheNoOpMarkerAndKeepsIncompleteChanges() throws Exception {
+        var log = log(UUID.randomUUID().toString(), () -> completedFuture(null));
         begin();
         result(log.initialize(session()));
         commit();
         begin();
-        assertEquals(0, result(log.recordChanges(session(), () -> false, collect -> completedFuture(0))));
-        assertEquals(0, result(log.flush(session())));
         assertEquals(1, result(log.recordChanges(session(), () -> false, collect -> completedFuture(1))));
-        commit();
-        begin();
-        var pending = log.flush(session());
-        result(started);
+        var sql = "select id, entity_type from " + ReactiveTransactionCacheOperator.TABLE_NAME + " where data_source = ?";
+        var query = session().renderSql(sql, List.of(sql.length()), 1);
+        var args = List.<Object> of(log.getDataSource());
+        var firstId = result(session().select(query, args)).rows().getFirst().get(0);
+
+        assertEquals(0, result(log.recordChanges(session(), () -> false, collect -> completedFuture(0))));
+        var remaining = result(session().select(query, args)).rows();
+        assertEquals(1, remaining.size());
+        assertEquals(firstId, remaining.getFirst().get(0));
+
+        // An invalid association key must not leave a partially encoded set of precise keys.
+        assertEquals(1, result(log.recordChanges(session(), () -> false, collect -> {
+            collect.accept(DatabaseItemProps.ID.unwrap(), 41L);
+            collect.accept(DatabaseItemProps.CHILDREN.unwrap(), "invalid");
+            return completedFuture(1);
+        })));
+        var markers = result(session().select(query, args)).rows();
+        assertEquals(2, markers.size());
+        markers.forEach(row -> assertNull(row.get(1)));
         rollback();
-        begin();
-        // Hold a new transaction ID even on databases that allocate it on first write.
-        result(log.recordAll(session()));
-        release.complete(null);
-        var failed = assertThrows(ExecutionException.class, () -> result(pending));
-        assertInstanceOf(IllegalStateException.class, failed.getCause());
-        assertEquals(1, result(log.flush(session())));
-        assertEquals(1, result(log.flush(session())));
-        assertEquals(0, result(log.flush(session())));
-        commit();
     }
 }

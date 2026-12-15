@@ -1,7 +1,5 @@
 package io.github.flynndi.jimmer.reactive.cache;
 
-import static io.github.flynndi.jimmer.reactive.cache.TransactionCacheLog.marked;
-
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -29,21 +27,18 @@ public final class ReactiveTransactionCacheOperator {
 
     private static final Pattern SCHEMA_IDENTIFIER = Pattern.compile("[\\p{L}_][\\p{L}\\p{N}_$]*|\"(?:[^\"\\x00]|\"\")+\"");
 
-    public static final String DEFAULT_DATA_SOURCE = "<default>";
-
     private final String dataSource;
-    private final String table;
     private final TransactionCacheLog log;
     private final ReactiveCacheInvalidator invalidator;
     private final JsonCodec<?> jsonCodec;
 
     public ReactiveTransactionCacheOperator(@Nullable String schema, int batchSize, ReactiveCacheInvalidator invalidator) {
-        this(DEFAULT_DATA_SOURCE, schema, batchSize, invalidator, null);
+        this(ReactiveCaches.DEFAULT_DATA_SOURCE, schema, batchSize, invalidator, null);
     }
 
     public ReactiveTransactionCacheOperator(@Nullable String schema, int batchSize, ReactiveCacheInvalidator invalidator,
             @Nullable JsonCodec<?> jsonCodec) {
-        this(DEFAULT_DATA_SOURCE, schema, batchSize, invalidator, jsonCodec);
+        this(ReactiveCaches.DEFAULT_DATA_SOURCE, schema, batchSize, invalidator, jsonCodec);
     }
 
     public ReactiveTransactionCacheOperator(String dataSource, @Nullable String schema, int batchSize,
@@ -71,7 +66,7 @@ public final class ReactiveTransactionCacheOperator {
                 && (product == DatabaseProduct.MYSQL || product == DatabaseProduct.MARIADB)) {
             schema = "`" + schema.substring(1, schema.length() - 1).replace("\"\"", "\"").replace("`", "``") + "`";
         }
-        table = schema == null || schema.isEmpty() ? TABLE_NAME : schema + "." + TABLE_NAME;
+        String table = schema == null || schema.isEmpty() ? TABLE_NAME : schema + "." + TABLE_NAME;
         this.log = new TransactionCacheLog(product, product.defaultDialect(), table, dataSource, batchSize);
         this.invalidator = Objects.requireNonNull(invalidator, "invalidator");
         this.jsonCodec = jsonCodec != null ? jsonCodec : new DeferredJsonCodec();
@@ -114,8 +109,7 @@ public final class ReactiveTransactionCacheOperator {
         var problem = checkConnection(connection);
         if (problem != null)
             return CompletableFuture.failedFuture(problem);
-        var sql = marked(connection, "insert into " + table, " (data_source) values (?)");
-        return connection.update(sql, List.of(dataSource)).thenApply(ignored -> null);
+        return log.recordAll(connection);
     }
 
     /**
@@ -128,7 +122,7 @@ public final class ReactiveTransactionCacheOperator {
         var problem = checkConnection(connection);
         if (problem != null)
             return CompletableFuture.failedFuture(problem);
-        return log.marker(connection).thenCompose(marker -> {
+        return log.marker(connection).thenCompose(markerId -> {
             if (cancelled.getAsBoolean() || !connection.isTransactionActive())
                 return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException());
             var changes = new LinkedHashMap<ImmutableProp, Set<Object>>();
@@ -140,18 +134,18 @@ public final class ReactiveTransactionCacheOperator {
                         if (changes.isEmpty()) {
                             // An observed no-op, e.g. ON CONFLICT DO NOTHING, has no keys to invalidate.
                             return count == 0
-                                    ? log.acknowledge(connection, List.of(marker.id()), marker.transaction())
+                                    ? log.acknowledge(connection, List.of(markerId))
                                             .thenApply(ignored -> count)
                                     : CompletableFuture.completedFuture(count);
                         }
-                        return replaceMarker(connection, marker.id(), marker.transaction(), changes, cancelled)
+                        return replaceMarker(connection, markerId, changes, cancelled)
                                 .thenApply(ignored -> count);
                     });
         });
     }
 
     private CompletionStage<Void> replaceMarker(
-            ReactiveConnection connection, Object id, String transaction,
+            ReactiveConnection connection, Object id,
             Map<ImmutableProp, Set<Object>> changes, BooleanSupplier cancelled) {
         var rows = new ArrayList<List<Object>>();
         try {
@@ -169,12 +163,12 @@ public final class ReactiveTransactionCacheOperator {
         for (var row : rows) {
             inserted = inserted.thenCompose(n -> cancelled.getAsBoolean() || !connection.isTransactionActive()
                     ? CompletableFuture.completedFuture(n)
-                    : log.insertKeys(connection, row, transaction).thenApply(count -> n + count));
+                    : log.insertKeys(connection, row).thenApply(count -> n + count));
         }
         return inserted.thenCompose(n -> {
             if (n != rows.size() || cancelled.getAsBoolean())
                 return CompletableFuture.completedFuture(null);
-            return log.acknowledge(connection, List.of(id), transaction).thenApply(ignored -> null);
+            return log.acknowledge(connection, List.of(id)).thenApply(ignored -> null);
         });
     }
 
@@ -198,7 +192,7 @@ public final class ReactiveTransactionCacheOperator {
         try {
             String json = encodeKeys(type, new LinkedHashSet<>(ids));
             return log.insertKeys(connection, Arrays.asList(dataSource, type.getJavaClass().getName(),
-                    prop != null ? prop.getName() : null, json, reason), null).thenApply(ignored -> null);
+                    prop != null ? prop.getName() : null, json, reason)).thenApply(ignored -> null);
         } catch (Exception failure) {
             return CompletableFuture.failedFuture(failure);
         }
@@ -217,15 +211,7 @@ public final class ReactiveTransactionCacheOperator {
             if (rows.isEmpty())
                 return CompletableFuture.completedFuture(0);
             var ids = rows.stream().map(row -> row.get(0)).toList();
-            String transaction = (String) rows.getFirst().get(5);
-            if (transaction == null || rows.stream().anyMatch(row -> !transaction.equals(row.get(5))))
-                throw new IllegalStateException("Unable to identify the transaction locking the cache log");
-            return deliver(rows).thenCompose(ignored -> log.acknowledge(connection, ids, transaction))
-                    .thenApply(count -> {
-                        if (count != ids.size())
-                            throw new IllegalStateException("The transaction locking this cache invalidation batch has ended");
-                        return count;
-                    });
+            return deliver(rows).thenCompose(ignored -> log.acknowledge(connection, ids));
         });
     }
 

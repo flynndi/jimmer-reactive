@@ -20,6 +20,9 @@ import org.jspecify.annotations.Nullable;
 /** The regions of one data source, shared by every view of the same SQL client. */
 public final class ReactiveCaches implements ReactiveCacheInvalidator {
 
+    /** Cache scope and invalidation log partition when no data source name is supplied. */
+    public static final String DEFAULT_DATA_SOURCE = "default";
+
     private final String dataSource;
     private final Map<ImmutableType, ReactiveCache<?, ?>> objects = new LinkedHashMap<>();
     private final Map<ImmutableProp, ReactiveCache<?, ?>> properties = new LinkedHashMap<>();

@@ -49,6 +49,7 @@ import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 
 import io.github.flynndi.jimmer.reactive.*;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import io.github.flynndi.jimmer.reactive.di.ReactiveLogicalDeletedValueGeneratorProvider;
 import io.github.flynndi.jimmer.reactive.di.ReactiveTransientResolverProvider;
@@ -170,7 +171,7 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
     @Override
     public ReactiveJSqlClientBuilder setCacheFactory(String dataSource, ReactiveCacheFactory factory) {
         cacheDataSource = Objects.requireNonNull(dataSource, "dataSource");
-        cacheFactory = Objects.requireNonNull(factory, "factory");
+        cacheFactory = factory;
         return this;
     }
 
@@ -756,7 +757,8 @@ public final class ReactiveJSqlClientBuilder implements ReactiveJSqlClient.Build
             cacheFactory = builder.cacheFactory;
             cacheCallbacks = List.copyOf(builder.cacheCallbacks);
             cacheDataSource = builder.cacheDataSource != null ? builder.cacheDataSource
-                    : transactionCacheOperator != null ? transactionCacheOperator.getDataSource() : "<default>";
+                    : transactionCacheOperator != null ? transactionCacheOperator.getDataSource()
+                            : ReactiveCaches.DEFAULT_DATA_SOURCE;
             if (transactionCacheOperator != null && !cacheDataSource.equals(transactionCacheOperator.getDataSource())) {
                 throw new IllegalArgumentException(
                         "The cache factory and transaction cache operator must use the same data source");

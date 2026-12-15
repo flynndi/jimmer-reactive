@@ -81,20 +81,24 @@ class ParameterBindingTest {
 
     @Test
     void cacheInvalidationsUseSqlNullForMissingPropertyAndReason() {
-        var cache = new ReactiveTransactionCacheOperator(null, 1, () -> completedFuture(null));
+        var cache = new ReactiveTransactionCacheOperator("inventory", null, 1, () -> completedFuture(null));
         var type = ImmutableType.get(SysUser.class);
         cache.deleteAll(connection, type, List.of(1L), null).toCompletableFuture().resultNow();
-        var keys = List.of(ReactiveTransactionCacheOperator.DEFAULT_DATA_SOURCE, SysUser.class.getName(), "[1]");
-        assertEquals(keys, connection.updates.getFirst());
-        assertTrue(connection.sql.getFirst().endsWith("values (?, ?, null, ?, null)"));
         cache.recordChanges(connection, () -> false, changes -> {
             changes.accept(type.getIdProp(), 1L);
             return completedFuture(1);
         }).toCompletableFuture().resultNow();
-        var guarded = connection.updates.get(1);
-        assertEquals(keys, guarded.subList(0, 3));
-        assertEquals("42", guarded.getLast());
-        assertTrue(connection.sql.get(1).contains("select ?, ?, null, ?, null where"));
+
+        var table = ReactiveTransactionCacheOperator.TABLE_NAME;
+        var keyInsert = "insert into " + table +
+                " (data_source, entity_type, property_name, keys_json, reason) values (?, ?, null, ?, null)";
+        assertEquals(List.of(keyInsert,
+                "insert into " + table + " (data_source) values (?) returning id",
+                keyInsert,
+                "delete from " + table + " where data_source = ? and id in (?)"), connection.sql);
+        var keys = List.of("inventory", SysUser.class.getName(), "[1]");
+        assertEquals(List.of("inventory"), connection.query);
+        assertEquals(List.of(keys, keys, List.of("inventory", 7L)), connection.updates);
     }
 
     private static final class BindingConnection implements ReactiveConnection {
@@ -115,9 +119,10 @@ class ParameterBindingTest {
 
         @Override
         public CompletionStage<ReactiveResultSet> select(String sql, List<Object> args) {
+            this.sql.add(sql);
             query = args;
             return completedFuture(
-                    new ReactiveResultSet(sql.contains("pg_current_xact_id()") ? List.of(i -> i == 0 ? 7L : "42") : List.of()));
+                    new ReactiveResultSet(sql.endsWith(" returning id") ? List.of(List.of(7L)::get) : List.of()));
         }
 
         @Override

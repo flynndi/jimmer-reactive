@@ -838,7 +838,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 | RC08 · 消费 | [合并清理目标](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/TransactionCacheTargets.java)、[消费调度](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/cache/ReactiveCacheFlusherImpl.java) 和 [故障注入](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/TestCache.java) | [提交、失败重试与回滚](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/QueryCacheTest.java) |
 | RC09 | `getAll` 与 `putAllIfUnchanged` 共用[后端版本](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/TestCache.java) | [两个客户端与一次迟到的旧结果](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresObjectCacheTest.java) 中的 `anotherConsumersFlush` |
 | RC10 · 精确范围 | [操作范围](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/StatementExecution.java)、[事件键](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveTriggersImpl.java) 与 [外键前后值](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMutationTrigger.java) | [外键迁移与反向关联](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/PreciseCacheInvalidationTest.java) |
-| RC10 · 日志替换 | [本次标记和事务 ID](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveTransactionCacheOperator.java) | [无 Databind 时保留全库记录](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresCacheMarkerTest.java) |
+| RC10 · 日志替换 | [本次标记和日志 ID](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveTransactionCacheOperator.java) | [无 Databind 时保留全库记录](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresCacheMarkerTest.java) |
 | RC10 · 同事务多次写入 | [关联命令](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveAssociationsImpl.java) 与 [中间表](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveMiddleTableOperator.java) | [取消、监听器异常与零行操作](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/PreciseCacheInvalidationTest.java) |
 
 ### DB PostgreSQL 结构校验
@@ -858,9 +858,9 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 - [x] **DB06 多库启动及失败清理**（10 + 95 = 105 行）\
   让默认库正确、inventory 缺列，再交换两者。检查启动结果、停用库零借用、校验失败后连接归还。用大小为 1 的池验证与事务缓存建表流程之间不会相互等待。
 
-DB01–DB06 保留本阶段 PostgreSQL 范围。DA08 和 DA09 将[结构校验](QUARKUS-DESIGN.md#数据库结构校验)与[事务缓存](QUARKUS-DESIGN.md#事务缓存失效)扩展到五种 Vert.x 数据库。启用事务缓存时，`db-kind`、客户端方言与实际连接产品必须匹配。MySQL 和 MariaDB 还需开启 `performance_schema` 的事务采集，确保能读取当前事务。验证范围见[逐库验收](DATABASE-TASKS.md#逐库验收)。
+DB01–DB06 保留本阶段 PostgreSQL 范围。DA08 和 DA09 将[结构校验](QUARKUS-DESIGN.md#数据库结构校验)与[事务缓存](QUARKUS-DESIGN.md#事务缓存失效)扩展到五种 Vert.x 数据库。启用事务缓存时，`db-kind`、客户端方言与实际连接产品必须匹配。[TC08](DATABASE-TASKS.md#收敛缓存日志与启动检查) 保留 MySQL 和 MariaDB 的锁语法检查，已移除事务采集要求。验证范围见[逐库验收](DATABASE-TASKS.md#逐库验收)。
 
-**事务缓存**　[TC02、TC04、TC05b](DATABASE-TASKS.md#先验证框架的事务边界) 已通过 PostgreSQL 验收，覆盖事务归属、取消后复用连接和并发消费。五种数据库的框架验收见 [TC09b](DATABASE-TASKS.md#框架与数据库验收)。
+**事务缓存**　[TC02、TC04、TC05b](DATABASE-TASKS.md#先验证框架的事务边界) 已通过 PostgreSQL 验收，覆盖事务归属、取消后复用连接和并发消费。五种数据库启用缓存的框架验收计划见 [TC09b](DATABASE-TASKS.md#框架与数据库验收)。
 
 **DB 复用与验收**　[校验器](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveDatabaseValidators.java)沿用 `EntityManager`、`MetadataStrategy`、`AssociationType` 和 `DatabaseValidationException.Item`。通过当前 Vert.x 连接读取 PostgreSQL 目录，按关系 OID 和复合外键列对匹配。[映射检查](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresDatabaseValidationTest.java)覆盖同名表、带引号的名称、嵌入列、DOMAIN 与列的非空约束和中间表。启动时默认跳过结构校验。`WARNING` 在双库启动后验证单连接池可继续初始化缓存，随后交替制造两库缺列并复用同一入口执行严格校验。独立 `ERROR` 用例验证阻断启动。[双库测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/DatabaseValidationTest.java) · [启动失败测试](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/DatabaseValidationStartupTest.java)
 
@@ -1037,7 +1037,14 @@ Vert.x、R2DBC、Kotlin 消费模块和 [Spring Boot 子项目](SPRING-BOOT-TASK
 
 [DA06 Kotlin 用例](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinDatabaseTest.kt) 复用相同的四个开关，按库运行 `./gradlew -PrequireMariaDb :quarkus-jimmer-reactive:integration-tests-kotlin:test --tests '*MariaDbKotlinDatabaseTest'`。换库时同时替换开关与类名前缀为 `MySql`、`SqlServer` 或 `Oracle`。每例只需目标库，在同一声明式事务中用两个 Mutiny 客户端交叉读写 KSP 模型，回滚后检查空表。PostgreSQL 沿用原有[混合事务测试](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/MutinyKTransactionTest.kt)。
 
-Quarkus 扩展可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-tests-java:test :quarkus-jimmer-reactive:integration-tests-kotlin:test`。可使用 Docker Dev Services，也可将 `QUARKUS_DATASOURCE_REACTIVE_URL`、`QUARKUS_DATASOURCE_USERNAME`、`QUARKUS_DATASOURCE_PASSWORD` 指向现有 PostgreSQL。双库用例的第二个库使用 `QUARKUS_DATASOURCE__INVENTORY__REACTIVE_URL`、`QUARKUS_DATASOURCE__INVENTORY__USERNAME`、`QUARKUS_DATASOURCE__INVENTORY__PASSWORD`，两个 URL 的数据库名须不同。用例使用会话临时表验证连接池隔离。
+Quarkus 扩展可单独运行 `./gradlew :quarkus-jimmer-reactive:integration-tests-java:test :quarkus-jimmer-reactive:integration-tests-kotlin:test`。可使用 Docker Dev Services，或指定两个不同的本机 PostgreSQL 库。多数据库回归时，把测试账号放进对应的 URL。单独设置全局 `QUARKUS_DATASOURCE_USERNAME` 和 `QUARKUS_DATASOURCE_PASSWORD` 会覆盖 Kotlin 测试切换到 SQL Server 时 URL 中的账号。以下示例仅用于本机临时测试库。
+
+```sh
+unset QUARKUS_DATASOURCE_USERNAME QUARKUS_DATASOURCE_PASSWORD
+unset QUARKUS_DATASOURCE__INVENTORY__USERNAME QUARKUS_DATASOURCE__INVENTORY__PASSWORD
+export QUARKUS_DATASOURCE_REACTIVE_URL=postgresql://root:123456@localhost:5432/test
+export QUARKUS_DATASOURCE__INVENTORY__REACTIVE_URL=postgresql://root:123456@localhost:5432/inventory
+```
 
 本机没有测试库且 5432 端口空闲时，可以用 Docker 临时启动 PostgreSQL。端口仅绑定本机，退出子 Shell 时删除容器。
 

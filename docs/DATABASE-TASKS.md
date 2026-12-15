@@ -6,7 +6,7 @@
 
 [驱动矩阵](#支持范围) · [复用点](#复用边界与现有缺口) · [实施顺序](#实施顺序) · [分库任务](#分库任务) · [逐库验收](#逐库验收) · [TC 事务缓存改造](#框架托管的事务缓存)
 
-**当前进度**　已覆盖 6 种数据库、11 个驱动组合。[逐库验收](#逐库验收)记录共用测试、各组合的限制和复现命令。早期任务中的 PG 保护描述保留当时的验证范围。启用结构校验或事务缓存前请先看 [DA08 和 DA09 的条件](#校验与事务缓存)。
+**当前进度**　已覆盖 6 种数据库、11 个驱动组合。[逐库验收](#逐库验收)记录共用测试、各组合的限制和复现命令。早期任务中的 PG 保护描述保留当时的验证范围。结构校验见 [DA08](#校验与事务缓存)，事务缓存的当前条件见 [TC06a–TC08](#收敛缓存日志与启动检查)。
 
 ## 支持范围
 
@@ -134,7 +134,7 @@ var user = client.findById(SysUserFetcher.$.description(), 41L);
 (
   set -e
   my=$(docker run -d --rm -p 127.0.0.1:3306:3306 --tmpfs /var/lib/mysql \
-      -e MYSQL_ROOT_PASSWORD=123456 -e MYSQL_DATABASE=test mysql:8.4)
+      -e MYSQL_ROOT_PASSWORD=123456 -e MYSQL_DATABASE=test mysql:8.4 --performance-schema=OFF)
   trap 'docker rm -f "$my" >/dev/null' EXIT
   for i in $(seq 1 65); do
     docker exec -e MYSQL_PWD=123456 "$my" mysql -h127.0.0.1 -uroot test -Nse 'select 1' 2>/dev/null && break
@@ -316,8 +316,7 @@ JVM 回归共 1,184 项通过，零失败、零跳过。包括上述 49 项、SQ
 ```sh
 ma=$(docker run -d --rm -p 127.0.0.1:3307:3306 --tmpfs /var/lib/mysql \
   -e MARIADB_ROOT_PASSWORD=123456 -e MARIADB_DATABASE=test mariadb:11.4 \
-  --performance-schema=ON --performance-schema-consumer-events-transactions-current=ON \
-  --performance-schema-instrument=transaction=ON)
+  --performance-schema=OFF)
 for i in $(seq 1 60); do
   docker exec "$ma" healthcheck.sh --connect --innodb_initialized && break
   sleep 1
@@ -473,6 +472,11 @@ SQL
 ### 校验与事务缓存
 
 - [x] **DA08 元数据校验**　[ReactiveDatabaseValidator](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/ReactiveDatabaseValidator.java) 共用实体表、中间表、可空性、主键与外键的比较逻辑。原 `PostgresDatabaseValidator` 委托该实现。PG 继续一次读取目录快照，其余组合由 [CatalogQuery](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/runtime/CatalogQuery.java) 在同一连接上顺序查询，再按物理 schema 和表名匹配外键。映射名通过参数传入，SQL Server 拒绝跨库限定名。各库验证默认、显式和不存在的 schema，先查缺失的三条外键，再实际添加并复验。引号、转义和含点标识符另有 [受控测试](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/runtime/CatalogQueryTest.java)。
+
+上游 `DatabaseValidators` 用 JDBC `DatabaseMetaData` 读取实际表结构。R2DBC 和 Vert.x 的连接元数据接口没有相应的表、列、主键和外键查询。这里把数据库特有的 SQL 限定在系统目录读取层，映射比对仍共用 Jimmer 的实体元数据和校验规则。目录查询只在结构校验时执行，与事务缓存的读写无关。
+
+> **DA09 历史记录（`6d91031`）**　下列事务 ID 校验与观测权限仅用于说明当时的实现和验收结果。当前版本使用[框架托管的事务缓存](#框架托管的事务缓存)，部署时无需开启事务采集。
+
 - [x] **DA09 事务缓存**　继续使用 [ReactiveTransactionCacheOperator](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveTransactionCacheOperator.java) 和框架持有的连接。独立应用使用新增的 `DatabaseProduct` 构造参数，旧构造器保留 PG 默认值。框架根据数据源选择产品，开关默认关闭。
   - [x] **DA09a 建表**　复用 `Dialect.transCacheOperatorTableDDL` 的方言分工，增加接收已校验表名的重载。保留数据源分区、整库标记、精确键和原因。在独立启动事务中初始化，避免 MySQL、MariaDB、Oracle、H2 的 DDL 隐式提交业务。PG 使用事务级 advisory lock，SQL Server 使用 `sp_getapplock`。覆盖重复启动、显式 schema 和双连接初始化。
   - [x] **DA09b 通用 SQL**　[TransactionCacheLog](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/TransactionCacheLog.java) 复用 `Dialect.paginate`、`getMaxInListSize`、驱动标记和原有取键路径。分区、批量和空结果由同一测试覆盖。按键写入无需绑定无类型的 NULL。
@@ -481,7 +485,7 @@ SQL
   - [x] **DA09e 框架接线**　SQL 核心核对产品、方言和物理连接。Spring 和 Quarkus 在对应配置项报告错误。Quarkus 先检查所有启用的数据源再建表。PG 既有回归外，增加 Spring MySQL 和 Quarkus 具名 MySQL 的回滚、提交和显式刷新用例。
   - [x] **DA09f 真库验收**　`cacheLogFollowsTheBusinessInsertAcrossRollbackAndCommit` 同时检查业务行和失效日志。[CacheLogTests](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/CacheLogTests.java) 用两个独立连接验证并发领取、回滚、失败重试、重复投递、取消和日志清空。R2DBC 另用可用的 JSON 编解码器验证精确键去重和原因。Vert.x 共用套件验证整库标记。
 
-| 产品 | 当前事务标识 | 领取方式与条件 |
+| 产品 | DA09 使用的事务标识 | DA09 领取方式与条件 |
 | --- | --- | --- |
 | PostgreSQL | `pg_current_xact_id()` | `FOR UPDATE SKIP LOCKED` |
 | MySQL / MariaDB | 当前活动事务的 `THREAD_ID` 与 `EVENT_ID` | InnoDB 与 `SKIP LOCKED`。要求启用事务观测，版本及权限见下文 |
@@ -489,7 +493,7 @@ SQL
 | Oracle Free | `DBMS_TRANSACTION.LOCAL_TRANSACTION_ID` | 首次使用申请事务 ID，子查询分页，外层按来源和 ID 锁行。键 JSON 限 4,000 字节，自动收集超长时保留整库标记，显式传入超长键报错 |
 | H2 | `TRANSACTION_ID()` | 插入后通过 `FINAL TABLE` 取键和事务 ID，仅限内存测试 |
 
-MySQL 8.4 和 MariaDB 11.4 启用事务缓存时，连接用户需可读 `performance_schema.threads` 和 `performance_schema.events_transactions_current`，并开启 `transaction` 采集及 `events_transactions_current` 消费。MariaDB 测试镜像默认关闭，见[容器参数](#mariadb-验收记录)。无法取得活动事务标识时拒绝初始化，库不会修改服务器设置。普通读写和元数据校验无此要求。旧版数据库、其他隔离级别及跨版本 DDL 升级未测。
+DA09 验收时，MySQL 8.4 和 MariaDB 11.4 的连接用户需可读 `performance_schema.threads` 和 `performance_schema.events_transactions_current`，并开启 `transaction` 采集及 `events_transactions_current` 消费。当时的 MariaDB 测试镜像默认关闭事务采集，验收时手动开启。无法取得活动事务标识时拒绝初始化，库不会修改服务器设置。普通读写和元数据校验无此要求。旧版数据库、其他隔离级别及跨版本 DDL 升级未测。
 
 ### 交付记录
 
@@ -511,6 +515,8 @@ MySQL 8.4 和 MariaDB 11.4 启用事务缓存时，连接用户需可读 `perfor
 
 单独运行驱动时使用 `./gradlew :jimmer-reactive-r2dbc:oracleTest` 或 `./gradlew :jimmer-reactive-vertx:oracleTest`，按表中任务名替换末段。只审查共用测试可追加 `--tests '*ContractTest'`。H2 仅 R2DBC。涉及中间表、外键与缓存日志的测试需要在专用测试库建表，测试会删除临时业务表，保留可复用的失效日志表。请勿指向业务数据库。
 
+若使用本机 PostgreSQL，先按 [Quarkus 双库配置](QUARKUS-TASKS.md#postgresql-真库测试) 给每个连接 URL 指定测试账号，以免影响其他数据库。
+
 ```sh
 ./gradlew test -PrequirePostgres -PrequireMySql -PrequireMariaDb -PrequireSqlServer -PrequireOracle \
   mysqlTest mariadbTest h2Test sqlserverTest oracleTest checkDatabaseDependencies spotlessCheck
@@ -522,13 +528,13 @@ JDK 21 的全量 JVM 回归共 **1,423 项通过，零失败、零跳过**。其
 
 **构建条件**　Spring 的 SQL Server 示例单独启用 `-H:+AddAllCharsets`，解决默认排序规则在登录阶段使用 `Cp1252` 的问题。Oracle 示例首次使用 3,800 MB 构建堆时触发 GC 开销限制，本次用 `NATIVE_IMAGE_OPTIONS="-Ob -J-Xmx5700m -J-XX:ActiveProcessorCount=6"` 重建通过。该内存值仅用于本机编译。运行回归时避免在同一工作区同时切换单驱动构建，Gradle 任务会重写部分共享类文件。
 
-**建议评审顺序**　先看 `DatabaseTests` 中的类型、写入与生命周期，再看事件、缓存及校验。`CacheLogTests` 可分为并发初始化与消费、过期回调两段。`ReactiveDatabaseValidator` 保留既有映射比较，建议与原 `PostgresDatabaseValidator` 对照，先审目录读取再审校验规则。最后看方言 DDL、`TransactionCacheLog` 中的事务身份与领取确认、两套框架配置、构建和消费测试。相对 `b2e377b` 共增删 2,998 行代码与配置，含新增文件和校验器迁移，不含文档。
+**DA 阶段评审顺序**　先看 `DatabaseTests` 中的类型、写入与生命周期，再看事件、缓存及校验。`CacheLogTests` 可分为并发初始化与消费、过期回调两段。`ReactiveDatabaseValidator` 保留既有映射比较，建议与原 `PostgresDatabaseValidator` 对照，先审目录读取再审校验规则。最后看方言 DDL、`TransactionCacheLog` 中的事务身份与领取确认、两套框架配置、构建和消费测试。相对 `b2e377b` 共增删 2,998 行代码与配置，含新增文件和校验器迁移，不含文档。
 
 ## 框架托管的事务缓存
 
-**TC01–TC05b 已完成，TC06a–TC09c 待实施**　以 `6d91031` 的 [DA09](#校验与事务缓存) 为基线。目标是让 MySQL 和 MariaDB 在关闭 `performance_schema` 时也能可靠地失效缓存，其他数据库同步去掉缓存 SQL 对服务端事务 ID 的依赖。现阶段仍按 DA09 配置数据库。
+**TC01–TC08 已完成，TC09a–TC09c 待实施**　以 `6d91031` 的 [DA09](#校验与事务缓存) 为基线。事务归属由框架和连接适配器保证。六种数据库的缓存 SQL 都已移除服务端事务 ID。MySQL 和 MariaDB 可关闭 `performance_schema`。
 
-**范围**　只覆盖 [Spring Boot + Reactor/R2DBC](SPRING-BOOT-DESIGN.md#缓存与停机) 和 [Quarkus + Mutiny/Vert.x](QUARKUS-DESIGN.md#事务缓存失效) 托管的事务。调用方自行提前结束事务、复用裸连接的场景不纳入 TC。不为独立使用新增事务 SPI、配置、数据库探测或专项测试。保留现有公共 API、日志表结构和默认关闭的开关。SQL 模块不依赖框架。
+**范围**　只覆盖 [Spring Boot + Reactor/R2DBC](SPRING-BOOT-DESIGN.md#缓存与停机) 和 [Quarkus + Mutiny/Vert.x](QUARKUS-DESIGN.md#事务缓存失效) 托管的事务。调用方自行提前结束事务、复用裸连接的场景不纳入 TC。不为独立使用新增事务 SPI、配置、数据库探测或专项测试。事务缓存默认关闭，日志表按逻辑数据源分区。SQL 模块不依赖框架。
 
 **复用原则**　沿用上游 `TransactionCacheOperator.save/flush` 的事务边界。业务写入和失效日志共用一个事务，消费者在另一个事务中锁行、合并键、执行失效并删除已处理的日志。提交后才能消费，回滚不留日志。消费者失败时回滚，下次可能重复投递，失效操作须幂等。保留现有定时与手动刷新。事务由框架管理，核心不负责提交、回滚或调度。
 
@@ -545,15 +551,23 @@ JDK 21 的全量 JVM 回归共 **1,423 项通过，零失败、零跳过**。其
 - [x] **TC05a Spring 消费事务**（0 + 55 = 55 行） [PostgresCacheFlusherTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/PostgresCacheFlusherTest.java) 验证 `ReactorCacheFlusher` 的 `REQUIRES_NEW` 共享批次。取消一个等待者后，另一消费者领取零行。投递失败时回滚，驱动未收到 DELETE，日志保留一行。重试只执行一次 DELETE，日志清空。原有手动刷新测试继续验证调用方事务绑定。
 - [x] **TC05b Quarkus 消费事务**（0 + 140 = 140 行） [ConcurrentCacheFlushTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/ConcurrentCacheFlushTest.java) 使用随机 schema 让两条连接访问同一张日志表。定时和手动刷新分别通过 [ReactiveCacheFlusherImpl](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/cache/ReactiveCacheFlusherImpl.java) 的 `pool.withTransaction` 锁住一行。手动等待者取消后，定时任务确认自己的记录并跳过仍被锁住的第二条。第二条投递失败回滚后重试一次，两条记录共收到两次 DELETE，最后日志为空。
 
-**验收记录（2026 年 12 月 15 日）**　按[本机测试库配置](QUARKUS-TASKS.md#postgresql-真库测试)准备 PostgreSQL 17.12 的 `test` 和 `inventory` 两个库，执行 `./gradlew test --rerun -PrequirePostgres checkDatabaseDependencies spotlessCheck`。全项目 JVM 测试共 1,191 项通过，零失败、零跳过。数据库依赖检查、格式检查与 `git diff --check` 通过。两端已在 PostgreSQL 上验证驱动调用和日志结果。TC06a 起再修改缓存 SQL。当前保留 DA09 的事务 ID 校验和数据库运行条件，其他数据库组合见 TC09。
+**验收记录（2026 年 12 月 15 日）**　按[本机测试库配置](QUARKUS-TASKS.md#postgresql-真库测试)准备 PostgreSQL 17.12 的 `test` 和 `inventory` 两个库，执行 `./gradlew test --rerun -PrequirePostgres checkDatabaseDependencies spotlessCheck`。全项目 JVM 测试共 1,191 项通过，零失败、零跳过。数据库依赖检查、格式检查与 `git diff --check` 通过。两端已在 PostgreSQL 上验证驱动调用和日志结果。该轮在修改缓存 SQL 前完成，对应提交 `9973381`。
 
 ### 收敛缓存日志与启动检查
 
-- [ ] **TC06a 精确键写入**（40 + 65 = 105 行） 复用 [ReactiveTransactionCacheOperator](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveTransactionCacheOperator.java) 的变更收集、编码和去重。将 [TransactionCacheLog](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/TransactionCacheLog.java) 的 `insertKeys` 统一为参数化的 `INSERT ... VALUES`，去掉写键时的事务 ID 参数。更新 [ParameterBindingTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/ParameterBindingTest.java) 的参数预期，保留 SQL NULL 和精确键断言。同步迁移 `CacheLogTests` 的写入用例，保留取消时整库标记仍在的断言。
-- [ ] **TC06b 标记取键与替换**（65 + 45 = 110 行） `recordChanges` 仍在业务 DML 前写整库标记。`marker` 沿用各库取键路径，只取日志主键，同步移除 `ParameterBindingTest` 对 `pg_current_xact_id()` 的模拟。确认零行或已完整写入精确键时，按数据源和日志 ID 删除本条标记。取消、通知失败或键不完整时保留标记。验证同一事务内其他命令的标记不受影响。
-- [ ] **TC07a 确认批次**（45 + 70 = 115 行） 消费者与标记替换共用按来源和 ID 删除的 SQL。失效全部成功后，`acknowledge` 才分批删除，核对影响行数，不符时使消费事务回滚。保留重试、重复投递和跨库隔离断言。先由 TC05a/b 验证过期回调无法确认旧批次，再从 `CacheLogTests` 和 `PostgresTransactionCacheOperatorTest` 中移除依赖调用方提前结束裸事务的断言。
-- [ ] **TC07b 领取批次**（40 + 60 = 100 行） 从 `claim` 的投影和 `flush` 的行读取中移除事务 ID。沿用 `Dialect.paginate`、按 ID 排序和数据源分区。保留 `SKIP LOCKED`、SQL Server 表提示和 Oracle 分页子查询外层锁。双连接验证并发领取无重叠，回滚后可重新领取。
-- [ ] **TC08 启动校验与权限**（55 + 60 = 115 行） 清理缓存生产代码中剩余的事务 ID 查询、`performance_schema` 访问及对应报错。将 `verify` 的锁语法检查与事务观测拆开，保留活动事务、产品与方言匹配、并发建表保护、Quarkus 多数据源建表前预检和配置项定位。验证错误产品仍会失败，普通读写不受影响。测试中用于观测事务边界的 SQL 可保留。
+本轮复用已有连接、分页和取键实现。日志表结构与默认开关不变。含缓存数据源命名调整，相对 `9973381` 增删共 168 行实现和 202 行测试，建议按写入、消费、启动和命名四组评审。
+
+- [x] **TC06a 精确键写入**　复用 [ReactiveTransactionCacheOperator](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveTransactionCacheOperator.java) 的变更收集、编码和去重。自动收集和显式按键失效共用 [TransactionCacheLog](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/TransactionCacheLog.java) 的参数化 `INSERT ... VALUES`。[ParameterBindingTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/ParameterBindingTest.java) 逐条核对 SQL、参数顺序和 SQL NULL。
+- [x] **TC06b 标记取键与替换**　业务 DML 前先写整库标记。MySQL、MariaDB 和 Oracle 复用驱动取键，PG、SQL Server 和 H2 分别通过 `RETURNING`、`OUTPUT` 和 `FINAL TABLE` 只取日志主键。确认零行或精确键全部写入后才删除本条标记。[CacheLogTests](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/CacheLogTests.java) 核对同一事务内其他标记的 ID，验证取消、监听失败和键不完整时保留整库标记。
+- [x] **TC07a 确认批次**　标记替换与消费确认共用按来源和日志 ID 删除的 SQL。消费成功后才确认。批量上限取配置值和方言 `getMaxInListSize()` 的较小值，一批只需一次删除。[PostgresTransactionCacheOperatorTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresTransactionCacheOperatorTest.java) 在消费事务中故意删去两条记录中的一条，确认行数不符触发整批回滚，再次领取两条并消费成功。框架管理的取消和连接复用由 TC02–TC05b 覆盖。
+- [x] **TC07b 领取批次**　`claim` 只返回日志 ID 和四个失效字段。沿用 `Dialect.paginate`、按 ID 排序和数据源分区。SQL Server 使用 `UPDLOCK, READPAST, READCOMMITTEDLOCK`，Oracle 在分页子查询外锁行，其他产品沿用 `FOR UPDATE SKIP LOCKED`。共用测试覆盖双连接互斥领取、回滚重试和跨数据源隔离。
+- [x] **TC08 启动校验与权限**　MySQL 和 MariaDB 需要 InnoDB 及 `SKIP LOCKED`，建表前只用 `select 1 from dual for update skip locked` 检查语法。应用需要日志表建表和读写权限，无需读取事务监控表。保留活动事务、物理连接产品和方言校验、并发建表保护、Quarkus 各数据源预检及配置项定位。[PostgresFeatureTest](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/PostgresFeatureTest.java) 验证无活动事务、连接产品不匹配或锁语法不支持时提前失败。
+
+**事务缓存 SQL 验收（2026 年 12 月 15 日）**　按[完整回归命令](#交付记录)为 `test` 添加 `--rerun`。JDK 21 下共 **1,432 项通过，零失败、零跳过**。含 PostgreSQL 的常规任务 1,204 项，专项 MySQL 82 项、MariaDB 49 项、SQL Server 39 项、Oracle 37 项、H2 21 项。11 个驱动组合共用 160 项测试，其中 61 项为 `cacheLog*`。依赖、格式和 `git diff --check` 检查通过。
+
+MySQL 8.4.13 和 MariaDB 11.4.14 临时实例均以 `--performance-schema=OFF` 启动，`SELECT @@performance_schema` 均返回 `0`。本轮使用本机测试库的 `root` 账号。受限账号及 11 个显式启用事务缓存的框架组合单独在 TC09 验收。
+
+**缓存数据源命名验收**　核心与 [Spring Boot](SPRING-BOOT-DESIGN.md#缓存与停机) 共用 `ReactiveCaches.DEFAULT_DATA_SOURCE`（`default`）。[Quarkus](QUARKUS-DESIGN.md#查询缓存) 传入默认库的 `<default>` 或实际的具名库名称。命名调整后运行核心、Spring 和 Quarkus 专项测试，34 项通过，零失败、零跳过。PostgreSQL 17.12 验证了 Spring 写入的日志分区及 Quarkus 默认库与 `inventory` 的缓存和消费隔离。
 
 ### 框架与数据库验收
 

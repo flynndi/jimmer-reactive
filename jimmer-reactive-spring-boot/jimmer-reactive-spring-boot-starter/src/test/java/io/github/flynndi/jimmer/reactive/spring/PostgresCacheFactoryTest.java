@@ -42,6 +42,7 @@ class PostgresCacheFactoryTest extends PostgresTestSupport {
             c.registerBean(ReactiveCustomizer.class, () -> b -> b.setConnectionManager(wrong).setSlaveConnectionManager(wrong));
         })) {
             var client = ctx.getBean(ReactorJSqlClient.class);
+            assertEquals("default", client.getCaches().getDataSource());
             assertSame(cache, client.getCaches().getObjectCache(TreeNode.class));
             assertNull(SpringClientTestSupport.runtime(ctx).getSlaveConnectionManager());
             var read = client.findOneById(TreeNodeFetcher.$.name(), 1L).map(TreeNode::name);

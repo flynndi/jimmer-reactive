@@ -27,6 +27,8 @@
 
 **每轮任务都要核对上游实现。** 从公开入口追到实际执行，先确认能直接复用的类型、接口和方法。需要适配时，优先沿用上游的职责划分、方法名和内部类归属。只有一处使用的私有实现留在所属类内。遇到契约不兼容时，在该轮评审说明中写明具体原因、保留的上游行为及验证用例。[每轮设计检查](QUARKUS-TASKS.md#每轮设计检查)
 
+**项目自身的 API 以当前设计为准。** 新项目开发期间，调整接口或默认值时同步更新调用方和测试，删除仅用于兼容早期设计的别名、过渡逻辑和升级说明。
+
 **上游兼容的默认范围是模型生成。** 官方 Java APT 覆盖实体、Draft、Table、Fetcher 和使用到的 DTO。官方 KSP 在独立 Kotlin 消费模块中生成实体的 Draft、属性表达式和 Fetcher DSL。生成物依赖的包名、类型及方法签名需要保留。复用官方预编译 Kotlin DSL 时，也需要保留已接入的查询与表达式实际调用的 JVM 签名。上游 JDBC 测试可以帮助理解预期行为；本项目将相关断言写到响应式用例中，独立决定内部类、方法签名和执行流程。
 
 复用以行为和类型契约兼容为前提。遇到同步返回值、显式 JDBC 连接、依赖当前线程的草稿上下文，或必须等待上一条 SQL 才能安排下一步的操作，可以采用独立的响应式接口与实现。连接借还、取消和外部事务都按响应式连接的真实生命周期处理。
@@ -1011,6 +1013,8 @@ DatabaseSchemaStrategy inventorySchema() {
 
 ### 查询缓存
 
+核心在未指定缓存数据源时使用 `ReactiveCaches.DEFAULT_DATA_SOURCE`（`default`）。Quarkus 扩展始终传入框架的数据源名，默认库沿用 `DataSourceUtil.DEFAULT_DATASOURCE_NAME`（`<default>`），具名库沿用实际名称，如 `inventory`。未启用缓存时，`getCaches().getDataSource()` 也返回对应名称。启用事务缓存后，日志表的 `data_source` 与查询缓存使用同一名称。
+
 默认关闭。独立客户端用 `builder.setCacheFactory(factory)`，多个库共用后端时用 `builder.setCacheFactory(dataSourceName, factory)`。Quarkus 在[事务缓存失效](#事务缓存失效)启用的库中自动装配工厂。Java 与 Mutiny 客户端通过 `getCaches()` 访问同一组缓存，Kotlin 使用 `client.caches`。派生客户端共用存储，按本次查询实际启用的过滤器隔离数据。
 
 [ReactiveCacheFactory](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveCacheFactory.java) 保留 Jimmer 的四个工厂方法。每个实体类型或属性使用独立的缓存区域，返回 `null` 表示跳过。工厂可实现上游 `FilterStateAware`，在创建区域前获得 `FilterState`。
@@ -1038,17 +1042,17 @@ quarkus.jimmer-reactive."inventory".transaction-cache.batch-size=32
 quarkus.jimmer-reactive."inventory".transaction-cache.flush-interval=1s
 ```
 
-**MySQL 和 MariaDB 的运行条件**　事务缓存依赖 `performance_schema` 的 `transaction` 采集项和 `events_transactions_current` 消费者。MariaDB 需确认服务端已启用这些功能。应用账号需能读取 `performance_schema.threads` 和 `performance_schema.events_transactions_current` 中当前连接的活动事务。无法识别事务时初始化失败。普通读写和结构校验无需开启事务采集。
+**MySQL 和 MariaDB 的运行条件**　使用 InnoDB 和 `FOR UPDATE SKIP LOCKED`。启动时先检查锁语法，再初始化日志表。应用账号需要相应的建表及日志读写权限，无需开启 `performance_schema` 或授予事务监控表的读取权限。
 
 扩展在启动时使用该库的独立事务，通过产品默认方言的 `transCacheOperatorTableDDL` 在配置的默认 schema 或连接的当前命名空间中创建 `JIMMER_REACTIVE_CACHE_INVALIDATION` 表。启用后，每条 ORM 写命令都需要活动事务。核心在同一连接、同一事务内记录失效，涵盖单条/批量保存、级联和直接 UPDATE/DELETE。写前先记录整个数据源失效。已有事务监听器获得完整新旧行的直接 UPDATE、可通过 RETURNING 确认两端的中间表写入，可以在同一事务内将本条标记替换为对象与相关属性键，外键变更包含旧、新父键。已确认的零行操作只移除自己的标记。保存、级联、用户过滤器、Resolver 缓存、快照不完整、缺少 JSON 支持等情况保留整库清理。取消或通知失败不会清掉同一事务的其他记录。
 
-**[TC 事务边界](DATABASE-TASKS.md#先验证框架的事务边界)**　`JimmerTransactionalPool` 负责核对数据源和连接归属。`VertxReactiveConnection` 在活动事务内捕获原 Vert.x Context 和事务对象。跨上下文恢复时，先回到原 Context，再核对取消状态和事务引用，随即提交语句。取消业务操作会阻止后续 SQL，已交给驱动的语句结束后连接才可复用。定时和手动消费各用 `pool.withTransaction`，取消等待不会提前释放行锁。当前版本仍按 DA09 校验数据库事务 ID。
+**[TC 事务边界](DATABASE-TASKS.md#先验证框架的事务边界)**　`JimmerTransactionalPool` 负责核对数据源和连接归属。`VertxReactiveConnection` 在活动事务内捕获原 Vert.x Context 和事务对象。跨上下文恢复时，先回到原 Context，再核对取消状态和事务引用，随即提交语句。取消业务操作会阻止后续 SQL，已交给驱动的语句结束后连接才可复用。定时和手动消费各用 `pool.withTransaction`，取消等待不会提前释放行锁。缓存 SQL 不再读取数据库事务 ID。
 
-独立构建客户端时，工厂只接通读写缓存。若数据会变化，应用须负责失效。使用事务日志时，按实际数据库选择带 `DatabaseProduct` 参数的构造器，省略产品的重载默认使用 PostgreSQL。通过 `setTransactionCacheOperator` 注册同名操作器，将消费回调接到 `client.getCaches()`，在调用方提供的事务中执行 `initialize` 并提交后再写业务数据，另用独立事务定期 `flush`。外部 SQL 或其他进程的写入也须接入失效机制。[核心实现](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveTransactionCacheOperator.java)
+独立构建客户端时，工厂只接通读写缓存。若数据会变化，应用须负责失效。使用事务日志时，按实际数据库选择带 `DatabaseProduct` 参数的构造器，省略产品的重载默认使用 PostgreSQL。通过 `setTransactionCacheOperator` 注册同名操作器，将消费回调接到 `client.getCaches()`，在调用方提供的事务中执行 `initialize` 并提交后再写业务数据，另用独立事务定期 `flush`。调用方必须等待操作完成后才能结束事务、归还或复用连接。外部 SQL 或其他进程的写入也须接入失效机制。[核心实现](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveTransactionCacheOperator.java)
 
 已知对象或属性键时，可调用 `operator.deleteAll(connection, typeOrProp, keys, reason)`，按数据源注入 `io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher` 即可通过 `operator()` 取得同一实例，手动执行一批可在业务事务完成后订阅 `flush()` 返回的 `Uni<Integer>`，其结果为确认的记录数。精确键按主键类型使用 Jimmer JSON 编解码。默认编解码器需要 Jackson Databind，也可在独立构造操作器时传入 codec。整库失效无需序列化键。消费者按类型、属性与原因合并键。批内含有全域失效记录时，整库清理覆盖本批的精确键。业务回滚会撤销对应记录。Quarkus 使用逻辑数据源名分区，即使两个连接池指向同一数据库和 schema，各消费者也只确认本分区的记录。多个实例若共同服务一个数据源，应使用相同的数据源名和共享的缓存失效目标。
 
-每个数据源独立定时消费。[TransactionCacheLog](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/TransactionCacheLog.java) 复用方言分页和驱动参数标记。SQL Server 通过 `UPDLOCK`、`READPAST` 和 `READCOMMITTEDLOCK` 领取记录，其他产品使用 `FOR UPDATE SKIP LOCKED`。缓存操作成功后，删除语句同时核对数据源、记录 ID 和当前事务标识，防止旧回调在连接复用后误删记录。缓存故障或消费进程在确认前退出会留下可重试记录，因此实现应允许重复清理。提交和清理之间存在短暂的旧值可见窗口。若多个节点各有本地缓存，失效回调需要把消息送达所有持有副本的节点。[消费与重放用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresTransactionCacheOperatorTest.java) · [按键清理用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/KeyedCacheInvalidationTest.java)
+每个数据源独立定时消费。[TransactionCacheLog](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/TransactionCacheLog.java) 复用方言分页和驱动参数标记。SQL Server 通过 `UPDLOCK`、`READPAST` 和 `READCOMMITTEDLOCK` 领取记录，其他产品使用 `FOR UPDATE SKIP LOCKED`。缓存操作成功后，按数据源和本批领取的日志 ID 删除记录。删除行数与领取数不符时，消费事务回滚。缓存故障或消费进程在确认前退出会留下可重试记录，因此实现应允许重复清理。提交和清理之间存在短暂的旧值可见窗口。若多个节点各有本地缓存，失效回调需要把消息送达所有持有副本的节点。[消费与重放用例](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/PostgresTransactionCacheOperatorTest.java) · [按键清理用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/KeyedCacheInvalidationTest.java)
 
 ### 版本演进
 

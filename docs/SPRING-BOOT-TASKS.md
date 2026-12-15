@@ -184,9 +184,9 @@
 - [x] **SX09 AOT 与 Native**（72 + 44 = 116 行） [模型提示](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerRuntimeHints.java) 对齐 Quarkus 的生成类约定。两个示例共用 Netty 反射声明。见[原生验收](SPRING-BOOT-DESIGN.md#原生验收)。
 - [x] **SX10 消费端与发布检查**（11 + 0 = 11 行） 将模块和测试接入版本目录与统一构建。[独立应用](SPRING-BOOT-DESIGN.md#webflux-应用与消费验证) 从临时仓库分别消费 Gradle 元数据与 Maven POM，校验 BOM、驱动选择和类来源。
 
-以上 SX 条目保留 PostgreSQL 阶段的历史范围。DA08、DA09 已将[结构校验与事务缓存](SPRING-BOOT-DESIGN.md#事件与启动顺序)接入六种 R2DBC 产品。结构校验按实际连接与方言选择目录查询，自动事务缓存另按连接工厂选择产品并在操作时核实。MySQL、MariaDB 的事务缓存需启用 `performance_schema` 事务采集，见[缓存与停机](SPRING-BOOT-DESIGN.md#缓存与停机)。
+以上 SX 条目保留 PostgreSQL 阶段的历史范围。DA08、DA09 已将[结构校验与事务缓存](SPRING-BOOT-DESIGN.md#事件与启动顺序)接入六种 R2DBC 产品。结构校验按实际连接与方言选择目录查询，自动事务缓存另按连接工厂选择产品并在操作时核实。[TC08](DATABASE-TASKS.md#收敛缓存日志与启动检查) 已移除 MySQL 和 MariaDB 的事务采集要求，运行条件见[缓存与停机](SPRING-BOOT-DESIGN.md#缓存与停机)。
 
-**事务缓存**　[TC03、TC05a](DATABASE-TASKS.md#先验证框架的事务边界) 已通过 PostgreSQL 验收，覆盖业务订阅取消、单连接池复用和共享消费批次。六种数据库的框架验收见 [TC09a](DATABASE-TASKS.md#框架与数据库验收)。
+**事务缓存**　[TC03、TC05a](DATABASE-TASKS.md#先验证框架的事务边界) 已通过 PostgreSQL 验收，覆盖业务订阅取消、单连接池复用和共享消费批次。六种数据库启用缓存的框架验收计划见 [TC09a](DATABASE-TASKS.md#框架与数据库验收)。
 
 **SX 验收**　JDK 21、PostgreSQL 17.12 下强制重跑全仓 `check`，86 个 Gradle 任务执行，1,067 项测试通过，零失败、零跳过。SQL 398 项，Kotlin SQL 35 项，Vert.x 350 项，R2DBC 36 项，Spring starter 120 项，Spring Kotlin 22 项，WebFlux 两个应用各 1 项，Quarkus 部署与应用合计 104 项。
 

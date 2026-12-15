@@ -7,29 +7,22 @@ import java.util.concurrent.CompletionStage;
 import org.babyfish.jimmer.sql.ast.impl.query.PaginationContextImpl;
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
-import org.jspecify.annotations.Nullable;
 
 import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import io.github.flynndi.jimmer.reactive.runtime.DatabaseProduct;
 
-/** SQL used only inside the caller's transaction. A pool session ID alone cannot identify a transaction. */
+/** Cache log SQL for a single data source. The framework owns the transaction and its connection. */
 record TransactionCacheLog(DatabaseProduct product, Dialect dialect, String table, String source, int limit) {
 
     TransactionCacheLog {
         limit = Math.min(limit, dialect.getMaxInListSize());
     }
 
-    private static final String TRANSACTION_EVENT = "(select concat(e.thread_id, ':', e.event_id) " +
-            "from performance_schema.events_transactions_current e " +
-            "join performance_schema.threads t on t.thread_id = e.thread_id " +
-            "where t.processlist_id = connection_id() and e.state = 'ACTIVE')";
-
     CompletionStage<Void> verify(ReactiveConnection db) {
         if (product == DatabaseProduct.MYSQL || product == DatabaseProduct.MARIADB) {
-            // Check the server's locking syntax before creating any table, even without a configured version.
-            return transaction(db, "select " + transactionId() + " from dual for update skip locked")
-                    .thenApply(ignored -> null);
+            // Check locking syntax before DDL, without requiring access to server instrumentation.
+            return db.select("select 1 from dual for update skip locked", List.of()).thenApply(ignored -> null);
         }
         return CompletableFuture.completedFuture(null);
     }
@@ -48,55 +41,33 @@ record TransactionCacheLog(DatabaseProduct product, Dialect dialect, String tabl
         return ready.thenCompose(ignored -> db.update(ddl, List.of())).thenApply(ignored -> null);
     }
 
-    private String transactionId() {
-        return switch (product) {
-            case POSTGRESQL -> "pg_current_xact_id()::text";
-            case MYSQL, MARIADB -> TRANSACTION_EVENT;
-            case SQL_SERVER -> "convert(varchar(32), current_transaction_id())";
-            case ORACLE -> "dbms_transaction.local_transaction_id";
-            case H2 -> "cast(transaction_id() as varchar)";
-        };
+    CompletionStage<Void> recordAll(ReactiveConnection db) {
+        String sql = marked(db, "insert into " + table, " (data_source) values (?)");
+        return db.update(sql, List.of(source)).thenApply(ignored -> null);
     }
 
-    private CompletionStage<String> transaction(ReactiveConnection db, String sql) {
-        return db.select(sql, List.of()).thenApply(result -> {
-            Object id = result.rows().getFirst().get(0);
-            if (id == null)
-                throw new IllegalStateException("Transaction cache requires a current transaction ID on " + product +
-                        (product == DatabaseProduct.MYSQL || product == DatabaseProduct.MARIADB
-                                ? ". Enable performance_schema transaction instrumentation and events_transactions_current"
-                                : ""));
-            return id.toString();
-        });
-    }
-
-    record Marker(Object id, String transaction) {
-    }
-
-    CompletionStage<Marker> marker(ReactiveConnection db) {
+    CompletionStage<Object> marker(ReactiveConnection db) {
         String insert = "insert into " + table + " (data_source)";
         String values = " values (?)";
-        if (product == DatabaseProduct.MYSQL || product == DatabaseProduct.MARIADB || product == DatabaseProduct.ORACLE) {
-            // Oracle assigns an ID lazily. Ask for one before sending any work to the caller.
-            String select = product == DatabaseProduct.ORACLE ? "select dbms_transaction.local_transaction_id(true) from dual"
-                    : "select " + transactionId();
-            return transaction(db, select)
-                    .thenCompose(tx -> db.insertReturningKey(marked(db, insert, values), List.of(source), "id")
-                            .thenApply(id -> new Marker(id, tx)));
-        }
-        String sql = switch (product) {
-            case POSTGRESQL -> marked(db, insert, values + " returning id, " + transactionId());
-            case SQL_SERVER -> marked(db, insert, " output inserted.id, " + transactionId() + values);
-            case H2 -> marked(db, "select id, " + transactionId() + " from final table (" + insert, values + ")");
-            default -> throw new UnsupportedOperationException("Transaction cache requires generated keys on " + product);
+        return switch (product) {
+            case MYSQL, MARIADB, ORACLE -> db.insertReturningKey(marked(db, insert, values), List.of(source), "id");
+            case POSTGRESQL -> returningId(db, marked(db, insert, values + " returning id"));
+            case SQL_SERVER -> returningId(db, marked(db, insert, " output inserted.id" + values));
+            case H2 -> returningId(db, marked(db, "select id from final table (" + insert, values + ")"));
         };
+    }
+
+    private CompletionStage<Object> returningId(ReactiveConnection db, String sql) {
         return db.select(sql, List.of(source)).thenApply(result -> {
-            var row = result.rows().getFirst();
-            return new Marker(row.get(0), Objects.requireNonNull((String) row.get(1)));
+            var rows = result.rows();
+            Object id = rows.size() == 1 ? rows.getFirst().get(0) : null;
+            if (id == null)
+                throw new IllegalStateException("Cache marker INSERT must return exactly one ID");
+            return id;
         });
     }
 
-    CompletionStage<Integer> insertKeys(ReactiveConnection db, List<Object> row, @Nullable String transaction) {
+    CompletionStage<Integer> insertKeys(ReactiveConnection db, List<Object> row) {
         // SQL NULL avoids sending untyped nulls through driver codecs.
         var args = new ArrayList<>();
         var values = new StringJoiner(", ");
@@ -105,24 +76,14 @@ record TransactionCacheLog(DatabaseProduct product, Dialect dialect, String tabl
             if (value != null)
                 args.add(value);
         }
-        String suffix;
-        if (transaction == null) {
-            suffix = " values (" + values + ")";
-        } else {
-            // A late callback must never add keys to another transaction on the same connection.
-            suffix = " select " + values + (product == DatabaseProduct.ORACLE ? " from dual" : "")
-                    + " where " + transactionId() + " = ?";
-            args.add(transaction);
-        }
         return db.update(marked(db, "insert into " + table +
-                " (data_source, entity_type, property_name, keys_json, reason)", suffix), args);
+                " (data_source, entity_type, property_name, keys_json, reason)", " values (" + values + ")"), args);
     }
 
     CompletionStage<ReactiveResultSet> claim(ReactiveConnection db) {
         boolean oracle = product == DatabaseProduct.ORACLE;
         boolean sqlServer = product == DatabaseProduct.SQL_SERVER;
-        String tx = oracle ? "dbms_transaction.local_transaction_id(true)" : transactionId();
-        String projection = "select id, entity_type, property_name, keys_json, reason, " + tx + " from " + table;
+        String projection = "select id, entity_type, property_name, keys_json, reason from " + table;
         String prefix = (oracle ? "select data_source, id from " + table : projection) +
                 (sqlServer ? " with (updlock, readpast, readcommittedlock)" : "") + " where data_source = ";
         var page = new PaginationContextImpl(SqlFormatter.SIMPLE, limit, 0,
@@ -138,20 +99,25 @@ record TransactionCacheLog(DatabaseProduct product, Dialect dialect, String tabl
         return db.select(sql, plan.get_2());
     }
 
-    CompletionStage<Integer> acknowledge(ReactiveConnection db, List<?> ids, String transaction) {
+    // Each claim is already bounded by the batch size and the dialect's IN-list limit.
+    CompletionStage<Integer> acknowledge(ReactiveConnection db, List<?> ids) {
         if (!db.isTransactionActive())
-            return CompletableFuture.completedFuture(0);
-        var args = new ArrayList<Object>();
+            return CompletableFuture
+                    .failedFuture(new IllegalStateException("Cache acknowledgement requires an active transaction"));
+        var args = new ArrayList<Object>(ids.size() + 1);
         args.add(source);
         args.addAll(ids);
-        args.add(transaction);
-        // Compare inside the DELETE. A check made before an asynchronous callback cannot protect a reused connection.
         String sql = marked(db, "delete from " + table, " where data_source = ? and id in (" +
-                String.join(", ", Collections.nCopies(ids.size(), "?")) + ") and " + transactionId() + " = ?");
-        return db.update(sql, args);
+                String.join(", ", Collections.nCopies(ids.size(), "?")) + ")");
+        return db.update(sql, args).thenApply(count -> {
+            if (count != ids.size())
+                throw new IllegalStateException("Expected to acknowledge " + ids.size() +
+                        " cache invalidations for '" + source + "', but deleted " + count);
+            return count;
+        });
     }
 
-    static String marked(ReactiveConnection connection, String prefix, String suffix) {
+    private static String marked(ReactiveConnection connection, String prefix, String suffix) {
         var positions = new ArrayList<Integer>();
         for (int i = 0; i < suffix.length(); i++) {
             if (suffix.charAt(i) == '?')

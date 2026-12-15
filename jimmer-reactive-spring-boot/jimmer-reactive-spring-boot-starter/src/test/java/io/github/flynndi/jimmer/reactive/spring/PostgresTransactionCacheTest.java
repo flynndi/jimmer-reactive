@@ -91,8 +91,8 @@ class PostgresTransactionCacheTest extends PostgresTestSupport {
             var t = SysUserTable.$;
             var update = sql.createUpdate(t).set(t.account(), "updated").where(t.id().eq(1L)).execute();
             assertEquals(0, await(tx.transactional(update.then(flush))));
-            assertTrue(await(db.sql("select property_name is null and reason is null and entity_type = $1 " +
-                    "and keys_json::jsonb = '[1]'::jsonb from " + TABLE_NAME)
+            assertTrue(await(db.sql("select data_source = 'default' and property_name is null and reason is null " +
+                    "and entity_type = $1 and keys_json::jsonb = '[1]'::jsonb from " + TABLE_NAME)
                     .bind(0, SysUser.class.getName()).mapValue(Boolean.class).one()));
             assertEquals("first", await(first));
             assertEquals(writes, cache.writes);

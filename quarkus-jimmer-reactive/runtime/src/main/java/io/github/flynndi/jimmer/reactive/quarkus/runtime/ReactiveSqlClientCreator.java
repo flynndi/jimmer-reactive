@@ -69,10 +69,9 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
             context.getInjectedReference(JimmerReactiveBuildTimeConfig.class).dataSources().get(name)
                     .triggerType().ifPresent(builder::setTriggerType);
             builder.addInitializers(QuarkusEventDispatcher.initializer(beans));
-            if (config.transactionCache().enabled()) {
-                var factory = beans.optional(ReactiveCacheFactory.class);
-                if (factory != null)
-                    builder.setCacheFactory(name, factory);
+            boolean transactionCacheEnabled = config.transactionCache().enabled();
+            builder.setCacheFactory(name, transactionCacheEnabled ? beans.optional(ReactiveCacheFactory.class) : null);
+            if (transactionCacheEnabled) {
                 var callbacks = beans.matching(CacheAbandonedCallback.class);
                 if (callbacks.isEmpty())
                     callbacks.add(CacheAbandonedCallback.log());
@@ -88,7 +87,7 @@ public final class ReactiveSqlClientCreator implements BeanCreator<ReactiveJSqlC
                 block.accept(builder);
             }
             // Quarkus owns the transactional pool and cache even after application customizers run.
-            var operator = config.transactionCache().enabled()
+            var operator = transactionCacheEnabled
                     ? context.getInjectedReference(FLUSHER, ReactiveDataSourceUtil.qualifier(name)).get().operator()
                     : null;
             builder.addCustomizers(b -> b

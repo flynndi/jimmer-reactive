@@ -36,6 +36,7 @@ import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
+import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveTransactionCacheOperator;
 import io.github.flynndi.jimmer.reactive.cache.TransactionCacheTargets;
 import io.github.flynndi.jimmer.reactive.kt.runtime.KotlinFilters;
@@ -158,7 +159,7 @@ public final class JimmerReactiveAutoConfiguration {
         ReactiveTransactionCacheOperator transactionCacheOperator(
                 JimmerReactiveProperties properties, ConfigurableListableBeanFactory factory, ConnectionFactory connections) {
             return new ReactiveTransactionCacheOperator(R2dbcDriver.from(connections).product(),
-                    ReactiveTransactionCacheOperator.DEFAULT_DATA_SOURCE, properties.defaultSchema(),
+                    ReactiveCaches.DEFAULT_DATA_SOURCE, properties.defaultSchema(),
                     properties.transactionCache().batchSize(), targets, JimmerJsonBeans.codec(new SqlClientBeans(factory)));
         }
 

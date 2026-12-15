@@ -300,14 +300,16 @@ Builder 和 `ReactiveInitializer` 完成后，按下列顺序接入校验、缓�
 
 ### 缓存与停机
 
+Spring Boot starter 的单数据源沿用核心的 `ReactiveCaches.DEFAULT_DATA_SOURCE`（`default`）。这个名称用于缓存键的作用域和失效日志的 `data_source` 列，与 Spring 的 Bean 名及数据库名无关。
+
 - 查询缓存沿用 `ReactiveCacheFactory` 和 `CacheAbandonedCallback`。事务与显式连接跳过共享对象缓存。按租户派生的过滤视图使用独立参数，无法区分参数的缓存会收到放弃原因。
 - `transaction-cache.enabled` 默认关闭。启用自动消费需要同一连接工厂的 `R2dbcTransactionManager`，还需要至少一个缓存区域或 `ReactiveCacheInvalidator`。应用提供 `ReactiveTransactionCacheOperator` 时自行初始化和消费，starter 只在开启时把它装入客户端。应用提供 `ReactorJSqlClient` 时自行管理整个生命周期。
 - 自动配置从 `R2dbcDriver.from(factory).product()` 取得 `DatabaseProduct`。Builder 核对操作器与方言，初始化、写入和消费时再核对实际连接的产品和事务状态。这些检查独立于 `database-validation-mode`。自行构造操作器时，未传 `DatabaseProduct` 的重载默认使用 PostgreSQL。
-- MySQL 和 MariaDB 需要开启 `performance_schema`、`transaction` 采集项和 `events_transactions_current` 消费者。请确认应用账号能读取 `performance_schema.threads` 和 `performance_schema.events_transactions_current` 中当前连接的活动事务，尤其是默认未开启采集的 MariaDB 环境。无法识别事务时，初始化会在建表前失败。
-- 写入与失效记录属于同一个事务。Spring 和 Quarkus 共用 [ReactiveTransactionCacheOperator](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveTransactionCacheOperator.java) 和 [TransactionCacheTargets](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/TransactionCacheTargets.java)。先失效本地缓存，再通知可选的外部接收方。[日志删除](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/TransactionCacheLog.java) 同时核对数据源、记录 ID 和当前事务标识，防止旧回调误删记录。处理失败会重试，接收方应支持重复投递。
+- MySQL 和 MariaDB 使用 InnoDB 和 `FOR UPDATE SKIP LOCKED`。启动时先检查锁语法，再初始化日志表。应用账号需要相应的建表及日志读写权限，无需开启 `performance_schema` 或授予事务监控表的读取权限。
+- 写入与失效记录属于同一个事务。Spring 和 Quarkus 共用 [ReactiveTransactionCacheOperator](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/ReactiveTransactionCacheOperator.java) 和 [TransactionCacheTargets](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/TransactionCacheTargets.java)。先失效本地缓存，再通知可选的外部接收方。[日志删除](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/cache/TransactionCacheLog.java) 按数据源和本批领取的日志 ID 删除记录。删除行数与领取数不符时，消费事务回滚。处理失败会重试，接收方应支持重复投递。
 - 每批最多 `batch-size` 条，使用 Spring `REQUIRES_NEW`。调用方取消订阅后，投递仍会继续，因此消费任务独立订阅，不复制调用方的 Reactor Context。否则取消等待时，调用方的事务可能仍处于挂起状态。上一批结束后再等 `flush-interval`。手动订阅 `ReactorCacheFlusher.flush()` 和定时任务共享正在执行的批次。取消单个订阅不会打断消费。关闭时停止调度并等待当前事务完成，未处理的记录留待下次消费。
 
-**[TC 事务边界](DATABASE-TASKS.md#先验证框架的事务边界)**　`SpringConnectionManager` 通过 `ConnectionHolder` 检查连接是否参与当前事务。业务订阅取消后，`PendingOperation.beforeCompletion` 等待驱动操作及 `DatabaseClient` 清理完成，Spring 再回滚并归还连接。单连接池复用和独立消费事务的取消路径已在 PostgreSQL 验证。当前版本仍按 DA09 校验数据库事务 ID。
+**[TC 事务边界](DATABASE-TASKS.md#先验证框架的事务边界)**　`SpringConnectionManager` 通过 `ConnectionHolder` 检查连接是否参与当前事务。业务订阅取消后，`PendingOperation.beforeCompletion` 等待驱动操作及 `DatabaseClient` 清理完成，Spring 再回滚并归还连接。单连接池复用和独立消费事务的取消路径已在 PostgreSQL 验证。缓存 SQL 不再读取数据库事务 ID。
 
 ### WebFlux 应用与消费验证
 

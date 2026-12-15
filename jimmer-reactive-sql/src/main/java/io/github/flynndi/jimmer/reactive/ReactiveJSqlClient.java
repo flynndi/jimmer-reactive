@@ -232,7 +232,8 @@ public interface ReactiveJSqlClient {
 
         Builder setCacheFactory(ReactiveCacheFactory factory);
 
-        Builder setCacheFactory(String dataSource, ReactiveCacheFactory factory);
+        /** Keep the data source name even when no cache factory is configured. */
+        Builder setCacheFactory(String dataSource, @Nullable ReactiveCacheFactory factory);
 
         Builder addCacheAbandonedCallback(CacheAbandonedCallback callback);
 

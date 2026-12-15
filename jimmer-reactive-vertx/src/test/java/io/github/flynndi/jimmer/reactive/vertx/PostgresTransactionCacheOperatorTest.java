@@ -184,32 +184,26 @@ class PostgresTransactionCacheOperatorTest extends PostgresSaveSupport {
     }
 
     @Test
-    void anInFlightDeliveryCannotAcknowledgeAfterItsOwnerRollsBack() throws Exception {
-        var entered = new CompletableFuture<Void>();
-        var release = new CompletableFuture<Void>();
-        var operator = new ReactiveTransactionCacheOperator(null, 1, () -> {
-            entered.complete(null);
-            return release;
-        });
+    void incompleteAcknowledgementRollsBackTheEntireBatchForRetry() throws Exception {
+        var operator = new ReactiveTransactionCacheOperator(null, 2, () -> CompletableFuture.completedFuture(null));
         await(pool.withTransaction(c -> {
             var conn = new VertxReactiveConnection(c);
-            return Future.fromCompletionStage(operator.initialize(conn).thenCompose(v -> operator.recordAll(conn)));
+            return Future.fromCompletionStage(operator.initialize(conn).thenCompose(v -> operator.recordAll(conn))
+                    .thenCompose(v -> operator.recordAll(conn)));
         }));
-        var tx = await(observer.begin());
-        var delivery = operator.flush(new VertxReactiveConnection(observer));
-        await(entered);
-        await(tx.rollback());
-        var nextTx = await(observer.begin());
-        try {
-            release.complete(null);
-            assertInstanceOf(IllegalStateException.class,
-                    assertThrows(ExecutionException.class, () -> await(delivery)).getCause());
-            await(nextTx.commit());
-        } finally {
-            release.complete(null);
-        }
-        assertEquals(1L, pending());
-        assertEquals(1, flush(operator));
+
+        var delivery = pool.withTransaction(c -> {
+            // Remove one claimed row in the consumer transaction so the acknowledgement can delete only one of two.
+            var missingRow = new ReactiveTransactionCacheOperator(null, 2, () -> c.query(
+                    "delete from " + TABLE_NAME + " where id = (select min(id) from " + TABLE_NAME + ")")
+                    .execute().<Void> mapEmpty().toCompletionStage());
+            return Future.fromCompletionStage(missingRow.flush(new VertxReactiveConnection(c)));
+        });
+        var error = assertThrows(ExecutionException.class, () -> await(delivery));
+        assertInstanceOf(IllegalStateException.class, error.getCause());
+        assertEquals(2L, pending());
+        assertEquals(2, flush(operator));
+        assertEquals(0L, pending());
     }
 
     private int flush(ReactiveTransactionCacheOperator operator) throws Exception {

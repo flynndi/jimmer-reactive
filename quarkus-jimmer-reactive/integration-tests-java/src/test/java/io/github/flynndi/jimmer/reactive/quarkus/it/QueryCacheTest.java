@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
+import io.quarkus.datasource.common.runtime.DataSourceUtil;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -43,6 +44,14 @@ class QueryCacheTest extends BookTestSupport {
     @Inject
     @ReactiveDataSource("inventory")
     ReactiveCacheFlusher inventoryFlusher;
+
+    @Test
+    void cachesAndTransactionLogsUseTheQuarkusDataSourceNames() {
+        assertEquals(DataSourceUtil.DEFAULT_DATASOURCE_NAME, client.getCaches().getDataSource());
+        assertEquals(DataSourceUtil.DEFAULT_DATASOURCE_NAME, flusher.operator().getDataSource());
+        assertEquals("inventory", inventory.getCaches().getDataSource());
+        assertEquals("inventory", inventoryFlusher.operator().getDataSource());
+    }
 
     @Test
     void namedFactoryOverridesDefaultAndCallbacksAreCombined() throws Exception {

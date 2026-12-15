@@ -79,6 +79,13 @@ class DataSourceDialectTest {
     }
 
     @Test
+    void disabledCachesKeepTheQuarkusDataSourceNames() {
+        var name = DataSourceUtil.DEFAULT_DATASOURCE_NAME;
+        assertEquals(name, client(name).getCaches().getDataSource());
+        assertEquals("modern", client("modern").getCaches().getDataSource());
+    }
+
+    @Test
     void missingPoolOnlyDeactivatesItsOwnClient() {
         var missing = clients.select(ReactiveDataSourceUtil.qualifier("missing"));
         var state = missing.getHandle().getBean().checkActive();
