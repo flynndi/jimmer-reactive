@@ -28,6 +28,9 @@ dependencies {
         "${source}Implementation"(libs.r2dbc.pool)
     }
     testFixturesApi(testFixtures(project(":jimmer-reactive-sql")))
+    // Only the two WebFlux applications supply these dependencies at runtime.
+    testFixturesCompileOnly(libs.spring.boot.starter.webflux)
+    testFixturesCompileOnly(libs.spring.test)
     testFixturesImplementation(libs.junit.jupiter.api)
     testFixturesImplementation(libs.reactor.test)
     testFixturesRuntimeOnly(libs.r2dbc.pool)

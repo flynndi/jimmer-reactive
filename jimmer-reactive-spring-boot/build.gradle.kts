@@ -6,7 +6,7 @@ plugins {
 val starter = project("jimmer-reactive-spring-boot-starter")
 val javaApp = project("integration-tests-java")
 val kotlinApp = project("integration-tests-kotlin")
-val sharedSources = javaApp.layout.projectDirectory.dir("src")
+val nativeResources = javaApp.layout.projectDirectory.dir("src/native/resources")
 val nativeBuild = providers.gradleProperty("native").isPresent
 
 val nativeDatabase = if (nativeBuild) providers.gradleProperty("nativeDatabase").orElse("postgresql").get() else "postgresql"
@@ -38,6 +38,8 @@ configure(listOf(javaApp, kotlinApp)) {
         apply(plugin = "org.springframework.boot")
         if (nativeBuild) {
             apply(plugin = "org.graalvm.buildtools.native")
+            // Netty's ResourceLeakDetector looks up exclusions with getDeclaredMethods().
+            extensions.configure<SourceSetContainer> { named("main") { resources.srcDir(nativeResources) } }
             tasks.named("processAot") { inputs.property("nativeDatabase", nativeDatabase) }
             if (nativeDatabase == "sqlserver") {
                 // SQL Server negotiates a code page (e.g. Cp1252) from the database collation at login.
@@ -53,17 +55,6 @@ configure(listOf(javaApp, kotlinApp)) {
         if (nativeDatabase != "postgresql") {
             configurations.named("postgresTestRuntimeClasspath") { exclude(module = driver.get().name) }
         }
-        extensions.configure<SourceSetContainer> {
-            if (project == kotlinApp) {
-                // Compile the HTTP test against the Kotlin application and its KSP model.
-                named("postgresTest") { java.srcDir(sharedSources.dir("postgresTest/java")) }
-            }
-            if (nativeBuild) {
-                // Netty's ResourceLeakDetector looks up exclusions with getDeclaredMethods().
-                named("main") { resources.srcDir(sharedSources.dir("native/resources")) }
-            }
-        }
-
         dependencies {
             add("implementation", starter)
             add("implementation", libs.spring.boot.starter.webflux)

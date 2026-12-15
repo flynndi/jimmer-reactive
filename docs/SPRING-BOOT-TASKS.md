@@ -182,7 +182,7 @@
 - [x] **SX05c 事务失效**（0 + 146 = 146 行） [真库测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/postgresTest/java/io/github/flynndi/jimmer/reactive/spring/PostgresTransactionCacheTest.java) 覆盖按键失效、可空日志列、提交可见、回滚不可见、独立消费与失败重试。投递尚未结束时取消手动订阅，对比外层事务前后的 PostgreSQL 事务 ID。
 - [x] **SX06 消费与停机**（92 + 72 = 164 行） [ReactorCacheFlusher](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/cache/ReactorCacheFlusher.java) 沿用 Quarkus 的批次和完成后调度策略。用 Spring 独立事务验证定时重试、无重入、订阅取消和停机等待。
 - [x] **SX07 Java WebFlux**（91 + 59 = 150 行） [Java 应用](../jimmer-reactive-spring-boot/integration-tests-java) 独立运行 APT，真实 HTTP 验证 404、保存、读回、失败回滚、依赖隔离和数据库最终状态。
-- [x] **SX08 Kotlin WebFlux**（94 + 0 = 94 行） [Kotlin 应用](../jimmer-reactive-spring-boot/integration-tests-kotlin) 独立运行 KSP，复用 SX07 Java 应用的 HTTP 测试源码。在 `suspend` 方法中验证 Kotlin DSL、序列化和事务。
+- [x] **SX08 Kotlin WebFlux**（94 + 0 = 94 行） [Kotlin 应用](../jimmer-reactive-spring-boot/integration-tests-kotlin) 独立运行 KSP，最初复用 SX07 的 Java 测试源码，现由两个入口继承同一个 HTTP 测试夹具。在 `suspend` 方法中验证 Kotlin DSL、序列化和事务。
 - [x] **SX09 AOT 与 Native**（72 + 44 = 116 行） [模型提示](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/autoconfigure/JimmerRuntimeHints.java) 对齐 Quarkus 的生成类约定。两个示例共用 Netty 反射声明。见[原生验收](SPRING-BOOT-DESIGN.md#原生验收)。
 - [x] **SX10 消费端与发布检查**（11 + 0 = 11 行） 将模块和测试接入版本目录与统一构建。[独立应用](SPRING-BOOT-DESIGN.md#webflux-应用与消费验证) 从临时仓库分别消费 Gradle 元数据与 Maven POM，校验 BOM、驱动选择和类来源。
 
@@ -209,7 +209,7 @@
 
 `test` 无需数据库服务。Java starter 的默认测试类路径不含数据库驱动。逻辑删除默认值与事务缓存需要 Jackson，缺少 Databind 的启动条件由独立套件验证。该任务还会分别执行 `postgresDriverTest`、`jackson2Test` 和 `jackson3Test`，各自使用独立类路径。见[离线启动验证](SPRING-BOOT-DESIGN.md#现有验证)。
 
-`postgresTest` 使用[本机 PostgreSQL 测试库](QUARKUS-TASKS.md#postgresql-真库测试) `localhost:5432/test`，账号需要能创建临时表和测试 schema。Java 与 Kotlin 示例分别编译并运行 Java 应用 `src/postgresTest/java` 下的 [HTTP 测试](../jimmer-reactive-spring-boot/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java)。
+`postgresTest` 使用[本机 PostgreSQL 测试库](QUARKUS-TASKS.md#postgresql-真库测试) `localhost:5432/test`，账号需要能创建临时表和测试 schema。[Java 入口](../jimmer-reactive-spring-boot/integration-tests-java/src/postgresTest/java/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.java) 与 [Kotlin 入口](../jimmer-reactive-spring-boot/integration-tests-kotlin/src/postgresTest/kotlin/io/github/flynndi/jimmer/reactive/spring/BookWebFluxTest.kt) 各自编译，继承 starter 的 [AbstractBookWebFluxTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/testFixtures/java/io/github/flynndi/jimmer/reactive/spring/AbstractBookWebFluxTest.java)，分别验证两个应用的提交与回滚。
 
 其余五库覆盖 Java starter 和 Kotlin 消费模块。[DA06 共享用例](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter-test-kotlin/src/testFixtures/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKDatabaseTest.kt) 在事务中保存 `BookInput`，按生成的 ID 读回投影，回滚后确认表为空。将上表的 `mysqlTest` 换成 [`mariadbTest`](DATABASE-TASKS.md#mariadb-验收记录)、[`sqlserverTest`](DATABASE-TASKS.md#sql-server-验收记录) 或 [`oracleTest`](DATABASE-TASKS.md#oracle-验收记录) 即可切换数据库。运行 `integrationTest` 前需备齐[各库测试环境](DATABASE-TASKS.md#逐库验收)。
 
