@@ -90,8 +90,8 @@ import io.vertx.sqlclient.Pool;
 
 class JimmerReactiveProcessor {
     private static final String KOTLIN_ADAPTER = "io.github.flynndi.jimmer.reactive.kt.ReactiveKSqlClient";
-    private static final String MAPPER3 = "tools.jackson.databind.json.JsonMapper";
-    private static final String MAPPER2 = "com.fasterxml.jackson.databind.ObjectMapper";
+    static final String MAPPER3 = "tools.jackson.databind.json.JsonMapper";
+    static final String MAPPER2 = "com.fasterxml.jackson.databind.ObjectMapper";
 
     @BuildStep
     FeatureBuildItem feature() {

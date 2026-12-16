@@ -16,6 +16,7 @@ import org.jboss.jandex.DotName;
 import org.jboss.jandex.IndexView;
 import org.jboss.jandex.Type;
 
+import io.quarkus.bootstrap.classloading.QuarkusClassLoader;
 import io.quarkus.deployment.annotations.BuildProducer;
 import io.quarkus.deployment.annotations.BuildStep;
 import io.quarkus.deployment.builditem.AdditionalApplicationArchiveMarkerBuildItem;
@@ -41,9 +42,12 @@ final class JimmerReactiveNativeProcessor {
     }
 
     @BuildStep
-    void deferJsonCodecDetection(BuildProducer<RuntimeInitializedClassBuildItem> runtimeInit) {
-        // Jimmer discovers Jackson on the first JSON value; scalar-only models run without Databind.
-        runtimeInit.produce(new RuntimeInitializedClassBuildItem("org.babyfish.jimmer.jackson.codec.JsonCodecDetector"));
+    void configureJsonInitialization(BuildProducer<RuntimeInitializedClassBuildItem> runtimeInit) {
+        // Let Quarkus resolve optional Jackson modules at build time. Without Databind, defer failure until JSON is used.
+        if (!QuarkusClassLoader.isClassPresentAtRuntime(JimmerReactiveProcessor.MAPPER3)
+                && !QuarkusClassLoader.isClassPresentAtRuntime(JimmerReactiveProcessor.MAPPER2)) {
+            runtimeInit.produce(new RuntimeInitializedClassBuildItem("org.babyfish.jimmer.jackson.codec.JsonCodecDetector"));
+        }
         runtimeInit.produce(new RuntimeInitializedClassBuildItem("org.babyfish.jimmer.sql.meta.impl.MetadataLiterals"));
     }
 

@@ -1,9 +1,13 @@
 package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 
 import org.babyfish.jimmer.sql.model.Gender;
 import org.babyfish.jimmer.sql.model.hr.ConverterForIssue937;
@@ -14,12 +18,43 @@ import org.babyfish.jimmer.sql.model.wild.dto.TaskInput;
 import org.jboss.jandex.Index;
 import org.junit.jupiter.api.Test;
 
+import io.quarkus.bootstrap.classloading.MemoryClassPathElement;
+import io.quarkus.bootstrap.classloading.QuarkusClassLoader;
 import io.quarkus.deployment.builditem.CombinedIndexBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.ReflectiveClassBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.ReflectiveFieldBuildItem;
 import io.quarkus.deployment.builditem.nativeimage.ReflectiveMethodBuildItem;
 
 class JimmerReactiveNativeProcessorTest {
+
+    @Test
+    void defersCodecDetectionOnlyWithoutDatabind() {
+        String literals = "org.babyfish.jimmer.sql.meta.impl.MetadataLiterals";
+        String jackson3 = "tools.jackson.databind.json.JsonMapper";
+        String jackson2 = "com.fasterxml.jackson.databind.ObjectMapper";
+        assertEquals(Set.of(literals, "org.babyfish.jimmer.jackson.codec.JsonCodecDetector"), runtimeInitialized());
+        assertEquals(Set.of(literals), runtimeInitialized(jackson3));
+        assertEquals(Set.of(literals), runtimeInitialized(jackson2));
+        assertEquals(Set.of(literals), runtimeInitialized(jackson3, jackson2));
+    }
+
+    private static Set<String> runtimeInitialized(String... classes) {
+        var resources = new HashMap<String, byte[]>();
+        for (String name : classes) {
+            resources.put(name.replace('.', '/') + ".class", new byte[0]);
+        }
+        var thread = Thread.currentThread();
+        var previous = thread.getContextClassLoader();
+        try (var loader = QuarkusClassLoader.builder("jackson-test", previous, false)
+                .addNormalPriorityElement(new MemoryClassPathElement(resources, true)).build()) {
+            thread.setContextClassLoader(loader);
+            var deferred = new HashSet<String>();
+            new JimmerReactiveNativeProcessor().configureJsonInitialization(item -> deferred.add(item.getClassName()));
+            return deferred;
+        } finally {
+            thread.setContextClassLoader(previous);
+        }
+    }
 
     @Test
     void registersGeneratedModelsAndPropertyConverters() throws IOException {

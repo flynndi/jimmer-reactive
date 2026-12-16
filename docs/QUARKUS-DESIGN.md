@@ -970,7 +970,7 @@ DatabaseSchemaStrategy inventorySchema() {
 
 HTTP 映射在应用层生效，SQL 列的 `JsonCodec` 按数据源选择。扩展不强制应用引入 REST 或 Jackson Databind。Native 构建按生成模型注册 Builder、属性访问器和 DTO 的 `METADATA`，并保留读取枚举常量和构造 `@JsonConverter` 所需的反射信息。
 
-Jimmer 0.12.6 的 `ModulesRegistrarV3.registerWellKnownModules` 只探测 Jackson Kotlin 模块。Quarkus Native 严格链接时会提前解析该可选依赖。[条件替换](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/graal/Target_ModulesRegistrarV3.java) 只在 Jackson 3 存在且缺少其 Kotlin 模块时跳过这次探测。实体模块由独立入口注册。升级 Jimmer 时需核对该方法是否增加了其他模块。
+[Native 初始化策略](../quarkus-jimmer-reactive/deployment/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/JimmerReactiveNativeProcessor.java) 按应用运行时类路径判断。存在 Jackson 3 或 Jackson 2 Databind 时，`JsonCodecDetector` 沿用 Quarkus 默认的构建期初始化，由 Jimmer 探测可选模块。两者都缺失时，推迟到运行期首次需要默认编解码器时再检测，让纯标量查询仍可运行。`MetadataLiterals` 始终在运行期初始化。扩展保留 Jimmer 原有的模块注册逻辑，无需替换方法或裁剪字节码。
 
 ### 数据库结构校验
 
