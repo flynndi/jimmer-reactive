@@ -6,6 +6,7 @@ import org.babyfish.jimmer.sql.DraftInterceptor;
 import org.babyfish.jimmer.sql.DraftPreProcessor;
 import org.babyfish.jimmer.sql.meta.LogicalDeletedValueGenerator;
 import org.babyfish.jimmer.sql.meta.UserIdGenerator;
+import org.babyfish.jimmer.sql.runtime.PropScalarProviderFactory;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
@@ -37,6 +38,7 @@ public final class JimmerProviderBeans {
         })) {
             builder.addScalarProvider(scalar);
         }
+        beans.matching(PropScalarProviderFactory.class).forEach(builder::addPropScalarProviderFactory);
         builder.addDraftPreProcessors(beans.matching(DraftPreProcessor.class, PROCESSOR));
         builder.addDraftInterceptors(beans.matching(DraftInterceptor.class, INTERCEPTOR));
         builder.addExceptionTranslators(beans.matching(ReactiveExceptionTranslator.class, TRANSLATOR));

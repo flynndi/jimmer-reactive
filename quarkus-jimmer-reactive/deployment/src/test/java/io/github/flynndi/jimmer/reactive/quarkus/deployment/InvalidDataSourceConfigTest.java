@@ -54,6 +54,7 @@ class InvalidDataSourceConfigTest {
             .overrideConfigKey(DEFAULT + "default-batch-size", "0")
             .overrideConfigKey(INVENTORY + "default-list-batch-size", "-1")
             .overrideConfigKey(INVENTORY + "max-command-join-count", "9")
+            .overrideConfigKey(INVENTORY + "max-join-fetch-depth", "-1")
             .overrideConfigKey(INVENTORY + "offset-optimizing-threshold", "-1")
             .overrideConfigKey(DEFAULT + "\"paused\".active", "false")
             .overrideConfigKey(DEFAULT + "\"paused\".default-batch-size", "0")
@@ -63,7 +64,7 @@ class InvalidDataSourceConfigTest {
                 assertEquals(ConfigurationException.class.getName(), cause.getClass().getName(), failure::toString);
                 var expected = Set.of(DEFAULT + "default-reference-fetch-type", DEFAULT + "default-batch-size",
                         INVENTORY + "default-list-batch-size", INVENTORY + "max-command-join-count",
-                        INVENTORY + "offset-optimizing-threshold");
+                        INVENTORY + "max-join-fetch-depth", INVENTORY + "offset-optimizing-threshold");
                 // QuarkusExtensionTest reconstructs exceptions across loaders with just the message and cause.
                 assertEquals(expected, cause.getMessage().lines()
                         .map(line -> line.split(" ", 2)[0])

@@ -1,12 +1,20 @@
 package io.github.flynndi.jimmer.reactive.quarkus.deployment;
 
+import java.lang.reflect.Modifier;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.babyfish.jimmer.Draft;
+import org.babyfish.jimmer.Input;
+import org.babyfish.jimmer.View;
 import org.babyfish.jimmer.sql.ast.impl.table.TableImplementor;
 import org.babyfish.jimmer.sql.ast.table.spi.AbstractTypedTable;
+import org.babyfish.jimmer.sql.fetcher.DtoMetadata;
 import org.jboss.jandex.ClassType;
 import org.jboss.jandex.DotName;
+import org.jboss.jandex.IndexView;
+import org.jboss.jandex.Type;
 
 import io.quarkus.deployment.annotations.BuildProducer;
 import io.quarkus.deployment.annotations.BuildStep;
@@ -22,8 +30,9 @@ final class JimmerReactiveNativeProcessor {
     private static final String ENTITIES = "META-INF/jimmer/entities";
 
     @BuildStep
-    AdditionalApplicationArchiveMarkerBuildItem indexEntityLibraries() {
-        return new AdditionalApplicationArchiveMarkerBuildItem(ENTITIES);
+    void indexModelLibraries(BuildProducer<AdditionalApplicationArchiveMarkerBuildItem> markers) {
+        markers.produce(new AdditionalApplicationArchiveMarkerBuildItem(ENTITIES));
+        markers.produce(new AdditionalApplicationArchiveMarkerBuildItem("META-INF/jimmer/immutables"));
     }
 
     @BuildStep
@@ -42,6 +51,7 @@ final class JimmerReactiveNativeProcessor {
     void registerModels(CombinedIndexBuildItem combined, BuildProducer<ReflectiveClassBuildItem> types,
             BuildProducer<ReflectiveFieldBuildItem> fields, BuildProducer<ReflectiveMethodBuildItem> methods) {
         var index = combined.getIndex();
+        var enums = new HashSet<DotName>();
         for (var draft : index.getAllKnownSubinterfaces(DotName.createSimple(Draft.class))) {
             String name = draft.name().toString();
             if (!name.endsWith("Draft")) {
@@ -67,6 +77,23 @@ final class JimmerReactiveNativeProcessor {
             }
             types.produce(ReflectiveClassBuildItem.builder(name).constructors(false).build());
             types.produce(ReflectiveClassBuildItem.builder(model).constructors(false).methods().build());
+            // Jackson discovers the nested builder for input and inspects the generated getters for output.
+            String builder = name + "$Builder";
+            if (index.getClassByName(builder) != null) {
+                types.produce(ReflectiveClassBuildItem.builder(builder).constructors().methods().build());
+            }
+            String implementor = name + (producer != null ? "$Producer$Implementor" : "$$$Implementor");
+            if (index.getClassByName(implementor) != null) {
+                types.produce(ReflectiveClassBuildItem.builder(implementor).constructors(false).methods().build());
+            }
+            var modelInfo = index.getClassByName(model);
+            if (modelInfo != null) {
+                for (var method : modelInfo.methods()) {
+                    if (method.parametersCount() == 0 && !Modifier.isStatic(method.flags())) {
+                        registerEnumFields(method.returnType(), combined.getComputingIndex(), enums, fields);
+                    }
+                }
+            }
             for (String suffix : List.of("Table", "TableEx")) {
                 var table = index.getClassByName(model + suffix);
                 if (table != null && table.field("$") != null) {
@@ -80,6 +107,45 @@ final class JimmerReactiveNativeProcessor {
                     if (ctor != null) {
                         methods.produce(new ReflectiveMethodBuildItem(ctor));
                     }
+                }
+            }
+        }
+    }
+
+    // ScalarProviderManager looks up every constant to read @EnumItem, even without annotations.
+    private static void registerEnumFields(Type type, IndexView index, Set<DotName> seen,
+            BuildProducer<ReflectiveFieldBuildItem> fields) {
+        switch (type.kind()) {
+            case ARRAY -> registerEnumFields(type.asArrayType().component(), index, seen, fields);
+            case PARAMETERIZED_TYPE -> type.asParameterizedType().arguments()
+                    .forEach(arg -> registerEnumFields(arg, index, seen, fields));
+            case WILDCARD_TYPE -> registerEnumFields(type.asWildcardType().extendsBound(), index, seen, fields);
+            case CLASS -> {
+                var info = index.getClassByName(type.name());
+                if (info != null && info.isEnum() && seen.add(info.name())) {
+                    for (var field : info.fields()) {
+                        if (field.isEnumConstant()) {
+                            fields.produce(new ReflectiveFieldBuildItem(field));
+                        }
+                    }
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    @BuildStep
+    void registerDtos(CombinedIndexBuildItem combined, BuildProducer<ReflectiveClassBuildItem> types,
+            BuildProducer<ReflectiveFieldBuildItem> fields) {
+        // The application index may not include jimmer-core, where Input extends View.
+        for (var contract : List.of(View.class, Input.class)) {
+            for (var dto : combined.getIndex().getKnownDirectImplementors(DotName.createSimple(contract))) {
+                var metadata = dto.field("METADATA");
+                if (metadata != null && Modifier.isStatic(metadata.flags()) && Modifier.isFinal(metadata.flags())
+                        && metadata.type().name().equals(DotName.createSimple(DtoMetadata.class))) {
+                    fields.produce(new ReflectiveFieldBuildItem(metadata));
+                    types.produce(ReflectiveClassBuildItem.builder(dto.name().toString()).constructors().methods().build());
                 }
             }
         }

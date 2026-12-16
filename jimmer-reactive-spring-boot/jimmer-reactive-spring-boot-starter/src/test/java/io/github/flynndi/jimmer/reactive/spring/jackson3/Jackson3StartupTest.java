@@ -2,6 +2,7 @@ package io.github.flynndi.jimmer.reactive.spring.jackson3;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import org.babyfish.jimmer.jackson.v3.ImmutableModuleV3;
 import org.junit.jupiter.api.Test;
 import org.springframework.util.ClassUtils;
 
@@ -10,6 +11,11 @@ import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.json.JsonMapper;
 
 class Jackson3StartupTest {
+
+    @Test
+    void providesTheImmutableModuleUnlessTheApplicationSuppliesOne() {
+        SpringClientTestSupport.assertJsonModule(ImmutableModuleV3.class, new ImmutableModuleV3());
+    }
 
     @Test
     void usesTheApplicationMapperWithoutJacksonTwo() throws Exception {

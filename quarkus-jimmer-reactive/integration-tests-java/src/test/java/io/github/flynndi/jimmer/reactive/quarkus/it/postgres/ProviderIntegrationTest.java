@@ -39,21 +39,22 @@ class ProviderIntegrationTest {
 
     @Test
     void providersAndCommittedInvalidationsFollowTheirOwnDataSource() throws Exception {
-        exercise(pool, defaults, 101, false);
+        exercise(pool, defaults, 101, "entry", false);
         assertEquals(0, await(flusher.flush().subscribeAsCompletionStage()));
         assertEquals(0, evictions.defaults.get());
 
-        exercise(pool, defaults, 101, true);
+        exercise(pool, defaults, 101, "entry", true);
         assertTrue(await(flusher.flush().subscribeAsCompletionStage()) > 0);
         assertEquals(1, evictions.defaults.get());
 
-        exercise(inventoryPool, inventory, 202, true);
+        exercise(inventoryPool, inventory, 202, "I:entry", true);
         await(evictions.retried);
         assertEquals(2, evictions.inventory.get());
         assertEquals(1, evictions.defaults.get());
     }
 
-    private static void exercise(Pool pool, ReactiveJSqlClient client, long id, boolean commit) throws Exception {
+    private static void exercise(Pool pool, ReactiveJSqlClient client, long id, String storedName, boolean commit)
+            throws Exception {
         var raw = await(pool.getConnection().toCompletionStage());
         try {
             var tx = await(raw.begin().toCompletionStage());
@@ -73,6 +74,8 @@ class ProviderIntegrationTest {
                         return bound.findById(GeneratedEntryFetcher.$.label(), id);
                     })));
             assertEquals("entry#" + id, row.label());
+            var saved = await(raw.query("select name from pg_temp.jr_generated_entry").execute().toCompletionStage());
+            assertEquals(storedName, saved.iterator().next().getString(0));
             var result = await(raw.query("select deleted_millis from pg_temp.jr_archived_entry").execute().toCompletionStage());
             assertEquals(73L, result.iterator().next().getLong(0));
             await((commit ? tx.commit() : tx.rollback()).toCompletionStage());

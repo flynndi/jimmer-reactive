@@ -939,12 +939,12 @@ Java 应用直接构建客户端时，还可通过 `setDatabaseNamingStrategy`�
 | --- | --- |
 | `ReactiveCacheFactory`、`CacheAbandonedCallback` | 启用本库的 `transaction-cache.enabled` 后装配。工厂按单值策略选择，回调合并全局与本库的 Bean。没有应用回调时使用 `CacheAbandonedCallback.log()`。 |
 | 单个策略和三个 Provider | 优先选择本库的 `@ReactiveDataSource`，没有匹配才查 `@Default`。多个候选无法消歧时，错误包含策略类型和库名。 |
-| `Filter`、`KFilter`、`ScalarProvider` | 合并 `@Default` 和本库的集合。按 CDI Bean 身份去重，原始类型和带泛型的声明只实例化一次。只给默认库使用的策略可以标注 `@ReactiveDataSource("<default>")`。 |
+| `Filter`、`KFilter`、`ScalarProvider`、`PropScalarProviderFactory` | 合并 `@Default` 和本库的集合。按 CDI Bean 身份去重，原始类型和带泛型的声明只实例化一次。只给默认库使用的策略可以标注 `@ReactiveDataSource("<default>")`。 |
 | `EntityManager`、`DatabaseNamingStrategy`、`DatabaseSchemaStrategy` | 应用 Bean 覆盖 Builder 默认值。schema 策略优先于 `default-schema`。 |
 | `MetaStringResolver` | 应用 Bean 优先。内置实现解析注解中的 `${key:default}` 和旧写法 `{key}`，未设置且无默认值时指出缺少的键。 |
 | `Dialect` | 依次选择配置的方言类、应用 Bean 和本库的推断方言。配置上游 `PostgresDialect` 类名时仍使用适配 Vert.x 的实现。 |
 | `ReactiveExecutor`、`SqlFormatter` | 定制执行器接收原事务连接。客户端保留 `show-sql` 日志，显式格式化器优先于 `pretty-sql` 预设。 |
-| JSON | 优先 `JsonCodec<?>`，其次 Jackson 3 的 `JsonMapper`、Jackson 2 的 `ObjectMapper`，最后沿用 Builder 的延迟探测。需要补 Jimmer 模块时保留应用 mapper 原有配置，不就地修改。 |
+| SQL JSON 列 | 优先 `JsonCodec<?>`，其次 Jackson 3 的 `JsonMapper`、Jackson 2 的 `ObjectMapper`，最后沿用 Builder 的延迟探测。需要补 Jimmer 模块时保留应用 mapper 原有配置，不就地修改。 |
 
 例如，只让 inventory 使用自定义 schema 策略，可以声明一个生产者。
 
@@ -963,6 +963,14 @@ DatabaseSchemaStrategy inventorySchema() {
 `AopProxyProvider` 只参与类型检查，调用仍经过 CDI 引用。普通 `KFilter<E>` 生产者被代理后如果丢失实体类型，扩展从实现类补回。涉及专用接口的 Kotlin 过滤器沿用官方转换器，需保留可解析的泛型。[Java 过滤](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/JavaFilterTest.java) · [Kotlin 关联子查询](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/KotlinFilterTest.kt) · [策略与拦截器](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/StrategyBeansTest.java)
 
 启动时先检查配置，再按需校验数据库结构，最后启动事务缓存。配置检查只读 Bean 的活动状态，跳过停用池和停用客户端。启用数据库结构校验会提前取得相应客户端。启用事务缓存时，先检查所有活动库的产品、方言和清理目标，再逐库用独立事务建表并启动定时器。每次初始化仍会检查实际连接，数据库故障不会触发跨库回滚。应用策略按客户端实际创建，`@Dependent` 实例随所属客户端销毁，构建失败时立即释放。应用级 Bean 的生命周期由 ArC 管理。[配置校验](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/InvalidDataSourceConfigTest.java) · [生命周期](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/ClientLifecycleTest.java) · [执行器与 JSON](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/ExecutionBeansTest.java)
+
+### REST 实体读写
+
+启用扩展并引入 `quarkus-rest-jackson` 时，Quarkus 通过 `ClassPathJacksonModuleBuildItem` 将 Jimmer 的 `ImmutableModuleV3` 注册到框架创建的 `JsonMapper`。资源方法可以直接接收实体或返回 `Uni<Book>`。响应只包含已加载属性，已显式设为 `null` 的字段仍按应用的 Jackson 配置输出。请求体通过生成的 `Draft.Builder` 反序列化。应用自行创建且未使用 Quarkus 定制器的 Mapper 需要自行注册模块。
+
+HTTP 映射在应用层生效，SQL 列的 `JsonCodec` 按数据源选择。扩展不强制应用引入 REST 或 Jackson Databind。Native 构建按生成模型注册 Builder、属性访问器和 DTO 的 `METADATA`，并保留读取枚举常量和构造 `@JsonConverter` 所需的反射信息。
+
+Jimmer 0.12.6 的 `ModulesRegistrarV3.registerWellKnownModules` 只探测 Jackson Kotlin 模块。Quarkus Native 严格链接时会提前解析该可选依赖。[条件替换](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/graal/Target_ModulesRegistrarV3.java) 只在 Jackson 3 存在且缺少其 Kotlin 模块时跳过这次探测。实体模块由独立入口注册。升级 Jimmer 时需核对该方法是否增加了其他模块。
 
 ### 数据库结构校验
 
@@ -999,7 +1007,7 @@ DatabaseSchemaStrategy inventorySchema() {
 | 上游 ORM 用户入口 | 已有[实体查询](#实体查询)、按 ID 加锁、单条与批量保存、[实体删除](#实体删除)、[关联表操作](#关联表操作)、直接 UPDATE/DELETE 和[派生表、CTE 与集合写入](#派生表cte-与集合写入)。 | 集合写入要求方言支持对应的单条 SQL。[实体接口](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveEntities.java) |
 | 上游 Builder 策略 | 已支持[生成器、转换器、JSON 与过滤器派生](#客户端策略与派生查询)，以及[保存结果和单表类型变更](#postgresql-实体保存)。 | [副库路由](#只读副库与事务归属)限独立客户端。Quarkus 固定使用对应数据源的事务池。 |
 
-旧扩展还提供 Repository 与派生查询、Redis 绑定、Jackson 模型模块注册、HTTP 异常映射、TS/OpenAPI、微服务交换和 Dev UI。它们各有独立的使用场景，当前响应式扩展尚未提供。上游 JDBC 的 `DataSource`、JTA 连接管理和两个 JDBC batch 开关对应的职责，在本项目中由响应式池、框架事务和驱动批操作承担。
+旧扩展还提供 Repository 与派生查询、Redis 绑定、HTTP 异常映射、TS/OpenAPI、微服务交换和 Dev UI。它们各有独立的使用场景，当前响应式扩展尚未提供。上游 JDBC 的 `DataSource`、JTA 连接管理和两个 JDBC batch 开关对应的职责，在本项目中由响应式池、框架事务和驱动批操作承担。
 
 ### 主键、逻辑删除和临时属性的 Provider
 

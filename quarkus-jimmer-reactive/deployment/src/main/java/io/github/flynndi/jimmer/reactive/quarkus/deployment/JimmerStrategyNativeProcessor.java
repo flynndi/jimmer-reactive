@@ -5,6 +5,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
 
+import org.babyfish.jimmer.jackson.JsonConverter;
 import org.babyfish.jimmer.sql.GeneratedValue;
 import org.babyfish.jimmer.sql.JoinTable;
 import org.babyfish.jimmer.sql.LogicalDeleted;
@@ -45,6 +46,9 @@ final class JimmerStrategyNativeProcessor {
                 var type = filter.value("type");
                 addLogicalType(types, filter, type != null ? type.asClass() : null);
             }
+        }
+        for (var annotation : index.getAnnotations(DotName.createSimple(JsonConverter.class))) {
+            types.add(annotation.value().asClass().name().toString());
         }
         for (String type : types) {
             var info = index.getClassByName(type);

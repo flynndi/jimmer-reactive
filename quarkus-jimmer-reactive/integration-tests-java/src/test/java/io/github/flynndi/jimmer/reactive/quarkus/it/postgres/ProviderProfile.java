@@ -11,6 +11,8 @@ import jakarta.inject.Singleton;
 
 import org.babyfish.jimmer.sql.meta.LogicalDeletedValueGenerator;
 import org.babyfish.jimmer.sql.meta.UserIdGenerator;
+import org.babyfish.jimmer.sql.runtime.PropScalarProviderFactory;
+import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
@@ -18,6 +20,7 @@ import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
 import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
 import io.github.flynndi.jimmer.reactive.quarkus.it.GeneratedEntry;
 import io.github.flynndi.jimmer.reactive.quarkus.it.GeneratedEntryFetcher;
+import io.github.flynndi.jimmer.reactive.quarkus.it.GeneratedEntryProps;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.test.junit.QuarkusTestProfile;
 
@@ -78,6 +81,23 @@ public class ProviderProfile implements QuarkusTestProfile {
     ReactiveTransientResolver<Long, String> labels() {
         return (ids, bound) -> bound.findByIds(GeneratedEntryFetcher.$.name(), ids).thenApply(
                 entries -> entries.stream().collect(Collectors.toMap(GeneratedEntry::id, e -> e.name() + "#" + e.id())));
+    }
+
+    @Produces
+    @ReactiveDataSource("inventory")
+    PropScalarProviderFactory inventoryNames() {
+        var names = new ScalarProvider<String, String>() {
+            @Override
+            public String toScalar(String value) {
+                return value.substring("I:".length());
+            }
+
+            @Override
+            public String toSql(String value) {
+                return "I:" + value;
+            }
+        };
+        return prop -> GeneratedEntryProps.NAME.unwrap().equals(prop) ? names : null;
     }
 
     static final class Evictions {

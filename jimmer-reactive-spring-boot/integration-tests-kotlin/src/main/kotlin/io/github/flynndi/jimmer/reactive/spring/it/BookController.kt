@@ -25,6 +25,13 @@ open class BookController(private val sql: ReactorKSqlClient) {
             .awaitSingleOrNull() ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
 
     @Transactional
+    @PutMapping
+    open suspend fun update(@PathVariable("id") id: Long, @RequestBody input: Book): Book {
+        val book = new(Book::class).by(input) { this.id = id }
+        return sql.save(book, SaveMode.UPDATE_ONLY).awaitSingle().modifiedEntity
+    }
+
+    @Transactional
     @PostMapping
     open suspend fun save(
         @PathVariable("id") id: Long,

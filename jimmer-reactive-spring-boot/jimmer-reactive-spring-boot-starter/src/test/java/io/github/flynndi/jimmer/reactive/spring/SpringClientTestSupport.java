@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive.spring;
 import static org.babyfish.jimmer.sql.ast.mutation.AssociatedSaveMode.APPEND;
 import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -85,6 +86,15 @@ public final class SpringClientTestSupport extends SpringContextTestSupport {
             context.registerBean(EntityManager.class, () -> new EntityManager(SysUser.class));
             beans.accept(context);
         }, properties);
+    }
+
+    public static <T> void assertJsonModule(Class<T> moduleType, T supplied) {
+        try (var ctx = application(new ProbeConnectionFactory())) {
+            assertEquals(1, ctx.getBeansOfType(moduleType).size());
+        }
+        try (var ctx = application(beans -> beans.registerBean("applicationModule", moduleType, () -> supplied))) {
+            assertSame(supplied, ctx.getBean(moduleType));
+        }
     }
 
     public static <T> void assertJsonMapping(Class<T> mapperType, T mapper, String key) throws Exception {

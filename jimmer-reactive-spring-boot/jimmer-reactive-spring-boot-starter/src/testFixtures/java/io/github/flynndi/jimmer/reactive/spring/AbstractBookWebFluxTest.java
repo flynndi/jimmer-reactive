@@ -42,9 +42,18 @@ public abstract class AbstractBookWebFluxTest extends SpringPostgresTestSupport 
             assertEquals(expected, mapper.readTree(saved));
             assertEquals(expected, mapper.readTree(json(client.get().uri("/books/1").exchange())));
 
+            // Use raw JSON to exercise the application's own WebFlux decoder and encoder.
+            var updated = json(client.put().uri("/books/1").contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue("""
+                            {"name":"Updated"}
+                            """).exchange());
+            assertEquals(mapper.readTree("""
+                    {"id":1,"name":"Updated"}
+                    """), mapper.readTree(updated));
+
             client.post().uri("/books/2?name=discard&rollback=true").exchange().expectStatus().isEqualTo(409);
             client.get().uri("/books/2").exchange().expectStatus().isNotFound();
-            assertEquals(List.of("Jimmer"), await(db.sql("select name from book")
+            assertEquals(List.of("Updated"), await(db.sql("select name from book")
                     .mapValue(String.class).all().collectList()));
 
             for (String type : List.of(

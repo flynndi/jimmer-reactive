@@ -104,6 +104,9 @@ public class JimmerConfigValidator {
         if (config.defaultListBatchSize().orElse(1) < 1) {
             problems.put(property(name, "default-list-batch-size"), "must be at least 1");
         }
+        if (config.maxJoinFetchDepth().orElse(0) < 0) {
+            problems.put(property(name, "max-join-fetch-depth"), "must be at least 0");
+        }
         if (config.offsetOptimizingThreshold().orElse(0) < 0) {
             problems.put(property(name, "offset-optimizing-threshold"), "must be at least 0");
         }

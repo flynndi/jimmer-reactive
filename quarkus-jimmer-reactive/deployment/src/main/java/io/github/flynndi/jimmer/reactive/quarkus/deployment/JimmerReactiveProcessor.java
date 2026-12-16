@@ -23,6 +23,7 @@ import org.babyfish.jimmer.sql.meta.LogicalDeletedValueGenerator;
 import org.babyfish.jimmer.sql.meta.MetaStringResolver;
 import org.babyfish.jimmer.sql.meta.UserIdGenerator;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.babyfish.jimmer.sql.runtime.PropScalarProviderFactory;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.babyfish.jimmer.sql.runtime.SqlFormatter;
 import org.jboss.jandex.AnnotationInstance;
@@ -79,6 +80,7 @@ import io.quarkus.deployment.builditem.FeatureBuildItem;
 import io.quarkus.gizmo2.Const;
 import io.quarkus.gizmo2.desc.ConstructorDesc;
 import io.quarkus.gizmo2.desc.MethodDesc;
+import io.quarkus.jackson.spi.ClassPathJacksonModuleBuildItem;
 import io.quarkus.reactive.datasource.deployment.ReactiveDataSourceBuildUtil;
 import io.quarkus.reactive.datasource.spi.ReactiveDataSourceBuildItem;
 import io.quarkus.reactive.transaction.runtime.ReactiveResource;
@@ -94,6 +96,15 @@ class JimmerReactiveProcessor {
     @BuildStep
     FeatureBuildItem feature() {
         return new FeatureBuildItem("jimmer-reactive");
+    }
+
+    @BuildStep
+    ClassPathJacksonModuleBuildItem registerJacksonModule(JimmerReactiveBuildTimeConfig config) {
+        if (!config.enabled() || !QuarkusClassLoader.isClassPresentAtRuntime(MAPPER3)) {
+            return null;
+        }
+        // Quarkus installs this on its JsonMapper builder. SQL codecs can still use data-source-specific mappers.
+        return new ClassPathJacksonModuleBuildItem("org.babyfish.jimmer.jackson.v3.ImmutableModuleV3");
     }
 
     @BuildStep
@@ -215,7 +226,8 @@ class JimmerReactiveProcessor {
         retained.produce(UnremovableBeanBuildItem.beanTypes(
                 ReactiveUserIdGeneratorProvider.class, ReactiveLogicalDeletedValueGeneratorProvider.class,
                 ReactiveTransientResolverProvider.class, UserIdGenerator.class, LogicalDeletedValueGenerator.class,
-                ReactiveTransientResolver.class, AopProxyProvider.class, ScalarProvider.class, EntityManager.class,
+                ReactiveTransientResolver.class, AopProxyProvider.class, ScalarProvider.class, PropScalarProviderFactory.class,
+                EntityManager.class,
                 DatabaseSchemaStrategy.class, DatabaseNamingStrategy.class, MetaStringResolver.class, Dialect.class,
                 ReactiveExecutor.class, SqlFormatter.class, JsonCodec.class, ReactiveExceptionTranslator.class,
                 ReactiveCacheFactory.class, CacheAbandonedCallback.class,

@@ -1,5 +1,7 @@
 package io.github.flynndi.jimmer.reactive.spring.autoconfigure;
 
+import org.babyfish.jimmer.jackson.v2.ImmutableModuleV2;
+import org.babyfish.jimmer.jackson.v3.ImmutableModuleV3;
 import org.babyfish.jimmer.sql.DraftInterceptor;
 import org.babyfish.jimmer.sql.DraftPreProcessor;
 import org.babyfish.jimmer.sql.cache.CacheAbandonedCallback;
@@ -139,6 +141,27 @@ public final class JimmerReactiveAutoConfiguration {
             beans.matching(Filter.class).forEach(builder::addFilters);
             builder.addCustomizers(beans.matching(ReactiveCustomizer.class));
             builder.addInitializers(beans.matching(ReactiveInitializer.class));
+        }
+    }
+
+    // Boot collects module beans when building its HTTP mappers. Keep both Jackson versions optional.
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "tools.jackson.databind.json.JsonMapper")
+    static class Jackson3Configuration {
+        @Bean
+        @ConditionalOnMissingBean
+        ImmutableModuleV3 immutableModuleV3() {
+            return new ImmutableModuleV3();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "com.fasterxml.jackson.databind.ObjectMapper")
+    static class Jackson2Configuration {
+        @Bean
+        @ConditionalOnMissingBean
+        ImmutableModuleV2 immutableModuleV2() {
+            return new ImmutableModuleV2();
         }
     }
 

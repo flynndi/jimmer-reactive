@@ -30,6 +30,13 @@ public class BookController {
     }
 
     @Transactional
+    @PutMapping
+    public Mono<Book> update(@PathVariable long id, @RequestBody Book input) {
+        var book = BookDraft.$.produce(input, draft -> draft.setId(id));
+        return sql.saveCommand(book).setMode(SaveMode.UPDATE_ONLY).execute().map(saved -> saved.getModifiedEntity());
+    }
+
+    @Transactional
     @PostMapping
     public Mono<Book> save(
             @PathVariable long id,
