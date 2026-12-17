@@ -46,6 +46,7 @@ public final class VertxReactiveConnection implements ReactiveConnection {
     // Check the classpath before Native Image links helpers that reference optional driver classes.
     private static final boolean POSTGRES_AVAILABLE = ClassUtils.classExists("io.vertx.pgclient.PgException");
     private static final boolean ORACLE_AVAILABLE = ClassUtils.classExists("io.vertx.oracleclient.OracleClient");
+    private static final boolean JDBC_AVAILABLE = ClassUtils.classExists("io.vertx.jdbcclient.JDBCPool");
     private static final boolean MYSQL_AVAILABLE = ClassUtils.classExists("io.vertx.mysqlclient.MySQLClient");
 
     private static final String INTEGRITY_CONSTRAINT_VIOLATION_CLASS = "23";
@@ -226,8 +227,8 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         if (product == null) {
             var name = databaseProductName();
             var resolved = DatabaseProduct.fromName(name);
-            if (resolved == DatabaseProduct.H2)
-                throw new IllegalArgumentException("No supported Vert.x Driver for H2");
+            if (resolved == DatabaseProduct.H2 && (!JDBC_AVAILABLE || driver != null))
+                throw new IllegalArgumentException("H2 requires a Vert.x JDBC pool without a native Driver");
             if (resolved == null) {
                 if (driver == null)
                     throw new IllegalArgumentException("Unknown Vert.x product '" + name +
@@ -245,6 +246,11 @@ public final class VertxReactiveConnection implements ReactiveConnection {
 
     @Override
     public void validateDialect(Dialect dialect) {
+        // Vert.x JDBC omits databaseMetadata(). Only an explicit H2 dialect can select its question-mark syntax.
+        if (JDBC_AVAILABLE && product == null && driver == null && DatabaseProduct.H2.matches(dialect)
+                && databaseProductName() == null) {
+            product = DatabaseProduct.H2;
+        }
         var database = product();
         if (database != null)
             database.validate(dialect, VertxPostgresDialect.class);
@@ -260,7 +266,7 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         return switch (product()) {
             case POSTGRESQL -> ParameterMarkers.POSTGRES.render(sql, variablePositions, parameterCount);
             case SQL_SERVER -> SQL_SERVER.render(sql, variablePositions, parameterCount);
-            case MYSQL, MARIADB, ORACLE -> Objects.requireNonNull(sql, "sql");
+            case MYSQL, MARIADB, ORACLE, H2 -> Objects.requireNonNull(sql, "sql");
             default -> throw new IllegalArgumentException("Expected a supported Vert.x product");
         };
     }

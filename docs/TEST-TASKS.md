@@ -24,7 +24,7 @@
 
 ### 按包组织测试
 
-每个模块的 Java 和 Kotlin 测试分别放在 `src/test/java` 与 `src/test/kotlin`。例如 [R2DBC](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc) 下，`postgres`、`mysql`、`mariadb`、`h2`、`sqlserver` 和 `oracle` 是同级包。模块内共享的基类和模型也放在 `src/test`。只有 SQL、SQL Kotlin 和 Spring starter 的跨模块夹具保留 `src/testFixtures`。
+每个模块的 Java 和 Kotlin 测试分别放在 `src/test/java` 与 `src/test/kotlin`。例如 [R2DBC](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc) 下，`postgres`、`mysql`、`mariadb`、`h2`、`sqlserver` 和 `oracle` 是同级包。模块内共享的基类和模型也放在 `src/test`。SQL、SQL Kotlin、Spring starter 和 Quarkus runtime 的跨模块夹具放在 `src/testFixtures`。
 
 [Gradle 测试约定](../buildSrc/src/main/kotlin/DatabaseTests.kt) 从任务名去掉末尾的 `Test`，转为小写后匹配整个包名段。新用例放入现有包即可。比如 `mysqlTest` 运行 `mysql` 包，`mysqlDriverTest` 运行无需服务的 `mysqldriver` 包，`mysqlMariadbTest` 只运行 `mysqlmariadb` 包。默认 `test` 排除这些专用包，并依赖离线的驱动、Jackson 任务。每个任务使用同一份编译输出，分别生成报告。
 
@@ -115,9 +115,11 @@ SQL 基线有 103 个测试类，399 个普通方法和 8 个参数化方法。�
 | TF02a–c | 移除无消费者的继承模型 64 个、`mapsid` 模型 17 个，其余 73 个包括旧元组、注解和已移除的测试输入。清理 Lombok 和 Bean Validation 依赖。 |
 | TF03a–b | [共享 Java 模型](../jimmer-reactive-sql/src/testFixtures/java/org/babyfish/jimmer/sql/model) 46 个。先看 `DatabaseItem`、`mysql/Book` 和五份 [DTO](../jimmer-reactive-sql/src/testFixtures/dto)，再看 `Book`、`BookStore`、`filter/User` 解除校验和样例注解依赖。其他共享 Java 文件原样移动。 |
 | TF03c–f | [SQL](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/model) 4 个，[Vert.x](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/model) 30 个，[R2DBC](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/model) 2 个，[Spring](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/model) 5 个。各模块仅在测试编译时使用 APT。 |
-| TF04 | [Quarkus 扫描断言](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/DisabledExtensionTest.java) 确认应用能发现自己的 `Book`，不会发现共享的 `DatabaseItem`。Spring H2 套件启动成功，`dependencyInsight` 确认 `h2TestRuntimeClasspath` 不含 `jackson-databind`。 |
+| TF04 | [Quarkus 扫描断言](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/config/DisabledExtensionTest.java) 确认应用能发现自己的 `Book`，不会发现共享的 `DatabaseItem`。Spring H2 套件启动成功，`dependencyInsight` 确认 `h2TestRuntimeClasspath` 不含 `jackson-databind`。 |
 
-Java 夹具单独设置 `jimmer.buddy.ignoreResourceGeneration=true`，防止向应用注册测试实体。Jimmer 0.12.6 读取了这个参数，但未在 `@SupportedOptions` 声明，javac 会报告未识别选项。核对编译目录、夹具 JAR 和扫描结果均未引入共享实体索引。
+Quarkus 的 [TxEntry 和 ReadingMember](../quarkus-jimmer-reactive/runtime/src/testFixtures/java/io/github/flynndi/jimmer/reactive/quarkus/it/fixture) 由 Java 回归测试和 [单驱动命令行应用](../quarkus-jimmer-reactive/native-smoke) 共用。夹具 JAR 保留 APT 实体索引，供 Quarkus 发现模型。它不随扩展发布，也不进入 H2 示例的运行时类路径。其余七个回归模型保留在 [Java 测试源码](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/model)。
+
+SQL 模块的 Java 夹具单独设置 `jimmer.buddy.ignoreResourceGeneration=true`，防止向应用注册测试实体。Jimmer 0.12.6 读取了这个参数，但未在 `@SupportedOptions` 声明，javac 会报告未识别选项。核对编译目录、夹具 JAR 和扫描结果均未引入共享实体索引。
 
 **TF06a–c Kotlin**　4 个 Kotlin 源文件和 `Book.dto` 进入 [Kotlin 夹具](../jimmer-reactive-sql-kotlin/src/testFixtures)，18 个测试源文件进入 [Kotlin 测试](../jimmer-reactive-sql-kotlin/src/test)。先看 [外部编译反例](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinQueryCompilationTest.kt)，再看 DSL、协程与 PostgreSQL 测试。新增反例确认外部调用方不能使用 `internal` 构造器。TF 的干净构建由 `kspTest` 单独处理 `ReadingList`。后续重复构建发现索引会串入夹具，修复见 [TB 验收记录](#tb-验收记录)。Spring 独立应用仍自行运行 KSP。`verifySqlClasspaths` 检查三个源集的六条编译及运行类路径，`AbstractTypedTable` 只由响应式 SQL 提供。
 

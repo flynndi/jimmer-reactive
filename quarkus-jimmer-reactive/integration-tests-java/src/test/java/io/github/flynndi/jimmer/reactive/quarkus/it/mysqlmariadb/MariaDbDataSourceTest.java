@@ -1,7 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it.mysqlmariadb;
 
-import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.*;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.support.TestUtils.await;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.support.TransactionTestSupport.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Map;
@@ -22,9 +22,9 @@ import org.junit.jupiter.api.Test;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
-import io.github.flynndi.jimmer.reactive.quarkus.it.AuditedEntry;
-import io.github.flynndi.jimmer.reactive.quarkus.it.AuditedEntryDraft;
-import io.github.flynndi.jimmer.reactive.quarkus.it.TestCache;
+import io.github.flynndi.jimmer.reactive.quarkus.it.model.AuditedEntry;
+import io.github.flynndi.jimmer.reactive.quarkus.it.model.AuditedEntryDraft;
+import io.github.flynndi.jimmer.reactive.quarkus.it.support.TestCache;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
@@ -42,8 +42,8 @@ class MariaDbDataSourceTest {
     public static class Sources implements QuarkusTestProfile {
         @Override
         public Map<String, String> getConfigOverrides() {
-            return Map.of("quarkus.datasource.reactive", "false",
-                    "quarkus.datasource.devservices.enabled", "false",
+            return Map.of("quarkus.datasource.<default>.reactive", "false",
+                    "quarkus.datasource.<default>.devservices.enabled", "false",
                     "quarkus.jimmer-reactive.\"catalog\".transaction-cache.enabled", "true",
                     "quarkus.jimmer-reactive.\"catalog\".transaction-cache.flush-interval", "1h",
                     "quarkus.datasource.\"catalog\".db-kind", "mariadb",

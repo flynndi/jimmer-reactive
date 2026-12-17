@@ -1,7 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it.postgresmysql;
 
-import static io.github.flynndi.jimmer.reactive.quarkus.it.BookTestSupport.await;
-import static io.github.flynndi.jimmer.reactive.quarkus.it.TransactionTestSupport.*;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.support.TestUtils.await;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.support.TransactionTestSupport.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
@@ -22,11 +22,11 @@ import org.junit.jupiter.api.Test;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheFactory;
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
-import io.github.flynndi.jimmer.reactive.quarkus.it.AuditedEntry;
-import io.github.flynndi.jimmer.reactive.quarkus.it.AuditedEntryDraft;
-import io.github.flynndi.jimmer.reactive.quarkus.it.AuditedEntryProps;
-import io.github.flynndi.jimmer.reactive.quarkus.it.AuditedEntryTable;
-import io.github.flynndi.jimmer.reactive.quarkus.it.TestCache;
+import io.github.flynndi.jimmer.reactive.quarkus.it.model.AuditedEntry;
+import io.github.flynndi.jimmer.reactive.quarkus.it.model.AuditedEntryDraft;
+import io.github.flynndi.jimmer.reactive.quarkus.it.model.AuditedEntryProps;
+import io.github.flynndi.jimmer.reactive.quarkus.it.model.AuditedEntryTable;
+import io.github.flynndi.jimmer.reactive.quarkus.it.support.TestCache;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.reactive.transaction.runtime.pool.TransactionalContextPool;
@@ -44,13 +44,12 @@ class MySqlDataSourceTest {
     public static class Sources implements QuarkusTestProfile {
         @Override
         public Map<String, String> getConfigOverrides() {
-            return Map.of("quarkus.datasource.reactive.url", NativeDatabases.POSTGRES,
-                    "quarkus.datasource.\"warehouse\".db-kind", "mysql",
+            return Map.of("quarkus.datasource.\"warehouse\".db-kind", "mysql",
                     "quarkus.datasource.\"warehouse\".reactive.url", NativeDatabases.MYSQL,
                     "quarkus.datasource.\"warehouse\".reactive.max-size", "1",
-                    "quarkus.jimmer-reactive.default-schema", "pg_temp",
-                    "quarkus.jimmer-reactive.transaction-cache.enabled", "true",
-                    "quarkus.jimmer-reactive.transaction-cache.flush-interval", "1h",
+                    "quarkus.jimmer-reactive.<default>.default-schema", "pg_temp",
+                    "quarkus.jimmer-reactive.<default>.transaction-cache.enabled", "true",
+                    "quarkus.jimmer-reactive.<default>.transaction-cache.flush-interval", "1h",
                     "quarkus.jimmer-reactive.\"warehouse\".transaction-cache.enabled", "true",
                     "quarkus.jimmer-reactive.\"warehouse\".transaction-cache.flush-interval", "1h",
                     "quarkus.jimmer-reactive.\"warehouse\".mutation-transaction-required", "true");

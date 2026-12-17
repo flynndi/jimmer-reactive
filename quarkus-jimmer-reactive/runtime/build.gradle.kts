@@ -1,8 +1,12 @@
 plugins {
     `java-library`
+    `java-test-fixtures`
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.quarkus.extension)
 }
+
+// Quarkus infers the test-fixtures classifier from the Gradle project name, not the published artifact ID.
+tasks.named<Jar>("testFixturesJar") { archiveBaseName.set(project.name) }
 
 quarkusExtension {
     deploymentModule.set(":quarkus-jimmer-reactive:deployment")
@@ -18,4 +22,8 @@ dependencies {
     implementation(project(":jimmer-reactive-vertx"))
     implementation(libs.quarkus.reactive.datasource)
     implementation(libs.quarkus.reactive.transactions)
+
+    testFixturesAnnotationProcessor(libs.jimmer.apt) {
+        exclude(group = "org.springframework", module = "spring-core")
+    }
 }

@@ -61,9 +61,7 @@ public final class JimmerMetadataBeans {
             case POSTGRESQL -> new VertxPostgresDialect();
             case MYSQL -> version.equals("5") || version.startsWith("5.") ? new MySql5Dialect() : new MySqlDialect();
             case MARIADB -> mariaDbDialect(version);
-            case SQL_SERVER -> new SqlServerDialect();
-            case ORACLE -> new OracleDialect();
-            default -> throw new IllegalArgumentException("Unsupported Quarkus reactive database " + product);
+            case SQL_SERVER, ORACLE, H2 -> product.defaultDialect();
         };
     }
 

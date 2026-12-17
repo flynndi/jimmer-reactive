@@ -50,7 +50,9 @@ kotlinx-coroutines-reactor = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
 mutiny = { module = "io.smallrye.reactive:mutiny" }
 quarkus-bom = { module = "io.quarkus.platform:quarkus-bom", version.ref = "quarkus" }
+quarkus-config-yaml = { module = "io.quarkus:quarkus-config-yaml" }
 quarkus-jackson-spi = { module = "io.quarkus:quarkus-jackson-spi" }
+quarkus-jdbc-h2 = { module = "io.quarkus:quarkus-jdbc-h2" }
 quarkus-junit = { module = "io.quarkus:quarkus-junit" }
 quarkus-junit-internal = { module = "io.quarkus:quarkus-junit-internal" }
 quarkus-kotlin = { module = "io.quarkus:quarkus-kotlin" }
@@ -62,6 +64,7 @@ quarkus-reactive-oracle-client = { module = "io.quarkus:quarkus-reactive-oracle-
 quarkus-reactive-pg-client = { module = "io.quarkus:quarkus-reactive-pg-client" }
 quarkus-reactive-transactions = { module = "io.quarkus:quarkus-reactive-transactions" }
 quarkus-reactive-transactions-deployment = { module = "io.quarkus:quarkus-reactive-transactions-deployment" }
+quarkus-rest-jackson = { module = "io.quarkus:quarkus-rest-jackson" }
 quarkus-rest-jackson-deployment = { module = "io.quarkus:quarkus-rest-jackson-deployment" }
 r2dbc-h2 = { module = "io.r2dbc:r2dbc-h2", version.ref = "r2dbcH2" }
 r2dbc-mariadb = { module = "org.mariadb:r2dbc-mariadb", version.ref = "r2dbcMariadb" }
@@ -79,6 +82,7 @@ spring-boot-configuration-processor = { module = "org.springframework.boot:sprin
 spring-boot-starter-r2dbc = { module = "org.springframework.boot:spring-boot-starter-r2dbc" }
 spring-boot-starter-webflux = { module = "org.springframework.boot:spring-boot-starter-webflux" }
 spring-test = { module = "org.springframework:spring-test" }
+vertx-jdbc-client = { module = "io.vertx:vertx-jdbc-client" }
 vertx-mssql-client = { module = "io.vertx:vertx-mssql-client", version.ref = "vertx" }
 vertx-mysql-client = { module = "io.vertx:vertx-mysql-client", version.ref = "vertx" }
 vertx-oracle-client = { module = "io.vertx:vertx-oracle-client", version.ref = "vertx" }

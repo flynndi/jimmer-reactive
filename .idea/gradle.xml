@@ -34,6 +34,7 @@
             <option value="$PROJECT_DIR$/quarkus-jimmer-reactive/deployment" />
             <option value="$PROJECT_DIR$/quarkus-jimmer-reactive/integration-tests-java" />
             <option value="$PROJECT_DIR$/quarkus-jimmer-reactive/integration-tests-kotlin" />
+            <option value="$PROJECT_DIR$/quarkus-jimmer-reactive/native-smoke" />
             <option value="$PROJECT_DIR$/quarkus-jimmer-reactive/runtime" />
           </set>
         </option>

@@ -137,6 +137,10 @@ class JimmerReactiveProcessor {
                 case DatabaseKind.MARIADB -> DatabaseProduct.MARIADB;
                 case DatabaseKind.MSSQL, "microsoft sql server" -> DatabaseProduct.SQL_SERVER;
                 case DatabaseKind.ORACLE -> DatabaseProduct.ORACLE;
+                // H2 requires an application-provided Pool backed by the optional Vert.x JDBC client.
+                case DatabaseKind.H2 -> QuarkusClassLoader.isClassPresentAtRuntime("io.vertx.jdbcclient.JDBCPool")
+                        ? DatabaseProduct.H2
+                        : null;
                 case null, default -> null;
             };
             if (product != null)

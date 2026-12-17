@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import org.babyfish.jimmer.sql.dialect.H2Dialect;
 import org.babyfish.jimmer.sql.dialect.MySqlDialect;
 import org.babyfish.jimmer.sql.dialect.SqlServerDialect;
 import org.junit.jupiter.api.Test;
@@ -65,6 +66,8 @@ class PostgresParameterMarkersTest extends VertxDriverTestSupport {
 
     @Test
     void requiresExplicitDriverWhenMetadataIsMissingOrUnknown() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new VertxReactiveConnection(wrapped(null)).validateDialect(new H2Dialect()));
         for (String name : new String[] { null, "unknown", "H2" }) {
             var db = new VertxReactiveConnection(wrapped(name));
             assertThrows(IllegalArgumentException.class, () -> db.validateDialect(new MySqlDialect()));

@@ -3,33 +3,27 @@ plugins {
     alias(libs.plugins.quarkus.application)
 }
 
-// The command-line smoke application includes only the driver for its configured data source.
-val smoke = providers.systemProperty("quarkus.package.main-class").orNull == "native-smoke"
-val kind = if (smoke) providers.systemProperty("quarkus.datasource.db-kind").orElse("postgresql").get() else "postgresql"
-
 quarkusDatabaseTests("postgres", "postgresMysql", "mysqlMariadb", "sqlserver", "oracle")
+
+configurations.testAnnotationProcessor { extendsFrom(configurations.annotationProcessor.get()) }
 
 dependencies {
     implementation(enforcedPlatform(libs.quarkus.bom))
     implementation(project(":quarkus-jimmer-reactive:runtime"))
-    when (kind) {
-        "postgresql" -> implementation(libs.quarkus.reactive.pg.client)
-        "mysql",
-        "mariadb" -> implementation(libs.quarkus.reactive.mysql.client)
-        "mssql" -> implementation(libs.quarkus.reactive.mssql.client)
-        "oracle" ->
-            implementation(libs.quarkus.reactive.oracle.client) {
-                exclude(group = "com.oracle.database.jdbc", module = "ojdbc11")
-            }
-        else -> error("Unsupported native-smoke db-kind: $kind")
-    }
+    implementation(libs.quarkus.config.yaml)
+    implementation(libs.quarkus.jdbc.h2)
+    implementation(libs.quarkus.reactive.datasource)
+    implementation(libs.quarkus.rest.jackson)
+    implementation(libs.vertx.jdbc.client) { exclude(group = "com.oracle.database.jdbc", module = "ojdbc11") }
     annotationProcessor(libs.jimmer.apt) {
         exclude(group = "org.springframework", module = "spring-core")
     }
 
-    testImplementation(libs.quarkus.junit)
-    testImplementation(libs.quarkus.reactive.transactions)
+    testImplementation(testFixtures(project(":quarkus-jimmer-reactive:runtime")))
     testImplementation(project(":jimmer-reactive-vertx"))
+    testImplementation(libs.quarkus.junit)
+    testImplementation(libs.quarkus.reactive.pg.client)
+    testImplementation(libs.quarkus.reactive.transactions)
     testImplementation(libs.jackson3.databind)
     testImplementation(libs.jackson2.databind)
     testRuntimeOnly(libs.junit.platform.launcher)
