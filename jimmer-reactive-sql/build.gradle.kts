@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
+
 plugins {
     `java-library`
     `java-test-fixtures`
@@ -8,7 +10,8 @@ plugins {
 kotlin {
     compilerOptions {
         javaParameters = true
-        freeCompilerArgs.addAll("-Xjsr305=strict", "-Xjvm-default=all")
+        jvmDefault.set(JvmDefaultMode.NO_COMPATIBILITY)
+        freeCompilerArgs.add("-Xjsr305=strict")
     }
 }
 

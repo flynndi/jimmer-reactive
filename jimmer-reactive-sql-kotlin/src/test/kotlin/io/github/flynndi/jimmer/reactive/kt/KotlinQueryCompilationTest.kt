@@ -27,7 +27,7 @@ class KotlinQueryCompilationTest {
     fun nullableProjectionRequiresNullableElements() {
         val query = "client.executeQuery(Book::class) { select(table.subtitle) }"
         compile("val values: List<String?> = $query")
-        compile("val values: List<String> = $query", "ARGUMENT_TYPE_MISMATCH")
+        compile("val values: List<String> = $query", "RETURN_TYPE_MISMATCH")
     }
 
     @Test

@@ -1,5 +1,4 @@
 [versions]
-# 0.36 requires Kotlin 2.2. Keep the compiler aligned with KSP 2.1.20.
 vanniktech-maven-publish = "0.35.0"
 spotless = "8.10.2"
 eclipse-formatter = "4.35"
@@ -12,9 +11,9 @@ jetbrainsAnnotations = "24.0.0"
 graalvmNative = "1.1.21"
 jimmer = "0.12.6"
 junit = "5.13.4"
-kotlin = "2.1.20"
+kotlin = "2.4.21"
 kotlinxCoroutines = "1.9.0"
-ksp = "2.1.20-2.0.0"
+ksp = "2.3.16"
 quarkus = "4.0.1"
 r2dbcH2 = "1.1.0.RELEASE"
 r2dbcMariadb = "1.4.2"
@@ -45,7 +44,6 @@ junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 kotlin-compiler-embeddable = { module = "org.jetbrains.kotlin:kotlin-compiler-embeddable", version.ref = "kotlin" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
-kotlin-bom = { module = "org.jetbrains.kotlin:kotlin-bom", version.ref = "kotlin" }
 kotlinx-coroutines-reactor = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-reactor" }
 kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
 mutiny = { module = "io.smallrye.reactive:mutiny" }

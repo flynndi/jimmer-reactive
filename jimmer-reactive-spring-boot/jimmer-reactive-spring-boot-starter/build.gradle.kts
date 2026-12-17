@@ -18,8 +18,6 @@ dependencies {
     api(libs.spring.boot.starter.r2dbc)
     api(project(":jimmer-reactive-r2dbc"))
     api(libs.reactor.core)
-    // Kotlin 2.1 cannot read the 2.4 stdlib metadata selected by Spring Boot.
-    compileOnly(enforcedPlatform(libs.kotlin.bom))
     compileOnly(project(":jimmer-reactive-sql-kotlin"))
     compileOnly(libs.jackson2.databind)
     compileOnly(libs.jackson3.databind)

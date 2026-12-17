@@ -86,7 +86,7 @@ RJ 在同一独立应用中使用 APT 生成的 `BookTable` 和 `BookFetcher`。
 
 SC 在独立消费端的三种运行时类路径上用 PostgreSQL 验证。缺少 Databind 和 Kotlin SQL 时，混合大小写的 `language=JaVa` 仍能启动，普通字段读写成功。显式 `PostgresDialect` 类名解析为 `R2dbcPostgresDialect`，`default-list-batch-size=7` 传到实际客户端。只引入 Jackson 2 或只引入 Jackson 3 时，分别注册对应的 Mapper 并通过 APT 生成的 Fetcher 读回 `@Serialized` 的 JSONB 字段。
 
-RK 使用[独立 Kotlin 消费模块](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter-test-kotlin/build.gradle.kts)读取[官方 KSP 生成的模型](../jimmer-reactive-sql-kotlin/src/testFixtures/dto/Book.dto)。仓库编译器 2.1.20 无法读取 Boot BOM 选中的 `kotlin-stdlib` 和 `kotlin-reflect` 2.4.21 元数据。starter 和测试消费端分别在 `compileOnly` 和 `testCompileOnly` 对齐仓库的 Kotlin BOM，未跳过元数据检查。运行时仍由 Boot 选择 2.4.21。Kotlin 适配模块通过 `kspTestFixtures` 加载 DTO 目录，单独修改 `.dto` 文件也能重新生成模型。
+RK 使用[独立 Kotlin 消费模块](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter-test-kotlin/build.gradle.kts)读取[官方 KSP 生成的模型](../jimmer-reactive-sql-kotlin/src/testFixtures/dto/Book.dto)。仓库编译器和 Spring Boot 4.2.0 BOM 均使用 Kotlin 2.4.21。starter 和 Kotlin 消费端沿用 Boot 的依赖管理，编译时保留 Kotlin 元数据检查。Kotlin 适配模块通过 `kspTestFixtures` 加载 DTO 目录，单独修改 `.dto` 文件也能重新生成模型。
 
 另用 Kotlin 2.4.21 编译临时 Gradle 应用，直接消费上述 KSP 模型和 starter。Boot 自动创建连接工厂和事务管理器，在严格写入模式下通过 `TransactionalOperator` 保存 `BookInput`、读回书名并验证可空单列投影。类路径未引入 `kotlinx-coroutines-reactor`、上游 `jimmer-sql`、PG JDBC、Spring JDBC、Vert.x 或 Mutiny。SX08 另在 [Kotlin 应用](../jimmer-reactive-spring-boot/integration-tests-kotlin) 内运行 KSP 并验证挂起事务。
 

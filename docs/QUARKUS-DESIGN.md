@@ -107,7 +107,7 @@ flowchart BT
 
 根目录使用 JDK 21。`./gradlew spotlessApply` 统一格式化 Java、Kotlin 和 Gradle Kotlin DSL，`./gradlew spotlessCheck` 只检查。Java 采用 [Eclipse 配置](../gradle/formatting/eclipse-format.xml)，Kotlin 采用 ktfmt Kotlinlang 风格，统一使用四个空格缩进和 128 列行宽。生成目录不参与格式化。
 
-[根构建脚本](../build.gradle.kts) 只为上表七个模块配置 Vanniktech。聚合项目、测试模型和示例应用都不单独发布。[项目属性](../gradle.properties) 定义 `GROUP_ID`、`VERSION` 和公共 POM 元数据。发布插件使用与 Kotlin 2.1.20 兼容的 0.35.0。构建使用本机 `~/.gradle/gradle.properties` 中的 `signing.keyId`、`signing.password` 和 `signing.secretKeyRingFile` 签名。远端凭据 `mavenCentralUsername`、`mavenCentralPassword` 也放在用户级配置或 CI 密钥中。
+[根构建脚本](../build.gradle.kts) 只为上表七个模块配置 Vanniktech。聚合项目、测试模型和示例应用都不单独发布。[项目属性](../gradle.properties) 定义 `GROUP_ID`、`VERSION` 和公共 POM 元数据。发布插件版本由[版本目录](../gradle/libs.versions.toml)管理。构建使用本机 `~/.gradle/gradle.properties` 中的 `signing.keyId`、`signing.password` 和 `signing.secretKeyRingFile` 签名。远端凭据 `mavenCentralUsername`、`mavenCentralPassword` 也放在用户级配置或 CI 密钥中。
 
 在临时本地仓库验证二进制、源码、Javadoc、POM、Gradle 模块元数据和签名，可在根目录运行以下命令。
 
@@ -175,7 +175,7 @@ dependencies {
 }
 ```
 
-只生成模型、独立于客户端的模块也可直接声明响应式 SQL 和官方 Kotlin DSL，并由该模块排除官方 Java SQL。示例使用 Kotlin 2.1.20 与 KSP 2.1.20-2.0.0。[独立应用的 KSP 配置](../jimmer-reactive-spring-boot/integration-tests-kotlin/build.gradle.kts)
+只生成模型、独立于客户端的模块也可直接声明响应式 SQL 和官方 Kotlin DSL，并由该模块排除官方 Java SQL。示例使用 Kotlin 2.4.21 与 KSP 2.3.16。[独立应用的 KSP 配置](../jimmer-reactive-spring-boot/integration-tests-kotlin/build.gradle.kts)
 
 ### Kotlin 兼容计划
 

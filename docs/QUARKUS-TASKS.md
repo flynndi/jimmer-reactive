@@ -350,7 +350,7 @@ T08 在 Apple M1 Pro、Zulu JDK 21.0.11、Vert.x 5.2.3 和 PostgreSQL 17.12 上�
 - [x] **KT01 用 Kotlin 调用 Java 客户端**（30 + 55 = 85 行）\
   Kotlin 使用 APT 生成的 Java `BookTable.$` 按书名计数，将 `execute()` 赋给 `CompletionStage<List<Long>>`。用可控连接核对 SQL、绑定值、等待状态及最终结果。[互操作测试](../jimmer-reactive-sql/src/test/kotlin/io/github/flynndi/jimmer/reactive/KotlinJavaClientTest.kt)
 - [x] **KT02 检查 KSP 消费端依赖**（45 + 45 = 90 行）\
-  Kotlin 适配模块使用 Kotlin 2.1.20、KSP 2.1.20-2.0.0 和 Jimmer 0.12.6。构建检查 `main`、`testFixtures` 和 `test` 各自的编译和运行类路径，要求排除官方 `jimmer-sql`，且 `AbstractTypedTable.class` 的唯一提供方为本项目的 SQL 模块。[类路径检查](../jimmer-reactive-sql-kotlin/build.gradle.kts)
+  Kotlin 适配模块使用 Kotlin 2.4.21、KSP 2.3.16 和 Jimmer 0.12.6。构建检查 `main`、`testFixtures` 和 `test` 各自的编译和运行类路径，要求排除官方 `jimmer-sql`，且 `AbstractTypedTable.class` 的唯一提供方为本项目的 SQL 模块。[类路径检查](../jimmer-reactive-sql-kotlin/build.gradle.kts)
 - [x] **KT03 编译纯 Kotlin 模型**（20 + 75 = 95 行）\
   KSP 从 Kotlin `Book` 生成 Draft、属性表达式和 Fetcher。测试编译三种属性的表达式类型并检查 Fetcher 字段集，验证读取未加载的 `subtitle` 抛出 `UnloadedException`，显式赋 null 后可读且已加载。[模型](../jimmer-reactive-sql-kotlin/src/testFixtures/kotlin/io/github/flynndi/jimmer/reactive/kt/model/Book.kt) · [模型测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/model/KotlinBookModelTest.kt)
 - [x] **KT04 用实体元数据准备查询**（65 + 55 = 120 行）\
@@ -508,7 +508,7 @@ Quarkus 接入位于同仓的 `quarkus-jimmer-reactive` 扩展，使用 runtime�
 
 **L 验收结果**　PostgreSQL 17.12 上，两个库的 ID 7 分别读到 `Catalog` 和 `Stock`。每个库的 Provider 仅创建一次。外部事务中 Kotlin 写入、Java 读回，回滚后查询为空。纯 Java 应用未包含 Kotlin SQL 模块，误配 `language=kotlin` 的带驱动应用在构建时报告缺失的模块。Kotlin 应用使用官方 `jimmer-sql-kotlin:0.12.6`，两种应用都只有响应式 SQL 实现。
 
-**同仓构建说明**　Quarkus BOM 管理的 Kotlin 标准库与反射库使用 2.4.20。为匹配 KSP 工程的 2.1.20 编译器，[Gradle 配置](../quarkus-jimmer-reactive/build.gradle.kts) 只调整 Kotlin 子项目编译和测试编译的版本，运行时仍跟随 BOM。Quarkus 将同仓可选适配模块当作可热加载项目，测试时扩展和适配模块可能分别加载 `ReactiveJSqlClient`。仅 Kotlin 测试应用使用 `%test.quarkus.test.flat-class-path=true`。独立 JVM 包和原生程序均在 prod 配置下执行，不使用该测试设置。
+**同仓构建说明**　仓库使用 Kotlin 2.4.21 和 KSP 2.3.16。[Quarkus 构建](../quarkus-jimmer-reactive/build.gradle.kts) 移除了对 Kotlin 标准库与反射库的强制版本，Quarkus 4.0.1 BOM 管理的版本为 2.4.20。Quarkus 将同仓可选适配模块当作可热加载项目，测试时扩展和适配模块可能分别加载 `ReactiveJSqlClient`。仅 Kotlin 测试应用使用 `%test.quarkus.test.flat-class-path=true`。独立 JVM 包和原生程序均在 prod 配置下执行，不使用该测试设置。
 
 **L 验收入口**　[语言转换](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/LanguageConfigTest.java) · [缺少适配模块](../quarkus-jimmer-reactive/deployment/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/deployment/MissingKotlinModuleTest.java) · [注册和停用](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/KotlinClientRegistrationTest.kt) · [类路径、双库和回滚](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/KotlinClientTest.kt) · [原生验证](#quarkus-native-image-冒烟)
 
@@ -1103,7 +1103,7 @@ PostgreSQL 17.12 上，原生进程在同一事务中先按 ID 删除预置记�
   -Dquarkus.native.additional-build-args=-Ob,-J-XX:ActiveProcessorCount=4 \
   -Dquarkus.native.native-image-xmx=6g
 QUARKUS_DATASOURCE__INVENTORY__REACTIVE_URL=postgresql://root:123456@localhost:5432/inventory \
-  ./quarkus-jimmer-reactive/integration-tests-kotlin/build/integration-tests-kotlin-0.1.0-preview-runner
+  ./quarkus-jimmer-reactive/integration-tests-kotlin/build/integration-tests-kotlin-*-runner
 ```
 
 两个原生程序均已在 macOS arm64 上连接 PostgreSQL 17.12 并以 0 退出。Kotlin 程序读取 `Book(7)` 并投影书名，输出 `Native Kotlin Mutiny and coroutine KSP queries passed on inventory`。同一入口通过 `-Dquarkus.package.main-class=kotlin-smoke` 构建 JVM 包后也已运行通过。扩展为 KSP 登记 `Draft$$.INSTANCE`、`getType()` 和存在时的 `$DefaultImpls`，由测试应用的 `quarkus-kotlin` 扩展提供通用反射资源。

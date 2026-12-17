@@ -4,8 +4,6 @@ plugins {
 }
 
 dependencies {
-    compileOnly(enforcedPlatform(libs.kotlin.bom))
-    testCompileOnly(enforcedPlatform(libs.kotlin.bom))
     implementation(project(":jimmer-reactive-sql-kotlin"))
     implementation(libs.kotlinx.coroutines.reactor)
     ksp(libs.jimmer.ksp)

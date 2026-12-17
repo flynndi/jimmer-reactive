@@ -1,19 +1,3 @@
-// KSP uses Kotlin 2.1. Compile against matching metadata and leave runtime versions to Quarkus.
-val kotlinVersion = libs.versions.kotlin.get()
-
-subprojects {
-    plugins.withId("org.jetbrains.kotlin.jvm") {
-        configurations
-            .matching { it.name == "compileClasspath" || it.name.endsWith("TestCompileClasspath", ignoreCase = true) }
-            .configureEach {
-                resolutionStrategy.force(
-                    "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion",
-                    "org.jetbrains.kotlin:kotlin-reflect:$kotlinVersion",
-                )
-            }
-    }
-}
-
 // Quarkus augments one test application per project from testRuntimeClasspath.
 // Register the extensions there so @TestProfile can select pools in each suite.
 configure(listOf(project("integration-tests-java"), project("integration-tests-kotlin"))) {
