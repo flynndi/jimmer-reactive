@@ -33,8 +33,6 @@ dependencies {
     testFixturesCompileOnly(libs.spring.boot.starter.webflux)
     testFixturesCompileOnly(libs.spring.test)
     testFixturesImplementation(libs.junit.jupiter.api)
-    testFixturesImplementation(libs.reactor.test)
-    testFixturesRuntimeOnly(libs.r2dbc.pool)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     lifecycleRuntime(libs.jackson3.databind)

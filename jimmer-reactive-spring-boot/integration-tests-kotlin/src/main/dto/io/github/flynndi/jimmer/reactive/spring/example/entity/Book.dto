@@ -1,0 +1,18 @@
+BookDetailView {
+    id
+    name
+    edition
+    price
+    store {
+        id
+        name
+    }
+}
+
+input BookInput {
+    id
+    name
+    edition
+    price
+    id(store)
+}

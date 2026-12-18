@@ -1,0 +1,12 @@
+spring:
+  r2dbc:
+    url: r2dbc:h2:mem:///books?DB_CLOSE_DELAY=-1
+
+jimmer:
+  reactive:
+    language: kotlin
+    mutation-transaction-required: true
+    trigger-type: transaction-only
+
+example:
+  user: alice

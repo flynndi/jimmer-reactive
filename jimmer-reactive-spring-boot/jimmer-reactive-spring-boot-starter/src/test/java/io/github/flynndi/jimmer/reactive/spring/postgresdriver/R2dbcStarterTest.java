@@ -1,7 +1,7 @@
 package io.github.flynndi.jimmer.reactive.spring.postgresdriver;
 
-import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.application;
-import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.start;
+import static io.github.flynndi.jimmer.reactive.spring.support.SpringClientTestSupport.application;
+import static io.github.flynndi.jimmer.reactive.spring.support.SpringClientTestSupport.start;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
@@ -13,8 +13,8 @@ import org.springframework.r2dbc.connection.R2dbcTransactionManager;
 import org.springframework.r2dbc.core.DatabaseClient;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.spring.ProbeConnectionFactory;
 import io.github.flynndi.jimmer.reactive.spring.autoconfigure.JimmerReactiveProperties;
+import io.github.flynndi.jimmer.reactive.spring.support.ProbeConnectionFactory;
 import io.r2dbc.spi.ConnectionFactory;
 
 class R2dbcStarterTest {

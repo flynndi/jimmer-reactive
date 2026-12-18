@@ -5,69 +5,134 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.time.Duration;
 import java.util.List;
 
-import org.junit.jupiter.api.Test;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
+import org.junit.jupiter.api.*;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-import io.r2dbc.spi.ConnectionFactory;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-public abstract class AbstractBookWebFluxTest extends SpringPostgresTestSupport {
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+public abstract class AbstractBookWebFluxTest {
 
     private final Class<?> applicationClass;
+    private ConfigurableApplicationContext app;
+    private WebTestClient client;
 
     protected AbstractBookWebFluxTest(Class<?> applicationClass) {
         this.applicationClass = applicationClass;
     }
 
+    @BeforeAll
+    protected void start() {
+        app = application(applicationClass).run();
+        client = client(app);
+    }
+
+    @AfterAll
+    protected void stop() {
+        if (app != null)
+            app.close();
+    }
+
+    static SpringApplicationBuilder application(Class<?> type) {
+        // The test classpath also contains independent SQL fixtures mapped to the same tables.
+        var entities = EntityManager.fromResources(type.getClassLoader(),
+                model -> model.getPackageName().equals(type.getPackageName() + ".entity"));
+        return new SpringApplicationBuilder(type)
+                .properties("server.address=127.0.0.1", "server.port=0")
+                .initializers(ctx -> ctx.getBeanFactory().registerSingleton("entities", entities));
+    }
+
+    static WebTestClient client(ConfigurableApplicationContext app) {
+        return WebTestClient.bindToServer()
+                .baseUrl("http://127.0.0.1:" + app.getEnvironment().getRequiredProperty("local.server.port"))
+                .responseTimeout(Duration.ofSeconds(15)).build();
+    }
+
     @Test
-    protected void readsCommittedBooksAndRollsBackFailedRequests() {
-        await(db.sql("create table book(id bigint primary key, name text not null)").then());
-        try (var app = new SpringApplicationBuilder(applicationClass)
-                .initializers(ctx -> ctx.getBeanFactory().registerSingleton("connectionFactory", factory))
-                .run("--server.address=127.0.0.1", "--server.port=0")) {
-            assertSame(factory, app.getBean(ConnectionFactory.class));
-            var mapper = app.getBean(JsonMapper.class);
-            var client = WebTestClient.bindToServer()
-                    .baseUrl("http://127.0.0.1:" + app.getEnvironment().getRequiredProperty("local.server.port"))
-                    .responseTimeout(Duration.ofSeconds(15))
-                    .build();
+    protected void readsBookDetailsAndAuthors() {
+        var book = get("/books/1");
+        assertEquals("Learning GraphQL", book.get("name").stringValue());
+        assertEquals("O'REILLY", book.at("/store/name").stringValue());
+        assertFalse(book.has("authors"));
+        var authors = get("/books/1/authors");
+        assertEquals(2, authors.size());
+        assertEquals("Eve", authors.at("/0/firstName").stringValue());
+    }
 
-            var expected = mapper.readTree("""
-                    {"id":1,"name":"Jimmer"}
-                    """);
-            client.get().uri("/books/1").exchange().expectStatus().isNotFound();
-            var saved = json(client.post().uri("/books/1?name=Jimmer").exchange());
-            assertEquals(expected, mapper.readTree(saved));
-            assertEquals(expected, mapper.readTree(json(client.get().uri("/books/1").exchange())));
+    @Test
+    protected void filtersAndPagesViews() {
+        var page = get("/books?name=learning&minPrice=51&maxPrice=60&size=1");
+        assertEquals(1, page.get("totalRowCount").intValue());
+        assertEquals(2, page.at("/rows/0/edition").intValue());
+        assertEquals(1, page.at("/rows/0/store/id").intValue());
+        client.get().uri("/books?page=-1").exchange().expectStatus().isBadRequest();
+        client.get().uri("/books?size=101").exchange().expectStatus().isBadRequest();
+    }
 
-            // Use raw JSON to exercise the application's own WebFlux decoder and encoder.
-            var updated = json(client.put().uri("/books/1").contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue("""
-                            {"name":"Updated"}
-                            """).exchange());
-            assertEquals(mapper.readTree("""
-                    {"id":1,"name":"Updated"}
-                    """), mapper.readTree(updated));
-
-            client.post().uri("/books/2?name=discard&rollback=true").exchange().expectStatus().isEqualTo(409);
-            client.get().uri("/books/2").exchange().expectStatus().isNotFound();
-            assertEquals(List.of("Updated"), await(db.sql("select name from book")
-                    .mapValue(String.class).all().collectList()));
-
-            for (String type : List.of(
-                    "org.babyfish.jimmer.sql.JSqlClient", "org.springframework.jdbc.core.JdbcTemplate",
-                    "org.postgresql.Driver", "io.quarkus.runtime.Quarkus", "io.vertx.sqlclient.SqlClient",
-                    "io.smallrye.mutiny.Uni")) {
-                assertThrows(ClassNotFoundException.class, () -> Class.forName(type, false, getClass().getClassLoader()), type);
-            }
+    @Test
+    protected void resolvesAveragePriceAndRecursiveChildren() {
+        var store = get("/stores/1");
+        assertEquals(52.5, store.get("avgPrice").doubleValue());
+        assertEquals(2, store.get("books").size());
+        assertEquals("Languages", get("/trees/1").at("/childNodes/0/childNodes/0/name").stringValue());
+        for (String path : List.of("/books/999", "/stores/999", "/trees/999")) {
+            client.get().uri(path).exchange().expectStatus().isNotFound();
         }
     }
 
-    private static byte[] json(WebTestClient.ResponseSpec response) {
-        return response.expectStatus().isOk()
+    @Test
+    protected void onlyReturnsActiveRolesForConfiguredUser() {
+        var roles = get("/roles");
+        assertEquals(1, roles.size());
+        assertEquals("alice", roles.at("/0/userId").stringValue());
+        assertEquals("admin", roles.at("/0/roleId").stringValue());
+    }
+
+    @Test
+    protected void createsBookFromInputAndReadsCommittedDetail() {
+        var created = json(client.post().uri("/books").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"id":7,"name":"New book","edition":1,"price":12.50,"storeId":2}
+                        """).exchange());
+        assertEquals("MANNING", created.at("/store/name").stringValue());
+        assertEquals(created, get("/books/7"));
+    }
+
+    @Test
+    protected void commitsUpdatesAndRollsBackFailedWrites() {
+        verifyWrites(client);
+    }
+
+    static void verifyWrites(WebTestClient client) {
+        client.get().uri("/books/8").exchange().expectStatus().isNotFound();
+        var saved = json(client.post().uri("/books/8?name=Jimmer").exchange());
+        assertEquals(8, saved.get("id").longValue());
+        assertEquals("Jimmer", saved.get("name").stringValue());
+        assertEquals(saved, json(client.get().uri("/books/8").exchange()));
+        var updated = json(client.put().uri("/books/8").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"name":"Updated"}
+                        """).exchange());
+        assertEquals("Updated", updated.get("name").stringValue());
+        assertEquals(1, updated.get("edition").intValue());
+        assertEquals(updated, json(client.get().uri("/books/8").exchange()));
+        client.post().uri("/books/9?name=discard&rollback=true").exchange().expectStatus().isEqualTo(409);
+        client.get().uri("/books/9").exchange().expectStatus().isNotFound();
+    }
+
+    private JsonNode get(String path) {
+        return json(client.get().uri(path).exchange());
+    }
+
+    private static JsonNode json(WebTestClient.ResponseSpec response) {
+        var bytes = response.expectStatus().isOk()
                 .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)
                 .expectBody().returnResult().getResponseBody();
+        return JsonMapper.shared().readTree(bytes);
     }
 }

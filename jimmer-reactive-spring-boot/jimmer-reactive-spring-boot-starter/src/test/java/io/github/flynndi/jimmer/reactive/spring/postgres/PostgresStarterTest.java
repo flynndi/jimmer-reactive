@@ -1,6 +1,6 @@
 package io.github.flynndi.jimmer.reactive.spring.postgres;
 
-import static io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport.start;
+import static io.github.flynndi.jimmer.reactive.spring.support.SpringClientTestSupport.start;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -13,7 +13,7 @@ import org.springframework.r2dbc.connection.R2dbcTransactionManager;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
-import io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport;
+import io.github.flynndi.jimmer.reactive.spring.support.SpringClientTestSupport;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.Parameters;

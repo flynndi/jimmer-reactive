@@ -6,7 +6,7 @@ import org.babyfish.jimmer.jackson.v3.ImmutableModuleV3;
 import org.junit.jupiter.api.Test;
 import org.springframework.util.ClassUtils;
 
-import io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport;
+import io.github.flynndi.jimmer.reactive.spring.support.SpringClientTestSupport;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.json.JsonMapper;
 

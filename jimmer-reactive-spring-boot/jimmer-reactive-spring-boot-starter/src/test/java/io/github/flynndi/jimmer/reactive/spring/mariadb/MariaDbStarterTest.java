@@ -19,7 +19,7 @@ import org.springframework.transaction.reactive.TransactionalOperator;
 
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcDriver;
 import io.github.flynndi.jimmer.reactive.spring.ReactorJSqlClient;
-import io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport;
+import io.github.flynndi.jimmer.reactive.spring.support.SpringClientTestSupport;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.r2dbc.spi.ConnectionFactory;
 

@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.r2dbc.core.DatabaseClient;
 
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcDriver;
-import io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport;
+import io.github.flynndi.jimmer.reactive.spring.support.SpringClientTestSupport;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.r2dbc.spi.ConnectionFactory;
 import reactor.core.publisher.Mono;

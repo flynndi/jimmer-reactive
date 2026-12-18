@@ -19,7 +19,6 @@ include(
     "jimmer-reactive-vertx",
     "jimmer-reactive-r2dbc",
     "jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter",
-    "jimmer-reactive-spring-boot:jimmer-reactive-spring-boot-starter-test-kotlin",
     "jimmer-reactive-spring-boot:integration-tests-java",
     "jimmer-reactive-spring-boot:integration-tests-kotlin",
     "quarkus-jimmer-reactive:deployment",

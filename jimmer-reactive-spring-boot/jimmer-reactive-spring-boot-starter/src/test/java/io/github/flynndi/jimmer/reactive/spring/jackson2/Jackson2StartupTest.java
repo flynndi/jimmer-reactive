@@ -9,7 +9,7 @@ import org.springframework.util.ClassUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 
-import io.github.flynndi.jimmer.reactive.spring.SpringClientTestSupport;
+import io.github.flynndi.jimmer.reactive.spring.support.SpringClientTestSupport;
 
 class Jackson2StartupTest {
 
