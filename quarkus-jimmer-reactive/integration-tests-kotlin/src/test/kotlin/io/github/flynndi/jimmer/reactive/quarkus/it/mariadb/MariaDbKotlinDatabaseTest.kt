@@ -1,7 +1,7 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it.mariadb
 
 import io.github.flynndi.jimmer.reactive.kt.model.Book
-import io.github.flynndi.jimmer.reactive.quarkus.it.KotlinDatabaseTest
+import io.github.flynndi.jimmer.reactive.quarkus.it.support.KotlinDatabaseTest
 import io.github.flynndi.jimmer.reactive.runtime.DatabaseProduct
 import io.github.flynndi.jimmer.reactive.testing.KotlinBookTable
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases

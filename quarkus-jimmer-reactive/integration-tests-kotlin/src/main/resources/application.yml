@@ -1,0 +1,30 @@
+quarkus:
+  native:
+    resources:
+      includes: db/*.sql
+  devservices:
+    enabled: false
+
+  datasource:
+    <default>:
+      db-kind: h2
+      reactive:
+        url: jdbc:h2:mem:books
+    roles:
+      db-kind: h2
+      reactive:
+        url: jdbc:h2:mem:roles
+
+  jimmer-reactive:
+    language: kotlin
+    <default>:
+      show-sql: true
+      pretty-sql: true
+      trigger-type: transaction-only
+      mutation-transaction-required: true
+    roles:
+      show-sql: true
+      mutation-transaction-required: true
+
+example:
+  user: alice

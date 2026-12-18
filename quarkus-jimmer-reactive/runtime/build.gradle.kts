@@ -23,6 +23,8 @@ dependencies {
     implementation(libs.quarkus.reactive.datasource)
     implementation(libs.quarkus.reactive.transactions)
 
+    testFixturesCompileOnly(libs.quarkus.junit)
+    testFixturesCompileOnly(libs.jackson3.databind)
     testFixturesAnnotationProcessor(libs.jimmer.apt) {
         exclude(group = "org.springframework", module = "spring-core")
     }

@@ -15,7 +15,7 @@
 | [SQL 测试](../jimmer-reactive-sql/src/test) | `2b095c9` 下 107 个 Java 源文件，与本地 Jimmer `7f8aec13a` 的 `project/jimmer-sql/src/test/java` 对照，73 个同路径，其中 55 个去掉导入和空白后相同。这些数字包括辅助类，只用于筛选。优先清理 DTO 文档、生成器及通用工具的重复断言。 |
 | SQL 中已经分叉的用例 | 保留 `BinLogTest` 的响应式事件与失败原子性、`ReaderCacheTest` 的客户端隔离、查询计划、关联抓取、写入、行读取、取消和连接归还。即使同名，也要检查本地 ASM、JDK 21 和 Kotlin DSL 实际调用路径。 |
 | Java 模型项目 | 原 `model-base` 只提供 `DocumentedBase`，已在 TR02 移除。`model` 从 262 个 Java 源文件、39 份 DTO、2 个 bundle 文件收敛到 241 个 Java 源文件和 5 份 DTO。TF02 继续清理没有消费者的关联实体和继承链，保留 87 个 Java 源文件。 |
-| Kotlin 消费项目 | 原有 4 个 Kotlin 主源文件、`Book.dto`、18 个测试源文件分别迁到 Kotlin 适配模块的 `testFixtures` 与 `test`。Quarkus 的 `KotlinNativeSmoke` 在主源码引用生成模型，Spring Kotlin 测试也引用它。保留独立消费、编译反例、协程与真库执行。 |
+| Kotlin 消费项目 | 原有 4 个 Kotlin 主源文件、`Book.dto`、18 个测试源文件分别迁到 Kotlin 适配模块的 `testFixtures` 与 `test`。Quarkus 和 Spring 的 Kotlin 测试复用生成模型。Quarkus 示例使用独立的 KSP 实体与 DTO。保留独立消费、编译反例、协程与真库执行。 |
 | [SQL 共用夹具](../jimmer-reactive-sql/src/testFixtures) | 保留 `DatabaseTests`、`CacheLogTests`、`MySqlBookTests`、`ReactiveApiParity`、`TestCache` 等已有消费者的代码。模型随使用范围放置，只有单个模块使用的留在该模块。 |
 
 ## 构建和运行方式
@@ -101,7 +101,7 @@ SQL 基线有 103 个测试类，399 个普通方法和 8 个参数化方法。�
 - [x] **TF03 迁移共享 Java 模型**（分批，每批 80–140 行） 先迁 `DatabaseItem` 与 MySQL 的 `Book`，再迁关联模型和 DTO。共用的放入 SQL 现有夹具，私有的留在使用模块。核对 `DatabaseTests`、`CacheLogTests`、`KotlinJavaClientTest`、`EmployeeView` 和 `FlatTreeNode` 的实际消费。每次移动后检查生成类只有一个来源。
 - [x] **TF04 移除 Java 模型工程**（40–80 行） SQL、Vert.x、R2DBC 和 Spring 去掉对 `model` 的直接依赖，移除 SQL 的 `testFixturesCompileOnly(model)`。不让夹具反向依赖 `test`。核对 Quarkus 实体扫描、Spring 无 Databind 启动和发布物中没有测试模型。
 - [x] **TF05 验证 Kotlin 独立消费**（80–120 行） 先在 `jimmer-reactive-sql-kotlin` 验证用测试夹具共享 `Book` 和 `Book.dto`。实测 KSP、单改 DTO 重生成、Quarkus 测试应用主源码与 Spring 测试的可见性。复用独立的 Spring Kotlin 应用验证外部 KSP 编译。编译探针不得借助同模块 `internal` 可见性通过。若需复制模型或破坏独立编译，先保留原消费者并单列评审，不新增同用途空壳项目。
-- [x] **TF06 迁移 Kotlin 回归**（分批，每批 70–130 行） 依次迁移模型消费与编译反例、DSL 和协程、PostgreSQL 测试。保留 `verifySqlClasspaths` 的编译与运行检查，确保 `AbstractTypedTable` 只由响应式 SQL 提供。切换两个框架的依赖，跑外部编译、Kotlin 真库和 Quarkus `kotlin-smoke`。
+- [x] **TF06 迁移 Kotlin 回归**（分批，每批 70–130 行） 依次迁移模型消费与编译反例、DSL 和协程、PostgreSQL 测试。保留 `verifySqlClasspaths` 的编译与运行检查，确保 `AbstractTypedTable` 只由响应式 SQL 提供。切换两个框架的依赖，跑外部编译、Kotlin 真库和 Quarkus Kotlin 的 `quarkusIntTest`、`testNative`。
 - [x] **TF07 移除旧目录**（50–100 行） TF05、TF06 通过后，删除剩余 Kotlin 项目和聚合目录。同步 `settings.gradle.kts`、构建脚本、`.idea/gradle.xml`、设计说明、任务链接和命令。核对 `./gradlew projects`、干净编译、类路径与发布检查。
 
 #### TF 验收记录
