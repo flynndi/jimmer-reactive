@@ -20,6 +20,7 @@ import io.github.flynndi.jimmer.reactive.quarkus.it.model.AuditedEntryTable;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.vertx.core.runtime.context.VertxContextSafetyToggle;
 import io.smallrye.common.vertx.VertxContext;
+import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Context;
 import io.vertx.core.Vertx;
@@ -69,6 +70,11 @@ public class TransactionTestSupport {
 
     @ApplicationScoped
     public static class Boundary {
+        @Transactional
+        public <T> Multi<T> directStream(Supplier<Multi<T>> work) {
+            return work.get();
+        }
+
         @Transactional
         public <T> Uni<T> run(Supplier<Uni<T>> work) {
             return work.get();

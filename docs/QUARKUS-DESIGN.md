@@ -1098,7 +1098,7 @@ quarkus.jimmer-reactive."inventory".transaction-cache.flush-interval=1s
 
 ### MutinyJSqlClient 的订阅语义
 
-**扩展的设计目标。** Quarkus 用户只注入 `MutinyJSqlClient`，就能用相同的方法名、参数和链式 DSL 完成 `ReactiveJSqlClient` 的全部公开业务操作。构造方法返回可继续组合的查询或命令。单结果操作返回惰性的 `Uni<T>`，Java 根查询的 `stream()` 和 `stream(int)` 返回 `Multi<R>`。消费期间必须保持事务有效，详见[流式查询的验收范围](BACKPRESSURE-TASKS.md#bj-验收记录)。`withConnection` 的回调接收绑定到该连接的 Mutiny 客户端，并用返回的 `Uni` 表达整段工作的生命周期。
+**扩展的设计目标。** Quarkus 用户只注入 `MutinyJSqlClient`，就能用相同的方法名、参数和链式 DSL 完成 `ReactiveJSqlClient` 的全部公开业务操作。构造方法返回可继续组合的查询或命令。单结果操作返回惰性的 `Uni<T>`，Java 根查询的 `stream()` 和 `stream(int)` 返回 `Multi<R>`。在返回 `Uni` 的事务方法里消费流，详见[Quarkus 流式查询验收](BACKPRESSURE-TASKS.md#bq-验收记录)。`withConnection` 的回调接收绑定到该连接的 Mutiny 客户端，并用返回的 `Uni` 表达整段工作的生命周期。
 
 Table、Predicate、Fetcher、子查询、触发器、分页工厂及保存结果沿用原类型，配置沿用核心 Builder 和 Quarkus 的数据源配置。扩展测试逐项核对客户端及其查询、实体和写命令的公开方法，包括投影重载和回调的泛型签名。[Mutiny API 对齐任务](QUARKUS-TASKS.md#mutiny-业务-api-对齐)
 
@@ -1146,6 +1146,8 @@ Java 客户端已提供 `save(entity)` 和 `findById`。事务回调中通过绑
 4.0.1 的声明式响应式路径有以下边界。[官方限制](https://github.com/quarkusio/quarkus/blob/4.0.1/docs/src/main/asciidoc/hibernate-reactive.adoc#L537)
 
 - 仅支持返回 `Uni` 的事务方法和 `REQUIRED` 传播。Jimmer 内部可以使用 `CompletionStage`，业务边界需要做延迟适配。
+- PostgreSQL 流式查询在订阅时捕获 Vert.x 上下文，首次请求才借连接。可以在事务方法内用 `stream(64).select().first(3).collect().asList()` 返回 `Uni<List<Book>>`。直接返回 `Multi` 会在 CDI 代理处失败，返回 `Uni<Multi<Book>>` 会让事务在消费前结束。当前不提供依赖声明式事务的 HTTP 逐行响应。
+- 提前结束时，[事务连接](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalConnection.java)等待在途读取、游标和预处理语句关闭，再转交 Quarkus 发起的提交、回滚或连接关闭。流内取够行数属于成功，外层 `Uni` 取消会回滚。取消后驱动清理完成也不能把已读的部分行交给业务作为最终结果。
 - 同一事务限一个数据源，使用本地事务，无 XA。Quarkus 4.0.1 每个事务上下文只持有一个连接。扩展记下第一次借用的数据源和对应的连接 Future；若另一个 Jimmer 数据源尝试加入，或当前连接的归属无法验证，借用在发送 SQL 前失败。
 - 同一事务内的 SQL 顺序串联。避免默认线程池切换丢失上下文，以及多个并行分支共享同一事务。Panache 的 `@WithTransaction` 等机制与这里的声明式事务分开使用。
 - 在原事务的安全 duplicated context 上取消 Uni 订阅会触发回滚。在 PostgreSQL 实测中，已经送达且等待表锁的 INSERT 会在解锁后执行，随后随事务回滚。后续 `chain` 中的写入没有启动，池归还原连接后，可在同一上下文提交新事务。[取消用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/transaction/TransactionCancellationTest.java)

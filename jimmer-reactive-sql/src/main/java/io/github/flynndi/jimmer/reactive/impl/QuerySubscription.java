@@ -219,9 +219,11 @@ final class QuerySubscription<R> implements Flow.Subscription, Flow.Subscriber<R
     private void finish(Void ignored, Throwable error) {
         boolean silent;
         synchronized (this) {
-            ended = true;
-            silent = cancelled;
             error = error == null ? failure : FailureTranslation.unwrap(error);
+            // The transaction owner may cancel the driver before cancellation reaches this subscription.
+            // Successful cleanup without a driver EOF must not complete a partial result.
+            silent = cancelled || (upstream != null && !ended && error == null);
+            ended = true;
         }
         if (silent) {
             if (error != null && (!(error instanceof CancellationException) || error.getSuppressed().length != 0))

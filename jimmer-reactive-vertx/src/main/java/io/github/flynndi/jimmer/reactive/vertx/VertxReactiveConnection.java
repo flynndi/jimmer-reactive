@@ -142,6 +142,11 @@ public final class VertxReactiveConnection implements ReactiveConnection {
                 .map(VertxReactiveConnection::rows).toCompletionStage());
     }
 
+    /** Framework transactions can wait for an active cursor before ending or releasing the connection. */
+    public interface CursorTransaction extends Transaction {
+        void register(Flow.Subscription cursor, CompletionStage<Void> closed);
+    }
+
     /** Capture this adapter in the active transaction's context. Other threads may request and cancel. */
     @Override
     public CompletionStage<Void> stream(String sql, List<@Nullable Object> args, int batchSize,
@@ -157,7 +162,7 @@ public final class VertxReactiveConnection implements ReactiveConnection {
                 return CompletableFuture.failedFuture(new IllegalStateException(
                         "Create the Vert.x connection adapter on the context of an active transaction to stream rows"));
             return new VertxCursor(this, owner, () -> connection.prepare(sql), tuple(args), batchSize, subscriber)
-                    .subscribe();
+                    .subscribe(transaction);
         });
     }
 

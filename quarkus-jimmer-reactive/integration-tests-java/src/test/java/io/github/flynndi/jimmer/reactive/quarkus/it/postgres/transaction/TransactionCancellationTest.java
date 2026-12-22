@@ -18,19 +18,26 @@ import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
+import org.babyfish.jimmer.sql.ast.Expression;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
+import io.github.flynndi.jimmer.reactive.quarkus.it.fixture.TxEntryTable;
 import io.github.flynndi.jimmer.reactive.quarkus.it.postgres.support.TrackedPgPool;
 import io.github.flynndi.jimmer.reactive.quarkus.it.support.TransactionTestSupport;
+import io.github.flynndi.jimmer.reactive.testing.ManualSubscriber;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.reactive.transaction.runtime.pool.TransactionalContextPool;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import io.smallrye.common.vertx.VertxContext;
+import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Context;
+import io.vertx.core.Vertx;
 import io.vertx.sqlclient.Pool;
 import io.vertx.sqlclient.Tuple;
 
@@ -71,6 +78,141 @@ class TransactionCancellationTest extends TransactionRowsTestSupport {
     @Override
     Pool observerPool() {
         return observationPool;
+    }
+
+    private Multi<Long> rows() {
+        var entry = TxEntryTable.$;
+        return sql.createQuery(entry).orderBy(entry.id()).select(entry.id()).stream(2);
+    }
+
+    private int seed() throws Exception {
+        await(observer.query("insert into " + schema + ".jr_tx_entry select generate_series(1, 8)")
+                .execute().toCompletionStage());
+        trace.events.clear();
+        return applicationPid();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void workerDemandUsesTheSubscriptionContextAndReachesTheCursor(boolean mapped) throws Exception {
+        int pid = seed();
+        var owner = safeContext(vertx);
+        var sink = new ManualSubscriber<Long>();
+        var source = rows();
+        var stream = mapped ? source.map(n -> {
+            assertSame(owner, Vertx.currentContext());
+            return n + 10;
+        }) : source;
+        var gate = new CompletableFuture<Void>();
+        var pending = start(owner, () -> {
+            stream.subscribe(sink);
+            return Uni.createFrom().completionStage(gate);
+        });
+        try {
+            assertTrue(trace.events.isEmpty(), trace.events::toString);
+            assertNull(Vertx.currentContext());
+            sink.request(2);
+            var timeout = Duration.ofSeconds(5);
+            assertEquals(mapped ? List.of(11L, 12L) : List.of(1L, 2L), sink.awaitItems(2, timeout));
+            assertEquals(List.of("borrow", "read 2"), trace.events);
+            sink.request(1);
+            assertEquals(mapped ? 13L : 3L, sink.awaitItems(3, timeout).getLast());
+            sink.cancel();
+            await(trace.statementClosed);
+            assertEquals(List.of("borrow", "read 2", "read 1", "cursor closed", "statement closed"), trace.events);
+            assertEquals(0, sink.terminals());
+        } finally {
+            sink.cancel();
+            owner.runOnContext(ignored -> gate.complete(null));
+            await(pending);
+        }
+        assertDrained(pid);
+    }
+
+    @Test
+    void takingThreeRowsCommitsAndReleasesThePortalAndStatement() throws Exception {
+        int pid = seed();
+        var work = onContext(safeContext(vertx), () -> boundary.run(() -> insert(sql, 9L)
+                .chain(() -> rows().onCancellation().invoke(() -> trace.events.add("stream cancelled"))
+                        .select().first(3).collect().asList())));
+        assertEquals(List.of(1L, 2L, 3L), await(work));
+        assertDrained(pid);
+        assertEquals(List.of("borrow", "read 2", "read 2", "stream cancelled", "cursor closed", "statement closed",
+                "commit", "close", "release", "reused"), trace.events);
+        assertTrue(ids().contains(9L));
+    }
+
+    @Test
+    void cancellingTheOuterUniWhilePausedRollsBack() throws Exception {
+        int pid = seed();
+        var owner = safeContext(vertx);
+        var paused = new CompletableFuture<Void>();
+        var pending = start(owner, () -> insert(sql, 9L).chain(() -> rows()
+                .onCancellation().invoke(() -> trace.events.add("stream cancelled"))
+                .onItem().call(id -> {
+                    paused.complete(null);
+                    return Uni.createFrom().nothing();
+                }).collect().asList().replaceWithVoid()));
+        try {
+            await(CompletableFuture.anyOf(paused, pending));
+            assertFalse(pending.isDone());
+        } finally {
+            cancel(owner, pending);
+        }
+        assertDrained(pid);
+        assertCancelled();
+        assertFalse(ids().contains(9L));
+    }
+
+    @Test
+    void cancellingDuringAReadWaitsForTheCallbackBeforeReturningTheConnection() throws Exception {
+        int pid = seed();
+        int released = trace.releases.get();
+        var owner = safeContext(vertx);
+        var delivered = new AtomicBoolean();
+        var completed = new AtomicBoolean();
+        var lock = await(observer.begin().toCompletionStage());
+        try {
+            await(observer.query("select pg_advisory_xact_lock(" + pid + ")").execute().toCompletionStage());
+            var blocked = sql.createQuery(TxEntryTable.$).select(Expression.numeric().sql(Long.class,
+                    "(select 1::bigint from pg_advisory_xact_lock(" + pid + "))")).stream(1);
+            var pending = start(owner, () -> insert(sql, 9L).chain(() -> blocked
+                    .onCancellation().invoke(() -> trace.events.add("stream cancelled"))
+                    .invoke(id -> delivered.set(true)).collect().asList()
+                    .invoke(items -> completed.set(true)).replaceWithVoid()));
+            try {
+                awaitBlocked(pid, pending);
+            } finally {
+                cancel(owner, pending);
+            }
+            assertEquals(released, trace.releases.get());
+            assertTrue(blockedByObserver(pid));
+        } finally {
+            await(lock.rollback().toCompletionStage());
+        }
+        assertDrained(pid);
+        assertCancelled();
+        assertFalse(ids().contains(9L));
+        assertFalse(delivered.get());
+        assertFalse(completed.get());
+        await(onContext(owner, () -> boundary.run(() -> insert(sql, 10L))));
+        assertTrue(ids().contains(10L));
+    }
+
+    private void assertCancelled() {
+        assertEquals(List.of("borrow", "read 1", "cancel Uni", "cursor closed", "statement closed", "close", "rollback",
+                "release", "stream cancelled", "reused"), trace.events);
+    }
+
+    private void assertDrained(int pid) throws Exception {
+        var state = await(pool.preparedQuery("""
+                select pg_backend_pid(), (select count(*) from pg_cursors where statement = $1),
+                    (select count(*) from pg_prepared_statements where statement = $1)
+                """).execute(Tuple.of(trace.streamSql)).toCompletionStage()).iterator().next();
+        trace.events.add("reused");
+        assertEquals(pid, state.getInteger(0));
+        assertEquals(0L, state.getLong(1), trace.events::toString);
+        assertEquals(0L, state.getLong(2), trace.events::toString);
     }
 
     @Test
@@ -135,13 +277,7 @@ class TransactionCancellationTest extends TransactionRowsTestSupport {
                 return insert(sql, 2L);
             }));
             try {
-                assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
-                    while (!blockedByObserver(pid)) {
-                        if (pending.isDone())
-                            await(pending);
-                        Thread.sleep(10);
-                    }
-                });
+                awaitBlocked(pid, pending);
             } finally {
                 cancel(context, pending);
             }
@@ -169,9 +305,20 @@ class TransactionCancellationTest extends TransactionRowsTestSupport {
 
     private void cancel(Context context, CompletableFuture<?> pending) throws Exception {
         await(onContext(context, () -> {
+            trace.events.add("cancel Uni");
             assertTrue(pending.cancel(false));
             return Uni.createFrom().voidItem();
         }));
+    }
+
+    private void awaitBlocked(int pid, CompletableFuture<?> pending) {
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            while (!blockedByObserver(pid)) {
+                if (pending.isDone())
+                    await(pending);
+                Thread.sleep(10);
+            }
+        });
     }
 
     private boolean blockedByObserver(int pid) throws Exception {

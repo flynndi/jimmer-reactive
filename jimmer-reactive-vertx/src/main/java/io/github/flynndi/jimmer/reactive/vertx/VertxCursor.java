@@ -13,6 +13,7 @@ import io.vertx.sqlclient.Cursor;
 import io.vertx.sqlclient.PreparedStatement;
 import io.vertx.sqlclient.Row;
 import io.vertx.sqlclient.RowSet;
+import io.vertx.sqlclient.Transaction;
 import io.vertx.sqlclient.Tuple;
 
 /** Only request and cancel cross threads. The transaction context owns all driver state. */
@@ -43,11 +44,14 @@ final class VertxCursor implements Flow.Subscription {
         this.subscriber = subscriber;
     }
 
-    CompletionStage<Void> subscribe() {
+    CompletionStage<Void> subscribe(Transaction transaction) {
         // A synchronous request must not prepare anything until onSubscribe returns normally.
         subscriber.onSubscribe(this);
+        var completion = closed.minimalCompletionStage();
+        if (transaction instanceof VertxReactiveConnection.CursorTransaction managed)
+            managed.register(this, completion);
         advance();
-        return closed.minimalCompletionStage();
+        return completion;
     }
 
     @Override

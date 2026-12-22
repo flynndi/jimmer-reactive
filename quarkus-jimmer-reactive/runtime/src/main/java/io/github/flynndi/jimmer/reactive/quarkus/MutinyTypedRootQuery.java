@@ -1,12 +1,15 @@
 package io.github.flynndi.jimmer.reactive.quarkus;
 
 import java.util.List;
+import java.util.concurrent.Flow;
 
 import org.jspecify.annotations.Nullable;
 
 import io.github.flynndi.jimmer.reactive.ReactiveTypedRootQuery;
 import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
+import io.vertx.core.Context;
+import io.vertx.core.Vertx;
 
 public class MutinyTypedRootQuery<R> {
 
@@ -22,12 +25,28 @@ public class MutinyTypedRootQuery<R> {
 
     /** Consume within an active transaction using the client's default batch size. */
     public Multi<R> stream() {
-        return Multi.createFrom().publisher(query.stream());
+        return rows(query.stream());
     }
 
     /** @see ReactiveTypedRootQuery#stream(int) */
     public Multi<R> stream(int batchSize) {
-        return Multi.createFrom().publisher(query.stream(batchSize));
+        return rows(query.stream(batchSize));
+    }
+
+    // The first request borrows the connection. Quarkus looks up its transaction on that context.
+    private static <R> Multi<R> rows(Flow.Publisher<R> publisher) {
+        var rows = Multi.createFrom().publisher(publisher);
+        return Multi.createFrom().deferred(() -> {
+            var owner = Vertx.currentContext();
+            if (owner == null || !owner.isEventLoopContext())
+                return rows;
+            return rows.runSubscriptionOn(task -> {
+                if (Vertx.currentContext() == owner && Context.isOnEventLoopThread())
+                    task.run();
+                else
+                    owner.runOnContext(ignored -> task.run());
+            });
+        });
     }
 
     public Uni<R> fetchOne() {

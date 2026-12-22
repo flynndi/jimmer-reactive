@@ -68,6 +68,18 @@ class QueryStreamLifecycleTest extends QueryStreamTestSupport {
     }
 
     @Test
+    void ownerClosingTheDriverWithoutEofDoesNotCompleteAPartialResult() throws Exception {
+        publisher(8).subscribe(sink);
+        sink.request(2);
+        driver.emit(1);
+        driver.cancel();
+        driver.closed.complete(null);
+        released.complete(null);
+        assertEquals(List.of("acquire", "release"), events);
+        assertEquals(0, sink.terminals());
+    }
+
+    @Test
     void eofWaitsForBothCloseAndRelease() throws Exception {
         publisher(8).subscribe(sink);
         sink.request(2);

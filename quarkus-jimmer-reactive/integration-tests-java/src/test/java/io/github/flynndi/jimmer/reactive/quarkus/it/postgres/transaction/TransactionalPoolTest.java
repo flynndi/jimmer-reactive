@@ -5,7 +5,9 @@ import static io.github.flynndi.jimmer.reactive.quarkus.it.support.TransactionTe
 import static io.github.flynndi.jimmer.reactive.quarkus.it.support.TransactionTestSupport.safeContext;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import jakarta.inject.Inject;
 
@@ -24,6 +26,7 @@ import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.reactive.transaction.runtime.pool.TransactionalContextPool;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
+import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Vertx;
 import io.vertx.sqlclient.Pool;
@@ -107,6 +110,72 @@ class TransactionalPoolTest extends BookTestSupport {
         } finally {
             await(inventoryPool.query("drop table pg_temp.jimmer_book").execute().toCompletionStage());
         }
+    }
+
+    @Test
+    void firstStreamEnlistsAndSubsequentStreamsSeeUncommittedWrites() throws Exception {
+        var book = TempBookTable.$;
+        var stamp = sql.createQuery(book).select(Expression.string().sql("pg_current_xact_id()::text")).stream();
+        var names = sql.createQuery(book).select(book.name()).stream(1);
+        var result = onContext(safeContext(vertx), () -> boundary.run(() -> stamp.collect().first()
+                .chain(first -> sql.createUpdate(book).set(book.name(), "pending").where(book.id().eq(1L)).execute()
+                        .chain(this::transactionId).invoke(next -> assertEquals(first, next)))
+                .chain(() -> names.collect().asList())));
+        assertEquals(List.of("pending"), await(result));
+        assertEquals("pending", await(sql.findOneById(TempBook.class, 1L)).name());
+    }
+
+    @Test
+    void failedStreamMappingRollsBackTheWrite() throws Exception {
+        var book = TempBookTable.$;
+        var failure = new IllegalArgumentException("mapping failed");
+        var failed = onContext(safeContext(vertx), () -> boundary.run(() -> sql.createUpdate(book)
+                .set(book.name(), "pending").where(book.id().eq(1L)).execute()
+                .chain(() -> sql.createQuery(book).select(book.name()).stream().map(name -> {
+                    assertEquals("pending", name);
+                    throw failure;
+                }).collect().asList())));
+        assertSame(failure, assertThrows(ExecutionException.class, () -> await(failed)).getCause());
+        assertEquals("original", await(sql.findOneById(TempBook.class, 1L)).name());
+    }
+
+    @Test
+    void streamCannotSwitchDataSourcesInAnActiveTransaction() throws Exception {
+        var book = TempBookTable.$;
+        var foreign = inventory.createQuery(book).select(book.name()).stream();
+        var failed = onContext(safeContext(vertx), () -> boundary.run(() -> transactionId()
+                .chain(() -> foreign.collect().asList())));
+        var error = assertThrows(ExecutionException.class, () -> await(failed)).getCause();
+        assertInstanceOf(IllegalStateException.class, error);
+        assertTrue(error.getMessage().contains("inventory"), error::getMessage);
+    }
+
+    @Test
+    void aTransactionalMethodReturningMultiIsRejectedByTheCdiProxy() {
+        var book = TempBookTable.$;
+        var invoked = new AtomicBoolean();
+        var failed = onContext(safeContext(vertx), () -> boundary.directStream(() -> {
+            invoked.set(true);
+            return sql.createQuery(book).select(book.name()).stream();
+        }).collect().asList());
+        var error = assertThrows(ExecutionException.class, () -> await(failed)).getCause();
+        assertInstanceOf(ClassCastException.class, error);
+        assertTrue(error.getMessage().contains(Multi.class.getName()), error::getMessage);
+        assertFalse(invoked.get(), "The proxy must return Multi before anyone can subscribe to the deferred Uni");
+    }
+
+    @Test
+    void returningAColdStreamInsideUniEndsTheTransactionBeforeConsumption() throws Exception {
+        var book = TempBookTable.$;
+        var owner = safeContext(vertx);
+        var rows = await(onContext(owner, () -> boundary.run(() -> sql.createUpdate(book)
+                .set(book.name(), "committed").where(book.id().eq(1L)).execute()
+                .replaceWith(sql.createQuery(book).select(book.name()).stream()))));
+        var late = onContext(owner, () -> rows.collect().asList());
+        var error = assertThrows(ExecutionException.class, () -> await(late)).getCause();
+        assertInstanceOf(IllegalStateException.class, error);
+        assertTrue(error.getMessage().contains("active transaction"), error::getMessage);
+        assertEquals("committed", await(sql.findOneById(TempBook.class, 1L)).name());
     }
 
     private Uni<String> transactionId() {

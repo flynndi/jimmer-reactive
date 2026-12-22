@@ -14,10 +14,18 @@ import io.vertx.sqlclient.SqlConnection;
 /** Route a Jimmer client to its named pool while Quarkus owns the connection and transaction. */
 final class JimmerTransactionalPool extends TransactionalContextPool {
     private static final String OWNER_KEY = JimmerTransactionalPool.class.getName();
+    private final Pool pool;
     private final String dataSource;
 
     JimmerTransactionalPool(Pool pool, String dataSource) {
-        super(pool);
+        // Quarkus wraps the borrowed connection and closes its delegate on outer Uni cancellation.
+        super(new TransactionalContextPool(pool) {
+            @Override
+            public Future<SqlConnection> getConnection() {
+                return pool.getConnection().map(JimmerTransactionalConnection::new);
+            }
+        });
+        this.pool = pool;
         this.dataSource = dataSource;
     }
 
@@ -26,7 +34,7 @@ final class JimmerTransactionalPool extends TransactionalContextPool {
         Context context = Vertx.currentContext();
         if (context == null || !VertxContext.isDuplicatedContext(context) ||
                 !ContextLocals.get(context, TRANSACTIONAL_METHOD_KEY, false)) {
-            return super.getConnection();
+            return pool.getConnection();
         }
         // Quarkus 4.0.1 stores a single connection holder per context, shared by all pools.
         synchronized (context) {

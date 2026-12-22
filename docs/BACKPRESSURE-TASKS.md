@@ -2,13 +2,13 @@
 
 **目标**　用现有 Jimmer 查询写法处理大结果集。下游暂停时，Jimmer 停止申请新行。下游提前结束时，驱动停止后续读取，清理游标，连接交回原所有者。先验收 PostgreSQL 的两条链路，再逐库开放。
 
-**状态**　已完成 BP、BC、BV、BR 和 BJ。Java 根查询已提供 `stream()` 与 `stream(int)`，支持 PostgreSQL 上的 JDK Flow、Mutiny 和 Reactor。消费期间须保持事务有效。声明式事务、HTTP 断连和 Kotlin 流式入口分别由 BQ、BS 和 BK 继续验收。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
+**状态**　已完成 BP、BC、BV、BR、BJ 和 BQ。Java 根查询已提供 `stream()` 与 `stream(int)`，支持 PostgreSQL 上的 JDK Flow、Mutiny 和 Reactor。消费期间须保持事务有效。Quarkus 4.0.1 在返回 `Uni` 的事务方法内消费 `Multi`，暂不支持直接返回事务行流。Spring 事务与 HTTP 断连由 BS 验收，Kotlin 流式入口由 BK 验收。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
 
 ## 一次只要两行，会发生什么
 
 | 路径 | 谁控制读取 | 首期判断 |
 | --- | --- | --- |
-| Quarkus / Mutiny `Multi` → Vert.x PG | Jimmer 在同一连接、同一事务上调用 `Cursor.read(min(尚欠行数, B))`，上次读取结束后再发下一次 | 能直接控制每次读取的行数。需验证 Quarkus 在取消时的事务收尾顺序 |
+| Quarkus / Mutiny `Multi` → Vert.x PG | Jimmer 在同一连接、同一事务上调用 `Cursor.read(min(尚欠行数, B))`，上次读取结束后再发下一次 | 能直接控制每次读取的行数。Quarkus 等待读取和游标清理结束后再归还连接 |
 | Spring WebFlux / Reactor `Flux` → R2DBC PG | 将需求和取消传给 `Result.map` 的订阅，`Statement.fetchSize(B)` 提示驱动使用分批读取 | 能控制交付与映射。驱动可能提前取得多批，必须单独验证预取边界 |
 
 `B` 为批大小。`request(n)` 表示下游允许再接收 n 个元素。两者都无法限制数据库为了排序、聚合或连接所做的内部工作。应用自己加的 `publishOn`、`flatMap`、`buffer`、HTTP 编码器也会改变上游看到的需求。验收先用手动订阅者测查询，再单测框架边界。
@@ -241,10 +241,37 @@ public Uni<Long> countBooks() {
 }
 ```
 
-- [ ] **BQ01 Mutiny 转接**（60–100 行） 对原 `Multi` 和普通 `map` 执行 BP01，核对首个 request 前不借连接、跨线程请求转回原 Context、取消直达驱动。禁止内部自行订阅或把 `Uni<List<R>>` 展开。
-- [ ] **BQ02 事务归属**（90–130 行） 扩展 [TransactionalPoolTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/transaction/TransactionalPoolTest.java)，复用 [JimmerTransactionalPool](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalPool.java)。流式首读加入事务，同一事务能看到未提交写入，跨数据源拒绝。覆盖成功、映射失败回滚及返回 `Multi`、`Uni<Multi>` 无法覆盖消费的反例。
-- [ ] **BQ03 事务取消**（90–140 行） 池大小为 1，分别在请求中途取消外层 `Uni`、在流内只取前三行、在读回调到达前触发回滚。记录取消、关闭、框架提交或回滚、下一次借用的顺序。若框架先回滚，验证游标由谁回收、旧回调不会操作新事务。无法证明时暂停开放该场景。
-- [ ] **BQ04 HTTP 使用边界**（70–110 行） 评估 Quarkus 已有框架 API 是否能把事务覆盖整个返回的 `Multi`，包括 HTTP 断开。可行时补逐行及断连测试。若当前版本仅支持 `Uni` 内部消费，记录限制并保留该用法，禁止把 `@Transactional Multi` 写入示例或由 Jimmer 悄悄开事务。
+- [x] **BQ01 Mutiny 转接**（60–100 行） 对原 `Multi` 和普通 `map` 执行 BP01，核对首个 request 前不借连接、跨线程请求转回原 Context、取消直达驱动。禁止内部自行订阅或把 `Uni<List<R>>` 展开。
+- [x] **BQ02 事务归属**（90–130 行） 扩展 [TransactionalPoolTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/transaction/TransactionalPoolTest.java)，复用 [JimmerTransactionalPool](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalPool.java)。流式首读加入事务，同一事务能看到未提交写入，跨数据源拒绝。覆盖成功、映射失败回滚及返回 `Multi`、`Uni<Multi>` 无法覆盖消费的反例。
+- [x] **BQ03 事务取消**（90–140 行） 池大小为 1，分别在请求中途取消外层 `Uni`、在流内只取前三行、在读回调到达前触发回滚。记录取消、关闭、框架提交或回滚、下一次借用的顺序。若框架先回滚，验证游标由谁回收、旧回调不会操作新事务。无法证明时暂停开放该场景。
+- [x] **BQ04 HTTP 使用边界**（70–110 行） 评估 Quarkus 已有框架 API 是否能把事务覆盖整个返回的 `Multi`，包括 HTTP 断开。可行时补逐行及断连测试。若当前版本仅支持 `Uni` 内部消费，记录限制并保留该用法，禁止把 `@Transactional Multi` 写入示例或由 Jimmer 悄悄开事务。
+
+#### BQ 验收记录
+
+基于 `a756360`。Quarkus 4.0.1、Mutiny 3.3.1、Vert.x 5.2.3，PostgreSQL 真库。继续由 Quarkus 决定事务结果。按下表分段 review，BQ03 分开看事务接线、终止信号与真库时序。
+
+| 任务 | 代码与结论 |
+| --- | --- |
+| BQ01 | [MutinyTypedRootQuery](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/MutinyTypedRootQuery.java) 直接适配 Flow，在每次订阅时捕获 EventLoop 上下文。沿用 Mutiny 的 `runSubscriptionOn` 转回该上下文处理请求。同一个上下文直接执行。[跨线程测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/transaction/TransactionCancellationTest.java) 在无 Vert.x 上下文的线程请求，原始流与 `map` 均先零借用，再依次读取 2、1 行，取消后无终止信号。 |
+| BQ02 | [TransactionalPoolTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/transaction/TransactionalPoolTest.java) 在安全的 duplicated context 上调用 CDI 方法。首条流式查询和后续更新的事务 ID 一致，第二次读能看到未提交写入。另测成功提交、映射失败回滚、跨库拒绝和两个错误的返回类型。 |
+| BQ03a | [JimmerTransactionalPool](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalPool.java) 在框架持有的物理连接外加一层[事务连接](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalConnection.java)。复用 [VertxCursor](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxCursor.java) 的取消与清理 Stage，只登记正在使用的游标。提交、回滚和连接关闭都要等待清理，仅靠 `beforeCommit` 无法覆盖后两条路径。 |
+| BQ03b | [QuerySubscription](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/QuerySubscription.java) 区分驱动发出的 EOF 和清理结束。框架先关闭游标时，禁止把半份结果当作成功的完整结果。[独立回归](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/impl/QueryStreamLifecycleTest.java) 同时覆盖正常 EOF 和仅清理。 |
+| BQ03c | [取消测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/transaction/TransactionCancellationTest.java) 复用单连接池和独立观察连接。[TrackedPgPool](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/support/TrackedPgPool.java) 记录真实读取、关闭确认、事务结果与释放顺序。复用后核对后端 PID，按原 SQL 检查 `pg_cursors` 和 `pg_prepared_statements` 均无残留。 |
+| BQ04 | 当前开放上面 `Uni<Long>` 的消费方式。直接返回 `Multi` 时 CDI 代理抛出 `ClassCastException`。返回 `Uni<Multi<T>>` 时外层成功提交，之后再订阅会因没有活动事务而失败。 |
+
+**池大小为 1 时的实测顺序**
+
+| 操作 | 观察结果 |
+| --- | --- |
+| 流内取前三行，批大小 2 | 读两批 → 上游收到取消 → 关闭游标和语句 → 提交 → 归还 → 同一会话复用。业务得到三行，前面的写入已提交。 |
+| 消费第一行时暂停，取消外层 `Uni` | 框架先发起关闭 → 关闭游标和语句 → 物理连接关闭请求触发回滚 → 归还 → 取消传到 `Multi`。前面的写入已回滚。 |
+| 首次读取被观察连接的事务锁阻塞，取消外层 `Uni` | 连接仍由本次读取持有。解锁后丢弃迟到行，再按上一行的顺序清理。不触发收集结果的回调。同一上下文的下一笔事务可以提交。 |
+
+**为什么先报类型转换错误**　事务拦截器 `doIntercept` 在 EventLoop 上返回延迟执行的 `Uni`，订阅后才通过 `proceedUni` 调用业务方法。用 `javap -c` 检查本轮 ArC 生成的 `TransactionTestSupport$Boundary_Subclass`，两个方法都先调用 `InvocationContexts.performAroundInvoke`，再按声明的返回类型转换。声明为 `Multi` 时立即在 `checkcast Multi` 失败。[反例测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/transaction/TransactionalPoolTest.java) 验证业务回调尚未执行。声明为 `Uni<Multi<T>>` 时能通过 `checkcast Uni`，但事务只等待外层发出流对象。只有在 `Uni` 内完成消费，事务才会覆盖实际读取。
+
+**HTTP 边界**　[Quarkus REST 4.0.1 的 PublisherResponseHandler](https://repo.maven.apache.org/maven2/io/quarkus/resteasy/reactive/resteasy-reactive/4.0.1/resteasy-reactive-4.0.1-sources.jar) 能向上游申请数据并在断连时取消订阅。事务拦截器只跟踪 `Uni`，Vert.x 的 `Pool.withTransaction` 也按回调的 `Future` 结束事务。HTTP 写出和断连缺少能覆盖整个行流的现成事务作用域。本轮仅验证 CDI 返回类型和事务内消费，未进行 HTTP 断连或 Native Image 测试。后续框架提供对应作用域后再补断连验收。
+
+**运行结果**　JDK 21、PostgreSQL 17.12。离线测试 487 项，PostgreSQL 真库测试 545 项，合计 1,032 项，零失败、零跳过。`spotlessCheck` 和 `checkDatabaseDependencies` 通过。加强 CDI 反例断言后重跑 Quarkus Java PostgreSQL 组 75 项通过，未重复计数。
 
 ### BS · Spring WebFlux 与 Reactor
 
