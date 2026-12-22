@@ -288,12 +288,19 @@ class R2dbcStatementTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = R2dbcDriver.class, mode = EnumSource.Mode.EXCLUDE, names = { "POSTGRESQL", "ORACLE" })
-    void otherDriversCannotFallBackToFullReads(R2dbcDriver driver) {
+    @EnumSource(R2dbcDriver.class)
+    void passesTheFetchSizeHintToEveryDriverOnFirstDemand(R2dbcDriver driver) throws Exception {
         autoCommit = false;
-        var work = connection(driver).stream("select 1", List.of(), 8, new ManualSubscriber<>());
-        assertInstanceOf(UnsupportedOperationException.class, work.toCompletableFuture().exceptionNow());
+        results.add(result(1));
+        var sink = new ManualSubscriber<ReactiveResultSet.Row>();
+        var work = connection(driver).stream("select 1", List.of(), 8, sink);
         assertNull(statementSql);
+        sink.request(1);
+        assertEquals(8, fetchSize);
+        assertEquals(1, executions);
+        assertEquals(1, sink.awaitItems(1, Duration.ZERO).getFirst().get(0));
+        assertNull(work.toCompletableFuture().resultNow());
+        assertEquals(1, sink.terminals());
     }
 
     @Test

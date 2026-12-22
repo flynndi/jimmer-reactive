@@ -12,16 +12,27 @@ public interface ReactiveTypedRootQuery<R> {
 
     CompletionStage<List<R>> execute();
 
-    /** Stream using the client's default batch size. See {@link #stream(int)}. */
+    /**
+     * Stream within an active transaction using the client's default batch size.
+     * The driver may prefetch or buffer the entire result. See {@link #stream(int)}.
+     */
     Flow.Publisher<@NonNull R> stream();
 
     /**
      * Each subscription executes this read-only query on first demand. Keep the transaction
-     * open throughout consumption. Fetchers and transient resolvers that need further queries
-     * require a connection that can run them while the cursor is paused. In that case each
-     * batch is assembled before delivery, bounded by demand and batchSize. A row cannot be null.
+     * open throughout consumption. A row cannot be null.
      *
-     * @param batchSize positive fetch size, independent of the query's row limit
+     * <p>
+     * Delivery respects demand. The driver may ignore the fetch size or buffer the entire
+     * result. Cancellation stops delivery, but the driver may still drain the response.
+     * Use a query limit to restrict the number of rows returned by SQL.
+     *
+     * <p>
+     * Fetchers and transient resolvers that need additional queries require a connection
+     * that can run them while the root stream is paused. Each such batch is assembled before
+     * delivery and is bounded by demand and {@code batchSize}.
+     *
+     * @param batchSize positive preferred fetch size and maximum assembly batch size
      */
     Flow.Publisher<@NonNull R> stream(int batchSize);
 

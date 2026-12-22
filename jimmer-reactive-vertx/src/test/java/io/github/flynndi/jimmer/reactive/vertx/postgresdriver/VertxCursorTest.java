@@ -55,7 +55,6 @@ class VertxCursorTest {
     private final Promise<Void> cursorClosed = Promise.promise();
     private final Promise<Void> statementClosed = Promise.promise();
     private volatile Transaction transaction = newTransaction();
-    private String product = "PostgreSQL";
 
     @AfterAll
     static void stop() throws Exception {
@@ -63,11 +62,8 @@ class VertxCursorTest {
     }
 
     @Test
-    void rejectsWrongDialectUnsupportedProductAndMissingTransactionBeforePrepare() throws Exception {
+    void rejectsWrongDialectAndMissingTransactionBeforePrepare() throws Exception {
         assertThrows(IllegalArgumentException.class, () -> adapter().validateDialect(new MySqlDialect()));
-        product = "MySQL";
-        assertInstanceOf(UnsupportedOperationException.class, failure(stream()));
-        product = "PostgreSQL";
         transaction = null;
         assertInstanceOf(IllegalStateException.class, failure(stream()));
         assertTrue(calls.isEmpty());
@@ -233,6 +229,42 @@ class VertxCursorTest {
     }
 
     @Test
+    void oversizedBatchResumesBeforeReadingAgain() throws Exception {
+        batches.add(Future.succeededFuture(rows(5)));
+        var work = startRead();
+        read.complete(rows(1, 2, 3, 4));
+        sink.awaitItems(2, Duration.ofSeconds(5));
+        owner.runOnContext(ignored -> calls.add("paused"));
+        expect("paused");
+        assertEquals(2, sink.itemCount());
+        assertFalse(work.toCompletableFuture().isDone());
+        sink.request(3);
+        expect("hasMore", "read 1", "hasMore", "cursor.close");
+        cursorClosed.complete();
+        statementClosed.complete();
+        await(work);
+        expect("statement.close");
+        assertEquals(List.of(1, 2, 3, 4, 5),
+                sink.awaitItems(5, Duration.ZERO).stream().map(row -> row.get(0)).toList());
+        assertEquals(1, sink.terminals());
+    }
+
+    @Test
+    void cancelWithBufferedRowsClosesWithoutReadingAgain() throws Exception {
+        var work = startRead();
+        read.complete(rows(1, 2, 3));
+        sink.awaitItems(2, Duration.ofSeconds(5));
+        sink.cancel();
+        expect("cursor.close");
+        cursorClosed.complete();
+        statementClosed.complete();
+        await(work);
+        expect("statement.close");
+        assertEquals(2, sink.itemCount());
+        assertEquals(0, sink.terminals());
+    }
+
+    @Test
     void invalidDemandDuringCloseIsNotLost() throws Exception {
         var work = startRead();
         read.complete(rows());
@@ -306,7 +338,7 @@ class VertxCursorTest {
     private SqlConnection raw() {
         return proxy(SqlConnection.class, (p, method, args) -> switch (method.getName()) {
             case "transaction" -> transaction;
-            case "databaseMetadata" -> proxy(DatabaseMetadata.class, (m, getter, unused) -> product);
+            case "databaseMetadata" -> proxy(DatabaseMetadata.class, (m, getter, unused) -> "PostgreSQL");
             case "prepare" -> {
                 record("prepare");
                 yield prepared.future();

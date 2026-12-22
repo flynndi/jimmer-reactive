@@ -23,12 +23,23 @@ public class MutinyTypedRootQuery<R> {
         return Uni.createFrom().completionStage(query::execute);
     }
 
-    /** Consume within an active transaction using the client's default batch size. */
+    /**
+     * Stream within an active transaction using the default batch size. The driver may
+     * buffer the entire result. The H2 JDBC bridge does not support streaming.
+     * See {@link #stream(int)}.
+     */
     public Multi<R> stream() {
         return rows(query.stream());
     }
 
-    /** @see ReactiveTypedRootQuery#stream(int) */
+    /**
+     * Keep the transaction open while consuming rows. The driver may ignore the preferred
+     * fetch size or continue reading after cancellation. For H2 over Vert.x JDBC,
+     * use {@link #execute()} or pagination instead.
+     *
+     * @see ReactiveTypedRootQuery#stream(int)
+     * @see io.github.flynndi.jimmer.reactive.vertx
+     */
     public Multi<R> stream(int batchSize) {
         return rows(query.stream(batchSize));
     }

@@ -1,5 +1,6 @@
 package io.github.flynndi.jimmer.reactive.vertx;
 
+import java.util.Iterator;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Flow;
@@ -33,6 +34,7 @@ final class VertxCursor implements Flow.Subscription {
     private volatile IllegalArgumentException invalid;
     private PreparedStatement statement;
     private Cursor cursor;
+    private Iterator<Row> pending;
 
     VertxCursor(VertxReactiveConnection connection, Context owner, Supplier<Future<PreparedStatement>> prepare,
             Tuple parameters, int batchSize, Flow.Subscriber<? super ReactiveResultSet.Row> subscriber) {
@@ -92,6 +94,8 @@ final class VertxCursor implements Flow.Subscription {
         }
         if (stopped || invalid != null) {
             close(invalid);
+        } else if (pending != null) {
+            deliver(count);
         } else if (statement == null) {
             command(prepare, (prepared, error) -> {
                 statement = prepared;
@@ -105,28 +109,47 @@ final class VertxCursor implements Flow.Subscription {
                 if (cursor == null)
                     cursor = statement.cursor(parameters);
                 return cursor.read(count);
-            }, this::deliver);
+            }, (rows, error) -> received(rows, error, count));
         }
     }
 
-    private void deliver(RowSet<Row> rows, Throwable error) {
+    private void received(RowSet<Row> rows, Throwable error, int count) {
+        if (error != null) {
+            close(error);
+            return;
+        }
         try {
-            if (error == null)
-                error = connection.rejection(false);
-            if (error != null) {
-                close(error);
+            pending = rows.iterator();
+        } catch (Throwable failure) {
+            close(failure);
+            return;
+        }
+        deliver(count);
+    }
+
+    // A driver may return the entire result for read(n). Keep its iterator until demand catches up.
+    private void deliver(int count) {
+        try {
+            var failure = connection.rejection(false);
+            if (failure != null) {
+                close(failure);
                 return;
             }
             int delivered = 0;
-            for (Row row : rows) {
-                if (stopped || invalid != null)
-                    break;
-                subscriber.onNext(VertxReactiveConnection.adaptRow(row));
+            while (!stopped && invalid == null && delivered < count && pending.hasNext()) {
+                subscriber.onNext(VertxReactiveConnection.adaptRow(pending.next()));
                 delivered++;
             }
-            if (stopped || invalid != null || !cursor.hasMore()) {
+            if (stopped || invalid != null) {
                 close(invalid);
                 return;
+            }
+            if (!pending.hasNext()) {
+                pending = null;
+                if (!cursor.hasMore()) {
+                    close(null);
+                    return;
+                }
             }
             synchronized (this) {
                 if (demand != Long.MAX_VALUE)
@@ -136,7 +159,10 @@ final class VertxCursor implements Flow.Subscription {
             close(failure);
             return;
         }
-        advance();
+        if (pending != null)
+            owner.runOnContext(ignored -> advance());
+        else
+            advance();
     }
 
     private <T> void command(Supplier<Future<T>> action, Completable<T> callback) {
@@ -156,6 +182,7 @@ final class VertxCursor implements Flow.Subscription {
     }
 
     private void close(Throwable failure) {
+        pending = null;
         if (statement == null) {
             finish(failure);
             return;

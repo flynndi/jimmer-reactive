@@ -17,9 +17,15 @@ internal constructor(private val query: ReactiveTypedRootQuery<R>, protected val
 
     suspend fun execute(): List<R> = query.execute().await()
 
+    /** Consume within an active transaction. The driver may buffer the entire result. */
     fun stream(): Flow<R & Any> = stream(defaultBatchSize)
 
-    /** Each collection subscribes anew. Bound prefetch even for very large driver batches. */
+    /**
+     * Keep the transaction open while consuming rows. The driver may ignore [batchSize] or keep reading after cancellation. Use
+     * a query limit to restrict the result size. The coroutine buffer is bounded independently of driver prefetch.
+     *
+     * @see ReactiveTypedRootQuery.stream
+     */
     fun stream(batchSize: Int): Flow<R & Any> =
         query.stream(batchSize).asFlow().buffer(batchSize.coerceAtMost(ReactiveJSqlClient.Builder.DEFAULT_BATCH_SIZE))
 

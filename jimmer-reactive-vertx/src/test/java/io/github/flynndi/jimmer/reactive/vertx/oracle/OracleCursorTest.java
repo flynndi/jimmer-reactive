@@ -2,14 +2,15 @@ package io.github.flynndi.jimmer.reactive.vertx.oracle;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.ExecutionException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestReporter;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import io.github.flynndi.jimmer.reactive.testing.ManualSubscriber;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.github.flynndi.jimmer.reactive.testing.OracleDemand;
@@ -100,14 +101,27 @@ class OracleCursorTest extends VertxTestSupport {
     }
 
     @Test
-    void streamRejectsOracleBeforeSendingSql() throws Exception {
+    void streamCanPauseAndCancelDespiteJdbcPrefetch() throws Exception {
         var raw = await(pool.getConnection());
         try (AutoCloseable close = () -> await(raw.close())) {
             var db = await(raw.begin().map(tx -> new VertxReactiveConnection(raw)));
             try (AutoCloseable rollback = () -> await(raw.transaction().rollback())) {
-                var error = assertThrows(ExecutionException.class,
-                        () -> await(db.stream("select 1 from dual", List.of(), 8, new ManualSubscriber<>())));
-                assertInstanceOf(UnsupportedOperationException.class, error.getCause());
+                var sink = new ManualSubscriber<ReactiveResultSet.Row>();
+                var closed = db.stream("select level from dual connect by level <= ?", List.of(10_000), 8, sink);
+                try {
+                    sink.request(2);
+                    assertEquals(2, sink.awaitItems(2, Duration.ofSeconds(10)).size());
+                    sink.request(1);
+                    var rows = sink.awaitItems(3, Duration.ofSeconds(10));
+                    assertEquals(List.of(1, 2, 3), rows.stream().map(row -> ((Number) row.get(0)).intValue()).toList());
+                } finally {
+                    sink.cancel();
+                    await(closed);
+                }
+                assertEquals(3, sink.itemCount());
+                assertEquals(0, sink.terminals());
+                assertTrue(db.isTransactionActive());
+                assertEquals(1, await(raw.query("select 1 from dual").execute()).iterator().next().getInteger(0));
             }
         }
     }

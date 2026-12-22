@@ -2,10 +2,10 @@ package io.github.flynndi.jimmer.reactive.vertx.sqlserver;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutionException;
 
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
@@ -16,10 +16,12 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import io.github.flynndi.jimmer.reactive.testing.ManualSubscriber;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
@@ -106,15 +108,40 @@ class SqlServerDatabaseTest extends VertxTestSupport {
         assertEquals(0, await(pool.query("select ID from #jr_stock").execute()).size());
     }
 
-    @Test
-    void rejectsStreamingEvenInsideAnActiveTransaction() throws Exception {
-        var raw = await(pool.getConnection());
+    @ParameterizedTest
+    @CsvSource({ "false,true", "true,true", "true,false" })
+    void streamingHonorsDemandEvenAfterDirectExecution(boolean direct, boolean cancel) throws Exception {
+        var raw = MSSQLConnection.cast(await(pool.getConnection()));
         try (AutoCloseable close = () -> await(raw.close())) {
             var db = await(raw.begin().map(tx -> new VertxReactiveConnection(raw)));
             try (AutoCloseable rollback = () -> await(raw.transaction().rollback())) {
-                var failure = assertThrows(ExecutionException.class,
-                        () -> await(db.stream("select ID from #jr_stock", List.of(), 8, new ManualSubscriber<>())));
-                assertInstanceOf(UnsupportedOperationException.class, failure.getCause());
+                await(raw.query("insert into #jr_stock(SKU) values ('a'), ('b'), ('c'), ('d'), ('e')").execute());
+                var notices = new ArrayList<Integer>();
+                raw.infoHandler(info -> notices.add(info.getNumber()));
+                String sql = (direct ? "set nocount on; " : "") + "select ID from #jr_stock order by ID";
+                var sink = new ManualSubscriber<ReactiveResultSet.Row>();
+                var closed = db.stream(sql, List.of(), 2, sink);
+                try {
+                    sink.request(2);
+                    assertEquals(2, sink.awaitItems(2, Duration.ofSeconds(10)).size());
+                    sink.request(1);
+                    var first = sink.awaitItems(3, Duration.ofSeconds(10));
+                    assertEquals(List.of(41L, 42L, 43L), first.stream().map(row -> row.get(0)).toList());
+                    if (!cancel) {
+                        sink.request(Long.MAX_VALUE);
+                        sink.awaitTerminal(Duration.ofSeconds(10));
+                        var all = sink.awaitItems(5, Duration.ZERO);
+                        assertEquals(List.of(41L, 42L, 43L, 44L, 45L), all.stream().map(row -> row.get(0)).toList());
+                    }
+                } finally {
+                    sink.cancel();
+                    await(closed);
+                }
+                assertEquals(direct, notices.contains(16954), notices::toString);
+                assertEquals(cancel ? 0 : 1, sink.terminals());
+                assertEquals(cancel ? 3 : 5, sink.itemCount());
+                var count = await(raw.query("select count(*) from sys.dm_exec_cursors(@@spid) where is_open=1").execute());
+                assertEquals(0, count.iterator().next().getInteger(0));
             }
         }
     }

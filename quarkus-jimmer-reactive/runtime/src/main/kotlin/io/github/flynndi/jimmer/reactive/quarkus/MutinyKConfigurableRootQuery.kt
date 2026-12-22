@@ -19,8 +19,18 @@ internal constructor(
 
     fun execute(): Uni<List<R>> = client.execute { build(it).execute() }
 
+    /**
+     * Consume within an active transaction. The driver may buffer the entire result. The H2 JDBC bridge does not support
+     * streaming.
+     */
     fun stream(): Multi<R & Any> = client.stream { build(it).stream() }
 
+    /**
+     * Keep the transaction open while consuming rows. The driver may ignore [batchSize] or keep reading after cancellation. Use
+     * a query limit to restrict the result size. For H2 over Vert.x JDBC, use [execute] or pagination.
+     *
+     * @see ReactiveTypedRootQuery.stream
+     */
     fun stream(batchSize: Int): Multi<R & Any> = client.stream { build(it).stream(batchSize) }
 
     fun fetchOne(): Uni<R> = client.execute { build(it).fetchOne() }

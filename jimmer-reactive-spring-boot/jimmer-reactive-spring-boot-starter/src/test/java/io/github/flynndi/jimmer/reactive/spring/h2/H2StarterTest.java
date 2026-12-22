@@ -7,10 +7,14 @@ import java.util.List;
 import java.util.Map;
 
 import org.babyfish.jimmer.sql.dialect.H2Dialect;
+import org.babyfish.jimmer.sql.model.SysUserTable;
 import org.junit.jupiter.api.Test;
+import org.springframework.r2dbc.connection.R2dbcTransactionManager;
 import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.transaction.reactive.TransactionalOperator;
 
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcDriver;
+import io.github.flynndi.jimmer.reactive.spring.ReactorJSqlClient;
 import io.github.flynndi.jimmer.reactive.spring.support.SpringClientTestSupport;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.r2dbc.spi.ConnectionFactory;
@@ -19,6 +23,21 @@ import reactor.core.publisher.Mono;
 class H2StarterTest {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
+
+    @Test
+    void streamSupportsCancellationAndResubscriptionInOneTransaction() {
+        try (var context = SpringClientTestSupport.start(NativeDatabases.h2())) {
+            var tx = TransactionalOperator.create(context.getBean(R2dbcTransactionManager.class));
+            var db = context.getBean(DatabaseClient.class);
+            var user = SysUserTable.$;
+            var ids = context.getBean(ReactorJSqlClient.class).createQuery(user).orderBy(user.id()).select(user.id());
+            var setup = db.sql("create table SYS_USER as select X as ID from SYSTEM_RANGE(1, 3)").then();
+            var result = tx.transactional(setup.thenMany(ids.stream(1)).take(2).collectList()
+                    .doOnNext(first -> assertEquals(List.of(1L, 2L), first))
+                    .thenMany(ids.stream()));
+            assertEquals(List.of(1L, 2L, 3L), result.collectList().block(TIMEOUT));
+        }
+    }
 
     @Test
     void transactionCacheFollowsBusinessCommitAndRollback() {

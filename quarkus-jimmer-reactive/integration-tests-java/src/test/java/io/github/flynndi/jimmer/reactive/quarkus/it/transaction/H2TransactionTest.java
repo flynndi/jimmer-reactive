@@ -5,6 +5,7 @@ import static io.github.flynndi.jimmer.reactive.quarkus.it.support.TransactionTe
 import static io.github.flynndi.jimmer.reactive.quarkus.it.support.TransactionTestSupport.safeContext;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 
 import jakarta.inject.Inject;
@@ -34,6 +35,19 @@ class H2TransactionTest {
     @Inject
     @ReactiveDataSource("roles")
     MutinyJSqlClient roles;
+
+    @Test
+    void jdbcBridgeRejectsBothStreamOverloadsButAllowsListQueries() throws Exception {
+        var book = BookTable.$;
+        var ids = books.createQuery(book).where(book.id().between(1L, 3L)).orderBy(book.id()).select(book.id());
+        for (var stream : List.of(ids.stream(), ids.stream(1))) {
+            var result = onContext(safeContext(vertx), () -> transaction.run(() -> stream.collect().asList()));
+            var error = assertThrows(ExecutionException.class, () -> await(result));
+            var cause = assertInstanceOf(UnsupportedOperationException.class, error.getCause());
+            assertTrue(cause.getMessage().contains("Vert.x JDBC bridge for H2"), cause::getMessage);
+        }
+        assertEquals(List.of(1L, 2L, 3L), await(ids.execute()));
+    }
 
     @Test
     void switchingDataSourcesRejectsTheSecondQueryAndRollsBackTheFirstWrite() throws Exception {

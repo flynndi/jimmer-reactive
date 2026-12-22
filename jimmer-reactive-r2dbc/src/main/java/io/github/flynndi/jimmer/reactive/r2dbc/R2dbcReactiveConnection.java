@@ -136,9 +136,6 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
             Flow.Subscriber<? super ReactiveResultSet.Row> subscriber) {
         if (batchSize <= 0)
             return CompletableFuture.failedFuture(new IllegalArgumentException("Stream batch size must be positive"));
-        if (!driver.supportsStreaming())
-            return CompletableFuture.failedFuture(new UnsupportedOperationException(
-                    "Streaming is not enabled for R2DBC " + driver));
         if (!isTransactionActive())
             return CompletableFuture.failedFuture(new IllegalStateException(
                     "Streaming requires an active R2DBC transaction"));

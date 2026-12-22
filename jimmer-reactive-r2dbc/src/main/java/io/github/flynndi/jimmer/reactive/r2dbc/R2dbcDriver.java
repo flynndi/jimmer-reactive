@@ -51,10 +51,6 @@ public enum R2dbcDriver {
         return product;
     }
 
-    boolean supportsStreaming() {
-        return this == POSTGRESQL || this == ORACLE;
-    }
-
     boolean supportsGeneratedKeys() {
         return this == MYSQL || this == MARIADB || this == ORACLE;
     }

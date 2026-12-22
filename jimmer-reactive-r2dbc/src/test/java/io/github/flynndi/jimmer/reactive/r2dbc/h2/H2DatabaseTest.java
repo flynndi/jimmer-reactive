@@ -4,12 +4,9 @@ import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.INSERT_ONLY;
 import static org.babyfish.jimmer.sql.ast.mutation.SaveMode.UPDATE_ONLY;
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.babyfish.jimmer.sql.dialect.H2Dialect;
 import org.babyfish.jimmer.sql.model.SysUser;
@@ -20,15 +17,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
-import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.r2dbc.PausedQuery;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcDriver;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcTestSupport;
 import io.github.flynndi.jimmer.reactive.r2dbc.model.issue1084.DocumentStorage;
 import io.github.flynndi.jimmer.reactive.r2dbc.model.issue1084.DocumentStorageTable;
-import io.github.flynndi.jimmer.reactive.testing.ManualSubscriber;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
-import reactor.adapter.JdkFlowAdapter;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 class H2DatabaseTest extends R2dbcTestSupport {
@@ -45,38 +39,18 @@ class H2DatabaseTest extends R2dbcTestSupport {
 
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
-    void fetchSizeLimitsNeitherSequenceEvaluationNorMaterialization(boolean bind) throws Exception {
-        int rows = 10_000;
+    void deliveryRespectsDemandEvenWhenH2EvaluatesAllRows(boolean bind) throws Exception {
         await(db.update("create sequence observed start with 1 no cache", List.of()));
         await(Mono.from(connection.beginTransaction()).toFuture());
         try (AutoCloseable rollback = () -> await(Mono.from(connection.rollbackTransaction()).toFuture())) {
-            var sql = "select next value for observed from system_range(1, " + (bind ? "$1" : rows) + ")";
-            var statement = connection.createStatement(sql).fetchSize(8);
-            if (bind)
-                statement.bind(0, rows);
-            var mapped = new AtomicInteger();
-            var values = Flux.from(statement.execute()).concatMap(result -> result.map((row, metadata) -> {
-                mapped.incrementAndGet();
-                return row.get(0, Long.class);
-            }), 1);
-            var sink = new ManualSubscriber<Long>();
-            JdkFlowAdapter.publisherToFlowPublisher(values).subscribe(sink);
-            try {
-                sink.request(2);
-                assertEquals(List.of(1L, 2L), sink.awaitItems(2, Duration.ofSeconds(5)));
-                assertEquals(2, mapped.get());
-                assertEquals(rows + 1L, nextSequenceValue());
-                sink.request(1);
-                assertEquals(List.of(1L, 2L, 3L), sink.awaitItems(3, Duration.ofSeconds(5)));
-            } finally {
-                sink.cancel();
+            var sql = "select next value for observed from system_range(1, " + (bind ? "$1" : PausedQuery.ROWS) + ")";
+            try (var query = new PausedQuery(db, sql, bind)) {
+                assertEquals(1L, nextSequenceValue());
+                query.read(2);
+                assertEquals(PausedQuery.ROWS + 1L, nextSequenceValue());
+                query.read(1);
             }
-            assertEquals(3, mapped.get());
-            assertEquals(0, sink.terminals());
-            var rejected = db.stream(sql, bind ? List.of(rows) : List.of(), 8, new ManualSubscriber<ReactiveResultSet.Row>());
-            assertInstanceOf(UnsupportedOperationException.class,
-                    assertThrows(ExecutionException.class, () -> await(rejected)).getCause());
-            assertEquals(rows + 1L, nextSequenceValue());
+            assertEquals(PausedQuery.ROWS + 1L, nextSequenceValue());
         }
     }
 

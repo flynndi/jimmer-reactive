@@ -19,8 +19,15 @@ internal constructor(
 
     fun execute(): Mono<List<R>> = client.execute { build(it).execute() }
 
+    /** Consume within an active transaction. The driver may buffer the entire result. */
     fun stream(): Flux<R & Any> = client.stream { build(it).stream() }
 
+    /**
+     * Keep the transaction open while consuming rows. The driver may ignore [batchSize] or keep reading after cancellation. Use
+     * a query limit to restrict the result size.
+     *
+     * @see ReactiveTypedRootQuery.stream
+     */
     fun stream(batchSize: Int): Flux<R & Any> = client.stream { build(it).stream(batchSize) }
 
     fun fetchOne(): Mono<R & Any> = client.execute { build(it).fetchOne() }

@@ -151,7 +151,7 @@ public final class VertxReactiveConnection implements ReactiveConnection {
 
     @Override
     public @Nullable Executor streamBatchExecutor() {
-        if (!supportsCursor())
+        if (!supportsFollowUpQueries())
             return null;
         return task -> {
             if (owner == null || Vertx.currentContext() == owner && Context.isOnEventLoopThread())
@@ -161,7 +161,7 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         };
     }
 
-    private boolean supportsCursor() {
+    private boolean supportsFollowUpQueries() {
         return switch (product()) {
             case POSTGRESQL -> POSTGRES_AVAILABLE && (driver == null || isType(driver, POSTGRES_DRIVER));
             case MYSQL, MARIADB -> MYSQL_AVAILABLE && (driver == null || isType(driver, MYSQL_DRIVER));
@@ -176,12 +176,12 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         return submit(() -> {
             if (batchSize <= 0)
                 return CompletableFuture.failedFuture(new IllegalArgumentException("Stream batch size must be positive"));
-            if (!supportsCursor())
-                return CompletableFuture.failedFuture(
-                        new UnsupportedOperationException("Streaming is not enabled for Vert.x " + product()));
             if (owner == null)
                 return CompletableFuture.failedFuture(new IllegalStateException(
                         "Create the Vert.x connection adapter on the context of an active transaction to stream rows"));
+            if (product() == DatabaseProduct.H2)
+                return CompletableFuture.failedFuture(new UnsupportedOperationException(
+                        "The Vert.x JDBC bridge for H2 does not support streaming queries. Use execute() or pagination."));
             return new VertxCursor(this, owner, () -> connection.prepare(sql), tuple(args), batchSize, subscriber)
                     .subscribe(transaction);
         });

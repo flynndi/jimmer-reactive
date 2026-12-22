@@ -1,8 +1,8 @@
 # 流式查询与背压任务清单
 
-**目标**　用现有 Jimmer 查询写法处理大结果集。下游暂停时，Jimmer 停止申请新行。下游提前结束时，驱动停止后续读取，清理游标，连接交回原所有者。先验收 PostgreSQL 的两条链路，再逐库开放。
+**目标**　用现有 Jimmer 查询写法处理大结果集。下游暂停时，Jimmer 停止申请新行。下游提前结束时，Jimmer 停止交付并等待驱动清理，连接交回原所有者。驱动可以预取、缓存或排空响应。参见[流式查询使用指南](BACKPRESSURE.md)。
 
-**状态**　已完成 BP 至 BF 的验收。Java 和 Kotlin 根查询都提供 `stream()` 与 `stream(int)`。Vert.x 支持 PostgreSQL、MySQL 和 MariaDB。R2DBC 支持 PostgreSQL 和 Oracle 普通列。支持根查询的组合见[驱动矩阵](#bx-验收记录)，需要关联或临时字段的组合见[同连接验收](#bf-验收记录)。消费期间须保持事务有效。Quarkus 4.0.1 在返回 `Uni` 的事务方法内消费 `Multi`，暂不支持直接返回事务行流。Spring 支持声明式 `@Transactional Flux`，WebFlux 断连已用 PostgreSQL 验证。Kotlin 支持协程 `Flow`、`Multi` 和 `Flux`。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
+**状态**　已完成 BP 至 BF 的验收。Java 和 Kotlin 根查询都提供 `stream()` 与 `stream(int)`。Vert.x 支持五种数据库的普通流式查询，R2DBC 支持六种。Vert.x JDBC 桥的 H2 示例不提供流式查询，Oracle R2DBC 仅支持普通列。支持根查询的组合见[驱动矩阵](#bx-验收记录)，需要关联或临时字段的组合见[同连接验收](#bf-验收记录)。消费期间须保持事务有效。Quarkus 4.0.1 在返回 `Uni` 的事务方法内消费 `Multi`，暂不支持直接返回事务行流。Spring 支持声明式 `@Transactional Flux`，WebFlux 断连已用 PostgreSQL 验证。Kotlin 支持协程 `Flow`、`Multi` 和 `Flux`。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
 
 ## 一次只要两行，会发生什么
 
@@ -68,7 +68,7 @@ Java 和 Kotlin 的根查询都支持两个重载。Kotlin 的流元素类型为
 
 **单条 SQL 的投影**　实体、标量、Tuple、DTO、`@IdView`、本表公式、局部嵌入和单条 JOIN Fetch 按实际计划判断。排序、过滤、分页限制、`union` 和 `unionAll` 沿用原 AST。空结果正常完成。根元素为 SQL NULL 时带说明失败，建议改用含可空列的 Tuple 或原 `execute()`，禁止丢行、发出 `null` 或改写为默认值。
 
-**拒绝条件**　拒绝行锁、未验证的驱动和不能确认事务归属的连接。需要追加查询的 Fetcher 或 Resolver 还要检查[同连接能力](#bf-验收记录)。能从计划识别的在借连接前拒绝，其余在发 SQL 前拒绝。禁止 `execute().flatMapIterable(...)`、无界队列、丢弃慢消费者的数据、循环 OFFSET 或静默退回全量读取。
+**拒绝条件**　拒绝行锁和不能确认事务归属的连接。驱动能否限制预取量不影响普通流式查询的使用。需要追加查询的 Fetcher 或 Resolver 还要检查[同连接能力](#bf-验收记录)。能从计划识别的在借连接前拒绝，其余在发 SQL 前拒绝。禁止把 ORM 列表展开成流、另建无界队列、丢弃慢消费者的数据或循环 OFFSET。Vert.x JDBC 桥缺少显式关闭游标和语句的命令，H2 示例仅使用列表查询或分页。
 
 **Resolver 边界**　[ReactiveTransientResolver](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveTransientResolver.java) 按一批源 ID 返回 `CompletionStage<Map<ID, V>>`。由 [resolveTransient](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveJSqlClientImpl.java) 传入当前连接绑定的客户端。流式根查询无需把这个接口改成逐行发布。在已验证的连接上按[有界批次](#批次与查询次数)装配，复用去重、默认值、关联 ID 转换和递归保护。
 
@@ -82,10 +82,11 @@ Java 和 Kotlin 的根查询都支持两个重载。Kotlin 的流元素类型为
 | `request(n)` 的 n 不大于 0 | `IllegalArgumentException` | 第一次请求无效时不借连接，读取期间则停止后续工作并等待清理 |
 | 锁查询 | `UnsupportedOperationException` | 首次正需求，借连接前 |
 | 当前连接没有可确认的事务 | `IllegalStateException` | 使用连接后，发送 SQL 前 |
-| 驱动未开放流式读取，或连接不允许该投影所需的追加查询 | `UnsupportedOperationException` | 在有效事务中，发根 SQL 前 |
+| H2 通过 Vert.x JDBC 桥执行 | `UnsupportedOperationException` | 在有效事务中，准备语句前 |
+| 自定义连接或执行器未实现流式 SPI，或当前连接不允许该投影所需的追加查询 | `UnsupportedOperationException` | 在有效事务中，发根 SQL 前 |
 | Oracle R2DBC 投影含 BLOB、CLOB 或 NCLOB | `UnsupportedOperationException` | 首行映射时检查列元数据，SQL 已执行，空结果不会进入映射 |
 
-若驱动不支持根查询的流式读取，可以显式选择 `execute()` 或分页。若仅不支持追加查询，优先考虑单条 SQL 能完成的关联投影。不要在已经交付部分行后自动重试整个列表，以免重复处理。
+若需要限制 SQL 的结果规模，可以使用 `limit` 或分页。自定义执行器未实现流式 SPI 时，可以使用 `execute()`。若仅不支持追加查询，优先考虑单条 SQL 能完成的关联投影。不要在已经交付部分行后自动重试整个列表，以免重复处理。
 
 ## 执行和资源约束
 
@@ -95,7 +96,7 @@ Java 和 Kotlin 的根查询都支持两个重载。Kotlin 的流元素类型为
 2. 从 [QueryExecution](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/QueryExecution.java) 进入现有 `QueryPlan.prepare → onQueryConnection → StatementExecution`，保留绑定检查、连接路由、全局过滤、占位符、日志和异常翻译。读取阶段使用 [ReactiveResultSet.Row](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveResultSet.java) 和现有 Reader。草稿上下文只覆盖同步映射。
 3. 保留 [ReactiveConnectionManager](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnectionManager.java) 的工作回调。在 [ReactiveExecutor](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveExecutor.java) 和 [ReactiveConnection](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnection.java) 增加流式默认方法。内部订阅传递行、`request` 和 `cancel`，返回的 `CompletionStage<Void>` 负责表示该次驱动工作的结束，包含取消后的资源处理。内部订阅只把行交给映射器，把正常结束或失败传给工作回调。对外终止由连接回调的结果统一决定，取消后不再向下游发终止信号。
 4. 正常或失败时先结束驱动工作，再退出连接回调，最后对外发一次终止信号。取消时只停止交付并发起清理，外层 Future 被取消不能证明资源已经释放。保留主异常，清理错误附加为 suppressed，单独的取消清理错误需有观测入口。显式连接由调用方持有，事务由框架或提供连接的一方完成。
-5. Jimmer 同时最多持有一批待处理行，最多一次在途拉取。收到 `Long.MAX_VALUE` 仍分批。驱动内部预取和下游算子的缓冲独立记录。不能证明安全收尾的路径保持不可用，不向用户承诺取消返回时连接已空闲。
+5. Jimmer 同时最多发起一次拉取，最多按一批装配关联。驱动单次返回的行数可能超过批大小。收到 `Long.MAX_VALUE` 仍分批。驱动内部预取和下游算子的缓冲独立记录。不能证明安全收尾的路径保持不可用，不向用户承诺取消返回时连接已空闲。
 
 ## 任务清单
 
@@ -107,7 +108,7 @@ Java 和 Kotlin 的根查询都支持两个重载。Kotlin 的流元素类型为
 - [x] **BP02 PG 观测夹具**（80–120 行） 复用两个驱动的 `PostgresTestSupport`。共享序列 SQL 和断言，独立观察连接使用唯一 schema 或序列名，结束清理。以条件等待和稳定区间代替固定休眠，超时输出计数轨迹。
 - [x] **BP03 Vert.x 原生对照**（70–100 行） 在 `postgresTest` 用事务、`prepare`、`cursor`、`read(2)`、`read(1)` 验证计数、关闭顺序和回滚后连接复用。加入提前取消与正常 EOF。
 - [x] **BP04 R2DBC 原生对照**（90–130 行） 同一夹具跑有参、无参、`fetchSize(8)` 与 `fetchSize(0)` 全取对照。并列记录订阅时间、传给驱动的 request、映射数、求值数和取消。覆盖兼容模式加自动提交退化，证明夹具能抓到全取。
-- [x] **BP05 定义驱动预取上界**（60–100 行） 固定需求 3，比较 N=1 万和 10 万、B=8 和 128。结合当前驱动的预取队列和批次给出可解释的保守上界并写成断言，分别检查暂停与取消后的额外求值。仅凭两次样本不能承诺固定上界。无法验证的 SQL 形态先拒绝，记录原因。
+- [x] **BP05 定义驱动预取上界**（60–100 行） 固定需求 3，比较 N=1 万和 10 万、B=8 和 128。结合当前驱动的预取队列和批次给出可解释的保守上界并写成断言，分别检查暂停与取消后的额外求值。仅凭两次样本不能承诺固定上界。无法验证上界的 SQL 形态单独记录。
 
 #### BP 验收记录
 
@@ -157,7 +158,7 @@ BC 通过 [可控驱动替身](../jimmer-reactive-sql/src/test/java/io/github/fl
 
 ### BV · Vert.x PostgreSQL
 
-- [x] **BV01 打开游标**（80–110 行） [VertxReactiveConnection](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 复用 `submit / dispatch`、参数转换和事务身份校验。仅在支持的 PG 活动事务内 `prepare → cursor(tuple)`。覆盖方言错误、无事务、准备失败和准备期间取消。
+- [x] **BV01 打开游标**（80–110 行） [VertxReactiveConnection](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 复用 `submit / dispatch`、参数转换和事务身份校验。先在 PG 活动事务中验证 `prepare → cursor(tuple)`，其他组合见 [BX](#bx-验收记录)。覆盖方言错误、无事务、准备失败和准备期间取消。
 - [x] **BV02 按需读取**（90–130 行） 所有读取在原 Vert.x Context 串行执行。每次读 `min(未满足需求, B)`，成功后才检查 `hasMore()`。覆盖跨线程请求、重入、空集、最后一批不足和恰好整批。记录整批末尾需要追加读取才能确认 EOF 的情况，绝不调用 `read(0)`。
 - [x] **BV03 关闭顺序**（80–120 行） 停止新读取，等待读取回调，依次关闭 cursor、statement，再结束工作。清理不受普通提交路径的取消短路影响。逐个注入失败，验证不会漏关或向同一连接的新事务提交旧游标操作。
 - [x] **BV04 真库验证**（80–120 行） 重跑 BP03，用业务 SPI 记录 `read` 序列。`request(2) → request(1)` 只产生两次读取。再测 `request(2B+1)`、取消后复用、PG 游标清理和池大小为 1 时后续查询不挂起。
@@ -171,7 +172,7 @@ BC 通过 [可控驱动替身](../jimmer-reactive-sql/src/test/java/io/github/fl
 | BV01a | [连接适配](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 复用 `submit / dispatch`、产品识别、`tuple` 和行转换。创建适配器时须在活动事务所属的 Vert.x Context 上，才能记录原事务和 Context。无法确认归属时在准备语句前拒绝。 |
 | BV01b | [可控驱动测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgresdriver/VertxCursorTest.java) 以独立 Promise 控制准备、读取、关闭游标和关闭语句。覆盖方言冲突、无事务、准备失败、准备期间取消和创建游标同步失败。 |
 | BV02a | [VertxCursor](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxCursor.java) 的 `request / wake / advance` 合并并发和重入请求。驱动操作在原 Context 串行执行，暂停时不读，最多一次读取在途。 |
-| BV02b | `deliver / resume` 在交付前复查事务，逐行复用 `adaptRow`。只在读取成功后检查 `hasMore()`。测试包含跨线程完成、回调内再次请求、空集和类型转换。 |
+| BV02b | `deliver / resume` 在交付前复查事务，逐行复用 `adaptRow`。驱动超量返回时保留当前 RowSet 的迭代器，耗尽后才检查 `hasMore()`。测试覆盖跨线程完成、回调内再次请求、空集、类型转换、超量返回后续读和取消。 |
 | BV03a | `close / finish` 在准备或读取回调结束后依次关闭游标和语句。清理可以越过取消检查，每条命令仍须核对原事务。事务已切换时拒绝向新事务发命令。 |
 | BV03b | 在途取消丢弃迟到行，连接管理器等待清理后再归还连接。读取错误保留两次关闭失败的先后顺序。取消后只通过工作 Stage 报告清理失败。 |
 | BV04 | [PostgreSQL 游标测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresCursorTest.java) 保留 BP03 原生对照。新增用例通过执行 SPI 发起带参数的查询，用原驱动记录实际 `read` 参数，独立连接观测序列。 |
@@ -375,48 +376,48 @@ val titles: Flux<Tuple2<Long, String?>> = reactor.createQuery(Book::class) { sel
 
 **BA03**　Java 和 Kotlin 分别沿用[查询入口](#api-和复用边界)和[Kotlin 示例](#bk-验收记录)。Quarkus 在返回 `Uni` 的事务方法内消费 `Multi`，Spring 的声明式事务可返回 `Flux`。两端都需要在消费期间保留事务和连接，不能把 `cancel()` 返回视为已可复用。根 NULL 会失败，可空列用 Tuple 保留。见 [Quarkus 事务](#bq-验收记录)与 [Spring HTTP 断连](#bs-验收记录)。
 
-### BX · 其他数据库，按证据逐项开放
+### BX · 其他数据库的流式交付与预取
 
-勾选表示已完成驱动验收，实际开放范围见[下表](#bx-验收记录)。每项先做 60–110 行驱动探针，再按驱动拆为 80–140 行的接入和回归。要求满足 BP、BA 的请求协议、资源回收与取数上界。只支持下游限速的驱动保留 `execute()`，`stream()` 给出限制。范围沿用[已有数据库清单](DATABASE-TASKS.md)。
+勾选表示已完成驱动验收，实际开放范围见[下表](#bx-验收记录)。每项先做 60–110 行驱动探针，再按驱动拆为 80–140 行的接入和回归。要求满足 BP、BA 的请求协议和资源回收约束。取数上界作为驱动实测结果记录。范围沿用[已有数据库清单](DATABASE-TASKS.md)。
 
 - [x] **BX01 MySQL / MariaDB · Vert.x**　从 `ExtendedQueryMySQLCommand` 检查服务端预处理和 `COM_STMT_FETCH`。两种服务器分别测无参、有参、事务、取消和回收。
-- [x] **BX02 MySQL · R2DBC**　验证 `useServerPrepareStatement`、无参 SQL 选择和客户端预处理时 `fetchSize` 是否生效。配置不能证明时不自动开放。
+- [x] **BX02 MySQL · R2DBC**　验证 `useServerPrepareStatement`、无参 SQL 选择和客户端预处理时 `fetchSize` 是否生效。验证取消后驱动排空响应的行为。
 - [x] **BX03 MariaDB · R2DBC**　核对 `MariadbStatement.fetchSize` 的空实现与底层读取节流。若无可验证的分批机制，记录限制和负向测试。
-- [x] **BX04 SQL Server**　分别验证 Vert.x `ExtendedCursorQueryMSSQLCommandMessage` 收到 16954 时回退直接执行的路径，以及 R2DBC `sp_cursorfetch` 与关闭。会退化为全读的查询不算通过。
+- [x] **BX04 SQL Server**　分别验证 Vert.x `ExtendedCursorQueryMSSQLCommandMessage` 收到 16954 时回退直接执行的路径，以及 R2DBC `sp_cursorfetch` 与关闭。分别记录回退时的交付顺序和连接状态。
 - [x] **BX05 Oracle**　分别从 Vert.x `OracleCursorQueryCommand` 和 R2DBC `OracleStatementImpl` 检查底层 JDBC 预取、LOB 生命周期与取消。普通行通过后再评估 LOB。
-- [x] **BX06 H2**　区分 R2DBC 遍历现有结果与真正按需读取。Quarkus 示例的 Vert.x JDBC 桥只作示例回归，不能替代原生驱动真库验收。
+- [x] **BX06 H2**　区分 R2DBC 遍历现有结果与真正按需读取。Quarkus 的 H2 示例验证两个流式重载明确报错，普通查询正常执行。
 
 #### BX 验收记录
 
-下表限定 `stream()` 与 `stream(batchSize)`。未开放的组合继续使用 [已有的查询和写入能力](DATABASE-TASKS.md#逐库验收)。生产代码复用 [VertxReactiveConnection](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 的游标、[R2dbcReactiveConnection](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveConnection.java) 的订阅与行快照，以及框架已有的事务管理。没有增加驱动依赖或复制 ORM 的映射流程。
+下表适用于 `stream()` 与 `stream(batchSize)` 的单条只读查询。两个重载只差批大小。生产代码复用 [VertxReactiveConnection](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 的游标、[R2dbcReactiveConnection](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveConnection.java) 的订阅与行快照，以及框架已有的事务管理。没有增加驱动依赖或复制 ORM 的映射流程。
 
 | 数据库 | Vert.x 5.2.3 / Mutiny | R2DBC / Reactor |
 | --- | --- | --- |
 | PostgreSQL 17.12 | 支持 | 支持，1.1.3.RELEASE |
-| MySQL 8.4.13 | 支持 | 1.4.3 取消后仍可能排空结果，未开放 |
-| MariaDB 11.4.14 | 支持，共用 MySQL 驱动 | 1.4.2 未观察到分批抓取，未开放 |
-| SQL Server 2022 Developer 16.0.4335.5 | 直接执行回退不可控，未开放 | 1.0.7.RELEASE 未证明回退安全，未开放 |
-| Oracle Free 26ai | JDBC 预取不受本次读取行数控制，未开放 | 1.3.0 支持普通列，拒绝 BLOB、CLOB、NCLOB |
-| H2 内存库 | 示例 JDBC 桥未开放 | 1.1.0.RELEASE 遍历已求值结果，未开放 |
+| MySQL 8.4.13 | 支持 | 1.4.3 取消后仍可能排空结果 |
+| MariaDB 11.4.14 | 支持，共用 MySQL 驱动 | 1.4.2 未观察到分批抓取 |
+| SQL Server 2022 Developer 16.0.4335.5 | 回退直接执行时按需交付已返回的行 | 1.0.7.RELEASE 多语句大结果回退后可能断连 |
+| Oracle Free 26ai | JDBC 预取可超过本次请求量 | 1.3.0 支持普通列，拒绝 BLOB、CLOB、NCLOB |
+| H2 内存库 | JDBC 桥不支持流式查询 | 1.1.0.RELEASE 遍历已求值结果 |
 
 **BX01 · Vert.x MySQL 与 MariaDB**　[MySqlBookTestSupport](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/MySqlBookTestSupport.java) 与 [MySqlDemand](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/MySqlDemand.java) 统计同会话的 `Com_stmt_fetch`、`Com_stmt_reset` 和 `Bytes_sent`。事务中 1 万行的有参、无参查询先读 2 行，再读 1 行并关闭，两库均抓取 2 次、重置 1 次。按 128 行一批读完 BA 的六种规模，抓取次数分别为 1、1、2、2、3、782，顺序与列表一致。三轮取消及 NULL 映射失败后连接可复用。[MariaDbDataSourceTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/mysqlmariadb/MariaDbDataSourceTest.java) 在两个 Quarkus 命名数据源上分别截断和重新订阅。这里验证客户端取数与回收，服务器仍可能为了排序或打开游标物化结果。
 
-**BX02–BX03 · R2DBC MySQL 与 MariaDB**　[MySqlFetchSizeProbe](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/MySqlFetchSizeProbe.java) 在事务内设 `fetchSize(8)`，请求 2 行和 1 行后取消。下游只映射 3 行。字节计数包括从查询开始直到取消后原会话再次读取状态的流量，不能据此推断取消前已有多少行抵达客户端。
+**BX02–BX03 · R2DBC MySQL 与 MariaDB**　[MySqlFetchSizeProbe](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/MySqlFetchSizeProbe.java) 在事务内设 `fetchSize(8)`，请求 2 行和 1 行后取消。下游只收到 3 行。字节计数包括从查询开始直到取消后原会话完成远程校验并再次读取状态的流量，不能据此推断取消前已有多少行抵达客户端。
 
-- [MySqlFetchSizeTest](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/mysql/MySqlFetchSizeTest.java) 的 `useServerPrepareStatement=true` 只让带参数的用例走服务端预处理，无参需要谓词显式选中。两种走游标的用例仍抓取 1,251 次，传输约 804 KB。其余用例没有发起分批抓取，传输约 739 KB。
+- [MySqlFetchSizeTest](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/mysql/MySqlFetchSizeTest.java) 的 `useServerPrepareStatement=true` 只让带参数的用例走服务端预处理，无参需要谓词显式选中。首次 BX 原生探针中，两种走游标的用例仍抓取 1,251 次，传输约 804 KB。其余用例没有发起分批抓取，传输约 739 KB。
 - [MariaDbFetchSizeTest](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/mariadb/MariaDbFetchSizeTest.java) 的客户端预处理、无参和服务端有参均未发出抓取命令，传输约 739–790 KB。服务端预处理对照关闭管线，分离准备与执行。默认管线下曾在取消后复用连接时出现解码错误，该配置未通过回收验收。
 
-**BX04 · SQL Server**　[SqlServerDatabaseTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/sqlserver/SqlServerDatabaseTest.java) 的普通单条查询按请求返回 2 行，[SqlServerCursorTest](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/sqlserver/SqlServerCursorTest.java) 观察到 `fetch_buffer_size=8`，正常游标取消后关闭。带序列的 Snapshot 查询可在只交付少量行时完成全部投影求值，这一现象本身不能证明客户端全量缓冲。另用 `SET NOCOUNT ON` 加 SELECT 做多语句负对照。Vert.x 收到 16954 后一次返回 1,000 行，R2DBC 观察到无游标且会话行数已到 10,000。所测单条 SELECT 未复现这个回退。两条路径都缺少在执行前保证使用游标的条件，本轮保持显式拒绝。
+**BX04 · SQL Server**　[SqlServerDatabaseTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/sqlserver/SqlServerDatabaseTest.java) 的普通单条查询按请求返回 2 行，[SqlServerCursorTest](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/sqlserver/SqlServerCursorTest.java) 观察到 `fetch_buffer_size=8`，正常游标取消后关闭。带序列的 Snapshot 查询可在只交付少量行时完成全部投影求值，这一现象本身不能证明客户端全量缓冲。另用 `SET NOCOUNT ON` 加 SELECT 做多语句负对照。Vert.x 收到 16954 后一次返回 1,000 行，R2DBC 观察到无游标且会话行数已到 10,000。所测单条 SELECT 未复现这个回退。Vert.x 对超量返回的行保留原迭代器，按需求继续交付。R2DBC 1.0.7.RELEASE 在上述多语句大结果暂停后，原生驱动也能复现 `StreamDecoder` 的 `IllegalReferenceCountException` 并关闭连接。取消时若远程校验失败，清理阶段报告异常，不能把连接视为可复用。
 
 **BX05 · Oracle**　[OracleDemand](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/OracleDemand.java) 使用独立会话观察 `NOCACHE` 序列。[OracleCursorTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/oracle/OracleCursorTest.java) 的 Vert.x 连接在 `defaultRowPrefetch=1024` 时只读 1 行，512 行已全部求值。[OracleFetchSizeTest](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/oracle/OracleFetchSizeTest.java) 的 R2DBC 有参和无参查询设同一预取参数，N 取 1 万、10 万，B 取 8、128。首次请求前、读 1 行、再读 B 行、取消后复用时，求值数均为 0、B、2B、2B。[OracleStreamTest](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/oracle/OracleStreamTest.java) 验证六种规模的有序 ID、提前结束与映射失败。[OracleStarterTest](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/oracle/OracleStarterTest.java) 在 Spring 单连接池内写入后从事务外截断，重新查询确认已回滚。
 
 Oracle R2DBC 默认取值会物化大字段。独立驱动配合 ojdbc11 23.6.0.24.10，设 `oracle.jdbc.defaultLobPrefetchSize=1` 后读取临时 BLOB 曾在关闭时报 ORA-17008。流式路径在读取对应列前检查元数据并拒绝 BLOB、CLOB、NCLOB，验证了报错后远程校验、回滚和关闭。空结果不会进入行映射。列表查询不受这项限制。
 
-**BX06 · H2**　[H2DatabaseTest](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/h2/H2DatabaseTest.java) 设 `fetchSize(8)`，用 `SYSTEM_RANGE` 在事务中产生 10,000 行。有参和无参两组在只映射 2 行时，下一序列值都已是 10,001。再请求 1 行、取消后保留 3 次映射。Jimmer 入口在发送 SQL 前拒绝，序列值未再变化。
+**BX06 · H2**　[H2DatabaseTest](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/h2/H2DatabaseTest.java) 设 `fetchSize(8)`，用 `SYSTEM_RANGE` 在事务中产生 10,000 行。有参和无参两组在只映射 2 行时，下一序列值都已是 10,001。再请求 1 行后取消，累计交付 3 行，同一事务仍可查询。Vert.x JDBC 5.2.3 缺少游标和预编译语句的关闭命令。H2 通过该桥请求流式查询时，连接适配器会在准备语句前拒绝请求。两个重载都不会自动退回列表查询。见 [Quarkus H2 测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/transaction/H2TransactionTest.java)和 [Spring H2 测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/h2/H2StarterTest.java)。
 
 #### BA 与 BX 回归结果
 
-JDK 21 下重新运行根项目的测试及驱动隔离用例。按本轮 Gradle XML 统计，1,388 个用例全部通过，无跳过。普通测试 466 个，驱动和 Jackson 隔离测试 28 个，PostgreSQL 567 个，MySQL 105 个，MariaDB 64 个，SQL Server 51 个，Oracle 65 个，H2 36 个，跨库 6 个。包含验证未开放组合明确报错的用例。Java APT、Kotlin KSP 生成物的编译与调用、API 对照、`spotlessCheck` 和 `checkDatabaseDependencies` 均通过。
+JDK 21 下重新运行根项目的测试及驱动隔离用例。按本轮 Gradle XML 统计，1,388 个用例全部通过，无跳过。普通测试 466 个，驱动和 Jackson 隔离测试 28 个，PostgreSQL 567 个，MySQL 105 个，MariaDB 64 个，SQL Server 51 个，Oracle 65 个，H2 36 个，跨库 6 个。这是调整流式查询支持范围之前的基线，包含当时的驱动拒绝测试。Java APT、Kotlin KSP 生成物的编译与调用、API 对照、`spotlessCheck` 和 `checkDatabaseDependencies` 均通过。
 
 PostgreSQL 覆盖两框架的 Java 和 Kotlin 流式入口，以及 Spring WebFlux 的 NDJSON 客户端断连与回滚。新增组合的框架流式验收覆盖 Quarkus Java 的 MySQL、MariaDB 和 Spring Java 的 Oracle。尚未逐库验证这些新增组合的 Kotlin 流式调用和 HTTP 断连。本轮未运行 Native Image。
 
@@ -467,6 +468,14 @@ var rows = sql.createQuery(node).orderBy(node.id()).select(node.fetch(fields)).s
 在 JDK 21 下重跑 52 个产生 JUnit XML 的任务，共 1,428 个用例，零失败、零跳过。相对 BA、BX 的 1,388 个用例增加 40 个。普通及驱动、Jackson 隔离用例 509 个，PostgreSQL 577 个，MySQL 111 个，MariaDB 67 个，SQL Server 51 个，Oracle 71 个，H2 36 个，两个跨库组合各 3 个。`spotlessCheck` 和 `checkDatabaseDependencies` 通过。
 
 首次回归的 SQL Server 容器在 ARM 主机模拟运行时以退出码 139 结束。重新启动并确认测试库可连接后，最终一轮六库回归全部通过。新增的框架装配场景以 Quarkus Java / PostgreSQL 和 Spring Java / Oracle 为准。已回归原有 Kotlin 及 HTTP 测试，未逐库新增 Kotlin 和 HTTP 断连的关联装配用例，未运行 Native Image。
+
+## 普通流式查询开放后的回归
+
+以 `62d6d8e` 为基线，移除依据预取表现设置的驱动白名单。保留事务、行锁、根元素非空、Oracle R2DBC 大字段及追加查询的校验。驱动的取数差异见[使用指南](BACKPRESSURE.md)。
+
+移除 Vert.x JDBC 桥的 H2 流式分支前，在 JDK 21 下运行 `test integrationTest spotlessCheck checkDatabaseDependencies`，52 个产生 JUnit XML 的任务共 1,436 个用例，零失败、零跳过。包含六种数据库与两个跨库组合。Spring H2 测试验证提前取消后可以在同一事务中重新查询。六个查询入口和两个驱动包的注释已核对打包后的源码，Javadoc 引用检查通过。本轮未运行 Native Image。
+
+移除 Vert.x JDBC 桥的 H2 流式分支后，重跑 Vert.x 单元测试、驱动隔离测试和五库集成测试（567 项）、Quarkus Java 常规测试（21 项）、R2DBC 和 Spring Boot 的 H2 专项（24 项）。共 612 项通过，无失败、无跳过。`spotlessCheck` 通过。
 
 ## 如何验收
 

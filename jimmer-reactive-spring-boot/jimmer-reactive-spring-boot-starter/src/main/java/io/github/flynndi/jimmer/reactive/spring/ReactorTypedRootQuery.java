@@ -21,12 +21,21 @@ public class ReactorTypedRootQuery<R> implements ReactorExecutable<List<R>> {
         return owner.submit(scope -> scope.bind(query).execute());
     }
 
-    /** Consume within a Spring transaction using the client's default batch size. */
+    /**
+     * Stream within a Spring transaction using the default batch size. The driver may
+     * buffer the entire result. See {@link #stream(int)}.
+     */
     public Flux<R> stream() {
         return owner.submitMany(scope -> scope.bind(query).stream());
     }
 
-    /** @see ReactiveTypedRootQuery#stream(int) */
+    /**
+     * Keep the transaction open while consuming rows. The driver may ignore the preferred
+     * fetch size or continue reading after cancellation.
+     *
+     * @see ReactiveTypedRootQuery#stream(int)
+     * @see io.github.flynndi.jimmer.reactive.r2dbc
+     */
     public Flux<R> stream(int batchSize) {
         return owner.submitMany(scope -> scope.bind(query).stream(batchSize));
     }
