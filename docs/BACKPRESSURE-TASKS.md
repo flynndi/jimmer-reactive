@@ -2,7 +2,7 @@
 
 **目标**　用现有 Jimmer 查询写法处理大结果集。下游暂停时，Jimmer 停止申请新行。下游提前结束时，驱动停止后续读取，清理游标，连接交回原所有者。先验收 PostgreSQL 的两条链路，再逐库开放。
 
-**状态**　已完成驱动层可行性实验，尚未实现 ORM 流式接口。下文 `stream` 为拟议 API。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
+**状态**　已完成 BP01–BP05 驱动基线与真库回归，尚未实现 ORM 流式接口。下文 `stream` 为拟议 API。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
 
 ## 一次只要两行，会发生什么
 
@@ -84,11 +84,29 @@ Flux<Book> flux = reactor.createQuery(book).select(book).stream(64);
 
 ### BP · 固定验收方法
 
-- [ ] **BP01 手动订阅者**（80–110 行） 在 SQL `testFixtures` 提供可分步请求、取消和等待事件的 JDK Flow 测试订阅者。记录请求总数、收到的键、终止次数和事件顺序。测试未请求、`2 → 1 → cancel` 和超时诊断。
-- [ ] **BP02 PG 观测夹具**（80–120 行） 复用两个驱动的 `PostgresTestSupport`。共享序列 SQL 和断言，独立观察连接使用唯一 schema 或序列名，结束清理。以条件等待和稳定区间代替固定休眠，超时输出计数轨迹。
-- [ ] **BP03 Vert.x 原生对照**（70–100 行） 在 `postgresTest` 用事务、`prepare`、`cursor`、`read(2)`、`read(1)` 验证计数、关闭顺序和回滚后连接复用。加入提前取消与正常 EOF。
-- [ ] **BP04 R2DBC 原生对照**（90–130 行） 同一夹具跑有参、无参、`fetchSize(8)` 与 `fetchSize(0)` 全取对照。并列记录订阅时间、传给驱动的 request、映射数、求值数和取消。覆盖兼容模式加自动提交退化，证明夹具能抓到全取。
-- [ ] **BP05 定义驱动预取上界**（60–100 行） 固定需求 3，比较 N=1 万和 10 万、B=8 和 128。结合当前驱动的预取队列和批次给出可解释的保守上界并写成断言，分别检查暂停与取消后的额外求值。仅凭两次样本不能承诺固定上界。无法验证的 SQL 形态先拒绝，记录原因。
+- [x] **BP01 手动订阅者**（80–110 行） 在 SQL `testFixtures` 提供可分步请求、取消和等待事件的 JDK Flow 测试订阅者。记录请求总数、收到的键、终止次数和事件顺序。测试未请求、`2 → 1 → cancel` 和超时诊断。
+- [x] **BP02 PG 观测夹具**（80–120 行） 复用两个驱动的 `PostgresTestSupport`。共享序列 SQL 和断言，独立观察连接使用唯一 schema 或序列名，结束清理。以条件等待和稳定区间代替固定休眠，超时输出计数轨迹。
+- [x] **BP03 Vert.x 原生对照**（70–100 行） 在 `postgresTest` 用事务、`prepare`、`cursor`、`read(2)`、`read(1)` 验证计数、关闭顺序和回滚后连接复用。加入提前取消与正常 EOF。
+- [x] **BP04 R2DBC 原生对照**（90–130 行） 同一夹具跑有参、无参、`fetchSize(8)` 与 `fetchSize(0)` 全取对照。并列记录订阅时间、传给驱动的 request、映射数、求值数和取消。覆盖兼容模式加自动提交退化，证明夹具能抓到全取。
+- [x] **BP05 定义驱动预取上界**（60–100 行） 固定需求 3，比较 N=1 万和 10 万、B=8 和 128。结合当前驱动的预取队列和批次给出可解释的保守上界并写成断言，分别检查暂停与取消后的额外求值。仅凭两次样本不能承诺固定上界。无法验证的 SQL 形态先拒绝，记录原因。
+
+#### BP 验收记录
+
+基于 `aa3fd7d`，JDK 21、PostgreSQL 17.12。复用 [ManualSubscriber](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/ManualSubscriber.java) 和 [PostgresDemand](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/PostgresDemand.java) 观察需求与序列变化。每例使用独立序列，连续 100 ms 计数无变化且满足下限才继续。超过上界立即失败，等待超时输出轨迹。[订阅者单测](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/ManualSubscriberTest.java) 覆盖零初始需求、分次请求、取消和超时诊断。
+
+[Vert.x 游标](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresCursorTest.java) 和 [R2DBC fetchSize](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/postgres/PostgresFetchSizeTest.java) 直接调用驱动。这里的 R2DBC **在订阅时即订阅驱动**，用来量出 BC03 延迟启动前的真实预取。下表按「首次请求前 / 请求 2 行后 / 再请求 1 行后 / 取消并复用原连接后」列出 PG 求值次数。事务内 N=1 万和 10 万的结果相同。
+
+| 路径 | B=8 | B=128 | 本轮回归上界 |
+| --- | --- | --- | --- |
+| Vert.x 显式读取 2、1 行 | `0 / 2 / 3 / 3` | 同一组读取，不依赖 B | 每次读取不超过请求量 |
+| R2DBC 单次参数绑定 | `8 / 8 / 8 / 8` | `128 / 128 / 128 / 128` | 3 行小于 B，暂停和取消后均不超过 B |
+| R2DBC 无参 | `256 / 264 / 264 / 272` | `256 / 384 / 384 / 512` | 暂停时 ≤ Q + 1 + 3 + B，取消后 ≤ 暂停实测值 + B |
+
+无参 SQL 的 `PostgresqlStatement` 走 `windowUntil`。Reactor 3.9.0 的 `FluxWindowPredicate` 先请求 Q 个消息（`Queues.SMALL_BUFFER_SIZE` 默认 256），再为一个 Result 窗口和交付的 3 行补充请求。为尚在途的一次 Execute 预留 B。取消时 `ExtendedFlowDelegate` 可能已发出下一批。这个上界仅用于当前版本、固定投影、串行需求的回归，不能推广到任意 SQL、并发取消或字节级内存。无法验证的场景在 BC / BR 接入时保持关闭。
+
+R2DBC 各组只映射并交付 3 行。N=1 万时，`fetchSize(0)` 和开启兼容模式的自动提交查询均求值 1 万次。相同兼容模式下开启事务且 B=8 时只求值 8 次。两条驱动路径均验证关闭或取消后原连接能执行 `SELECT 1`。
+
+按文末 BP 命令运行，SQL、Vert.x、R2DBC 离线测试共 288 项，两个 PostgreSQL 套件分别为 265、58 项。合计 611 项（含 BP 新增 17 项），零失败、零跳过。三个模块的 `spotlessCheck` 通过。测试后未残留观测序列或其他测试连接。
 
 ### BC · SQL 模块与连接生命周期
 
