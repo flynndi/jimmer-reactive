@@ -1104,4 +1104,4 @@ PostgreSQL 17.12 上，原生进程在同一事务中先按 ID 删除预置记�
 - 可控连接挂起书店插入时只有一条 SQL。返回 ID 91 后图书参数为 `["child", 91]`，第二次返回 ID 23。全程借还各一次。父 ID 缺失或取消时不再插入图书。
 - PostgreSQL 17 使用上面的 `postgresTest` 命令验证。[PostgresSaveTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresSaveTest.java) 的 3 个用例和 [PostgresSaveTransactionTest](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresSaveTransactionTest.java) 的 4 个用例全部通过，无跳过。真库夹具从 101 和 501 分别分配书店与图书 ID，另持独立连接检查提交结果。
 
-**评审边界**　仅有编译通过、H2 兼容模式通过或 PostgreSQL 用例被跳过，都不能勾选对应的真库验收项。若实际工作需要新的独立行为，先补一条有测试的小任务。R2DBC 按 [Spring WebFlux 清单](SPRING-BOOT-TASKS.md) 推进。各数据库支持范围见[逐库验收](DATABASE-TASKS.md#逐库验收)。流式背压（包括 Kotlin `Flow`）仍留待单独定范围。
+**评审边界**　仅有编译通过、H2 兼容模式通过或 PostgreSQL 用例被跳过，都不能勾选对应的真库验收项。若实际工作需要新的独立行为，先补一条有测试的小任务。R2DBC 按 [Spring WebFlux 清单](SPRING-BOOT-TASKS.md) 推进。各数据库支持范围见[逐库验收](DATABASE-TASKS.md#逐库验收)。流式查询、Mutiny 和 Kotlin `Flow` 的验收见[背压任务清单](BACKPRESSURE-TASKS.md)。
