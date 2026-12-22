@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -49,6 +50,7 @@ public final class VertxReactiveConnection implements ReactiveConnection {
     private static final boolean JDBC_AVAILABLE = ClassUtils.classExists("io.vertx.jdbcclient.JDBCPool");
     private static final boolean MYSQL_AVAILABLE = ClassUtils.classExists("io.vertx.mysqlclient.MySQLClient");
 
+    private static final String POSTGRES_DRIVER = "io.vertx.pgclient.spi.PgDriver";
     private static final String INTEGRITY_CONSTRAINT_VIOLATION_CLASS = "23";
 
     private static final ParameterMarkers SQL_SERVER = (sql, index) -> sql.append("@P").append(index + 1);
@@ -120,11 +122,18 @@ public final class VertxReactiveConnection implements ReactiveConnection {
 
     // Check on the same context turn that submits the command, including after asynchronous listeners.
     private <T> CompletionStage<T> dispatch(Supplier<CompletionStage<T>> statement) {
-        if (cancelled != null && cancelled.getAsBoolean())
-            return CompletableFuture.failedFuture(new CancellationException());
+        var failure = rejection(false);
+        return failure == null ? statement.get() : CompletableFuture.failedFuture(failure);
+    }
+
+    // Cleanup survives cancellation, but must never send a command in a replacement transaction.
+    @Nullable
+    RuntimeException rejection(boolean cleanup) {
+        if (!cleanup && cancelled != null && cancelled.getAsBoolean())
+            return new CancellationException();
         if (transaction != null && transaction != connection.transaction())
-            return CompletableFuture.failedFuture(new IllegalStateException("The owning Vert.x transaction has ended"));
-        return statement.get();
+            return new IllegalStateException("The owning Vert.x transaction has ended");
+        return null;
     }
 
     @Override
@@ -133,19 +142,42 @@ public final class VertxReactiveConnection implements ReactiveConnection {
                 .map(VertxReactiveConnection::rows).toCompletionStage());
     }
 
+    /** Capture this adapter in the active transaction's context. Other threads may request and cancel. */
+    @Override
+    public CompletionStage<Void> stream(String sql, List<@Nullable Object> args, int batchSize,
+            Flow.Subscriber<? super ReactiveResultSet.Row> subscriber) {
+        return submit(() -> {
+            if (batchSize <= 0)
+                return CompletableFuture.failedFuture(new IllegalArgumentException("Stream batch size must be positive"));
+            if (!POSTGRES_AVAILABLE || product() != DatabaseProduct.POSTGRESQL ||
+                    (driver != null && !isType(driver, POSTGRES_DRIVER)))
+                return CompletableFuture.failedFuture(
+                        new UnsupportedOperationException("Streaming requires the Vert.x PostgreSQL driver"));
+            if (owner == null)
+                return CompletableFuture.failedFuture(new IllegalStateException(
+                        "Create the Vert.x connection adapter on the context of an active transaction to stream rows"));
+            return new VertxCursor(this, owner, () -> connection.prepare(sql), tuple(args), batchSize, subscriber)
+                    .subscribe();
+        });
+    }
+
     private static ReactiveResultSet rows(RowSet<Row> rows) {
         var result = new ArrayList<ReactiveResultSet.Row>(rows.size());
         for (var row : rows) {
-            result.add(index -> {
-                Object value = row.getValue(index);
-                if (value instanceof Buffer buffer)
-                    return buffer.getBytes();
-                if (value instanceof Numeric numeric)
-                    return numeric.isNaN() ? Double.NaN : numeric.bigDecimalValue();
-                return value;
-            });
+            result.add(adaptRow(row));
         }
         return new ReactiveResultSet(result);
+    }
+
+    static ReactiveResultSet.Row adaptRow(Row row) {
+        return index -> {
+            Object value = row.getValue(index);
+            if (value instanceof Buffer buffer)
+                return buffer.getBytes();
+            if (value instanceof Numeric numeric)
+                return numeric.isNaN() ? Double.NaN : numeric.bigDecimalValue();
+            return value;
+        };
     }
 
     @Override
@@ -234,7 +266,7 @@ public final class VertxReactiveConnection implements ReactiveConnection {
                     throw new IllegalArgumentException("Unknown Vert.x product '" + name +
                             "'. Supply an explicit Driver if a wrapper hides metadata");
                 // A MySQL driver alone cannot distinguish MySQL from MariaDB.
-                if (name == null && isType(driver, "io.vertx.pgclient.spi.PgDriver"))
+                if (name == null && isType(driver, POSTGRES_DRIVER))
                     resolved = DatabaseProduct.POSTGRESQL;
                 else if (name == null && isType(driver, "io.vertx.oracleclient.spi.OracleDriver"))
                     resolved = DatabaseProduct.ORACLE;

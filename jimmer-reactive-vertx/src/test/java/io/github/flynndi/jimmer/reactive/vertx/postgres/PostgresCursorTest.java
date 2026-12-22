@@ -2,17 +2,26 @@ package io.github.flynndi.jimmer.reactive.vertx.postgres;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.lang.reflect.Proxy;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.testing.ManualSubscriber;
 import io.github.flynndi.jimmer.reactive.testing.PostgresDemand;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
+import io.vertx.core.Future;
 import io.vertx.sqlclient.Cursor;
 import io.vertx.sqlclient.PoolOptions;
+import io.vertx.sqlclient.PreparedStatement;
 import io.vertx.sqlclient.SqlConnection;
 import io.vertx.sqlclient.Tuple;
 
@@ -46,6 +55,85 @@ class PostgresCursorTest extends PostgresTestSupport {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = { 10_000, 100_000 })
+    void streamingStopsAtEachRequestAndReleasesThePortalOnCancel(int rows) throws Exception {
+        assertStream(rows, List.of(2, 1), 2, 1);
+    }
+
+    @Test
+    void largeRequestIsSplitIntoBoundedReads() throws Exception {
+        assertStream(10_000, List.of(8, 8, 1), 17);
+    }
+
+    @Test
+    void unlimitedDemandStillReadsBoundedBatchesUntilTheShortLastBatch() throws Exception {
+        assertStream(11, List.of(8, 8), Long.MAX_VALUE);
+    }
+
+    @Test
+    void exactBatchWaitsForMoreDemandBeforeCheckingForEof() throws Exception {
+        assertStream(8, List.of(8, 1), 8, 1);
+    }
+
+    private void assertStream(int rows, List<Integer> expectedReads, long... requests) throws Exception {
+        long total = Arrays.stream(requests).sum();
+        withProbe((int) Math.min(rows, total), (raw, probe) -> {
+            var reads = new ArrayList<Integer>();
+            var db = await(raw.begin().map(tx -> new VertxReactiveConnection(trace(SqlConnection.class, raw, reads))));
+            try (AutoCloseable rollback = () -> await(raw.transaction().rollback())) {
+                var subscriber = new ManualSubscriber<ReactiveResultSet.Row>();
+                var work = ReactiveExecutor.DEFAULT.stream(db, probe.sql(), List.of(rows), 8, subscriber);
+                try {
+                    probe.assertStable(0);
+                    long requested = 0;
+                    for (long count : requests) {
+                        subscriber.request(count);
+                        requested += count;
+                        int n = (int) Math.min(rows, requested);
+                        var items = subscriber.awaitItems(n, Duration.ofSeconds(10));
+                        assertEquals(LongStream.rangeClosed(1, n).boxed().toList(),
+                                items.stream().map(row -> row.get(0)).toList());
+                        probe.assertStable(n);
+                        if (requested <= rows) {
+                            assertEquals(0, subscriber.terminals());
+                            assertEquals(1, openPortals(raw, probe.sql()));
+                        }
+                    }
+                    if (total > rows)
+                        await(work);
+                } finally {
+                    subscriber.cancel();
+                    await(work);
+                }
+                assertEquals(expectedReads, reads);
+                assertNull(subscriber.failure());
+                assertEquals(total > rows ? 1 : 0, subscriber.terminals());
+                assertTrue(db.isTransactionActive());
+                assertEquals(0, openPortals(raw, probe.sql()));
+            }
+        });
+        // The pool has one slot. A leaked connection would leave this query waiting.
+        assertEquals(1, await(pool.query("select 1").execute()).iterator().next().getInteger(0));
+    }
+
+    private static long openPortals(SqlConnection connection, String sql) throws Exception {
+        var query = connection.preparedQuery("select count(*) from pg_cursors where statement = $1");
+        return await(query.execute(Tuple.of(sql))).iterator().next().getLong(0);
+    }
+
+    // Observe actual read sizes without replacing the driver's statement, cursor or results.
+    private static <T> T trace(Class<T> type, T target, List<Integer> reads) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type }, (proxy, method, args) -> {
+            if (target instanceof Cursor && method.getName().equals("read"))
+                reads.add((Integer) args[0]);
+            var result = method.invoke(target, args);
+            if (result instanceof Future<?> future && method.getName().equals("prepare"))
+                return future.map(ps -> trace(PreparedStatement.class, (PreparedStatement) ps, reads));
+            return result instanceof Cursor cursor ? trace(Cursor.class, cursor, reads) : result;
+        }));
+    }
+
     private static List<Long> read(Cursor cursor, int count) throws Exception {
         var keys = new ArrayList<Long>();
         await(cursor.read(count)).forEach(row -> keys.add(row.getLong(0)));
@@ -53,6 +141,10 @@ class PostgresCursorTest extends PostgresTestSupport {
     }
 
     private void withCursor(int rows, int expected, CursorWork work) throws Exception {
+        withProbe(expected, (connection, probe) -> readInTransaction(connection, probe, rows, work));
+    }
+
+    private void withProbe(int expected, ProbeWork work) throws Exception {
         var observers = createPool(new PoolOptions().setMaxSize(1));
         try {
             var observer = await(observers.getConnection());
@@ -60,7 +152,7 @@ class PostgresCursorTest extends PostgresTestSupport {
                     var probe = new PostgresDemand(new VertxReactiveConnection(observer))) {
                 var connection = await(pool.getConnection());
                 try (AutoCloseable close = () -> await(connection.close())) {
-                    readInTransaction(connection, probe, rows, work);
+                    work.run(connection, probe);
                     assertEquals(1, await(connection.query("select 1").execute()).iterator().next().getInteger(0));
                     probe.assertStable(expected);
                 }
@@ -84,6 +176,11 @@ class PostgresCursorTest extends PostgresTestSupport {
                 assertTrue(cursor.isClosed());
             }
         }
+    }
+
+    @FunctionalInterface
+    private interface ProbeWork {
+        void run(SqlConnection connection, PostgresDemand probe) throws Exception;
     }
 
     @FunctionalInterface

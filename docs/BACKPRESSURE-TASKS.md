@@ -2,7 +2,7 @@
 
 **目标**　用现有 Jimmer 查询写法处理大结果集。下游暂停时，Jimmer 停止申请新行。下游提前结束时，驱动停止后续读取，清理游标，连接交回原所有者。先验收 PostgreSQL 的两条链路，再逐库开放。
 
-**状态**　已完成 BP 驱动基线和 BC 内部查询执行。`stream(int)` 目前只在 SQL 模块包内使用。Vert.x、R2DBC 驱动分别在 BV、BR 接入，公开业务入口留到 BJ。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
+**状态**　已完成 BP 驱动基线、BC 内部查询执行和 BV 的 Vert.x PostgreSQL 游标接入。`stream(int)` 目前只在 SQL 模块包内使用。R2DBC 驱动在 BR 接入，公开业务入口留到 BJ。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
 
 ## 一次只要两行，会发生什么
 
@@ -134,14 +134,41 @@ R2DBC 各组只映射并交付 3 行。N=1 万时，`fetchSize(0)` 和开启兼�
 
 **运行结果**　JDK 21、PostgreSQL 17.12。SQL、Kotlin、Vert.x、R2DBC 离线测试 336 项，三个 PostgreSQL 套件分别为 Kotlin 15、Vert.x 265、R2DBC 58 项，共 674 项（含 BC 新增 26 项），零失败、零跳过。`spotlessCheck`（SQL）和 `checkDatabaseDependencies` 通过。临时加载本机日志实现验证第二批失败仍只记录一次 SQL，取消后的关闭失败产生告警。
 
-BC 通过 [可控驱动替身](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/impl/QueryStreamTestSupport.java) 验证订阅和资源顺序。真库运行覆盖已接入的查询和 BP 原生驱动基线。业务流式读取的真库验收还需 BV04、BR04。
+BC 通过 [可控驱动替身](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/impl/QueryStreamTestSupport.java) 验证订阅和资源顺序。真库运行覆盖已接入的查询和 BP 原生驱动基线。两侧驱动的流式 SPI 真库验收分别记录在 BV04、BR04，业务入口由 BJ 接通。
 
 ### BV · Vert.x PostgreSQL
 
-- [ ] **BV01 打开游标**（80–110 行） [VertxReactiveConnection](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 复用 `submit / dispatch`、参数转换和事务身份校验。仅在支持的 PG 活动事务内 `prepare → cursor(tuple)`。覆盖方言错误、无事务、准备失败和准备期间取消。
-- [ ] **BV02 按需读取**（90–130 行） 所有读取在原 Vert.x Context 串行执行。每次读 `min(未满足需求, B)`，成功后才检查 `hasMore()`。覆盖跨线程请求、重入、空集、最后一批不足和恰好整批。记录整批末尾需要追加读取才能确认 EOF 的情况，绝不调用 `read(0)`。
-- [ ] **BV03 关闭顺序**（80–120 行） 停止新读取，等待读取回调，依次关闭 cursor、statement，再结束工作。清理不受普通提交路径的取消短路影响。逐个注入失败，验证不会漏关或向同一连接的新事务提交旧游标操作。
-- [ ] **BV04 真库验证**（80–120 行） 重跑 BP03，用业务 SPI 记录 `read` 序列。`request(2) → request(1)` 只产生两次读取。再测 `request(2B+1)`、取消后复用、PG 游标清理和池大小为 1 时后续查询不挂起。
+- [x] **BV01 打开游标**（80–110 行） [VertxReactiveConnection](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 复用 `submit / dispatch`、参数转换和事务身份校验。仅在支持的 PG 活动事务内 `prepare → cursor(tuple)`。覆盖方言错误、无事务、准备失败和准备期间取消。
+- [x] **BV02 按需读取**（90–130 行） 所有读取在原 Vert.x Context 串行执行。每次读 `min(未满足需求, B)`，成功后才检查 `hasMore()`。覆盖跨线程请求、重入、空集、最后一批不足和恰好整批。记录整批末尾需要追加读取才能确认 EOF 的情况，绝不调用 `read(0)`。
+- [x] **BV03 关闭顺序**（80–120 行） 停止新读取，等待读取回调，依次关闭 cursor、statement，再结束工作。清理不受普通提交路径的取消短路影响。逐个注入失败，验证不会漏关或向同一连接的新事务提交旧游标操作。
+- [x] **BV04 真库验证**（80–120 行） 重跑 BP03，用业务 SPI 记录 `read` 序列。`request(2) → request(1)` 只产生两次读取。再测 `request(2B+1)`、取消后复用、PG 游标清理和池大小为 1 时后续查询不挂起。
+
+#### BV 验收记录
+
+基于 `e51492f`，JDK 21、Vert.x 5.2.3、PostgreSQL 17.12。只改 Vert.x 模块。沿用 BC 的 `ReactiveExecutor.DEFAULT.stream` 与 JDK Flow，保留已有的列表查询和连接所有权。没有新增依赖。
+
+| 评审顺序 | 对应代码和验证 |
+| --- | --- |
+| BV01a | [连接适配](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxReactiveConnection.java) 复用 `submit / dispatch`、产品识别、`tuple` 和行转换。创建适配器时须在活动事务所属的 Vert.x Context 上，才能记录原事务和 Context。无法确认归属时在准备语句前拒绝。 |
+| BV01b | [可控驱动测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgresdriver/VertxCursorTest.java) 以独立 Promise 控制准备、读取、关闭游标和关闭语句。覆盖方言冲突、无事务、准备失败、准备期间取消和创建游标同步失败。 |
+| BV02a | [VertxCursor](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxCursor.java) 的 `request / wake / advance` 合并并发和重入请求。驱动操作在原 Context 串行执行，暂停时不读，最多一次读取在途。 |
+| BV02b | `deliver / resume` 在交付前复查事务，逐行复用 `adaptRow`。只在读取成功后检查 `hasMore()`。测试包含跨线程完成、回调内再次请求、空集和类型转换。 |
+| BV03a | `close / finish` 在准备或读取回调结束后依次关闭游标和语句。清理可以越过取消检查，每条命令仍须核对原事务。事务已切换时拒绝向新事务发命令。 |
+| BV03b | 在途取消丢弃迟到行，连接管理器等待清理后再归还连接。读取错误保留两次关闭失败的先后顺序。取消后只通过工作 Stage 报告清理失败。 |
+| BV04 | [PostgreSQL 游标测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/postgres/PostgresCursorTest.java) 保留 BP03 原生对照。新增用例通过执行 SPI 发起带参数的查询，用原驱动记录实际 `read` 参数，独立连接观测序列。 |
+
+批大小为 8，事务由调用方管理。在首次请求前及各次请求后观察 `nextval` 累计求值次数。取消组最后一个数在取消、回滚和复用连接后复查。
+
+| 总行数 | 下游请求 | 实际 `Cursor.read` | PG 累计求值 | 结束方式 |
+| --- | --- | --- | --- | --- |
+| 1 万、10 万 | 2、1 | 2、1 | 0 → 2 → 3 → 3 | 取消 |
+| 1 万 | 17 | 8、8、1 | 0 → 17 → 17 | 取消 |
+| 11 | `Long.MAX_VALUE` | 8、8 | 0 → 11 | 末批返回 3 行，正常完成 |
+| 8 | 8、1 | 8、1 | 0 → 8 → 8 | 第二次读取为空，正常完成 |
+
+结果恰好填满一批且需求已用尽时，PostgreSQL 仍可能报告游标暂停。此时等待新的正需求才能确认 EOF，不主动多读一行，也不调用 `read(0)`。消费方只打算取固定行数时，可以主动取消。取消前后，同一事务的 `pg_cursors` 中该 SQL 的游标数由 1 变为 0。事务仍由调用方回滚，原连接和容量为 1 的池均能继续查询。
+
+**运行结果**　离线测试 350 项，PostgreSQL 真库测试 343 项（Vert.x 270、R2DBC 58、Kotlin 15）。合计 693 项，含 BV 新增的 14 项可控驱动测试和 5 项真库测试，零失败、零跳过。Vert.x 的 `spotlessCheck` 和根项目 `checkDatabaseDependencies` 通过。临时测试库未残留观测序列或其他测试会话。此处验证到驱动 SPI，公开查询入口、Mutiny 和框架事务分别由 BJ、BQ 验收。
 
 ### BR · R2DBC PostgreSQL
 
