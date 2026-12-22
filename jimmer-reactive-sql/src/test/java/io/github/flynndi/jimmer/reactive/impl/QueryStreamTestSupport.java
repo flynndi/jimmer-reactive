@@ -38,9 +38,9 @@ abstract class QueryStreamTestSupport {
                 .setConnectionManager(manager);
     }
 
-    static ReactiveTypedRootQueryImpl<Long> query(ReactiveJSqlClient client, int limit) {
+    static ReactiveTypedRootQuery<Long> query(ReactiveJSqlClient client, int limit) {
         var t = DatabaseItemTable.$;
-        return (ReactiveTypedRootQueryImpl<Long>) client.createQuery(t).where(t.id().gt(7L))
+        return client.createQuery(t).where(t.id().gt(7L))
                 .select(t.id()).limit(limit);
     }
 
@@ -57,6 +57,7 @@ abstract class QueryStreamTestSupport {
         boolean active = true;
         boolean delayed;
         int cancellations;
+        int batchSize;
         String sql;
         List<Object> variables;
 
@@ -74,6 +75,7 @@ abstract class QueryStreamTestSupport {
         public CompletionStage<Void> stream(String sql, List<Object> args, int size,
                 Flow.Subscriber<? super ReactiveResultSet.Row> subscriber) {
             this.sql = sql;
+            batchSize = size;
             variables = args;
             rows = subscriber;
             if (!delayed)

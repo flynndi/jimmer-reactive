@@ -15,11 +15,13 @@ import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserFetcher;
 import org.babyfish.jimmer.sql.model.SysUserTable;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.NestedExceptionUtils;
 
 import io.github.flynndi.jimmer.reactive.spring.PostgresTestSupport;
 import io.github.flynndi.jimmer.reactive.spring.ReactorJSqlClient;
 import io.github.flynndi.jimmer.reactive.spring.support.ProbeConnectionFactory;
 import io.github.flynndi.jimmer.reactive.spring.support.RecordingConnection;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -85,6 +87,25 @@ class ReactorClientTest {
     }
 
     @Test
+    void streamsWaitForDemandAndRejectInvalidBatchesBeforeBorrowing() {
+        var factory = new ProbeConnectionFactory();
+        var client = ReactorJSqlClient.create(factory, connection.builder(SysUser.class).build());
+        var t = SysUserTable.$;
+        var query = client.createQuery(t).select(t.id());
+        var rows = query.stream();
+        assertEquals(0, factory.borrows);
+        StepVerifier.create(rows, 0).thenCancel().verify();
+        StepVerifier.create(query.stream(0)).expectError(IllegalArgumentException.class).verify();
+        StepVerifier.create(query.limit(0).stream(1)).verifyComplete();
+        assertEquals(0, factory.borrows);
+        StepVerifier.create(rows, 0).thenRequest(1)
+                .expectErrorSatisfies(error -> assertSame(factory.failure, NestedExceptionUtils.getMostSpecificCause(error)))
+                .verify();
+        assertEquals(1, factory.borrows);
+        assertEquals(0, connection.borrows);
+    }
+
+    @Test
     void emptyBatchesDoNotBorrowEvenInStrictMode() {
         var client = PostgresTestSupport.client(new ProbeConnectionFactory(), true);
         var save = client.getEntities().saveEntities(List.<SysUser> of(), INSERT_ONLY, APPEND);
@@ -97,14 +118,18 @@ class ReactorClientTest {
     @Test
     void preparedOperationsCannotEscapeTheExplicitCallbackEvenWithLimitZero() {
         var query = new AtomicReference<Mono<?>>();
+        var stream = new AtomicReference<Flux<Long>>();
         var save = new AtomicReference<Mono<?>>();
         var t = SysUserTable.$;
         StepVerifier.create(sql.withConnection(connection, bound -> {
-            query.set(bound.createQuery(t).select(t.id()).limit(0).execute());
+            var ids = bound.createQuery(t).select(t.id()).limit(0);
+            query.set(ids.execute());
+            stream.set(ids.stream());
             save.set(bound.saveCommand(PostgresTestSupport.user(1L)).execute());
             return Mono.empty();
         })).verifyComplete();
         StepVerifier.create(query.get()).expectError(IllegalStateException.class).verify();
+        StepVerifier.create(stream.get()).expectError(IllegalStateException.class).verify();
         StepVerifier.create(save.get()).expectError(IllegalStateException.class).verify();
         assertTrue(connection.statements.isEmpty());
     }

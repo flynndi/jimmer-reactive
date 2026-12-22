@@ -47,8 +47,11 @@ class ReactiveQueryCompilationTest {
     }
 
     @Test
-    void rejectsBlockingStream() throws Exception {
-        compile("query.stream();", "compiler.err.cant.resolve.location.args");
+    void streamsRowsAsFlowPublishersOnly() throws Exception {
+        compile("java.util.concurrent.Flow.Publisher<Long> ids = query.stream();");
+        compile("java.util.concurrent.Flow.Publisher<Long> ids = query.stream(8);");
+        compile("java.util.stream.Stream<Long> ids = query.stream();", "compiler.err.prob.found.req");
+        compile("query.stream(connection);", "compiler.err.prob.found.req");
     }
 
     @Test

@@ -15,6 +15,7 @@ import org.babyfish.jimmer.sql.filter.FilterArgs;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserFetcher;
 import org.babyfish.jimmer.sql.model.SysUserProps;
+import org.babyfish.jimmer.sql.model.SysUserTable;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
 import org.babyfish.jimmer.sql.runtime.EntityManager;
@@ -60,6 +61,27 @@ class CacheFactoryTest extends PostgresTestSupport {
             assertNotEquals("cached", names);
             assertEquals(1, cache.reads);
         }
+    }
+
+    @Test
+    void cancellingAfterOneRowDoesNotPopulateTheObjectCache() {
+        await(db.sql("insert into sys_user(id, account) values (1, 'first'), (2, 'second')").then());
+        var cache = new TestCache();
+        var client = ReactorJSqlClient.create(factory,
+                clientBuilder(SysUser.class).setCacheFactory(new UserCache(cache)).build());
+        var t = SysUserTable.$;
+        var fields = SysUserFetcher.$.account();
+        var rows = client.createQuery(t).orderBy(t.id()).select(t.fetch(fields)).stream(1);
+        assertEquals("first", await(tx.transactional(rows.next())).account());
+        assertEquals(0, cache.reads);
+        assertEquals(0, cache.writes);
+
+        await(db.sql("update sys_user set account = 'changed' where id = 1").then());
+        var lookup = client.findOneById(fields, 1L);
+        assertEquals("changed", await(lookup).account());
+        assertEquals("changed", await(lookup).account());
+        assertEquals(2, cache.reads);
+        assertEquals(1, cache.writes);
     }
 
     private record Tenant(String area) implements CacheableFilter<SysUserProps> {

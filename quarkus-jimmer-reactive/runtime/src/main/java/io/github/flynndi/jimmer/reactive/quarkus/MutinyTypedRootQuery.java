@@ -5,6 +5,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 import io.github.flynndi.jimmer.reactive.ReactiveTypedRootQuery;
+import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 
 public class MutinyTypedRootQuery<R> {
@@ -17,6 +18,16 @@ public class MutinyTypedRootQuery<R> {
 
     public Uni<List<R>> execute() {
         return Uni.createFrom().completionStage(query::execute);
+    }
+
+    /** Consume within an active transaction using the client's default batch size. */
+    public Multi<R> stream() {
+        return Multi.createFrom().publisher(query.stream());
+    }
+
+    /** @see ReactiveTypedRootQuery#stream(int) */
+    public Multi<R> stream(int batchSize) {
+        return Multi.createFrom().publisher(query.stream(batchSize));
     }
 
     public Uni<R> fetchOne() {

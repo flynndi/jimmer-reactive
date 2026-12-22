@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import io.github.flynndi.jimmer.reactive.*;
 import io.github.flynndi.jimmer.reactive.spring.*;
 import io.github.flynndi.jimmer.reactive.testing.ReactiveApiParity;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 class ReactorApiParityTest {
@@ -34,6 +35,6 @@ class ReactorApiParityTest {
 
     @Test
     void exposesEveryCoreBusinessMethodWithItsReactorSignature() {
-        ReactiveApiParity.verify(BUSINESS_TYPES, Mono.class);
+        ReactiveApiParity.verify(BUSINESS_TYPES, Mono.class, Flux.class);
     }
 }

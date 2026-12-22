@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -42,6 +43,8 @@ import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
 import io.github.flynndi.jimmer.reactive.impl.ReactiveStatements;
 import io.github.flynndi.jimmer.reactive.spring.transaction.SpringConnectionManager;
 import io.r2dbc.spi.ConnectionFactory;
+import reactor.adapter.JdkFlowAdapter;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
@@ -197,6 +200,11 @@ public final class ReactorJSqlClient {
 
     <R> Mono<R> submit(Function<ReactiveStatements, CompletionStage<R>> operation) {
         return managers.flatMap(manager -> Mono.fromCompletionStage(() -> operation.apply(new ReactiveStatements(manager))));
+    }
+
+    <R> Flux<R> submitMany(Function<ReactiveStatements, Flow.Publisher<R>> operation) {
+        return managers
+                .flatMapMany(manager -> JdkFlowAdapter.flowPublisherToFlux(operation.apply(new ReactiveStatements(manager))));
     }
 
     <R> ReactorExecutable<R> prepare(ReactiveExecutable<R> command) {

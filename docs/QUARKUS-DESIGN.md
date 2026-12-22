@@ -13,8 +13,8 @@
 | 事项 | 采用的方案 | 实现约束 |
 | --- | --- | --- |
 | 上游复用 | 保留官方生成模型所依赖的包与签名，优先复用 Table、Fetcher、AST、方言、映射与保存规则 | Java APT 和 Kotlin KSP 消费端分别检查模型与 SQL 类的来源。Kotlin 查询 DSL 按场景验收 |
-| API | `ReactiveJSqlClient`、`ReactiveEntities` 和响应式命令提供用户入口，终结操作返回 `CompletionStage` | 客户端的构建、查询、关联加载及保存路径只通过响应式连接访问数据库 |
-| 执行与驱动 | 核心返回 JDK `CompletionStage`，首个驱动适配器为 `jimmer-reactive-vertx` | PostgreSQL 优先。核心不依赖 Vert.x、Mutiny、Reactor、Quarkus 或 Spring |
+| API | `ReactiveJSqlClient`、`ReactiveEntities` 和响应式命令提供用户入口，单结果操作返回 `CompletionStage`，流式查询返回 `Flow.Publisher` | 客户端的构建、查询、关联加载及保存路径只通过响应式连接访问数据库 |
+| 执行与驱动 | 核心只依赖 JDK 异步类型，驱动由 Vert.x 与 R2DBC 模块接入 | PostgreSQL 优先。核心不依赖 Vert.x、Mutiny、Reactor、Quarkus 或 Spring |
 | 事务 | 框架控制事务边界。写入是否要求事务沿用 Jimmer 配置 | 一次操作复用同一连接，级联保存不自动开启事务 |
 | 框架集成 | 现有 `quarkus-jimmer` 继续负责 JDBC。独立的 `quarkus-jimmer-reactive` 负责按库注入、框架事务、Mutiny 客户端和协程接入 | 两条扩展依赖路径分别验收。首版暂不承诺两个扩展可以同时安装 |
 | 验证顺序 | 用 APT 生成模型，从 Java 响应式入口验证基础查询，再验证 Fetcher 和级联保存 | 先确认跨多条 SQL 的状态和事务语义，再扩展 API 覆盖面 |
@@ -183,7 +183,7 @@ Kotlin 可以使用 Java APT 模型调用 `ReactiveJSqlClient`。使用 KSP 实�
 
 | 使用方式 | 入口与执行结果 | 当前状态 |
 | --- | --- | --- |
-| Java，或 Kotlin 调用 Java API | `ReactiveJSqlClient`，查询返回 `CompletionStage<List<R>>` | Java APT 与 Kotlin 调用 Java Table 的异步查询已验证 |
+| Java，或 Kotlin 调用 Java API | `ReactiveJSqlClient`，`execute()` 返回 `CompletionStage<List<R>>`，`stream()` 返回 `Flow.Publisher<R>` | Java APT 与 Kotlin 调用 Java Table 的异步查询已验证 |
 | Quarkus 的 Java DSL | `MutinyJSqlClient`，查询返回 `Uni<List<R>>` | 已提供，可通过 CDI 注入 |
 | Quarkus 的 Kotlin DSL | `MutinyKSqlClient`，查询返回 `Uni<List<R>>` | 按库注入，支持分页、组合查询、实体读写、直接更新与删除、绑定连接 |
 | Kotlin 原生 DSL | `ReactiveKSqlClient`，挂起查询返回 `List<R>`，按 ID 查询返回 `E?`，保存返回 `KSimpleSaveResult<E>` | 支持独立构造和 Quarkus 按库注入，已验证投影、子查询、递归 Fetcher、实体读写和外部事务 |
@@ -309,7 +309,7 @@ KSP Fetcher 的字段 `filter { orderBy(...) }` 在每批关联查询上生效�
 | `ReactiveMutableRootQuery<T>` | 继承原生 `MutableQuery`，复用条件、排序、分组和聚合过滤 | 链式方法返回响应式类型。`select` 转入 `ReactiveConfigurableRootQuery`，`exists()` 返回 `CompletionStage<Boolean>` |
 | `ReactiveRootSelectable` | 单列、二至九列和 `selectCount()` | `reselect` 回调只收到这个投影视图，普通根查询额外提供 `select(TupleMapper)` |
 | `ReactiveConfigurableRootQuery<R>` | 复用投影、排序、分页和锁选项 | `fetchPage`、`fetchSlice` 返回异步的 Jimmer `Page`、`Slice`，`forUpdate` 返回新的可配置查询 |
-| `ReactiveTypedRootQuery<R>` | 可配置查询和合并查询共用的终结操作 | `execute()` 返回 `CompletionStage<List<R>>`，单结果方法返回 `CompletionStage<R>` |
+| `ReactiveTypedRootQuery<R>` | 可配置查询和合并查询共用的终结操作 | `execute()` 返回 `CompletionStage<List<R>>`，单结果方法返回 `CompletionStage<R>`，`stream()` 和 `stream(int)` 返回 `Flow.Publisher<R>` |
 | `ReactiveSimpleEntitySaveCommand<E>` | 复用保存模式、关联策略和事务检查配置 | `execute()` 返回 `CompletionStage<SimpleSaveResult<E>>`，串行写入并回填主键 |
 | `ReactiveMutableUpdate<T>`、`ReactiveMutableDelete<T>` | 继承 `Filterable`，接受 APT 生成的表、原生 `PropExpression` 和 `Predicate` | 单表直接 DML 的 `execute()` 返回 `CompletionStage<Integer>`，值为数据库报告的影响行数 |
 
@@ -1098,7 +1098,7 @@ quarkus.jimmer-reactive."inventory".transaction-cache.flush-interval=1s
 
 ### MutinyJSqlClient 的订阅语义
 
-**扩展的设计目标。** Quarkus 用户只注入 `MutinyJSqlClient`，就能用相同的方法名、参数和链式 DSL 完成 `ReactiveJSqlClient` 的全部公开业务操作。普通构造方法仍返回可继续组合的查询或命令；执行 SQL 的终结方法返回惰性的 `Uni<T>`。`withConnection` 的回调接收绑定到该连接的 Mutiny 客户端，并用返回的 `Uni` 表达整段工作的生命周期。
+**扩展的设计目标。** Quarkus 用户只注入 `MutinyJSqlClient`，就能用相同的方法名、参数和链式 DSL 完成 `ReactiveJSqlClient` 的全部公开业务操作。构造方法返回可继续组合的查询或命令。单结果操作返回惰性的 `Uni<T>`，Java 根查询的 `stream()` 和 `stream(int)` 返回 `Multi<R>`。消费期间必须保持事务有效，详见[流式查询的验收范围](BACKPRESSURE-TASKS.md#bj-验收记录)。`withConnection` 的回调接收绑定到该连接的 Mutiny 客户端，并用返回的 `Uni` 表达整段工作的生命周期。
 
 Table、Predicate、Fetcher、子查询、触发器、分页工厂及保存结果沿用原类型，配置沿用核心 Builder 和 Quarkus 的数据源配置。扩展测试逐项核对客户端及其查询、实体和写命令的公开方法，包括投影重载和回调的泛型签名。[Mutiny API 对齐任务](QUARKUS-TASKS.md#mutiny-业务-api-对齐)
 

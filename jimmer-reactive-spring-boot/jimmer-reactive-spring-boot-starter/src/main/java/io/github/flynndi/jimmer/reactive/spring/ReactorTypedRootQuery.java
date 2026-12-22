@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive.spring;
 import java.util.List;
 
 import io.github.flynndi.jimmer.reactive.ReactiveTypedRootQuery;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 public class ReactorTypedRootQuery<R> implements ReactorExecutable<List<R>> {
@@ -18,6 +19,16 @@ public class ReactorTypedRootQuery<R> implements ReactorExecutable<List<R>> {
     @Override
     public Mono<List<R>> execute() {
         return owner.submit(scope -> scope.bind(query).execute());
+    }
+
+    /** Consume within a Spring transaction using the client's default batch size. */
+    public Flux<R> stream() {
+        return owner.submitMany(scope -> scope.bind(query).stream());
+    }
+
+    /** @see ReactiveTypedRootQuery#stream(int) */
+    public Flux<R> stream(int batchSize) {
+        return owner.submitMany(scope -> scope.bind(query).stream(batchSize));
     }
 
     public Mono<R> fetchOne() {

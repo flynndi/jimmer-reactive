@@ -60,6 +60,27 @@ class ReactorQueryTest extends PostgresTestSupport {
     }
 
     @Test
+    void concurrentSubscriptionsBindTheSameStreamToSeparateTransactions() {
+        var sql = client(factory, false);
+        var t = TreeNodeTable.$;
+        var names = sql.createQuery(t).select(t.name());
+        var rows = names.unionAll(sql.createQuery(t).select(t.name())).stream(1);
+
+        // The view reports txid_current()/pg_backend_pid() for the executing connection.
+        var identity = db.sql("select name from tree_node").mapValue(String.class).one();
+        var first = identity.flatMap(expected -> rows.next().doOnNext(value -> assertEquals(expected, value)));
+        var all = identity.flatMap(expected -> rows.collectList().map(values -> {
+            assertEquals(List.of(expected, expected), values);
+            return expected;
+        }));
+        var pair = await(Mono.zip(tx.transactional(first), tx.transactional(all)));
+        var cancelled = pair.getT1().split("/");
+        var completed = pair.getT2().split("/");
+        assertNotEquals(cancelled[0], completed[0]);
+        assertNotEquals(cancelled[1], completed[1]);
+    }
+
+    @Test
     void projectsGeneratedDtosTuplesAndMappedRows() {
         var sql = client(factory, false);
         var t = TreeNodeTable.$;

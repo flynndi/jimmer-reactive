@@ -30,7 +30,13 @@ class ReactiveTypedRootQueryImpl<R> implements ReactiveTypedRootQuery<R> {
         return execution.execute(query);
     }
 
-    Flow.Publisher<R> stream(int batchSize) {
+    @Override
+    public Flow.Publisher<R> stream() {
+        return stream(execution.client().getDefaultBatchSize());
+    }
+
+    @Override
+    public Flow.Publisher<R> stream(int batchSize) {
         return execution.stream(query, batchSize);
     }
 

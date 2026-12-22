@@ -13,10 +13,26 @@ import org.junit.jupiter.api.Test;
 class QueryStreamDemandTest extends QueryStreamTestSupport {
 
     @Test
+    void usesTheConfiguredBatchSizeWithoutChangingTheSqlLimit() throws Exception {
+        var query = query(builder().setDefaultBatchSize(5).build(), 12);
+        assertThrows(IllegalArgumentException.class, () -> query.stream(-1));
+        query.stream().subscribe(sink);
+        assertTrue(events.isEmpty());
+        sink.request(Long.MAX_VALUE);
+        assertEquals(5, driver.batchSize);
+        assertEquals(List.of(5L), driver.requests);
+        assertEquals(List.of(7L, 12), driver.variables);
+        sink.cancel();
+        driver.closed.complete(null);
+        released.complete(null);
+    }
+
+    @Test
     void replenishesOnlyAfterOutstandingRowsAndSaturatesAtUnboundedDemand() throws Exception {
         publisher(3).subscribe(sink);
         sink.request(2);
         sink.request(4);
+        assertEquals(3, driver.batchSize);
         assertEquals(List.of(2L), driver.requests);
         driver.emit(1);
         assertEquals(List.of(2L), driver.requests);

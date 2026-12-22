@@ -2,6 +2,7 @@ package io.github.flynndi.jimmer.reactive;
 
 import java.util.List;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 
 import org.jspecify.annotations.Nullable;
 
@@ -9,6 +10,18 @@ import org.jspecify.annotations.Nullable;
 public interface ReactiveTypedRootQuery<R> {
 
     CompletionStage<List<R>> execute();
+
+    /** Stream using the client's default batch size. See {@link #stream(int)}. */
+    Flow.Publisher<R> stream();
+
+    /**
+     * Each subscription executes this read-only query on first demand. Keep the transaction
+     * open throughout consumption. Requires a driver with streaming support and a projection
+     * that needs no further queries. An entire row cannot be null.
+     *
+     * @param batchSize positive fetch size, independent of the query's row limit
+     */
+    Flow.Publisher<R> stream(int batchSize);
 
     /** Requires exactly one row. */
     CompletionStage<R> fetchOne();

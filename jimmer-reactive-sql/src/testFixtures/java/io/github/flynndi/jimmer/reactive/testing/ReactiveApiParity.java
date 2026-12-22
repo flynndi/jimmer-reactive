@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.*;
 import java.util.*;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 
 import org.babyfish.jimmer.lang.Generics;
 
@@ -18,9 +19,10 @@ public final class ReactiveApiParity {
     private ReactiveApiParity() {
     }
 
-    public static void verify(Map<Class<?>, Class<?>> businessTypes, Class<?> returnType) {
+    public static void verify(Map<Class<?>, Class<?>> businessTypes, Class<?> singleType, Class<?> multiType) {
         var expectedTypes = new HashMap<>(businessTypes);
-        expectedTypes.put(CompletionStage.class, returnType);
+        expectedTypes.put(CompletionStage.class, singleType);
+        expectedTypes.put(Flow.Publisher.class, multiType);
         for (var shared : List.of(ReactiveConnection.class, ReactivePageFactory.class, ReactiveTriggers.class,
                 ReactiveExceptionTranslator.class)) {
             expectedTypes.put(shared, shared);

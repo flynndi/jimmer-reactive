@@ -2,7 +2,7 @@
 
 **目标**　用现有 Jimmer 查询写法处理大结果集。下游暂停时，Jimmer 停止申请新行。下游提前结束时，驱动停止后续读取，清理游标，连接交回原所有者。先验收 PostgreSQL 的两条链路，再逐库开放。
 
-**状态**　已完成 BP 驱动基线、BC 内部执行和 PostgreSQL 的两条流式驱动路径（BV、BR）。`stream(int)` 目前只在 SQL 模块包内使用，BJ 再接通公开业务入口。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
+**状态**　已完成 BP、BC、BV、BR 和 BJ。Java 根查询已提供 `stream()` 与 `stream(int)`，支持 PostgreSQL 上的 JDK Flow、Mutiny 和 Reactor。消费期间须保持事务有效。声明式事务、HTTP 断连和 Kotlin 流式入口分别由 BQ、BS 和 BK 继续验收。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
 
 ## 一次只要两行，会发生什么
 
@@ -59,8 +59,10 @@ Flux<Book> flux = reactor.createQuery(book).select(book).stream(64);
 | --- | --- |
 | [ReactiveTypedRootQuery](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveTypedRootQuery.java) | JDK 21 `java.util.concurrent.Flow.Publisher<R>`。保留现有 `CompletionStage<List<R>>` 终结方法。SQL 模块不引入 Reactor、Mutiny 或驱动类型 |
 | [MutinyTypedRootQuery](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/MutinyTypedRootQuery.java)、[MutinyKTypedRootQuery](../quarkus-jimmer-reactive/runtime/src/main/kotlin/io/github/flynndi/jimmer/reactive/quarkus/MutinyKConfigurableRootQuery.kt) | `Multi.createFrom().publisher(...)`，直接传递 JDK Flow 的需求和取消。[Mutiny 转换](https://smallrye.io/smallrye-mutiny/latest/guides/converters/) |
-| [ReactorTypedRootQuery](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorTypedRootQuery.java)、[ReactorKTypedRootQuery](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKConfigurableRootQuery.kt) | `Flux.deferContextual` 按订阅绑定事务，使用 [JdkFlowAdapter](https://projectreactor.io/docs/core/release/api/reactor/adapter/JdkFlowAdapter.html) 桥接。Context 显式传至驱动 |
+| [ReactorTypedRootQuery](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorTypedRootQuery.java)、[ReactorKTypedRootQuery](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKConfigurableRootQuery.kt) | 复用 `SpringConnectionManager.forFactory` 中的 `Mono.deferContextual` 按订阅绑定事务，使用 [JdkFlowAdapter](https://projectreactor.io/docs/core/release/api/reactor/adapter/JdkFlowAdapter.html) 桥接。Context 显式传至驱动 |
 | [ReactiveKTypedRootQuery](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKConfigurableRootQuery.kt) | `fun stream(...): kotlinx.coroutines.flow.Flow<R>`，收集时执行。复用协程适配器，明确缓冲大小和取消传播 |
+
+表中 Java 方法已接入，Kotlin 方法为 BK 的目标签名。
 
 **首批范围**　仅允许一条只读 SQL 就能完成的投影。实体、标量、Tuple、DTO、`@IdView`、本表公式、局部嵌入和单条 JOIN Fetch 按实际计划判断。排序、过滤、分页限制、`union` 和 `unionAll` 沿用原 AST。空结果正常完成。根元素为 SQL NULL 时带说明失败，建议改用含可空列的 Tuple 或原 `execute()`，禁止丢行、发出 `null` 或改写为默认值。
 
@@ -74,7 +76,7 @@ Flux<Book> flux = reactor.createQuery(book).select(book).stream(64);
 
 1. 一次订阅一份状态。`onSubscribe` 只发一次。首个正需求到达后才能由 Jimmer 借连接、发 SQL。外层框架可能已为事务借好连接。零需求和非法的 `request(0)` 分开测试。[JDK Flow.Subscription](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/Flow.Subscription.html)
 2. 从 [QueryExecution](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/QueryExecution.java) 进入现有 `QueryPlan.prepare → onQueryConnection → StatementExecution`，保留绑定检查、连接路由、全局过滤、占位符、日志和异常翻译。读取阶段使用 [ReactiveResultSet.Row](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveResultSet.java) 和现有 Reader。草稿上下文只覆盖同步映射。
-3. 保留 [ReactiveConnectionManager](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnectionManager.java) 的工作回调。建议在 [ReactiveExecutor](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveExecutor.java) 和 [ReactiveConnection](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnection.java) 增加流式默认方法。内部订阅传递行、`request` 和 `cancel`，返回的 `CompletionStage<Void>` 负责表示该次驱动工作的结束，包含取消后的资源处理。内部订阅只把行交给映射器，把正常结束或失败传给工作回调。对外终止由连接回调的结果统一决定，取消后不再向下游发终止信号。
+3. 保留 [ReactiveConnectionManager](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnectionManager.java) 的工作回调。在 [ReactiveExecutor](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveExecutor.java) 和 [ReactiveConnection](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnection.java) 增加流式默认方法。内部订阅传递行、`request` 和 `cancel`，返回的 `CompletionStage<Void>` 负责表示该次驱动工作的结束，包含取消后的资源处理。内部订阅只把行交给映射器，把正常结束或失败传给工作回调。对外终止由连接回调的结果统一决定，取消后不再向下游发终止信号。
 4. 正常或失败时先结束驱动工作，再退出连接回调，最后对外发一次终止信号。取消时只停止交付并发起清理，外层 Future 被取消不能证明资源已经释放。保留主异常，清理错误附加为 suppressed，单独的取消清理错误需有观测入口。显式连接由调用方持有，事务由框架或提供连接的一方完成。
 5. Jimmer 同时最多持有一批待处理行，最多一次在途拉取。收到 `Long.MAX_VALUE` 仍分批。驱动内部预取和下游算子的缓冲独立记录。不能证明安全收尾的路径保持不可用，不向用户承诺取消返回时连接已空闲。
 
@@ -206,10 +208,25 @@ BC 通过 [可控驱动替身](../jimmer-reactive-sql/src/test/java/io/github/fl
 
 ### BJ · 一次接通 Java 业务入口
 
-- [ ] **BJ01 准备 API 对照**（60–90 行） 扩展 [ReactiveApiParity](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/ReactiveApiParity.java) 区分单结果和多结果映射。用测试接口验证 `CompletionStage → Uni / Mono`、`Flow.Publisher → Multi / Flux`，保留参数、泛型与返回值检查。
-- [ ] **BJ02 订阅作用域**（70–110 行） 在 [ReactorJSqlClient](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorJSqlClient.java) 增加内部多结果入口。复用 `managers`、[ReactiveStatements.bind](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveStatements.java) 与 `SpringConnectionManager.forFactory`。两次订阅使用不同 Context、连接及取消状态，装配阶段不借连接。
-- [ ] **BJ03 发布终结方法**（90–140 行） 同批给 [ReactiveTypedRootQueryImpl](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveTypedRootQueryImpl.java)、Java 接口、Mutiny 与 Reactor 两个包装类加 `stream` 重载。只做委托，保持 [MutinyApiParityTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/mutiny/MutinyApiParityTest.java) 与 [ReactorApiParityTest](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/client/ReactorApiParityTest.java) 全绿。验证默认批量、显式正数和非法值。
-- [ ] **BJ04 原生 DSL 回归**（80–120 行） 比对过滤、排序、`limit / offset`、合并查询、普通 Fetcher 和 DTO 的 SQL 与输出。冷流重复订阅重新执行。确认已有列表、单值与分页的 SQL 次数不变，流式读取不把部分结果写进缓存。
+- [x] **BJ01 准备 API 对照**（60–90 行） 扩展 [ReactiveApiParity](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/ReactiveApiParity.java) 区分单结果和多结果映射。用测试接口验证 `CompletionStage → Uni / Mono`、`Flow.Publisher → Multi / Flux`，保留参数、泛型与返回值检查。
+- [x] **BJ02 订阅作用域**（70–110 行） 在 [ReactorJSqlClient](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorJSqlClient.java) 增加内部多结果入口。复用 `managers`、[ReactiveStatements.bind](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveStatements.java) 与 `SpringConnectionManager.forFactory`。两次订阅使用不同 Context、连接及取消状态，装配阶段不借连接。
+- [x] **BJ03 发布终结方法**（90–140 行） 同批给 [ReactiveTypedRootQueryImpl](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveTypedRootQueryImpl.java)、Java 接口、Mutiny 与 Reactor 两个包装类加 `stream` 重载。只做委托，保持 [MutinyApiParityTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/mutiny/MutinyApiParityTest.java) 与 [ReactorApiParityTest](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/client/ReactorApiParityTest.java) 全绿。验证默认批量、显式正数和非法值。
+- [x] **BJ04 原生 DSL 回归**（80–120 行） 比对过滤、排序、`limit / offset`、合并查询、普通 Fetcher 和 DTO 的 SQL 与输出。冷流重复订阅重新执行。确认已有列表、单值与分页的 SQL 次数不变，流式读取不把部分结果写进缓存。
+
+#### BJ 验收记录
+
+基于 `4ff51f9`。Java 入口直接委托给已有的查询执行、连接管理和驱动适配器。未新增生产类或依赖。配置后的查询和 `union`、`unionAll` 共用两个流式终结方法。
+
+| 评审顺序 | 实现与验证 |
+| --- | --- |
+| BJ01 | [签名测试](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/testing/ReactiveApiParityTest.java) 分别检查单结果、多结果、元素类型和参数。两套框架对照继续覆盖全部 17 组 Java 业务类型。 |
+| BJ02 | `submitMany` 复用 `managers.flatMapMany`，每次订阅用 `ReactiveStatements.bind` 绑定原查询，再由 `JdkFlowAdapter` 转接。[零需求与过期作用域](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/client/ReactorClientTest.java) 不借连接。[同一 Flux 并发订阅](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/client/ReactorQueryTest.java) 分别核对事务 ID 和后端进程 ID，一个订阅取首行取消，另一个读完两行。 |
+| BJ03 | [核心查询](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveTypedRootQueryImpl.java) 无参时读取客户端的默认批量，显式批量要求正数。[编译测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveQueryCompilationTest.java) 接受 `Flow.Publisher<Long>`，拒绝同步 `Stream<Long>` 和 JDBC 连接。[Mutiny](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/client/MutinyQueryTest.java) 在调用方开启的 Vert.x 事务内验证普通与合并查询。 |
+| BJ04 | [投影测试](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/impl/QueryStreamProjectionTest.java) 对照列表与流式查询的 SQL、参数和结果，覆盖过滤、排序、分页限制、集合运算、Fetcher、DTO。重复订阅执行两次。列表、单行和非空分页分别执行 1、1、2 条 SQL。[缓存测试](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/cache/CacheFactoryTest.java) 首行取消后对象缓存读写均为零，随后普通按 ID 查询仍可填充和命中缓存。 |
+
+核心和 Mutiny 在调用 `stream(int)` 时校验批量。Reactor 在订阅时绑定查询，非法批量通过 `onError` 报告。三条路径均在借连接和执行 SQL 前拒绝非法批量。批大小影响分批读取，结果行数由查询条件和 `limit` 决定。
+
+**运行结果**　JDK 21、PostgreSQL 17.12。离线测试 486 项，PostgreSQL 真库测试 535 项，合计 1,021 项，零失败、零跳过。`spotlessCheck` 和 `checkDatabaseDependencies` 通过。首次全量运行发现旧编译用例禁止所有 `stream()` 调用，改为分别验证响应式和阻塞式类型后重跑通过。框架事务的取消顺序与 HTTP 断连仍需 BQ、BS 单独验收。
 
 ### BQ · Quarkus 与 Mutiny
 

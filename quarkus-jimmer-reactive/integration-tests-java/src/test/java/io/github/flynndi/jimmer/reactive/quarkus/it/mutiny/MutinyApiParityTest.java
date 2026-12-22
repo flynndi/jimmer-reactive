@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import io.github.flynndi.jimmer.reactive.*;
 import io.github.flynndi.jimmer.reactive.quarkus.*;
 import io.github.flynndi.jimmer.reactive.testing.ReactiveApiParity;
+import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 
 class MutinyApiParityTest {
@@ -34,6 +35,6 @@ class MutinyApiParityTest {
 
     @Test
     void exposesEveryCoreBusinessMethodWithItsMutinySignature() {
-        ReactiveApiParity.verify(BUSINESS_TYPES, Uni.class);
+        ReactiveApiParity.verify(BUSINESS_TYPES, Uni.class, Multi.class);
     }
 }

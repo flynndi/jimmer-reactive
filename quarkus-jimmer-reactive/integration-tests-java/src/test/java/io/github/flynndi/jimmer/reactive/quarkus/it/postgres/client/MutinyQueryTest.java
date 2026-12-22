@@ -24,6 +24,7 @@ import io.github.flynndi.jimmer.reactive.quarkus.it.postgres.support.BookTestSup
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.test.junit.QuarkusTest;
 import io.smallrye.mutiny.Uni;
+import io.vertx.core.Future;
 
 @QuarkusTest
 class MutinyQueryTest extends BookTestSupport {
@@ -52,6 +53,20 @@ class MutinyQueryTest extends BookTestSupport {
             }
         };
         assertEquals(new Summary(1L, "original"), await(root.select(mapper).fetchOne()));
+    }
+
+    @Test
+    void streamsConfiguredAndMergedQueriesOnTheBoundTransaction() throws Exception {
+        var result = pool.withTransaction(raw -> Future.fromCompletionStage(
+                sql.withConnection(new VertxReactiveConnection(raw), bound -> {
+                    var names = bound.createQuery(book).where(book.id().eq(1L)).select(book.name());
+                    var other = bound.createQuery(book).select(book.name());
+                    return names.stream().collect().asList().chain(first -> {
+                        assertEquals(List.of("original"), first);
+                        return names.unionAll(other).stream(1).collect().asList();
+                    });
+                }).subscribeAsCompletionStage()));
+        assertEquals(List.of("original", "original"), await(result.toCompletionStage()));
     }
 
     @Test

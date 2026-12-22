@@ -20,6 +20,7 @@ import io.github.flynndi.jimmer.reactive.quarkus.it.model.TempBook;
 import io.github.flynndi.jimmer.reactive.quarkus.it.model.TempBookDraft;
 import io.github.flynndi.jimmer.reactive.quarkus.it.model.TempBookFetcher;
 import io.github.flynndi.jimmer.reactive.quarkus.it.model.TempBookTable;
+import io.github.flynndi.jimmer.reactive.testing.ManualSubscriber;
 import io.github.flynndi.jimmer.reactive.vertx.VertxPostgresDialect;
 
 class MutinySubscriptionTest {
@@ -39,6 +40,19 @@ class MutinySubscriptionTest {
                 return completedFuture(null);
             }))
             .build());
+
+    @Test
+    void cancellingAStreamWithoutDemandDoesNotAcquireAConnection() throws Exception {
+        var book = TempBookTable.$;
+        var query = client.createQuery(book).select(book.name());
+        assertThrows(IllegalArgumentException.class, () -> query.stream(0));
+        var sink = new ManualSubscriber<String>();
+        query.stream().subscribe(sink);
+        sink.cancel();
+        assertTrue(borrowed.isEmpty());
+        assertTrue(statements.isEmpty());
+        assertEquals(0, sink.terminals());
+    }
 
     @Test
     void eachSubscriptionRunsItsOwnQuery() {
