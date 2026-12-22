@@ -4,6 +4,7 @@ import static io.github.flynndi.jimmer.reactive.quarkus.it.support.TestUtils.awa
 import static io.github.flynndi.jimmer.reactive.quarkus.it.support.TransactionTestSupport.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 
@@ -24,6 +25,7 @@ import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
 import io.github.flynndi.jimmer.reactive.quarkus.it.model.AuditedEntry;
 import io.github.flynndi.jimmer.reactive.quarkus.it.model.AuditedEntryDraft;
+import io.github.flynndi.jimmer.reactive.quarkus.it.model.AuditedEntryTable;
 import io.github.flynndi.jimmer.reactive.quarkus.it.support.TestCache;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveCustomizer;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
@@ -97,6 +99,25 @@ class MariaDbDataSourceTest {
         String drop = "drop temporary table if exists jr_audited_entry";
         await(maria.query(drop).execute().toCompletionStage());
         await(mysql.query(drop).execute().toCompletionStage());
+    }
+
+    @Test
+    void eachTransactionClosesItsCursorBeforeReusingTheOnlyConnection() throws Exception {
+        assertStreaming(maria, catalog, "maria");
+        assertStreaming(mysql, warehouse, "mysql");
+    }
+
+    private void assertStreaming(Pool pool, MutinyJSqlClient sql, String prefix) throws Exception {
+        await(pool.query("create temporary table jr_audited_entry(id bigint primary key, code varchar(32))")
+                .execute().toCompletionStage());
+        await(pool.query("insert into jr_audited_entry values (1,'a'),(2,'b'),(3,'c')").execute().toCompletionStage());
+        var table = AuditedEntryTable.$;
+        var rows = sql.createQuery(table).where(table.id().gt(0L)).orderBy(table.id()).select(table.code()).stream(1);
+        var context = safeContext(vertx);
+        var first = onContext(context, () -> boundary.run(() -> rows.select().first(2).collect().asList()));
+        assertEquals(List.of("a", "b"), await(first), prefix);
+        var all = onContext(context, () -> boundary.run(() -> rows.collect().asList()));
+        assertEquals(List.of("a", "b", "c"), await(all), prefix);
     }
 
     @Test

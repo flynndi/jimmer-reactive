@@ -51,6 +51,7 @@ public final class VertxReactiveConnection implements ReactiveConnection {
     private static final boolean MYSQL_AVAILABLE = ClassUtils.classExists("io.vertx.mysqlclient.MySQLClient");
 
     private static final String POSTGRES_DRIVER = "io.vertx.pgclient.spi.PgDriver";
+    private static final String MYSQL_DRIVER = "io.vertx.mysqlclient.spi.MySQLDriver";
     private static final String INTEGRITY_CONSTRAINT_VIOLATION_CLASS = "23";
 
     private static final ParameterMarkers SQL_SERVER = (sql, index) -> sql.append("@P").append(index + 1);
@@ -154,10 +155,15 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         return submit(() -> {
             if (batchSize <= 0)
                 return CompletableFuture.failedFuture(new IllegalArgumentException("Stream batch size must be positive"));
-            if (!POSTGRES_AVAILABLE || product() != DatabaseProduct.POSTGRESQL ||
-                    (driver != null && !isType(driver, POSTGRES_DRIVER)))
+            var database = product();
+            boolean supported = switch (database) {
+                case POSTGRESQL -> POSTGRES_AVAILABLE && (driver == null || isType(driver, POSTGRES_DRIVER));
+                case MYSQL, MARIADB -> MYSQL_AVAILABLE && (driver == null || isType(driver, MYSQL_DRIVER));
+                case null, default -> false;
+            };
+            if (!supported)
                 return CompletableFuture.failedFuture(
-                        new UnsupportedOperationException("Streaming requires the Vert.x PostgreSQL driver"));
+                        new UnsupportedOperationException("Streaming is not enabled for Vert.x " + database));
             if (owner == null)
                 return CompletableFuture.failedFuture(new IllegalStateException(
                         "Create the Vert.x connection adapter on the context of an active transaction to stream rows"));

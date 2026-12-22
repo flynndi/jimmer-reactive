@@ -7,16 +7,23 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestReporter;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import io.github.flynndi.jimmer.reactive.testing.ManualSubscriber;
 import io.github.flynndi.jimmer.reactive.testing.PostgresDemand;
+import io.github.flynndi.jimmer.reactive.testing.PostgresStreamTests;
+import io.github.flynndi.jimmer.reactive.vertx.VertxPostgresDialect;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.vertx.core.Future;
 import io.vertx.sqlclient.Cursor;
@@ -26,6 +33,29 @@ import io.vertx.sqlclient.SqlConnection;
 import io.vertx.sqlclient.Tuple;
 
 class PostgresCursorTest extends PostgresTestSupport {
+
+    @ParameterizedTest
+    @ValueSource(ints = { 0, 1, 128, 129, 256, 100_000 })
+    void streamsOrderedQueriesThroughOnePoolSlot(int rows, TestReporter report) throws Exception {
+        var transactions = new ReactiveConnectionManager() {
+            @Override
+            public <R> CompletionStage<R> execute(Function<ReactiveConnection, CompletionStage<R>> work) {
+                return pool.<R> withTransaction(c -> Future.fromCompletionStage(work.apply(new VertxReactiveConnection(c))))
+                        .toCompletionStage();
+            }
+        };
+        var observers = createPool(new PoolOptions().setMaxSize(1));
+        try (AutoCloseable close = () -> await(observers.close())) {
+            var observer = await(observers.getConnection());
+            try (AutoCloseable release = () -> await(observer.close())) {
+                var backend = pool.query("select pg_backend_pid()");
+                var pid = await(backend.execute()).iterator().next().getInteger(0);
+                PostgresStreamTests.verify(rows, new VertxReactiveConnection(observer), transactions,
+                        new VertxPostgresDialect(), ReactiveExecutor.DEFAULT, report);
+                assertEquals(pid, await(backend.execute()).iterator().next().getInteger(0));
+            }
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(ints = { 10_000, 100_000 })

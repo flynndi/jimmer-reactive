@@ -6,7 +6,9 @@ import static org.springframework.transaction.TransactionDefinition.*;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 
 import org.babyfish.jimmer.sql.exception.EmptyResultException;
 import org.babyfish.jimmer.sql.exception.SaveException;
@@ -16,6 +18,7 @@ import org.babyfish.jimmer.sql.model.SysUserProps;
 import org.babyfish.jimmer.sql.model.SysUserTable;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestReporter;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -29,9 +32,16 @@ import org.springframework.transaction.reactive.TransactionSynchronizationManage
 import org.springframework.transaction.reactive.TransactionalOperator;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 
+import io.github.flynndi.jimmer.reactive.ReactiveConnection;
+import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcPostgresDialect;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
+import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.spring.PostgresTestSupport;
 import io.github.flynndi.jimmer.reactive.spring.ReactorJSqlClient;
 import io.github.flynndi.jimmer.reactive.spring.SpringContextTestSupport;
+import io.github.flynndi.jimmer.reactive.spring.transaction.SpringConnectionManager;
+import io.github.flynndi.jimmer.reactive.testing.PostgresStreamTests;
 import io.r2dbc.pool.ConnectionPool;
 import io.r2dbc.pool.ConnectionPoolConfiguration;
 import io.r2dbc.spi.ConnectionFactory;
@@ -158,6 +168,30 @@ class SpringTransactionTest extends PostgresTestSupport {
             assertEquals(inside, await(marker));
         } finally {
             await(pool.disposeLater());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 0, 1, 128, 129, 256, 100_000 })
+    void streamsOrderedQueriesThroughOnePoolSlot(int rows, TestReporter report) throws Exception {
+        var pool = newPool();
+        var tx = TransactionalOperator.create(new R2dbcTransactionManager(pool));
+        var connections = SpringConnectionManager.forFactory(pool);
+        var transactions = new ReactiveConnectionManager() {
+            @Override
+            public <R> CompletionStage<R> execute(Function<ReactiveConnection, CompletionStage<R>> work) {
+                return tx.transactional(connections.flatMap(c -> Mono.fromCompletionStage(c.execute(work)))).toFuture();
+            }
+        };
+        try (AutoCloseable dispose = () -> await(pool.disposeLater())) {
+            var observer = await(Mono.from(factory.create()));
+            try (AutoCloseable close = () -> await(Mono.from(observer.close()))) {
+                var backend = DatabaseClient.create(pool).sql("select pg_backend_pid()").mapValue(Integer.class).one();
+                var pid = await(backend);
+                PostgresStreamTests.verify(rows, new R2dbcReactiveConnection(observer), transactions,
+                        new R2dbcPostgresDialect(), R2dbcReactiveExecutor.INSTANCE, report);
+                assertEquals(pid, await(backend));
+            }
         }
     }
 

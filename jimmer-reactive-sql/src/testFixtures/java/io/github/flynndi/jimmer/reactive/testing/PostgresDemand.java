@@ -22,7 +22,17 @@ public final class PostgresDemand implements AutoCloseable {
     }
 
     public String sql() {
-        return "select nextval('" + sequence + "') as n from generate_series(1, $1)";
+        return "select " + nextValue() + " as n from generate_series(1, $1)";
+    }
+
+    String nextValue() {
+        return "nextval('" + sequence + "')";
+    }
+
+    void reset() throws Exception {
+        observer.select("select setval('" + sequence + "', 1, false)", List.of())
+                .toCompletableFuture().get(10, TimeUnit.SECONDS);
+        trace.clear();
     }
 
     public String sql(int rows) {

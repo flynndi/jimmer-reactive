@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutionException;
 
 import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
@@ -14,9 +15,12 @@ import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.testing.ManualSubscriber;
 import io.github.flynndi.jimmer.reactive.testing.NativeDatabases;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.github.flynndi.jimmer.reactive.vertx.VertxTestSupport;
@@ -25,9 +29,11 @@ import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItemDraft;
 import io.github.flynndi.jimmer.reactive.vertx.model.save.StockItemTable;
 import io.vertx.mssqlclient.MSSQLBuilder;
 import io.vertx.mssqlclient.MSSQLConnectOptions;
+import io.vertx.mssqlclient.MSSQLConnection;
 import io.vertx.mssqlclient.spi.MSSQLDriver;
 import io.vertx.sqlclient.Pool;
 import io.vertx.sqlclient.PoolOptions;
+import io.vertx.sqlclient.Tuple;
 
 class SqlServerDatabaseTest extends VertxTestSupport {
 
@@ -98,5 +104,70 @@ class SqlServerDatabaseTest extends VertxTestSupport {
         assertEquals(1, await(client.createDelete(item).where(item.id().eq(id)).execute()));
         assertEquals(0, await(client.createDelete(item).where(item.id().eq(id)).execute()));
         assertEquals(0, await(pool.query("select ID from #jr_stock").execute()).size());
+    }
+
+    @Test
+    void rejectsStreamingEvenInsideAnActiveTransaction() throws Exception {
+        var raw = await(pool.getConnection());
+        try (AutoCloseable close = () -> await(raw.close())) {
+            var db = await(raw.begin().map(tx -> new VertxReactiveConnection(raw)));
+            try (AutoCloseable rollback = () -> await(raw.transaction().rollback())) {
+                var failure = assertThrows(ExecutionException.class,
+                        () -> await(db.stream("select ID from #jr_stock", List.of(), 8, new ManualSubscriber<>())));
+                assertInstanceOf(UnsupportedOperationException.class, failure.getCause());
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void snapshotFetchesBatchesAfterEvaluatingTheWholeProjection(boolean bound) throws Exception {
+        probe(bound, false);
+    }
+
+    @Test
+    void multipleStatementsAllowDirectExecutionDespiteTheRequestedFetchSize() throws Exception {
+        probe(false, true);
+    }
+
+    private void probe(boolean bound, boolean direct) throws Exception {
+        var raw = MSSQLConnection.cast(await(pool.getConnection()));
+        try (AutoCloseable close = () -> await(raw.close())) {
+            var tx = await(raw.begin());
+            try (AutoCloseable rollback = () -> await(tx.rollback())) {
+                await(raw.query("insert into #jr_stock(SKU) select top (1000) " +
+                        "row_number() over (order by (select null)) from sys.all_objects").execute());
+                await(raw.query("create sequence jr_cursor_v as int start with 1").execute());
+                String sql = (direct ? "set nocount on; " : "") +
+                        "select ID, next value for jr_cursor_v over(order by ID) from #jr_stock" +
+                        (bound ? " where ID > @p1" : "") + " order by ID";
+                var notices = new ArrayList<Integer>();
+                raw.infoHandler(info -> notices.add(info.getNumber()));
+                var statement = await(raw.prepare(sql));
+                var cursor = statement.cursor(bound ? Tuple.of(0) : Tuple.tuple());
+                try (AutoCloseable unprepare = () -> await(statement.close());
+                        AutoCloseable cancel = () -> await(cursor.close())) {
+                    var first = await(cursor.read(2));
+                    assertEquals(direct ? 1000 : 2, first.size());
+                    assertEquals(direct, notices.contains(16954), notices::toString);
+                    assertEquals(!direct, cursor.hasMore());
+                    var state = await(raw.query("select properties, fetch_buffer_size from " +
+                            "sys.dm_exec_cursors(@@spid) where is_open=1").execute());
+                    assertEquals(direct ? 0 : 1, state.size());
+                    // A small fetch does not bound the work done to open SQL Server's snapshot cursor.
+                    var value = await(raw.query("select cast(current_value as int) from sys.sequences " +
+                            "where name='jr_cursor_v'").execute());
+                    assertEquals(1000, value.iterator().next().getInteger(0));
+                    if (!direct) {
+                        assertTrue(state.iterator().next().getString(0).contains("Snapshot"));
+                        assertEquals(2, state.iterator().next().getInteger(1));
+                        assertEquals(43L, await(cursor.read(1)).iterator().next().getLong(0));
+                    }
+                }
+                var count = await(raw.query("select count(*) from sys.dm_exec_cursors(@@spid) where is_open=1").execute());
+                assertEquals(0, count.iterator().next().getInteger(0));
+            }
+        }
+        assertEquals(1, await(pool.query("select 1").execute()).size());
     }
 }

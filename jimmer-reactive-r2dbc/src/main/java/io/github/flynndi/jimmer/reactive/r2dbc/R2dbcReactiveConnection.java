@@ -19,6 +19,7 @@ import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import io.github.flynndi.jimmer.reactive.UniqueConstraintViolation;
 import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactory;
+import io.r2dbc.spi.R2dbcType;
 import io.r2dbc.spi.Result;
 import io.r2dbc.spi.Row;
 import io.r2dbc.spi.RowMetadata;
@@ -128,7 +129,7 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
             Flow.Subscriber<? super ReactiveResultSet.Row> subscriber) {
         if (batchSize <= 0)
             return CompletableFuture.failedFuture(new IllegalArgumentException("Stream batch size must be positive"));
-        if (!isPostgres())
+        if (!driver.supportsStreaming())
             return CompletableFuture.failedFuture(new UnsupportedOperationException(
                     "Streaming is not enabled for R2DBC " + driver));
         if (!isTransactionActive())
@@ -138,11 +139,11 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
         return new R2dbcRowStream(rows, subscriber, this::afterCancel).subscribe();
     }
 
-    // R2DBC cancel has no acknowledgement. PostgreSQL queues remote validation behind the
-    // cancelled portal's Close/Sync exchange. The caller still owns rollback and release.
+    // R2DBC cancel has no acknowledgement. Wait for a round trip on the same session
+    // before handing it back to the transaction owner.
     private Mono<Void> afterCancel(@Nullable Throwable failure) {
         // A PostgreSQL ErrorResponse aborts the transaction. Only its owner can recover it.
-        if (failure != null && PostgresErrors.isServerError(failure))
+        if (isPostgres() && failure != null && PostgresErrors.isServerError(failure))
             return Mono.empty();
         return Mono.defer(() -> {
             if (!isTransactionActive())
@@ -150,7 +151,7 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
             return Mono.from(connection.validate(ValidationDepth.REMOTE))
                     .filter(Boolean.TRUE::equals)
                     .switchIfEmpty(
-                            Mono.error(() -> new IllegalStateException("PostgreSQL validation failed after cancellation")))
+                            Mono.error(() -> new IllegalStateException(driver + " validation failed after cancellation")))
                     .then();
         }).contextWrite(context);
     }
@@ -177,7 +178,7 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
                 ? OracleDialect.generatedKeyColumn(column)
                 : null;
         return execute(sql, args, column, fetchSize)
-                .concatMap(result -> result.map((row, metadata) -> snapshot(row, metadata, expected)), 1);
+                .concatMap(result -> result.map((row, metadata) -> snapshot(row, metadata, expected, fetchSize > 0)), 1);
     }
 
     @Override
@@ -231,12 +232,18 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
     }
 
     // R2DBC rows expire when the mapping callback returns. Names need not be unique.
-    private ReactiveResultSet.Row snapshot(Row row, RowMetadata metadata, @Nullable String expected) {
+    private ReactiveResultSet.Row snapshot(Row row, RowMetadata metadata, @Nullable String expected, boolean streaming) {
         var columns = metadata.getColumnMetadatas();
         if (expected != null && (columns.size() != 1 || !expected.equals(columns.getFirst().getName())))
             throw new ExecutionException("Expected one generated column named " + expected);
         Object[] values = new Object[columns.size()];
         for (int i = 0; i < values.length; i++) {
+            // Reading a temporary Oracle LOB can leave JDBC cleanup pending after the cursor closes.
+            if (streaming && driver == R2dbcDriver.ORACLE) {
+                var type = columns.get(i).getType();
+                if (type == R2dbcType.CLOB || type == R2dbcType.NCLOB || type == R2dbcType.BLOB)
+                    throw new UnsupportedOperationException("Oracle streaming does not support LOB columns");
+            }
             // Decode JSON here, even if the driver is configured to retain attached buffers.
             Object value = isPostgres() ? switch (columns.get(i).getType().getName()) {
                 case "JSON", "JSONB" -> row.get(i, String.class);

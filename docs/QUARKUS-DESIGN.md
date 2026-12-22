@@ -255,6 +255,17 @@ class BookService @Inject constructor(private val sql: MutinyKSqlClient) {
 
 **共用查询 DSL。** 查询接收者通过委托实现官方 `KMutableQuery<KNonNullTable<E>>`，已有的 `KMutableQuery<KNonNullTable<Book>>.byName(...)` 扩展函数就能在两种客户端的查询块中复用。`KMutableRootQuery` 带有 `jdbc { … }`，其父接口 `KRootSelectable.select` 返回的查询暴露同步 `execute(Connection)`。因此在 `select` 这一层保留类型化的投影与查询配置，由外层客户端提供各自的终结方法。现有 `executeQuery(Book::class) { select(…) }` 写法继续可用。对直接声明上游可执行查询类型的业务函数，需要调整类型声明。[现有 Kotlin 接收者](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKMutableRootQuery.kt) · [现有分页执行](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveConfigurableRootQueryImpl.java)
 
+**流式查询。** 注入 `MutinyKSqlClient` 后可以在返回 `Uni` 的事务方法中消费 `Multi`。下面沿用 KSP 属性和 Fetcher 语法。业务只需要固定数量的行时，优先用查询的 `limit`。
+
+```kotlin
+@Transactional
+fun firstBooks(): Uni<List<Book>> =
+    sql.createQuery(Book::class) {
+        orderBy(table.id)
+        select(table.fetchBy { name() })
+    }.stream(64).select().first(3).collect().asList()
+```
+
 **执行与事务。** Kotlin 模块共享查询构造和核心异步执行。协程的 `execute()` 挂起等待，`stream()` 在收集时执行。Quarkus 扩展在每次 `Uni` 或 `Multi` 订阅时重建 Kotlin 查询，各次订阅独立应用当前上下文中的过滤器。声明式事务沿用返回 Uni 的 CDI 方法，在安全的 Vert.x duplicated context 上调用。事务拦截器包装返回的 Uni，订阅后由 Quarkus 处理提交、回滚和取消。协程调用方可继续使用 `withConnection` 加入外部事务。Quarkus 4.0.1 的响应式事务拦截器要求方法返回 `Uni`。在事务方法里用 [`sql.uni { … }`](#在-quarkus-注入-kotlin-客户端) 调用挂起函数。[Quarkus 事务约束](#资源策略和限制)
 
 **保存默认值也属于兼容范围。** 无模式的 `save(entity)` 沿用命令默认值。给已有两本书的书店只传其中一本，上游 Kotlin 的 `save(entity, mode)` 默认使用 `AssociatedSaveMode.MERGE`，会保留另一本。`saveCommand(entity, mode).execute()` 默认使用 `REPLACE`，会按解关联策略处理未传入的书。`saveEntities` 和 `saveInputs` 及各自的命令重载沿用这两组默认值。无模式调用沿用 `UPSERT` 与 `REPLACE`，可用尾随 lambda 覆盖。显式传 `mode` 后，配置块与上游的 `KSaveCommandPartialDsl` 一样只开放其他策略，避免在块内重复指定保存或关联模式。两个 Kotlin 客户端都接受 `block = null`。[集合保存实现](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ChildSaves.java)
@@ -1146,7 +1157,7 @@ Java 客户端已提供 `save(entity)` 和 `findById`。事务回调中通过绑
 4.0.1 的声明式响应式路径有以下边界。[官方限制](https://github.com/quarkusio/quarkus/blob/4.0.1/docs/src/main/asciidoc/hibernate-reactive.adoc#L537)
 
 - 仅支持返回 `Uni` 的事务方法和 `REQUIRED` 传播。Jimmer 内部可以使用 `CompletionStage`，业务边界需要做延迟适配。
-- PostgreSQL 流式查询在订阅时捕获 Vert.x 上下文，首次请求才借连接。可以在事务方法内用 `stream(64).select().first(3).collect().asList()` 返回 `Uni<List<Book>>`。直接返回 `Multi` 会在 CDI 代理处失败，返回 `Uni<Multi<Book>>` 会让事务在消费前结束。当前不提供依赖声明式事务的 HTTP 逐行响应。
+- PostgreSQL、MySQL、MariaDB 的流式查询在订阅时捕获 Vert.x 上下文，首次正需求才由 Jimmer 借连接。驱动按需求和批大小的较小值抓取。提前结束会关闭游标，框架等待清理后再释放连接。事务和游标在消费期间占用同一连接。根元素为 SQL NULL 会报错，需要保留可空列时可选择 Tuple。见[各库的流式查询边界](BACKPRESSURE-TASKS.md#bx-验收记录)。可以在事务方法内用 `stream(64).select().first(3).collect().asList()` 返回 `Uni<List<Book>>`。直接返回 `Multi` 会在 CDI 代理处失败，返回 `Uni<Multi<Book>>` 会让事务在消费前结束。当前不提供依赖声明式事务的 HTTP 逐行响应。
 - 提前结束时，[事务连接](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalConnection.java)等待在途读取、游标和预处理语句关闭，再转交 Quarkus 发起的提交、回滚或连接关闭。流内取够行数属于成功，外层 `Uni` 取消会回滚。取消后驱动清理完成也不能把已读的部分行交给业务作为最终结果。
 - 同一事务限一个数据源，使用本地事务，无 XA。Quarkus 4.0.1 每个事务上下文只持有一个连接。扩展记下第一次借用的数据源和对应的连接 Future；若另一个 Jimmer 数据源尝试加入，或当前连接的归属无法验证，借用在发送 SQL 前失败。
 - 同一事务内的 SQL 顺序串联。避免默认线程池切换丢失上下文，以及多个并行分支共享同一事务。Panache 的 `@WithTransaction` 等机制与这里的声明式事务分开使用。

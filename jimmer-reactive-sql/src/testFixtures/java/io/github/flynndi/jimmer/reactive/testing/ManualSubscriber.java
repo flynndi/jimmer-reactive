@@ -68,6 +68,14 @@ public final class ManualSubscriber<T> implements Flow.Subscriber<T> {
         return List.copyOf(items);
     }
 
+    public synchronized void awaitTerminal(Duration timeout) throws InterruptedException {
+        await(() -> terminals > 0, timeout);
+    }
+
+    public synchronized int itemCount() {
+        return items.size();
+    }
+
     private void await(BooleanSupplier ready, Duration timeout) throws InterruptedException {
         long deadline = System.nanoTime() + timeout.toNanos();
         while (!ready.getAsBoolean()) {

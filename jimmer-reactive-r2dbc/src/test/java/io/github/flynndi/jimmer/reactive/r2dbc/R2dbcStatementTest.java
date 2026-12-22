@@ -288,7 +288,7 @@ class R2dbcStatementTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = R2dbcDriver.class, mode = EnumSource.Mode.EXCLUDE, names = "POSTGRESQL")
+    @EnumSource(value = R2dbcDriver.class, mode = EnumSource.Mode.EXCLUDE, names = { "POSTGRESQL", "ORACLE" })
     void otherDriversCannotFallBackToFullReads(R2dbcDriver driver) {
         autoCommit = false;
         var work = connection(driver).stream("select 1", List.of(), 8, new ManualSubscriber<>());
