@@ -40,6 +40,13 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
         return translation == null ? this : new StatementExecution(connection, executor, cancelled, log, null);
     }
 
+    // A failed stream must also stop deferred resolver work. Keep the outer signal unchanged
+    // so that the root exception is still translated instead of being treated as a cancellation.
+    StatementExecution forStreamBatch(BooleanSupplier stopped) {
+        return new StatementExecution(connection, executor,
+                () -> stopped.getAsBoolean() || cancelled.getAsBoolean(), log, translation);
+    }
+
     <R> CompletionStage<R> mutate(ReactiveJSqlClientImplementor client, Supplier<CompletionStage<R>> work) {
         checkCancelled();
         var operator = client.getTransactionCacheOperator();

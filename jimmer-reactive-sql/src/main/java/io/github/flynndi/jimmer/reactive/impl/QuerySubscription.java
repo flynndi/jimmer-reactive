@@ -1,14 +1,17 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Flow;
 import java.util.function.Function;
 
 import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
@@ -22,7 +25,13 @@ final class QuerySubscription<R> implements Flow.Subscription, Flow.Subscriber<R
     private final Function<QuerySubscription<R>, CompletionStage<Void>> start;
 
     private Flow.Subscription upstream;
-    private Function<ReactiveResultSet.Row, R> mapper;
+    private QueryPlan<R> plan;
+    private Function<ReactiveResultSet.Row, List<?>> decode;
+    private @Nullable Executor batchExecutor;
+    private @Nullable Function<List<?>, CompletionStage<List<?>>> resolve;
+    private @Nullable List<Object> batch;
+    private @Nullable CompletableFuture<Void> idle;
+    private boolean eof;
     private long pending;
     private int outstanding;
     private boolean started;
@@ -74,7 +83,7 @@ final class QuerySubscription<R> implements Flow.Subscription, Flow.Subscriber<R
         drain();
     }
 
-    private synchronized boolean stopped() {
+    synchronized boolean stopped() {
         return cancelled || failure != null || ended;
     }
 
@@ -91,27 +100,55 @@ final class QuerySubscription<R> implements Flow.Subscription, Flow.Subscriber<R
         drain();
     }
 
+    void resolveBatches(Executor executor, Function<List<?>, CompletionStage<List<?>>> resolve) {
+        this.batchExecutor = executor;
+        this.resolve = resolve;
+    }
+
     CompletionStage<Void> read(StatementExecution statements, QueryPlan<R> plan,
-            Function<ReactiveResultSet.Row, R> mapper) {
+            Function<ReactiveResultSet.Row, List<?>> decode) {
         if (failure != null)
             return CompletableFuture.failedFuture(failure);
         if (isCancelled())
             return CompletableFuture.completedFuture(null);
-        this.mapper = mapper;
-        return statements.stream(plan, batchSize, this).handle((ignored, error) -> {
-            // A mapper or read failure precedes a possible driver close failure.
-            var primary = failure;
-            if (error != null) {
-                if (primary == null)
-                    throw new CompletionException(error);
-                error = FailureTranslation.unwrap(error);
-                if (error != primary)
-                    primary.addSuppressed(error);
+        this.plan = plan;
+        this.decode = decode;
+        return statements.stream(plan, batchSize, this)
+                .handle((ignored, error) -> afterClose(error)).thenCompose(Function.identity());
+    }
+
+    // EOF and even driver close can arrive while a full or short final batch is resolving.
+    // Keep the lease until both operations have settled, including on cancellation.
+    private CompletionStage<Void> afterClose(Throwable error) {
+        synchronized (this) {
+            // A transaction owner can cancel the driver before cancellation reaches this subscriber.
+            if (!eof && !stopped()) {
+                if (error == null)
+                    cancelled = true;
+                else
+                    failure = FailureTranslation.unwrap(error);
             }
-            if (primary != null)
-                throw new CompletionException(primary);
-            return null;
-        });
+            if (emitting) {
+                idle = new CompletableFuture<>();
+                return idle.thenCompose(ignored -> result(error));
+            }
+            batch = null;
+        }
+        return result(error);
+    }
+
+    private CompletionStage<Void> result(Throwable error) {
+        if (error == null && failure == null)
+            return CompletableFuture.completedFuture(null);
+        var primary = failure;
+        if (primary == null)
+            return CompletableFuture.failedFuture(error);
+        if (error != null) {
+            var cleanup = FailureTranslation.unwrap(error);
+            if (cleanup != primary)
+                primary.addSuppressed(cleanup);
+        }
+        return CompletableFuture.failedFuture(primary);
     }
 
     @Override
@@ -130,37 +167,92 @@ final class QuerySubscription<R> implements Flow.Subscription, Flow.Subscriber<R
 
     @Override
     public void onNext(ReactiveResultSet.Row row) {
+        int remaining;
         synchronized (this) {
-            if (stopped())
+            if (stopped() || eof)
                 return;
             if (outstanding == 0) {
                 failure = new IllegalStateException("The driver emitted a row without demand");
+                remaining = -1;
             } else {
-                outstanding--;
+                remaining = --outstanding;
                 emitting = true;
             }
         }
+        if (remaining < 0) {
+            // A previous batch may still own the delivery slot.
+            drain();
+            return;
+        }
         try {
             if (!stopped()) {
-                R value = mapper.apply(row);
-                if (!stopped())
-                    downstream.onNext(value);
+                var values = decode.apply(row);
+                if (resolve == null) {
+                    emit(values);
+                } else {
+                    if (batch == null)
+                        batch = new ArrayList<>();
+                    batch.add(values.getFirst());
+                    if (remaining == 0) {
+                        resolveBatch();
+                        return;
+                    }
+                }
             }
         } catch (Throwable error) {
             abort(error);
-        } finally {
-            synchronized (this) {
-                emitting = false;
-            }
-            drain();
         }
+        resume();
+    }
+
+    private void resolveBatch() {
+        var rows = batch;
+        batch = null;
+        try {
+            resolve.apply(rows).whenCompleteAsync((values, error) -> {
+                if (error == null)
+                    emit(values);
+            }, batchExecutor).whenComplete((ignored, error) -> {
+                if (error != null)
+                    abort(FailureTranslation.unwrap(error));
+                resume();
+            });
+        } catch (Throwable error) {
+            abort(error);
+            resume();
+        }
+    }
+
+    private void emit(List<?> rows) {
+        if (stopped())
+            return;
+        for (R value : QueryRows.finish(plan, rows)) {
+            if (stopped())
+                return;
+            if (value == null)
+                throw new IllegalStateException("Cannot stream a NULL element. Select a tuple or use execute()");
+            downstream.onNext(value);
+        }
+    }
+
+    private void resume() {
+        CompletableFuture<Void> waiting;
+        synchronized (this) {
+            emitting = false;
+            waiting = idle;
+            idle = null;
+        }
+        if (waiting != null)
+            waiting.complete(null);
+        else
+            drain();
     }
 
     // Neither driver nor application code runs under the monitor. A synchronous driver or a
     // reentrant request from onNext only changes the counters for the active loop.
     private void drain() {
         synchronized (this) {
-            if (draining || emitting || upstream == null || ended)
+            if (draining || emitting || upstream == null || ended || eof)
                 return;
             draining = true;
         }
@@ -169,7 +261,7 @@ final class QuerySubscription<R> implements Flow.Subscription, Flow.Subscriber<R
             Flow.Subscription driver;
             synchronized (this) {
                 driver = upstream;
-                if (ended || emitting) {
+                if (ended || eof || emitting) {
                     draining = false;
                     return;
                 }
@@ -211,8 +303,14 @@ final class QuerySubscription<R> implements Flow.Subscription, Flow.Subscriber<R
     }
 
     @Override
-    public synchronized void onComplete() {
-        ended = true;
+    public void onComplete() {
+        synchronized (this) {
+            eof = true;
+            if (stopped() || batch == null)
+                return;
+            emitting = true;
+        }
+        resolveBatch();
     }
 
     // Only the connection manager knows when both driver cleanup and release have finished.
@@ -220,10 +318,11 @@ final class QuerySubscription<R> implements Flow.Subscription, Flow.Subscriber<R
         boolean silent;
         synchronized (this) {
             error = error == null ? failure : FailureTranslation.unwrap(error);
-            // The transaction owner may cancel the driver before cancellation reaches this subscription.
-            // Successful cleanup without a driver EOF must not complete a partial result.
-            silent = cancelled || (upstream != null && !ended && error == null);
+            silent = cancelled;
             ended = true;
+            resolve = null;
+            batchExecutor = null;
+            batch = null;
         }
         if (silent) {
             if (error != null && (!(error instanceof CancellationException) || error.getSuppressed().length != 0))

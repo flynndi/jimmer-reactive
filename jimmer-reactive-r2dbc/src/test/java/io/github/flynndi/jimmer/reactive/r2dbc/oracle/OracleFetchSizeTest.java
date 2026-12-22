@@ -15,6 +15,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.r2dbc.PausedQuery;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcTestSupport;
@@ -32,6 +33,34 @@ class OracleFetchSizeTest extends R2dbcTestSupport {
 
     OracleFetchSizeTest() {
         super(NativeDatabases.ORACLE_R2DBC, new OracleDialect());
+    }
+
+    @ParameterizedTest(name = "interleaved, bound={0}, first={1}")
+    @CsvSource({ "true,1", "false,1", "true,8", "false,8" })
+    void queryWhilePausedDoesNotDrainOrInvalidateRoot(boolean bind, int first) throws Exception {
+        var raw = await(Mono.from(factory.create()).toFuture());
+        try (AutoCloseable close = () -> await(Mono.from(raw.close()).toFuture());
+                var probe = new OracleDemand(db)) {
+            var session = new R2dbcReactiveConnection(raw);
+            await(Mono.from(raw.beginTransaction()).toFuture());
+            try (AutoCloseable rollback = () -> await(Mono.from(raw.rollbackTransaction()).toFuture())) {
+                String sql = probe.sql(bind ? ":P0" : Integer.toString(PausedQuery.ROWS));
+                String idSql = "select sys_context('USERENV', 'SID') from dual";
+                var id = await(session.select(idSql, List.of())).rows().getFirst().get(0);
+                try (var root = new PausedQuery(session, sql, bind)) {
+                    root.read(first);
+                    assertEquals(PausedQuery.BATCH, probe.count());
+                    var result = await(session.select(idSql + " where :P0 = 1", List.of(1)));
+                    assertEquals(id, result.rows().getFirst().get(0));
+                    assertEquals(PausedQuery.BATCH, probe.count());
+                    root.read(PausedQuery.BATCH);
+                    assertEquals(2 * PausedQuery.BATCH, probe.count());
+                }
+                assertTrue(session.isTransactionActive());
+                assertEquals(id, await(session.select(idSql, List.of())).rows().getFirst().get(0));
+                assertEquals(2 * PausedQuery.BATCH, probe.count());
+            }
+        }
     }
 
     @ParameterizedTest

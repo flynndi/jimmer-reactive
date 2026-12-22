@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Flow;
 import java.util.function.Predicate;
 
@@ -122,6 +123,12 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
     @Override
     public CompletionStage<ReactiveResultSet> select(String sql, List<@Nullable Object> args) {
         return rows(sql, args, null).contextWrite(context).toFuture();
+    }
+
+    @Override
+    public @Nullable Executor streamBatchExecutor() {
+        // PostgreSQL queues the next statement until the root exchange has finished.
+        return driver == R2dbcDriver.ORACLE ? Runnable::run : null;
     }
 
     @Override

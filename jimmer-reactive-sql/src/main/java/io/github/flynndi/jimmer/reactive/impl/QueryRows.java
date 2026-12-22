@@ -101,12 +101,17 @@ final class QueryRows {
     }
 
     private CompletionStage<List<?>> resolve(StatementExecution statements, QueryPlan<?> plan, @Nullable List<?> rawRows) {
-        return resolve(statements, plan, rawRows, fetch != null ? fetch.selectionIndex() : 0);
+        return resolve(statements, plan, rawRows, FetchTarget.transientFields(client, plan.selections()));
     }
 
-    private CompletionStage<List<?>> resolve(
-            StatementExecution statements, QueryPlan<?> plan, @Nullable List<?> rawRows, int column) {
-        var rows = selectResolved(statements, plan, rawRows);
+    private CompletionStage<List<?>> resolve(StatementExecution statements, QueryPlan<?> plan,
+            @Nullable List<?> rawRows, List<FetchTarget> targets) {
+        return resolveAssociation(statements, plan, selectResolved(statements, plan, rawRows, targets),
+                fetch != null ? fetch.selectionIndex() : 0);
+    }
+
+    private CompletionStage<List<?>> resolveAssociation(StatementExecution statements, QueryPlan<?> plan,
+            CompletionStage<List<?>> rows, int column) {
         if (fetch == null)
             return rows;
         return rows.thenCompose(values -> {
@@ -124,16 +129,17 @@ final class QueryRows {
                     return targets.byIds(statements, batch, type, ids, missing -> queries.prepare(missing, true));
                 }
                 // A grouped association batch projects (owner id, target).
-                return continuation != null ? continuation.resolve(statements, batch, null, batch.selections().size() - 1)
-                        : selectResolved(statements, batch, null);
+                var loaded = selectResolved(statements, batch, null, FetchTarget.transientFields(client, batch.selections()));
+                return continuation != null
+                        ? continuation.resolveAssociation(statements, batch, loaded, batch.selections().size() - 1)
+                        : loaded;
             });
             return load(plan, values, column, loader::load);
         });
     }
 
     private CompletionStage<List<?>> selectResolved(StatementExecution statements, QueryPlan<?> plan,
-            @Nullable List<?> rawRows) {
-        var targets = FetchTarget.transientFields(client, plan.selections());
+            @Nullable List<?> rawRows, List<FetchTarget> targets) {
         CompletionStage<List<?>> rows = rawRows != null ? CompletableFuture.completedFuture(rawRows)
                 : statements.select(plan).thenApply(result -> raw(client, plan, result));
         for (var target : targets) {
@@ -167,20 +173,25 @@ final class QueryRows {
         });
     }
 
-    static <R> Function<ReactiveResultSet.Row, R> streamMapper(ReactiveJSqlClientImplementor client, QueryPlan<R> plan) {
-        var fetch = AssociationFetch.describe(client, plan.selections());
-        if (fetch != null)
-            throw new UnsupportedOperationException("Streaming requires another query for " + fetch.field().getProp());
+    <R> Function<StatementExecution, CompletionStage<Void>> stream(QueryPlan<R> plan, QuerySubscription<R> subscription) {
         var targets = FetchTarget.transientFields(client, plan.selections());
-        if (!targets.isEmpty())
-            throw new UnsupportedOperationException("Streaming cannot resolve " + targets.getFirst().field().getProp());
+        var field = fetch != null ? fetch.field() : targets.isEmpty() ? null : targets.getFirst().field();
         var reader = Readers.createReader(client, plan);
-        return row -> {
-            var values = raw(client, reader, new ReactiveResultSet(List.of(row)));
-            R value = finish(plan, values).getFirst();
-            if (value == null)
-                throw new IllegalStateException("Cannot stream a NULL element. Select a tuple or use execute()");
-            return value;
+        // Decode each row while the driver owns it. Only resolved objects cross an async boundary.
+        Function<ReactiveResultSet.Row, List<?>> decode = row -> raw(client, reader, new ReactiveResultSet(List.of(row)));
+        return statements -> {
+            if (field != null) {
+                var executor = statements.connection().streamBatchExecutor();
+                if (executor == null)
+                    throw new UnsupportedOperationException("Cannot query " + field.getProp() +
+                            " while streaming on this connection. Use execute() or a single SQL projection");
+                var lookups = statements.forStreamBatch(subscription::stopped);
+                var translation = statements.translation();
+                subscription.resolveBatches(executor, batch -> translation == null
+                        ? resolve(lookups, plan, batch, targets)
+                        : translation.duringStream(() -> resolve(lookups, plan, batch, targets)));
+            }
+            return subscription.read(statements, plan, decode);
         };
     }
 

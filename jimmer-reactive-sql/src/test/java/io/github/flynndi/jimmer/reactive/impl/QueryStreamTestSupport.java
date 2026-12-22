@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Flow;
 import java.util.function.LongConsumer;
 
@@ -33,8 +34,12 @@ abstract class QueryStreamTestSupport {
     });
 
     ReactiveJSqlClient.Builder builder() {
+        return builder(DatabaseItem.class);
+    }
+
+    ReactiveJSqlClient.Builder builder(Class<?> model) {
         return ReactiveJSqlClient.newBuilder()
-                .setEntityManager(new EntityManager(DatabaseItem.class))
+                .setEntityManager(new EntityManager(model))
                 .setConnectionManager(manager);
     }
 
@@ -60,6 +65,20 @@ abstract class QueryStreamTestSupport {
         int batchSize;
         String sql;
         List<Object> variables;
+
+        CompletionStage<ReactiveResultSet> lookup;
+        String lookupSql;
+
+        @Override
+        public CompletionStage<ReactiveResultSet> select(String sql, List<Object> args) {
+            lookupSql = sql;
+            return lookup != null ? lookup : super.select(sql, args);
+        }
+
+        @Override
+        public Executor streamBatchExecutor() {
+            return Runnable::run;
+        }
 
         @Override
         public boolean isTransactionActive() {

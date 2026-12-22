@@ -8,6 +8,9 @@ import java.util.Map;
 
 import org.babyfish.jimmer.sql.dialect.OracleDialect;
 import org.babyfish.jimmer.sql.model.SysUserTable;
+import org.babyfish.jimmer.sql.model.TreeNode;
+import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
+import org.babyfish.jimmer.sql.model.TreeNodeTable;
 import org.junit.jupiter.api.Test;
 import org.springframework.r2dbc.connection.R2dbcTransactionManager;
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -45,6 +48,33 @@ class OracleStarterTest {
                 var seed = db.sql("insert into " + table + " select level, 'u' || level from dual connect by level <= 5");
                 var first = tx.transactional(seed.then().thenMany(rows)).take(2).collectList();
                 assertEquals(List.of("u1", "u2"), first.block(TIMEOUT));
+                assertEquals(List.of(), tx.transactional(rows).collectList().block(TIMEOUT));
+            } finally {
+                db.sql("drop table " + table + " purge").then().block(TIMEOUT);
+            }
+        }
+    }
+
+    @Test
+    void parentLookupsSeeUncommittedRowsAndCancelRollsBackTheWholeStream() {
+        try (var context = SpringClientTestSupport.application(Map.of(
+                "spring.r2dbc.url", "r2dbc:" + NativeDatabases.ORACLE_R2DBC,
+                "spring.r2dbc.pool.initial-size", 0, "spring.r2dbc.pool.max-size", 1))) {
+            String table = SpringClientTestSupport.isolatedTable(context, TreeNode.class);
+            context.refresh();
+            var db = context.getBean(DatabaseClient.class);
+            var tx = TransactionalOperator.create(context.getBean(R2dbcTransactionManager.class));
+            var node = TreeNodeTable.$;
+            var fields = TreeNodeFetcher.$.parent(TreeNodeFetcher.$.name());
+            var rows = context.getBean(ReactorJSqlClient.class).createQuery(node)
+                    .where(node.id().gt(1L)).orderBy(node.id()).select(node.fetch(fields)).stream(2);
+            db.sql("create table " + table + "(node_id number(19) primary key, name varchar2(32), parent_id number(19))")
+                    .then().block(TIMEOUT);
+            try {
+                var seed = db.sql("insert into " + table + " select level, 'n' || level, case when level > 1 then 1 end " +
+                        "from dual connect by level <= 5");
+                var parents = tx.transactional(seed.then().thenMany(rows)).take(3).map(n -> n.parent().name());
+                assertEquals(List.of("n1", "n1", "n1"), parents.collectList().block(TIMEOUT));
                 assertEquals(List.of(), tx.transactional(rows).collectList().block(TIMEOUT));
             } finally {
                 db.sql("drop table " + table + " purge").then().block(TIMEOUT);

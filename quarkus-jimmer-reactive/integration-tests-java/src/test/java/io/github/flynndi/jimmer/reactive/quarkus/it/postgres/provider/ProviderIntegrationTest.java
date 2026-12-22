@@ -1,8 +1,11 @@
 package io.github.flynndi.jimmer.reactive.quarkus.it.postgres.provider;
 
 import static io.github.flynndi.jimmer.reactive.quarkus.it.support.TestUtils.await;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.support.TransactionTestSupport.onContext;
+import static io.github.flynndi.jimmer.reactive.quarkus.it.support.TransactionTestSupport.safeContext;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -24,17 +27,21 @@ import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCacheInvalidator;
 import io.github.flynndi.jimmer.reactive.di.ReactiveUserIdGeneratorProvider;
+import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient;
 import io.github.flynndi.jimmer.reactive.quarkus.cache.ReactiveCacheFlusher;
 import io.github.flynndi.jimmer.reactive.quarkus.it.model.ArchivedEntryTable;
 import io.github.flynndi.jimmer.reactive.quarkus.it.model.GeneratedEntry;
 import io.github.flynndi.jimmer.reactive.quarkus.it.model.GeneratedEntryDraft;
 import io.github.flynndi.jimmer.reactive.quarkus.it.model.GeneratedEntryFetcher;
 import io.github.flynndi.jimmer.reactive.quarkus.it.model.GeneratedEntryProps;
+import io.github.flynndi.jimmer.reactive.quarkus.it.model.GeneratedEntryTable;
+import io.github.flynndi.jimmer.reactive.quarkus.it.support.TransactionTestSupport;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
+import io.vertx.core.Vertx;
 import io.vertx.sqlclient.Pool;
 
 @QuarkusTest
@@ -54,6 +61,36 @@ class ProviderIntegrationTest {
     ReactiveCacheFlusher flusher;
     @Inject
     Profile.Evictions evictions;
+
+    @Inject
+    Vertx vertx;
+    @Inject
+    MutinyJSqlClient sql;
+    @Inject
+    TransactionTestSupport.Boundary boundary;
+
+    @Test
+    void namedResolverCanQueryDuringAMultiOnTheOnlyConnection() throws Exception {
+        await(pool.query("create temporary table jr_generated_entry(id bigint primary key, name text not null)")
+                .execute().toCompletionStage());
+        try {
+            await(pool.query("insert into pg_temp.jr_generated_entry values (1,'a'), (2,'b'), (3,'c')")
+                    .execute().toCompletionStage());
+            var entry = GeneratedEntryTable.$;
+            var owner = safeContext(vertx);
+            var labels = sql.createQuery(entry).orderBy(entry.id())
+                    .select(entry.fetch(GeneratedEntryFetcher.$.label())).stream(2)
+                    .invoke(row -> assertSame(owner, Vertx.currentContext())).map(GeneratedEntry::label);
+            var values = onContext(owner,
+                    () -> boundary.run(() -> labels.select().first(2).collect().asList().chain(first -> {
+                        assertEquals(List.of("a#1", "b#2"), first);
+                        return labels.collect().asList();
+                    })));
+            assertEquals(List.of("a#1", "b#2", "c#3"), await(values));
+        } finally {
+            await(pool.query("drop table pg_temp.jr_generated_entry").execute().toCompletionStage());
+        }
+    }
 
     @Test
     void providersAndCommittedInvalidationsFollowTheirOwnDataSource() throws Exception {
@@ -76,7 +113,9 @@ class ProviderIntegrationTest {
         var raw = await(pool.getConnection().toCompletionStage());
         try {
             var tx = await(raw.begin().toCompletionStage());
-            await(raw.query("create temporary table jr_generated_entry(id bigint primary key, name text not null)").execute()
+            await(raw.query(
+                    "create temporary table jr_generated_entry(id bigint primary key, name text not null) on commit drop")
+                    .execute()
                     .toCompletionStage());
             await(raw.query("create temporary table jr_archived_entry(id bigint primary key, deleted_millis bigint not null)")
                     .execute().toCompletionStage());
@@ -157,7 +196,8 @@ class ProviderIntegrationTest {
         @Produces
         @Named("entryLabel")
         ReactiveTransientResolver<Long, String> labels() {
-            return (ids, bound) -> bound.findByIds(GeneratedEntryFetcher.$.name(), ids).thenApply(
+            // A resolver may finish on a worker. Downstream transaction work still needs its owner context.
+            return (ids, bound) -> bound.findByIds(GeneratedEntryFetcher.$.name(), ids).thenApplyAsync(
                     entries -> entries.stream().collect(Collectors.toMap(GeneratedEntry::id, e -> e.name() + "#" + e.id())));
         }
 

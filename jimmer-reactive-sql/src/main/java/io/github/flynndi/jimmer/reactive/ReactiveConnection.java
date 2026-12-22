@@ -2,6 +2,7 @@ package io.github.flynndi.jimmer.reactive;
 
 import java.util.List;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Flow;
 
 import org.babyfish.jimmer.sql.dialect.Dialect;
@@ -24,6 +25,15 @@ public interface ReactiveConnection {
             Flow.Subscriber<? super ReactiveResultSet.Row> subscriber) {
         return java.util.concurrent.CompletableFuture.failedFuture(
                 new UnsupportedOperationException("This connection does not support streaming queries"));
+    }
+
+    /**
+     * Executor for resuming delivery after a batch of follow-up queries. Return null unless
+     * this connection can execute those queries in the same transaction while a root stream
+     * is paused, without draining or invalidating the cursor.
+     */
+    default @Nullable Executor streamBatchExecutor() {
+        return null;
     }
 
     /** Execute a command without RETURNING and report its database row count. */

@@ -20,9 +20,13 @@ import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import io.github.flynndi.jimmer.reactive.testing.ManualSubscriber;
 import io.github.flynndi.jimmer.reactive.testing.MySqlBookTests;
 import io.github.flynndi.jimmer.reactive.testing.MySqlDemand;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.Folder;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.FolderFetcher;
+import io.github.flynndi.jimmer.reactive.vertx.model.save.FolderTable;
 import io.vertx.sqlclient.DatabaseException;
 import io.vertx.sqlclient.Tuple;
 
@@ -48,9 +52,11 @@ public abstract class MySqlBookTestSupport extends MySqlTestSupport implements M
     }
 
     private ReactiveJSqlClient books(ReactiveExecutor executor, ReactiveConnection session) {
-        return clientBuilder(Book.class).setExecutor(executor)
-                .setConnectionManager(ReactiveConnectionManager.of(() -> completedFuture(session), c -> completedFuture(null)))
-                .build();
+        return clientBuilder(Book.class).setExecutor(executor).setConnectionManager(fixed(session)).build();
+    }
+
+    private static ReactiveConnectionManager fixed(ReactiveConnection session) {
+        return ReactiveConnectionManager.of(() -> completedFuture(session), c -> completedFuture(null));
     }
 
     @Override
@@ -85,6 +91,76 @@ public abstract class MySqlBookTestSupport extends MySqlTestSupport implements M
         assertTrue(delta.bytes() < 16_384, delta::toString);
         assertTrue(db.isTransactionActive());
         assertEquals(1, await(raw.query("select 1").execute()).iterator().next().getInteger(0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void runsLookupsOnTheSameTransactionWithoutDrainingTheCursor(boolean bind, TestReporter report) throws Exception {
+        seed(10_000);
+        var client = books(ReactiveExecutor.DEFAULT, active);
+        var table = BookTable.$;
+        var before = MySqlDemand.status(active);
+        var sql = "select ID from MYSQL_BOOK" + (bind ? " where ID >= ?" : "") + " order by ID";
+        var sink = new ManualSubscriber<ReactiveResultSet.Row>();
+        var closed = ReactiveExecutor.DEFAULT.stream(active, sql, bind ? List.of(1L) : List.of(), 8, sink);
+        try {
+            int offset = 0;
+            int fetches = 0;
+            for (int count : List.of(2, 1)) {
+                sink.request(count);
+                int total = offset + count;
+                var ids = sink.awaitItems(total, TIMEOUT).subList(offset, total)
+                        .stream().map(row -> (Long) row.get(0)).toList();
+                assertEquals(List.of(1L, 2L, 3L).subList(offset, total), ids);
+
+                // Reading uncommitted names from the temporary table requires the original session.
+                var names = client.createQuery(table).where(table.id().in(ids)).orderBy(table.id()).select(table.name());
+                assertEquals(ids.stream().map(Object::toString).toList(), await(names.execute()));
+                var paused = MySqlDemand.status(active).since(before);
+                fetches++;
+                assertEquals(fetches, paused.fetches());
+                assertEquals(0, paused.resets());
+                offset = total;
+            }
+        } finally {
+            sink.cancel();
+            await(closed);
+        }
+        assertEquals(0, sink.terminals());
+        assertEquals(3, sink.itemCount());
+        var delta = MySqlDemand.status(active).since(before);
+        report.publishEntry("two fetches with intervening lookups", delta.toString());
+        assertEquals(2, delta.fetches());
+        assertEquals(1, delta.resets());
+        assertTrue(delta.bytes() < 16_384, delta::toString);
+        assertTrue(active.isTransactionActive());
+        assertEquals("4", await(client.findById(Book.class, 4L)).name());
+    }
+
+    @Test
+    void loadsChildrenForEachStreamedBatchOnTheTransactionSession() throws Exception {
+        await(active.update("create temporary table FOLDER(ID bigint primary key, NAME varchar(20), PARENT_ID bigint)",
+                List.of()));
+        await(active.update("insert into FOLDER values (1,'a',null),(2,'b',null),(3,'c',null),(4,'x',1),(5,'y',3)",
+                List.of()));
+        var client = clientBuilder(Folder.class).setConnectionManager(fixed(active)).build();
+        var folder = FolderTable.$;
+        var fields = FolderFetcher.$.children(FolderFetcher.$.name());
+        var query = client.createQuery(folder).where(folder.id().le(3L)).orderBy(folder.id()).select(folder.fetch(fields));
+        var sink = new ManualSubscriber<Folder>();
+        var before = MySqlDemand.status(active);
+        query.stream(2).subscribe(sink);
+        try {
+            sink.request(Long.MAX_VALUE);
+            sink.awaitTerminal(TIMEOUT);
+            assertNull(sink.failure());
+            var rows = sink.awaitItems(3, Duration.ZERO);
+            assertEquals(List.of(List.of("x"), List.of(), List.of("y")),
+                    rows.stream().map(row -> row.children().stream().map(Folder::name).toList()).toList());
+            assertEquals(2, MySqlDemand.status(active).since(before).fetches());
+        } finally {
+            sink.cancel();
+        }
     }
 
     @ParameterizedTest

@@ -125,12 +125,11 @@ record QueryExecution(
         if (!QueryPlan.isReadOnly(query))
             throw new UnsupportedOperationException("Streaming requires a read-only query without a row lock");
         var plan = QueryPlan.prepare(query);
-        var mapper = QueryRows.streamMapper(client, plan);
+        var stream = rowsFor(query).stream(plan, subscription);
         if (binding != null)
             binding.register(subscription);
         try {
-            var work = onQueryConnection(existing, query, subscription::isCancelled,
-                    statements -> subscription.read(statements, plan, mapper));
+            var work = onQueryConnection(existing, query, subscription::isCancelled, stream);
             return binding == null ? work : work.whenComplete((value, error) -> binding.unregister(subscription));
         } catch (Throwable failure) {
             if (binding != null)

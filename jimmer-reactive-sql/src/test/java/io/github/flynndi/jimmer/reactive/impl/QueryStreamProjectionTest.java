@@ -50,18 +50,22 @@ class QueryStreamProjectionTest implements ReactiveConnection {
     }
 
     @Test
-    void rejectsLocksAndAdditionalQueriesBeforeBorrowing() throws Exception {
+    void rejectsLocksBeforeBorrowingAndUnsupportedLookupsBeforeSql() throws Exception {
         var locked = client.createQuery(book).select(book.id()).forUpdate();
+        assertInstanceOf(UnsupportedOperationException.class, read(locked).failure());
+        assertEquals(0, acquired);
         var books = BookStoreFetcher.$.books(BookFetcher.$.name());
         var joined = BookFetcher.$.store(ReferenceFetchType.JOIN_ALWAYS, BookStoreFetcher.$.avgPrice());
-        for (var query : List.of(locked, client.createQuery(store).select(store.fetch(books)),
+        for (var query : List.of(client.createQuery(store).select(store.fetch(books)),
                 client.createQuery(store).select(store.fetch(BookStoreFetcher.$.avgPrice())),
                 client.createQuery(book).select(book.fetch(joined)))) {
             var sink = read(query);
             assertInstanceOf(UnsupportedOperationException.class, sink.failure());
             assertEquals(List.of("subscribe", "request 1", "error"), sink.events());
         }
-        assertEquals(0, acquired);
+        assertEquals(3, acquired);
+        assertTrue(streams.isEmpty());
+        assertTrue(selects.isEmpty());
     }
 
     @Test

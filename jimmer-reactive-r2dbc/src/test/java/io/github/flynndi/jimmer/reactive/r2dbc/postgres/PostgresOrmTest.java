@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive.r2dbc.postgres;
 import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -13,6 +14,9 @@ import org.babyfish.jimmer.sql.ast.mutation.SaveMode;
 import org.babyfish.jimmer.sql.filter.Filter;
 import org.babyfish.jimmer.sql.filter.FilterArgs;
 import org.babyfish.jimmer.sql.model.*;
+import org.babyfish.jimmer.sql.model.provider.ResolverNode;
+import org.babyfish.jimmer.sql.model.provider.ResolverNodeFetcher;
+import org.babyfish.jimmer.sql.model.provider.ResolverNodeTable;
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +25,9 @@ import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.testing.ManualSubscriber;
+import io.github.flynndi.jimmer.reactive.testing.PostgresDemand;
+import reactor.core.publisher.Mono;
 
 class PostgresOrmTest extends PostgresTestSupport {
 
@@ -54,6 +61,38 @@ class PostgresOrmTest extends PostgresTestSupport {
                     return completedFuture(null);
                 }))
                 .build();
+    }
+
+    @Test
+    void rejectsFollowUpQueriesBeforeOpeningTheRootPortal() throws Exception {
+        var streaming = clientBuilder(ResolverNode.class).build();
+        var node = ResolverNodeTable.$;
+        try (var probe = new PostgresDemand(db)) {
+            await(Mono.from(connection.beginTransaction()).toFuture());
+            try (AutoCloseable rollback = () -> await(Mono.from(connection.rollbackTransaction()).toFuture())) {
+                await(db.update("create temporary view resolver_node as select n as id, 1::bigint as parent_id, " +
+                        "'root'::text as name from (" + probe.sql(3) + ") nodes", List.of()));
+                for (var fields : List.of(ResolverNodeFetcher.$.label(),
+                        ResolverNodeFetcher.$.parent(ResolverNodeFetcher.$.name()))) {
+                    var sink = new ManualSubscriber<ResolverNode>();
+                    streaming.createQuery(node).select(node.fetch(fields)).stream(2).subscribe(sink);
+                    try {
+                        sink.request(1);
+                        sink.awaitTerminal(Duration.ofSeconds(10));
+                        assertInstanceOf(UnsupportedOperationException.class, sink.failure());
+                        assertEquals(0, sink.itemCount());
+                    } finally {
+                        if (sink.terminals() == 0)
+                            sink.cancel();
+                    }
+                }
+                // Any root read from this view advances the sequence, even if no item reaches the sink.
+                probe.assertStable(0);
+                assertTrue(db.isTransactionActive());
+                assertEquals(List.of(1L, 2L, 3L), await(streaming.createQuery(node).select(node.id()).execute()));
+                probe.assertStable(3);
+            }
+        }
     }
 
     @Test

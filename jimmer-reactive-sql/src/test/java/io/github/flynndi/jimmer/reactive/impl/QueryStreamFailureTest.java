@@ -7,17 +7,25 @@ import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 
+import org.babyfish.jimmer.sql.model.provider.ResolverNode;
+import org.babyfish.jimmer.sql.model.provider.ResolverNodeFetcher;
+import org.babyfish.jimmer.sql.model.provider.ResolverNodeTable;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
+import io.github.flynndi.jimmer.reactive.testing.ManualSubscriber;
 
 class QueryStreamFailureTest extends QueryStreamTestSupport {
 
     private final List<ReactiveExceptionTranslator.Args> translations = new ArrayList<>();
 
-    private void start() throws Exception {
-        var client = builder().setSqlLoggingEnabled(true)
+    private ReactiveJSqlClient translated(ReactiveJSqlClient.Builder builder) {
+        return builder.setSqlLoggingEnabled(true)
                 .setExecutorContextPrefixes(List.of(getClass().getName()))
                 .addExceptionTranslator(new ReactiveExceptionTranslator<IllegalStateException>() {
                     @Override
@@ -26,7 +34,10 @@ class QueryStreamFailureTest extends QueryStreamTestSupport {
                         return new IllegalArgumentException("translated", error);
                     }
                 }).build();
-        query(client, Integer.MAX_VALUE).stream(1).subscribe(sink);
+    }
+
+    private void start() throws Exception {
+        query(translated(builder()), Integer.MAX_VALUE).stream(1).subscribe(sink);
         sink.request(2);
     }
 
@@ -51,6 +62,34 @@ class QueryStreamFailureTest extends QueryStreamTestSupport {
         assertEquals(driver.variables, args.variables());
         assertEquals(ExecutionPurpose.QUERY, args.purpose());
         assertEquals(getClass().getName(), args.ctx().getPrimaryElement().getClassName());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void translatesTheFailingStatementWhenReadingParents(boolean lookupFails) throws Exception {
+        var client = translated(builder(ResolverNode.class));
+        var node = ResolverNodeTable.$;
+        var fields = ResolverNodeFetcher.$.parent(ResolverNodeFetcher.$.name());
+        var nodes = new ManualSubscriber<ResolverNode>();
+        var error = new IllegalStateException("read failed");
+        driver.lookup = lookupFails ? CompletableFuture.failedFuture(error)
+                : CompletableFuture.completedFuture(new ReactiveResultSet(List.of(i -> i == 0 ? 5L : "parent")));
+        client.createQuery(node).where(node.id().gt(7L)).select(node.fetch(fields)).stream(1).subscribe(nodes);
+        nodes.request(2);
+        ReactiveResultSet.Row row = i -> i == 0 ? 8L : 5L;
+        driver.rows.onNext(row);
+        if (!lookupFails) {
+            assertEquals(1, nodes.itemCount());
+            driver.rows.onError(error);
+        }
+        driver.closed.complete(null);
+        released.complete(null);
+        assertSame(error, nodes.failure().getCause());
+        assertEquals(1, translations.size());
+        var args = translations.getFirst();
+        assertEquals(lookupFails ? ExecutionPurpose.LOAD : ExecutionPurpose.QUERY, args.purpose());
+        assertEquals(List.of(lookupFails ? 5L : 7L), args.variables());
+        assertEquals(lookupFails ? driver.lookupSql : driver.sql, args.sql());
     }
 
     @Test

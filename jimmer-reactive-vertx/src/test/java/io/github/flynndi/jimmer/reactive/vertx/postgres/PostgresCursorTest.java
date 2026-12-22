@@ -70,6 +70,48 @@ class PostgresCursorTest extends PostgresTestSupport {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void runsLookupsOnTheSameTransactionWithoutDrainingThePortal(boolean bind) throws Exception {
+        withProbe(3, (raw, probe) -> {
+            var db = await(raw.begin().map(tx -> new VertxReactiveConnection(raw)));
+            try (AutoCloseable rollback = () -> await(raw.transaction().rollback())) {
+                // Only this session can see the temporary table and its uncommitted rows.
+                await(db.update("create temporary table jr_lookup(id bigint primary key) on commit drop", List.of()));
+                await(db.update("insert into jr_lookup values (1), (2), (3)", List.of()));
+                var sql = bind ? probe.sql() : probe.sql(10_000);
+                var sink = new ManualSubscriber<ReactiveResultSet.Row>();
+                var closed = ReactiveExecutor.DEFAULT.stream(db, sql, bind ? List.of(10_000) : List.of(), 8, sink);
+                try {
+                    int offset = 0;
+                    for (int count : List.of(2, 1)) {
+                        sink.request(count);
+                        int total = offset + count;
+                        var ids = sink.awaitItems(total, Duration.ofSeconds(10)).subList(offset, total)
+                                .stream().map(row -> row.get(0)).toList();
+                        assertEquals(LongStream.rangeClosed(offset + 1, total).boxed().toList(), ids);
+                        probe.assertStable(total);
+                        var lookup = "select id from jr_lookup where id between $1 and $2 order by id";
+                        var keys = List.of(ids.getFirst(), ids.getLast());
+                        var results = await(ReactiveExecutor.DEFAULT.select(db, lookup, keys));
+                        assertEquals(ids, results.rows().stream().map(row -> row.get(0)).toList());
+                        assertEquals(1, openPortals(raw, sql));
+                        probe.assertStable(total);
+                        offset = total;
+                    }
+                } finally {
+                    sink.cancel();
+                    await(closed);
+                }
+                assertEquals(0, sink.terminals());
+                assertEquals(3, sink.itemCount());
+                assertEquals(0, openPortals(raw, sql));
+                assertTrue(db.isTransactionActive());
+                assertEquals(3L, await(db.select("select count(*) from jr_lookup", List.of())).rows().getFirst().get(0));
+            }
+        });
+    }
+
     @Test
     void closingBeforeTheFirstReadDoesNotExecuteTheQuery() throws Exception {
         withCursor(10_000, 0, (cursor, probe) -> assertFalse(cursor.isClosed()));

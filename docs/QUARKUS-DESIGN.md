@@ -1043,7 +1043,7 @@ HTTP 映射在应用层生效，SQL 列的 `JsonCodec` 按数据源选择。扩�
 
 **与上游 TransientResolver 的差异**　Jimmer 0.12.6 的 `resolve(ids)` 同步返回 Map，`currentConnection()` 通过线程局部的 `TransientResolverContext` 取得 JDBC 连接。异步回调可能换线程，同一 EventLoop 还会交替执行多个请求。[ReactiveTransientResolver](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveTransientResolver.java) 因此返回一个批次的 `CompletionStage<Map<ID, V>>`，并显式接收 [resolveTransient](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveJSqlClientImpl.java) 绑定的客户端。该客户端复用原连接，继承取消信号和递归路径，回调结束后失效。[店铺均价示例](../quarkus-jimmer-reactive/integration-tests-java/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/example/resolver/BookStoreAvgPriceResolver.java)可以用一条分组查询计算整批结果。
 
-`CompletionStage` 和传入客户端是当前项目的设计选择。批量 ID、默认值、过滤参数和关联 ID 语义沿用上游。上游实验性的属性上下文、`TypedTransientResolver` 的源实体上下文、`PropCacheInvalidator.getAffectedSourceIds` 精准失效和泛型校验可独立评估。它们与异步返回没有冲突，也不要求把每批计算改成逐行发布。[流式查询计划](BACKPRESSURE-TASKS.md)单独验证游标打开时的同连接追加查询。
+`CompletionStage` 和传入客户端是当前项目的设计选择。批量 ID、默认值、过滤参数和关联 ID 语义沿用上游。上游实验性的属性上下文、`TypedTransientResolver` 的源实体上下文、`PropCacheInvalidator.getAffectedSourceIds` 精准失效和泛型校验可独立评估。它们与异步返回没有冲突，也不要求把每批计算改成逐行发布。[同连接验收](BACKPRESSURE-TASKS.md#bf-验收记录)记录了游标打开时可以追加查询的驱动和限制。
 
 ### 查询缓存
 
@@ -1157,7 +1157,7 @@ Java 客户端已提供 `save(entity)` 和 `findById`。事务回调中通过绑
 4.0.1 的声明式响应式路径有以下边界。[官方限制](https://github.com/quarkusio/quarkus/blob/4.0.1/docs/src/main/asciidoc/hibernate-reactive.adoc#L537)
 
 - 仅支持返回 `Uni` 的事务方法和 `REQUIRED` 传播。Jimmer 内部可以使用 `CompletionStage`，业务边界需要做延迟适配。
-- PostgreSQL、MySQL、MariaDB 的流式查询在订阅时捕获 Vert.x 上下文，首次正需求才由 Jimmer 借连接。驱动按需求和批大小的较小值抓取。提前结束会关闭游标，框架等待清理后再释放连接。事务和游标在消费期间占用同一连接。根元素为 SQL NULL 会报错，需要保留可空列时可选择 Tuple。见[各库的流式查询边界](BACKPRESSURE-TASKS.md#bx-验收记录)。可以在事务方法内用 `stream(64).select().first(3).collect().asList()` 返回 `Uni<List<Book>>`。直接返回 `Multi` 会在 CDI 代理处失败，返回 `Uni<Multi<Book>>` 会让事务在消费前结束。当前不提供依赖声明式事务的 HTTP 逐行响应。
+- PostgreSQL、MySQL、MariaDB 的流式查询在订阅时捕获 Vert.x 上下文，首次正需求才由 Jimmer 借连接。驱动按需求和批大小的较小值抓取。三种数据库均可在当前事务里按批加载关联及临时字段。Resolver 可以在其他线程完成，交付结果时回到原 Vert.x 上下文。每批单独去重，逐行请求可能增加 SQL 次数。见[同连接追加查询](BACKPRESSURE-TASKS.md#bf-验收记录)。提前结束会关闭游标，框架等待清理后再释放连接。事务和游标在消费期间占用同一连接。根元素为 SQL NULL 会报错，需要保留可空列时可选择 Tuple。见[各库的流式查询边界](BACKPRESSURE-TASKS.md#bx-验收记录)。可以在事务方法内用 `stream(64).select().first(3).collect().asList()` 返回 `Uni<List<Book>>`。直接返回 `Multi` 会在 CDI 代理处失败，返回 `Uni<Multi<Book>>` 会让事务在消费前结束。当前不提供依赖声明式事务的 HTTP 逐行响应。
 - 提前结束时，[事务连接](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalConnection.java)等待在途读取、游标和预处理语句关闭，再转交 Quarkus 发起的提交、回滚或连接关闭。流内取够行数属于成功，外层 `Uni` 取消会回滚。取消后驱动清理完成也不能把已读的部分行交给业务作为最终结果。
 - 同一事务限一个数据源，使用本地事务，无 XA。Quarkus 4.0.1 每个事务上下文只持有一个连接。扩展记下第一次借用的数据源和对应的连接 Future；若另一个 Jimmer 数据源尝试加入，或当前连接的归属无法验证，借用在发送 SQL 前失败。
 - 同一事务内的 SQL 顺序串联。避免默认线程池切换丢失上下文，以及多个并行分支共享同一事务。Panache 的 `@WithTransaction` 等机制与这里的声明式事务分开使用。

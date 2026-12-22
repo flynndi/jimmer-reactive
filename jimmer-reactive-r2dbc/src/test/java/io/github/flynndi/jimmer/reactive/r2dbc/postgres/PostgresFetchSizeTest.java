@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -17,6 +18,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.r2dbc.PausedQuery;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.testing.ManualSubscriber;
@@ -40,6 +42,49 @@ class PostgresFetchSizeTest extends PostgresTestSupport {
     private final ManualSubscriber<Long> sink = new ManualSubscriber<>();
     private final List<String> signals = new CopyOnWriteArrayList<>();
     private final AtomicInteger mapped = new AtomicInteger();
+
+    @ParameterizedTest(name = "queued, bound={0}, compatibilityMode={1}")
+    @CsvSource({ "true,false", "false,false", "true,true", "false,true" })
+    void secondStatementWaitsForRootPortalClose(boolean bind, boolean compatible, TestReporter report) throws Exception {
+        var source = compatible ? compatibleFactory() : factory;
+        var raw = await(Mono.from(source.create()).toFuture());
+        try (AutoCloseable close = () -> await(Mono.from(raw.close()).toFuture());
+                var probe = new PostgresDemand(db)) {
+            var session = new R2dbcReactiveConnection(raw);
+            await(Mono.from(raw.beginTransaction()).toFuture());
+            try (AutoCloseable rollback = () -> await(Mono.from(raw.rollbackTransaction()).toFuture())) {
+                var id = await(session.select("select pg_backend_pid(), txid_current()", List.of())).rows().getFirst();
+                String sql = bind ? probe.sql() : probe.sql(PausedQuery.ROWS);
+                int batch = PausedQuery.BATCH;
+                int budget = bind ? batch : unboundBudget(batch);
+                CompletableFuture<ReactiveResultSet> second;
+                long first;
+                long resumed;
+                try (var root = new PausedQuery(session, sql, bind)) {
+                    root.read(1);
+                    first = probe.awaitStable(1, budget);
+                    // ReactorNettyClient serializes conversations. Waiting for this statement
+                    // before requesting more rows would stall the root exchange indefinitely.
+                    second = session.select(
+                            "select pg_backend_pid(), txid_current(), count(*) from pg_cursors where statement = $1",
+                            List.of(sql)).toCompletableFuture();
+                    probe.assertStable(first);
+                    assertFalse(second.isDone());
+                    root.read(batch);
+                    resumed = probe.awaitStable(batch + 1, budget + batch);
+                    assertFalse(second.isDone());
+                }
+                var result = await(second).rows().getFirst();
+                assertEquals(id.get(0), result.get(0));
+                assertEquals(id.get(1), result.get(1));
+                assertEquals(0L, result.get(2), "The queued SQL ran only after the root portal closed");
+                assertTrue(session.isTransactionActive());
+                long after = probe.awaitStable(resumed, bind ? budget + batch : resumed + batch);
+                report.publishEntry("Paused / resumed / cancelled", first + " / " + resumed + " / " + after);
+            }
+            assertReusable(raw);
+        }
+    }
 
     @ParameterizedTest(name = "bound, batch={0}, rows={1}")
     @CsvSource({ "8, 10000", "8, 100000", "128, 10000", "128, 100000" })

@@ -17,8 +17,9 @@ public interface ReactiveTypedRootQuery<R> {
 
     /**
      * Each subscription executes this read-only query on first demand. Keep the transaction
-     * open throughout consumption. Requires a driver with streaming support and a projection
-     * that needs no further queries. An entire row cannot be null.
+     * open throughout consumption. Fetchers and transient resolvers that need further queries
+     * require a connection that can run them while the cursor is paused. In that case each
+     * batch is assembled before delivery, bounded by demand and batchSize. A row cannot be null.
      *
      * @param batchSize positive fetch size, independent of the query's row limit
      */

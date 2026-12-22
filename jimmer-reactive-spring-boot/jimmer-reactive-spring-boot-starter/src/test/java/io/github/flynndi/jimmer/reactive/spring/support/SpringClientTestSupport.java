@@ -91,11 +91,15 @@ public final class SpringClientTestSupport extends SpringContextTestSupport {
 
     // The connection used after rollback must see the table created before the transaction.
     public static String isolatedUserTable(AnnotationConfigApplicationContext context) {
+        return isolatedTable(context, SysUser.class);
+    }
+
+    public static String isolatedTable(AnnotationConfigApplicationContext context, Class<?> entity) {
         String table = "jr_user_" + UUID.randomUUID().toString().replace("-", "");
         context.registerBean(DatabaseNamingStrategy.class, () -> new DefaultDatabaseNamingStrategy(false) {
             @Override
             public String tableName(ImmutableType type) {
-                return type.getJavaClass() == SysUser.class ? table : super.tableName(type);
+                return type.getJavaClass() == entity ? table : super.tableName(type);
             }
         });
         return table;

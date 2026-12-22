@@ -37,6 +37,18 @@ final class FailureTranslation {
         this.variables = variables;
     }
 
+    // After successful lookups, the next read belongs to the open root statement again.
+    // Leave a failed lookup in place so the translator sees its SQL and bindings.
+    <T> CompletionStage<T> duringStream(Supplier<CompletionStage<T>> work) {
+        var rootSql = sql;
+        var rootPurpose = purpose;
+        var rootVariables = variables;
+        return work.get().thenApply(result -> {
+            statement(rootSql, rootPurpose, rootVariables);
+            return result;
+        });
+    }
+
     <T> CompletionStage<T> execute(StatementExecution statements, Supplier<CompletionStage<T>> work) {
         CompletionStage<T> stage;
         try {

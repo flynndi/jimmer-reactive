@@ -12,7 +12,11 @@ import org.babyfish.jimmer.meta.ImmutableType;
 import org.babyfish.jimmer.sql.dialect.OracleDialect;
 import org.babyfish.jimmer.sql.model.DatabaseItem;
 import org.babyfish.jimmer.sql.model.DatabaseItemTable;
+import org.babyfish.jimmer.sql.model.provider.ResolverNode;
+import org.babyfish.jimmer.sql.model.provider.ResolverNodeFetcher;
+import org.babyfish.jimmer.sql.model.provider.ResolverNodeTable;
 import org.babyfish.jimmer.sql.runtime.DefaultDatabaseNamingStrategy;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -31,17 +35,49 @@ class OracleStreamTest extends R2dbcTestSupport {
         super(NativeDatabases.ORACLE_R2DBC, new OracleDialect());
     }
 
+    @Test
+    void resolvesLabelsAndFetchesParentsWhileTheRootCursorIsOpen() throws Exception {
+        String table = "JR_NODES_" + UUID.randomUUID().toString().substring(0, 8);
+        var client = clientBuilder(ResolverNode.class).setDatabaseNamingStrategy(names(table)).build();
+        await(db.update("create table " + table + "(id number(19) primary key, name varchar2(40), parent_id number(19))",
+                List.of()));
+        try (AutoCloseable drop = () -> await(db.update("drop table " + table + " purge", List.of()))) {
+            await(Mono.from(connection.beginTransaction()).toFuture());
+            try (AutoCloseable rollback = () -> await(Mono.from(connection.rollbackTransaction()).toFuture())) {
+                // Both follow-up queries must see this uncommitted insert.
+                await(db.update("insert into " + table + " select level, 'n' || level, case when level > 1 then 1 end " +
+                        "from dual connect by level <= 4", List.of()));
+                var node = ResolverNodeTable.$;
+                var fields = ResolverNodeFetcher.$.label().parent(ResolverNodeFetcher.$.name());
+                var query = client.createQuery(node).where(node.id().gt(1L)).orderBy(node.id()).select(node.fetch(fields));
+                var sink = new ManualSubscriber<ResolverNode>();
+                query.stream(2).subscribe(sink);
+                try {
+                    sink.request(2);
+                    var first = sink.awaitItems(2, TIMEOUT);
+                    assertEquals(List.of("N2", "N3"), first.stream().map(ResolverNode::label).toList());
+                    assertEquals(List.of("n1", "n1"), first.stream().map(row -> row.parent().name()).toList());
+                    sink.request(Long.MAX_VALUE);
+                    sink.awaitTerminal(TIMEOUT);
+                    assertNull(sink.failure());
+                    var last = sink.awaitItems(3, TIMEOUT).getLast();
+                    assertEquals("N4", last.label());
+                    assertEquals("n1", last.parent().name());
+                    assertEquals(3, sink.itemCount());
+                    assertTrue(db.isTransactionActive());
+                } finally {
+                    if (sink.terminals() == 0)
+                        sink.cancel();
+                }
+            }
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(ints = { 0, 1, BATCH, BATCH + 1, BATCH * 2, 100_000 })
     void orderedOrmStreamKeepsTheCallersTransactionUsable(int rows) throws Exception {
         String table = "JR_ROWS_" + UUID.randomUUID().toString().substring(0, 8);
-        var names = new DefaultDatabaseNamingStrategy(false) {
-            @Override
-            public String tableName(ImmutableType type) {
-                return table;
-            }
-        };
-        var client = clientBuilder(DatabaseItem.class).setDatabaseNamingStrategy(names).build();
+        var client = clientBuilder(DatabaseItem.class).setDatabaseNamingStrategy(names(table)).build();
         var item = DatabaseItemTable.$;
         String ddl = "create table " + table + " as select level id, nullif(level, " + Math.min(3, rows) +
                 ") quantity from dual connect by level <= " + Math.max(1, rows);
@@ -71,6 +107,15 @@ class OracleStreamTest extends R2dbcTestSupport {
                 assertEquals(expected.stream().limit(1).toList(), await(query.limit(1).execute()));
             }
         }
+    }
+
+    private static DefaultDatabaseNamingStrategy names(String table) {
+        return new DefaultDatabaseNamingStrategy(false) {
+            @Override
+            public String tableName(ImmutableType type) {
+                return table;
+            }
+        };
     }
 
     private static void assertOrdered(Flow.Publisher<Long> publisher, List<Long> expected, int pause) throws Exception {

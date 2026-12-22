@@ -126,7 +126,7 @@ class BookQueries(private val sql: ReactorKSqlClient) {
 
 - 查询构造沿用 `MutableQuery`、`Table`、`Predicate`、`Fetcher`、`View` 和子查询。终结方法才订阅执行。每次订阅独立运行，重复订阅写操作会再次写入。禁止隐式 `cache()`、内部提前订阅和默认重试写入。
 - `execute()` 返回 `Mono<List<R>>`。零行发出空列表，列表中保留 SQL NULL。`Page`、`Slice`、保存与删除结果直接包入 `Mono`。现有 [ReactiveResultSet](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveResultSet.java) 在列表查询中物化结果。
-- Java 和 Kotlin 根查询都提供 `stream()` 和指定批大小的重载，返回 `Flux`。两者复用 `SpringConnectionManager.forFactory`，在每次订阅时绑定执行环境，首次正需求才由 Jimmer 借连接。消费期间须保持同一个 Spring 事务有效。当前支持 PostgreSQL 与 Oracle 普通列的单条只读查询。Oracle 流式结果拒绝 BLOB、CLOB 和 NCLOB。各库范围见[驱动实测](BACKPRESSURE-TASKS.md#bx-验收记录)，框架实测见[Java 查询入口](BACKPRESSURE-TASKS.md#bj-验收记录)与[Spring 事务和断连验收](BACKPRESSURE-TASKS.md#bs-验收记录)。
+- Java 和 Kotlin 根查询都提供 `stream()` 和指定批大小的重载，返回 `Flux`。两者复用 `SpringConnectionManager.forFactory`，在每次订阅时绑定执行环境，首次正需求才由 Jimmer 借连接。消费期间须保持同一个 Spring 事务有效。PostgreSQL 支持单条只读 SQL。Oracle 普通列还支持批量加载关联和临时字段，流式结果拒绝 BLOB、CLOB 和 NCLOB。各库范围见[驱动实测](BACKPRESSURE-TASKS.md#bx-验收记录)，框架实测见[Java 查询入口](BACKPRESSURE-TASKS.md#bj-验收记录)与[Spring 事务和断连验收](BACKPRESSURE-TASKS.md#bs-验收记录)。
 - 先由 [SingleResultMode](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/SingleResultMode.java) 判断行数，再将结果转为 [Mono](https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html)。`findById` 未命中返回空完成，`findOneById` 和 `fetchOne` 缺行报 `EmptyResultException`。要求唯一时多行报 `TooManyResultsException`。单行标量的 SQL NULL 转为空完成，`fetchOneOrNull` 无法区分缺行和一行 NULL。需要区分时用列表或投影。`Mono<Void>` 后续步骤用 `then`。
 - [ReactorApiParityTest](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/client/ReactorApiParityTest.java) 和 [MutinyApiParityTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/mutiny/MutinyApiParityTest.java) 共用 [ReactiveApiParity](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/ReactiveApiParity.java)。逐一对照核心 17 组业务类型的继承泛型、重载、链式返回值和回调。反射只用于测试。
 - `sql.execute(client -> ...)` 用于已有的 `CompletionStage` 代码。每次订阅都调用一次回调，回调应使用传入的客户端构造操作，返回的 Stage 由外层转换成 `Mono`。普通业务链直接使用 `ReactorJSqlClient`。
@@ -219,6 +219,8 @@ fun bookNames(): Flux<String> =
 ```
 
 Java 的预建查询与 Kotlin DSL 共用 `ReactorJSqlClient.streamWith`。Kotlin 在每次订阅时用当前事务绑定的客户端重建查询。同一条 `Flux` 可以交给不同事务订阅，各自能读到本事务未提交的修改。Tuple 的列可以为 `null`，根元素为 `null` 时查询失败。见[Kotlin 流式验收](BACKPRESSURE-TASKS.md#bk-验收记录)。
+
+对于需要追加查询的 Fetcher 或 Resolver，Oracle 可以在同一个 Spring 事务里暂停根流、按批装配并续读。PostgreSQL R2DBC 会让下一条语句排队到根查询结束。为避免相互等待，当前连接不支持该投影时，订阅并请求数据后会收到 `UnsupportedOperationException`，根 SQL 不会发出。可改用能通过一条 SQL 完成的 JOIN 投影，或调用 `execute()`。见[同连接验收](BACKPRESSURE-TASKS.md#bf-验收记录)。
 
 `fetchSize` 控制驱动的批量提示，不能保证驱动只拉取下游已请求的行数。PostgreSQL 的无参 SQL 可能预取额外消息，Oracle 普通列的取数与取消已通过[单连接池测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/oracle/OracleStarterTest.java)。流式查询沿用 `DatabaseClient.inConnection`。行通过订阅者交付，连接回调等待驱动清理完成。`PendingOperation.beforeCompletion` 让 Spring 等待在途的工作结束，再提交或回滚。等待消费者期间会占用连接。
 

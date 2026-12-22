@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Flow;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
@@ -148,6 +149,26 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         void register(Flow.Subscription cursor, CompletionStage<Void> closed);
     }
 
+    @Override
+    public @Nullable Executor streamBatchExecutor() {
+        if (!supportsCursor())
+            return null;
+        return task -> {
+            if (owner == null || Vertx.currentContext() == owner && Context.isOnEventLoopThread())
+                task.run();
+            else
+                owner.runOnContext(ignored -> task.run());
+        };
+    }
+
+    private boolean supportsCursor() {
+        return switch (product()) {
+            case POSTGRESQL -> POSTGRES_AVAILABLE && (driver == null || isType(driver, POSTGRES_DRIVER));
+            case MYSQL, MARIADB -> MYSQL_AVAILABLE && (driver == null || isType(driver, MYSQL_DRIVER));
+            case null, default -> false;
+        };
+    }
+
     /** Capture this adapter in the active transaction's context. Other threads may request and cancel. */
     @Override
     public CompletionStage<Void> stream(String sql, List<@Nullable Object> args, int batchSize,
@@ -155,15 +176,9 @@ public final class VertxReactiveConnection implements ReactiveConnection {
         return submit(() -> {
             if (batchSize <= 0)
                 return CompletableFuture.failedFuture(new IllegalArgumentException("Stream batch size must be positive"));
-            var database = product();
-            boolean supported = switch (database) {
-                case POSTGRESQL -> POSTGRES_AVAILABLE && (driver == null || isType(driver, POSTGRES_DRIVER));
-                case MYSQL, MARIADB -> MYSQL_AVAILABLE && (driver == null || isType(driver, MYSQL_DRIVER));
-                case null, default -> false;
-            };
-            if (!supported)
+            if (!supportsCursor())
                 return CompletableFuture.failedFuture(
-                        new UnsupportedOperationException("Streaming is not enabled for Vert.x " + database));
+                        new UnsupportedOperationException("Streaming is not enabled for Vert.x " + product()));
             if (owner == null)
                 return CompletableFuture.failedFuture(new IllegalStateException(
                         "Create the Vert.x connection adapter on the context of an active transaction to stream rows"));
