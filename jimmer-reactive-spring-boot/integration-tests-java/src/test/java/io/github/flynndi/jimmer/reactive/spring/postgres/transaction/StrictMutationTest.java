@@ -5,6 +5,7 @@ import static org.springframework.transaction.TransactionDefinition.PROPAGATION_
 
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.babyfish.jimmer.sql.model.TreeNodeTable;
 import org.junit.jupiter.api.Test;
 import org.springframework.r2dbc.connection.DelegatingConnectionFactory;
 import org.springframework.r2dbc.connection.R2dbcTransactionManager;
@@ -61,6 +62,9 @@ class StrictMutationTest extends PostgresTestSupport {
             }
         };
         assertRejected(tx.transactional(synchronizedWrite(other, true)));
+        var t = TreeNodeTable.$;
+        var foreign = client(other, false).createQuery(t).select(t.name()).stream();
+        assertRejected(tx.transactional(foreign.collectList()));
     }
 
     @Test
@@ -69,9 +73,14 @@ class StrictMutationTest extends PostgresTestSupport {
         var external = await(Mono.from(factory.create()));
         try {
             await(Mono.from(external.beginTransaction()));
-            var write = sql.withConnection(new R2dbcReactiveConnection(external), bound -> bound.save(user(1L)));
+            var connection = new R2dbcReactiveConnection(external);
+            var write = sql.withConnection(connection, bound -> bound.save(user(1L)));
             assertRejected(write);
             assertRejected(tx.transactional(write));
+            var t = TreeNodeTable.$;
+            var read = client(factory, false).withConnection(connection,
+                    bound -> bound.createQuery(t).select(t.name()).stream(1).single());
+            assertRejected(tx.transactional(read));
             assertFalse(external.isAutoCommit());
             await(Mono.from(external.rollbackTransaction()));
         } finally {
@@ -81,6 +90,19 @@ class StrictMutationTest extends PostgresTestSupport {
                 connection -> sql.withConnection(new R2dbcReactiveConnection(connection), bound -> bound.save(user(2L))))));
         assertEquals(1, saved.getTotalAffectedRowCount());
         assertEquals(1, statements.get());
+    }
+
+    @Test
+    void explicitStreamMustUseTheConnectionBoundToThisSubscription() {
+        var sql = client(factory, false);
+        var t = TreeNodeTable.$;
+        var identity = db.sql("select name from tree_node").mapValue(String.class).one();
+        var stream = db.inConnection(c -> sql.withConnection(new R2dbcReactiveConnection(c),
+                bound -> bound.createQuery(t).select(t.name()).stream(1).single()));
+        var probe = tx.transactional(identity.flatMap(expected -> stream
+                .doOnNext(id -> assertEquals(expected, id))
+                .then(identity).doOnNext(id -> assertEquals(expected, id))));
+        assertNotEquals(await(probe), await(probe));
     }
 
     private Mono<Void> synchronizedWrite(ConnectionFactory source, boolean actual) {
@@ -93,8 +115,8 @@ class StrictMutationTest extends PostgresTestSupport {
                 .then(countingClient(source, true).save(user(1L))).then();
     }
 
-    private void assertRejected(Mono<?> save) {
-        var failure = assertThrows(IllegalStateException.class, () -> await(save));
+    private void assertRejected(Mono<?> operation) {
+        var failure = assertThrows(IllegalStateException.class, () -> await(operation));
         assertTrue(failure.getMessage().contains("active transaction"), failure::getMessage);
         assertEquals(0, statements.get());
     }

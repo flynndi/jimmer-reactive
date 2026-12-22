@@ -2,7 +2,7 @@
 
 **目标**　用现有 Jimmer 查询写法处理大结果集。下游暂停时，Jimmer 停止申请新行。下游提前结束时，驱动停止后续读取，清理游标，连接交回原所有者。先验收 PostgreSQL 的两条链路，再逐库开放。
 
-**状态**　已完成 BP、BC、BV、BR、BJ 和 BQ。Java 根查询已提供 `stream()` 与 `stream(int)`，支持 PostgreSQL 上的 JDK Flow、Mutiny 和 Reactor。消费期间须保持事务有效。Quarkus 4.0.1 在返回 `Uni` 的事务方法内消费 `Multi`，暂不支持直接返回事务行流。Spring 事务与 HTTP 断连由 BS 验收，Kotlin 流式入口由 BK 验收。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
+**状态**　已完成 BP、BC、BV、BR、BJ、BQ 和 BS。Java 根查询已提供 `stream()` 与 `stream(int)`，支持 PostgreSQL 上的 JDK Flow、Mutiny 和 Reactor。消费期间须保持事务有效。Quarkus 4.0.1 在返回 `Uni` 的事务方法内消费 `Multi`，暂不支持直接返回事务行流。Spring 支持声明式 `@Transactional Flux`，WebFlux 断连已用 PostgreSQL 验证。Kotlin 流式入口由 BK 验收。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
 
 ## 一次只要两行，会发生什么
 
@@ -275,10 +275,32 @@ public Uni<Long> countBooks() {
 
 ### BS · Spring WebFlux 与 Reactor
 
-- [ ] **BS01 连接持有**（80–120 行） 优先复用 [SpringConnectionManager](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/transaction/SpringConnectionManager.java) 的 `DatabaseClient.inConnection`，回调的 Stage 等待实际流式工作结束。若需 [inConnectionMany](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/r2dbc/core/ConnectionAccessor.html)，以它替换该路径的获取逻辑，禁止嵌套借连接。验证同一 factory、连接身份、显式连接与订阅隔离。
-- [ ] **BS02 事务同步**（90–130 行） 复用 `PendingOperation.beforeCompletion`。手动阻塞测试替身的清理信号，断言 Spring 不会因下游已经取消就提前归还连接。取消在借连接前、执行中和映射失败后均能收尾。
-- [ ] **BS03 事务与截断**（90–130 行） 在 [SpringTransactionTest](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/transaction/SpringTransactionTest.java) 内写入标记，再比较 `tx.transactional(rows.take(3))` 和 `tx.transactional(rows).take(3)`。前者事务看到正常完成，后者收到取消时应回滚。用另一条连接看标记，覆盖声明式 `@Transactional Flux`、完整消费和异常回滚。[Spring 取消语义](https://docs.spring.io/spring-framework/reference/data-access/transaction/programmatic.html#tx-prog-operator-cancel)
-- [ ] **BS04 WebFlux 断连**（80–120 行） 复用 PG Java HTTP 测试应用。用 NDJSON 分批响应，控制末批尚不可用时已收到首行。主动断开请求，观察事务结束、连接复用和无后续无限读取。HTTP 编解码缓冲与 ORM 测试分开计数。
+- [x] **BS01 连接持有**（80–120 行） 优先复用 [SpringConnectionManager](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/transaction/SpringConnectionManager.java) 的 `DatabaseClient.inConnection`，回调的 Stage 等待实际流式工作结束。若需 [inConnectionMany](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/r2dbc/core/ConnectionAccessor.html)，以它替换该路径的获取逻辑，禁止嵌套借连接。验证同一 factory、连接身份、显式连接与订阅隔离。
+- [x] **BS02 事务同步**（90–130 行） 复用 `PendingOperation.beforeCompletion`。手动阻塞测试替身的清理信号，断言 Spring 不会因下游已经取消就提前归还连接。取消在借连接前、执行中和映射失败后均能收尾。
+- [x] **BS03 事务与截断**（90–130 行） 在 [SpringTransactionTest](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/transaction/SpringTransactionTest.java) 内写入标记，再比较 `tx.transactional(rows.take(3))` 和 `tx.transactional(rows).take(3)`。前者事务看到正常完成，后者收到取消时应回滚。用另一条连接看标记，覆盖声明式 `@Transactional Flux`、完整消费和异常回滚。[Spring 取消语义](https://docs.spring.io/spring-framework/reference/data-access/transaction/programmatic.html#tx-prog-operator-cancel)
+- [x] **BS04 WebFlux 断连**（80–120 行） 复用 PG Java HTTP 测试应用。用 NDJSON 分批响应，控制末批尚不可用时已收到首行。主动断开请求，观察事务结束、连接复用和无后续无限读取。HTTP 编解码缓冲与 ORM 测试分开计数。
+
+#### BS 验收记录
+
+基于 `b1d4a03`。Spring Boot 4.2.0、Spring Framework 7.1.0、Reactor 3.9.0、r2dbc-postgresql 1.1.3.RELEASE。只扩展现有测试和共享测试夹具，生产代码、依赖与 H2 示例保持原样。
+
+[SpringConnectionManager](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/transaction/SpringConnectionManager.java) 继续调用 `DatabaseClient.inConnection`。行经订阅者逐条交付，回调只返回一个表示驱动读取及清理结束的 `CompletionStage<Void>`。因此不需要为每行打开连接，也无需另建 `inConnectionMany` 执行路径。Spring 自己可以在订阅事务时借连接，Jimmer 的查询在首次正需求到达时才请求执行。
+
+| 任务 | 测试证据 |
+| --- | --- |
+| BS01 | [连接身份](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/transaction/StrictMutationTest.java) 用同一事务中的 `txid_current()` 和 `pg_backend_pid()` 对照显式连接读取前、中、后的身份。另一工厂、同一工厂的另一条手动事务连接均被拒绝。[订阅隔离](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/client/ReactorQueryTest.java) 继续验证同一个 Flux 在两笔并发事务中各用自己的会话。 |
+| BS02 | [清理时序](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/transaction/SpringConnectionManagerTest.java) 在连接到达前取消，迟到连接只关闭一次，零 SQL。执行中取消和 `Result.map` 失败时，手动挂起 `validate(REMOTE)`。放行前事务仍然有效，放行后先回滚再关闭。 |
+| BS03 | [SpringTransactionTest](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/transaction/SpringTransactionTest.java) 通过 Spring 代理调用声明式 `Flux`。首行后暂停申请数据，独立连接仍看不到标记。正常读完九行后标记可见，第三行映射失败时标记回滚。下面两种截断均先等单连接池的原会话可复用，再从独立连接检查写入。 |
+| BS04 | [BookWebFluxTest](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/controller/BookWebFluxTest.java) 复用 Java 示例应用和真实 HTTP 端口。测试专用 NDJSON 接口在事务内先写入标记，按每批 8 行读取。观察连接用 PostgreSQL 事务锁挡住第 9 行，客户端收到前 2 行后断开，服务端收到取消才释放锁。随后同一后端会话可复用，标记已回滚。 |
+
+| 取前三行的位置 | 事务接收到的信号 | 标记写入 |
+| --- | --- | --- |
+| `tx.transactional(rows.take(3))` | 正常完成 | 提交 |
+| `tx.transactional(rows).take(3)` | 取消 | 回滚 |
+
+HTTP 用例通过序列统计 10 万行候选集中的投影求值次数。客户端收到 2 行，数据库求值限制在 8 至 16 行，允许已有一批在途。该范围仅适用于本用例的有参查询、驱动版本、批大小和锁的位置，不代表通用的 HTTP 缓冲或数据库扫描上限。
+
+**运行结果**　JDK 21、PostgreSQL 17.12。离线测试 490 项，PostgreSQL 真库测试 550 项，合计 1,040 项，零失败、零跳过。驱动及 Jackson 的 6 组隔离测试已单独重跑，未重复计数。`spotlessCheck` 与 `checkDatabaseDependencies` 通过。本轮验证 JVM 上的 Java 流式入口，未运行 Native Image 或其他数据库的真库测试。
 
 ### BK · Kotlin 调用体验
 

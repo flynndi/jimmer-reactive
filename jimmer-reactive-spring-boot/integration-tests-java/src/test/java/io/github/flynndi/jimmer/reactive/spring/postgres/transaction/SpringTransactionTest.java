@@ -13,6 +13,7 @@ import org.babyfish.jimmer.sql.exception.SaveException;
 import org.babyfish.jimmer.sql.model.SysUser;
 import org.babyfish.jimmer.sql.model.SysUserDraft;
 import org.babyfish.jimmer.sql.model.SysUserProps;
+import org.babyfish.jimmer.sql.model.SysUserTable;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,6 +35,7 @@ import io.github.flynndi.jimmer.reactive.spring.SpringContextTestSupport;
 import io.r2dbc.pool.ConnectionPool;
 import io.r2dbc.pool.ConnectionPoolConfiguration;
 import io.r2dbc.spi.ConnectionFactory;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
@@ -46,6 +48,17 @@ class SpringTransactionTest extends PostgresTestSupport {
         Writer(ReactorJSqlClient sql, DatabaseClient db) {
             this.sql = sql;
             this.db = db;
+        }
+
+        @Transactional
+        public Flux<Long> writeAndStream(boolean fail) {
+            var user = SysUserTable.$;
+            var ids = sql.createQuery(user).orderBy(user.id()).select(user.id()).stream(2);
+            return sql.save(user(9L)).thenMany(ids).map(id -> {
+                if (fail && id == 3L)
+                    throw new IllegalArgumentException("mapping row 3");
+                return id;
+            });
         }
 
         @Transactional
@@ -73,12 +86,7 @@ class SpringTransactionTest extends PostgresTestSupport {
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
     void mixedWritesCommitOrRollBackTogether(boolean declarative) {
-        try (var context = new AnnotationConfigApplicationContext()) {
-            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test",
-                    Map.of("jimmer.reactive.mutation-transaction-required", true, "spring.sql.init.mode", "never")));
-            context.registerBean(ConnectionFactory.class, () -> factory);
-            context.register(SpringContextTestSupport.Application.class, Writer.class);
-            context.refresh();
+        try (var context = writerContext()) {
             var client = context.getBean(ReactorJSqlClient.class);
             assertThrows(IllegalStateException.class, () -> await(client.save(user(0L))));
             var writer = new Writer(client, context.getBean(DatabaseClient.class));
@@ -94,6 +102,67 @@ class SpringTransactionTest extends PostgresTestSupport {
             assertEquals("saved", await(success).description());
             assertEquals(List.of(1L, 2L), await(ids));
         }
+    }
+
+    private AnnotationConfigApplicationContext writerContext() {
+        var context = new AnnotationConfigApplicationContext();
+        context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test",
+                Map.of("jimmer.reactive.mutation-transaction-required", true, "spring.sql.init.mode", "never")));
+        context.registerBean(ConnectionFactory.class, () -> factory);
+        context.register(SpringContextTestSupport.Application.class, Writer.class);
+        context.refresh();
+        return context;
+    }
+
+    private Mono<Boolean> seedAndObserveMarker() {
+        await(db.sql("insert into sys_user(id) select generate_series(1, 8)").then());
+        return db.sql("select exists(select from sys_user where id = 9)").mapValue(Boolean.class).one();
+    }
+
+    @Test
+    void declarativeFluxCoversMappingAndCommitsOnlyAfterTheLastRow() {
+        var marker = seedAndObserveMarker();
+        try (var context = writerContext()) {
+            var writer = context.getBean(Writer.class);
+            var rows = writer.writeAndStream(false);
+            assertFalse(await(marker));
+            var error = assertThrows(IllegalArgumentException.class,
+                    () -> await(writer.writeAndStream(true).collectList()));
+            assertEquals("mapping row 3", error.getMessage());
+            assertFalse(await(marker));
+            // Probe outside the proxy's transaction while demand is paused after the first row.
+            var observed = rows.concatMap(id -> id == 1L
+                    ? marker.doOnNext(committed -> assertFalse(committed)).thenReturn(id)
+                    : Mono.just(id), 0);
+            assertEquals(List.of(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L), await(observed.collectList()));
+            assertTrue(await(marker));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void takeInsideTransactionCommitsButTakeOutsideCancelsAndRollsBack(boolean inside) {
+        var marker = seedAndObserveMarker();
+        var pool = newPool();
+        try {
+            var database = DatabaseClient.create(pool);
+            var backend = database.sql("select pg_backend_pid()").mapValue(Integer.class).one();
+            var pid = await(backend);
+            var transaction = TransactionalOperator.create(new R2dbcTransactionManager(pool));
+            var rows = new Writer(client(pool, true), database).writeAndStream(false);
+            var three = inside ? transaction.transactional(rows.take(3)) : transaction.transactional(rows).take(3);
+            assertEquals(List.of(1L, 2L, 3L), await(three.collectList()));
+
+            // Downstream can see three rows before cancellation cleanup finishes. Wait for the only lease.
+            assertEquals(pid, await(backend));
+            assertEquals(inside, await(marker));
+        } finally {
+            await(pool.disposeLater());
+        }
+    }
+
+    private ConnectionPool newPool() {
+        return new ConnectionPool(ConnectionPoolConfiguration.builder(factory).initialSize(0).maxSize(1).build());
     }
 
     @Test
@@ -129,7 +198,7 @@ class SpringTransactionTest extends PostgresTestSupport {
 
     @Test
     void rollbackWaitsForTheLockedInsertAndTheSamePoolConnectionCanBeReused() {
-        var pool = new ConnectionPool(ConnectionPoolConfiguration.builder(factory).initialSize(0).maxSize(1).build());
+        var pool = newPool();
         var rollback = new AtomicBoolean();
         var manager = new R2dbcTransactionManager(pool) {
             @Override

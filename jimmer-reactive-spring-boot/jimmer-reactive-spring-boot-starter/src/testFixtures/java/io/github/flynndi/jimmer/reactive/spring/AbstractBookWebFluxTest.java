@@ -38,7 +38,7 @@ public abstract class AbstractBookWebFluxTest {
             app.close();
     }
 
-    static SpringApplicationBuilder application(Class<?> type) {
+    public static SpringApplicationBuilder application(Class<?> type) {
         // The test classpath also contains independent SQL fixtures mapped to the same tables.
         var entities = EntityManager.fromResources(type.getClassLoader(),
                 model -> model.getPackageName().equals(type.getPackageName() + ".entity"));
@@ -47,7 +47,7 @@ public abstract class AbstractBookWebFluxTest {
                 .initializers(ctx -> ctx.getBeanFactory().registerSingleton("entities", entities));
     }
 
-    static WebTestClient client(ConfigurableApplicationContext app) {
+    public static WebTestClient client(ConfigurableApplicationContext app) {
         return WebTestClient.bindToServer()
                 .baseUrl("http://127.0.0.1:" + app.getEnvironment().getRequiredProperty("local.server.port"))
                 .responseTimeout(Duration.ofSeconds(15)).build();

@@ -11,6 +11,10 @@ import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
 import org.babyfish.jimmer.sql.model.TreeNodeTable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.r2dbc.connection.R2dbcTransactionManager;
+import org.springframework.transaction.reactive.TransactionalOperator;
 
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcDriver;
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcReactiveConnection;
@@ -24,6 +28,7 @@ import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.ConnectionFactoryMetadata;
 import io.r2dbc.spi.Result;
 import io.r2dbc.spi.Statement;
+import io.r2dbc.spi.ValidationDepth;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 import reactor.util.context.Context;
@@ -32,6 +37,9 @@ class SpringConnectionManagerTest implements ConnectionFactory {
 
     private final List<String> events = new ArrayList<>();
     private final CompletableFuture<Connection> acquired = new CompletableFuture<>();
+    private final CompletableFuture<Boolean> validated = new CompletableFuture<>();
+    private boolean inTransaction;
+    private boolean holdRead;
     private final IllegalArgumentException failure = new IllegalArgumentException("statement");
     private final Connection connection = (Connection) Proxy.newProxyInstance(
             Connection.class.getClassLoader(), new Class<?>[] { Connection.class },
@@ -41,14 +49,23 @@ class SpringConnectionManagerTest implements ConnectionFactory {
                     return Mono.empty();
                 });
                 case "createStatement" -> statement();
-                case "isAutoCommit" -> true;
+                case "isAutoCommit" -> !inTransaction;
+                case "beginTransaction", "commitTransaction", "rollbackTransaction" -> Mono.fromRunnable(() -> {
+                    events.add(method.getName());
+                    inTransaction = method.getName().equals("beginTransaction");
+                });
+                case "validate" -> Mono.deferContextual(ctx -> {
+                    assertEquals(ValidationDepth.REMOTE, args[0]);
+                    events.add("validate " + ctx.get("request"));
+                    return Mono.fromFuture(validated);
+                });
                 default -> throw new AssertionError(method);
             });
 
     private Statement statement() {
         return (Statement) Proxy.newProxyInstance(Statement.class.getClassLoader(), new Class<?>[] { Statement.class },
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "bind" -> proxy;
+                    case "bind", "fetchSize" -> proxy;
                     case "execute" -> Mono.deferContextual(ctx -> {
                         events.add("execute " + ctx.get("request"));
                         return Mono.just(result());
@@ -61,7 +78,9 @@ class SpringConnectionManagerTest implements ConnectionFactory {
         return (Result) Proxy.newProxyInstance(Result.class.getClassLoader(), new Class<?>[] { Result.class },
                 (proxy, method, args) -> Mono.deferContextual(ctx -> {
                     events.add(method.getName() + " " + ctx.get("request"));
-                    return method.getName().equals("getRowsUpdated") ? Mono.just(1L) : Mono.error(failure);
+                    if (method.getName().equals("getRowsUpdated"))
+                        return Mono.just(1L);
+                    return holdRead ? Mono.never().doOnCancel(() -> events.add("cancel")) : Mono.error(failure);
                 }));
     }
 
@@ -137,11 +156,43 @@ class SpringConnectionManagerTest implements ConnectionFactory {
         assertEquals(List.of("execute inner", "map inner"), events);
     }
 
-    @Test
-    void lateArrivalAfterCancellationIsReleasedOnceWithoutSql() {
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void streamRollbackAndReleaseWaitForDriverCleanup(boolean cancel) {
+        acquired.complete(connection);
+        holdRead = cancel;
+        var tx = TransactionalOperator.create(new R2dbcTransactionManager(this));
         var client = ReactorJSqlClient.create(this, new RecordingConnection().builder(TreeNode.class).build());
-        var read = client.findOneById(TreeNode.class, 1L).contextWrite(Context.of("request", "late"));
-        var pending = read.toFuture();
+        var rows = client.createQuery(TreeNodeTable.$).select(TreeNodeTable.$.id()).stream(2);
+        var result = tx.transactional(rows).collectList().contextWrite(Context.of("request", "s")).toFuture();
+
+        var expected = new ArrayList<>(List.of("acquire s", "beginTransaction", "execute s", "map s"));
+        if (cancel) {
+            assertTrue(result.cancel(false));
+            expected.add("cancel");
+        } else {
+            assertFalse(result.isDone(), "The mapping failure must wait for cleanup");
+        }
+        expected.add("validate s");
+        assertEquals(expected, events);
+        assertTrue(inTransaction);
+
+        assertTrue(validated.complete(true));
+        expected.addAll(List.of("rollbackTransaction", "close s"));
+        assertEquals(expected, events);
+        if (cancel)
+            assertTrue(result.isCancelled());
+        else
+            assertSame(failure, result.exceptionNow());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void lateArrivalAfterCancellationIsReleasedOnceWithoutSql(boolean stream) {
+        var client = ReactorJSqlClient.create(this, new RecordingConnection().builder(TreeNode.class).build());
+        Mono<?> read = stream ? client.createQuery(TreeNodeTable.$).select(TreeNodeTable.$.id()).stream().collectList()
+                : client.findOneById(TreeNode.class, 1L);
+        var pending = read.contextWrite(Context.of("request", "late")).toFuture();
         assertEquals(List.of("acquire late"), events);
         assertTrue(pending.cancel(false));
         assertTrue(acquired.complete(connection));

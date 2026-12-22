@@ -126,7 +126,7 @@ class BookQueries(private val sql: ReactorKSqlClient) {
 
 - 查询构造沿用 `MutableQuery`、`Table`、`Predicate`、`Fetcher`、`View` 和子查询。终结方法才订阅执行。每次订阅独立运行，重复订阅写操作会再次写入。禁止隐式 `cache()`、内部提前订阅和默认重试写入。
 - `execute()` 返回 `Mono<List<R>>`。零行发出空列表，列表中保留 SQL NULL。`Page`、`Slice`、保存与删除结果直接包入 `Mono`。现有 [ReactiveResultSet](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveResultSet.java) 在列表查询中物化结果。
-- Java 根查询的 `stream()` 和 `stream(int)` 返回 `Flux<R>`。`submitMany` 复用 `SpringConnectionManager.forFactory`，在每次订阅时绑定执行环境，首次正需求才由 Jimmer 借连接。消费期间须保持同一个 Spring 事务有效。当前仅支持 PostgreSQL 的单条只读查询，详见[BJ 验收记录](BACKPRESSURE-TASKS.md#bj-验收记录)。
+- Java 根查询的 `stream()` 和 `stream(int)` 返回 `Flux<R>`。`submitMany` 复用 `SpringConnectionManager.forFactory`，在每次订阅时绑定执行环境，首次正需求才由 Jimmer 借连接。消费期间须保持同一个 Spring 事务有效。当前仅支持 PostgreSQL 的单条只读查询，详见[Java 查询入口](BACKPRESSURE-TASKS.md#bj-验收记录)与[Spring 事务和断连验收](BACKPRESSURE-TASKS.md#bs-验收记录)。
 - 先由 [SingleResultMode](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/SingleResultMode.java) 判断行数，再将结果转为 [Mono](https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html)。`findById` 未命中返回空完成，`findOneById` 和 `fetchOne` 缺行报 `EmptyResultException`。要求唯一时多行报 `TooManyResultsException`。单行标量的 SQL NULL 转为空完成，`fetchOneOrNull` 无法区分缺行和一行 NULL。需要区分时用列表或投影。`Mono<Void>` 后续步骤用 `then`。
 - [ReactorApiParityTest](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/client/ReactorApiParityTest.java) 和 [MutinyApiParityTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/mutiny/MutinyApiParityTest.java) 共用 [ReactiveApiParity](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/ReactiveApiParity.java)。逐一对照核心 17 组业务类型的继承泛型、重载、链式返回值和回调。反射只用于测试。
 - `sql.execute(client -> ...)` 用于已有的 `CompletionStage` 代码。每次订阅都调用一次回调，回调应使用传入的客户端构造操作，返回的 Stage 由外层转换成 `Mono`。普通业务链直接使用 `ReactorJSqlClient`。
@@ -194,6 +194,22 @@ Mono<List<String>> names = Mono.deferContextual(context -> {
 - **连接身份**　接受 holder 持有的连接或直接包住它的 Spring 代理。PG 驱动 1.1.3 的 `PostgresqlConnection.unwrap()` 返回 null，递归解包两条连接再比较会把两个 null 当成相同身份。[显式连接测试](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/transaction/StrictMutationTest.java) 验证同一工厂的另一条手动事务连接也会被拒绝。
 - **取消**　沿用 [ReactiveConnectionManager](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnectionManager.java) 的取消隔离。调用方可以立即取消，正在执行的驱动操作仍会完成。`PendingOperation.beforeCompletion` 等待内部执行及清理结束，再由 [Spring 回滚](https://docs.spring.io/spring-framework/reference/data-access/transaction/programmatic.html)。[单连接池真库测试](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/transaction/SpringTransactionTest.java) 复用 Quarkus 的表锁和序列方案，验证只执行一次写入，回滚后同一后端连接可复用。嵌套保存点的取消时序待单独验证。
 - **显式回调**　参照 `MutinyJSqlClient.withConnection`，保留核心回调的连接归属和失效规则。取消时同时取消用户返回的 Mono。显式 R2DBC 连接会在内部操作的订阅点重新核对身份。其他实现可以读取，Spring 无法确认其事务归属，统一视为未参加事务。客户端和命令级的严格写入都由核心在 SQL 前拒绝。
+
+### 流式查询的事务边界
+
+Spring 的响应式事务管理器支持从代理方法直接返回 `Flux`。WebFlux 可以将其作为 NDJSON 逐行写出。下面的示例使用 PostgreSQL，调用方订阅时进入事务。
+
+```java
+@Transactional
+public Flux<Book> books() {
+    var book = BookTable.$;
+    return sql.createQuery(book).orderBy(book.id()).select(book).stream(64);
+}
+```
+
+流式查询沿用 `DatabaseClient.inConnection`。行通过订阅者交付，连接回调等待驱动清理完成。`PendingOperation.beforeCompletion` 让 Spring 等待在途的工作结束，再提交或回滚。等待消费者期间会占用连接。
+
+事务的范围会影响提前停止时的写入结果。若需求就是三行，优先使用查询的 `limit(3)`。对更长的流，`tx.transactional(rows.take(3))` 正常完成并提交，`tx.transactional(rows).take(3)` 从外部取消事务流并回滚。客户端提前断开时也可能取消事务，已经发送的响应内容无法撤回。详见[事务测试](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/transaction/SpringTransactionTest.java)与[真实 HTTP 断连测试](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/controller/BookWebFluxTest.java)。
 
 ### R2DBC 驱动适配
 
