@@ -1,12 +1,15 @@
 import com.diffplug.gradle.spotless.SpotlessExtension
+import com.google.devtools.ksp.gradle.KspAATask
 import com.vanniktech.maven.publish.MavenPublishBaseExtension
 import org.gradle.api.component.AdhocComponentWithVariants
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
     base
     alias(libs.plugins.maven.publish) apply false
     alias(libs.plugins.spotless) apply false
     alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.ksp) apply false
 }
 
 val eclipseFormatterVersion = libs.versions.eclipse.formatter.get()
@@ -35,6 +38,16 @@ allprojects {
         kotlinGradle {
             target("*.gradle.kts", "buildSrc/*.gradle.kts")
             ktfmt(ktfmtVersion).kotlinlangStyle().configure { it.setMaxWidth(128) }
+        }
+    }
+
+    val spotlessApply = tasks.named("spotlessApply")
+    tasks.named("build") { dependsOn(project.allprojects.map { it.tasks.named("spotlessApply") }) }
+
+    // Order source consumers without making standalone checks or compilation rewrite files.
+    tasks.configureEach {
+        if (this is SourceTask || this is KotlinCompile || this is KspAATask || this is Jar) {
+            mustRunAfter(spotlessApply)
         }
     }
 }
