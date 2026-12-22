@@ -144,9 +144,23 @@ public final class VertxReactiveConnection implements ReactiveConnection {
                 .map(VertxReactiveConnection::rows).toCompletionStage());
     }
 
-    /** Framework transactions can wait for an active cursor before ending or releasing the connection. */
+    /** Framework transactions can cancel and drain cursors and their outstanding batch work. */
     public interface CursorTransaction extends Transaction {
-        void register(Flow.Subscription cursor, CompletionStage<Void> closed);
+        void register(Flow.Subscription subscription, CompletionStage<Void> done);
+    }
+
+    @Override
+    public CompletionStage<Void> withStreamBatches(Flow.Subscription subscription,
+            Supplier<CompletionStage<Void>> read) {
+        if (!(transaction instanceof CursorTransaction managed))
+            return read.get();
+        return submit(() -> {
+            var work = read.get();
+            // EOF can start an asynchronous tail batch. Its outcome belongs to the query.
+            // The cursor registers its own close failures, even when first(n) cancels the query.
+            managed.register(subscription, work.handle((ignored, error) -> null));
+            return work;
+        });
     }
 
     @Override

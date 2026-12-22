@@ -9,16 +9,17 @@ import java.util.concurrent.Flow;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.reactive.transaction.runtime.pool.TransactionalContextConnection;
 import io.vertx.core.Future;
+import io.vertx.core.Vertx;
 import io.vertx.sqlclient.SqlConnection;
 import io.vertx.sqlclient.Transaction;
 
-/** Quarkus owns the transaction. Delay its final command until the driver has closed each cursor. */
+/** Quarkus owns the transaction. Delay its final command until cursors and pending batches have settled. */
 final class JimmerTransactionalConnection extends TransactionalContextConnection
         implements VertxReactiveConnection.CursorTransaction {
 
     private final SqlConnection connection;
     private Transaction transaction;
-    private Map<Flow.Subscription, Future<Void>> cursors;
+    private Map<Flow.Subscription, Future<Void>> streams;
     private boolean ending;
 
     JimmerTransactionalConnection(SqlConnection connection) {
@@ -45,23 +46,23 @@ final class JimmerTransactionalConnection extends TransactionalContextConnection
     }
 
     @Override
-    public void register(Flow.Subscription cursor, CompletionStage<Void> closed) {
+    public void register(Flow.Subscription subscription, CompletionStage<Void> closed) {
         if (ending)
             throw new IllegalStateException("The transaction is ending");
-        if (cursors == null)
-            cursors = new HashMap<>();
-        var done = Future.fromCompletionStage(closed);
-        cursors.put(cursor, done);
-        done.onComplete(ignored -> cursors.remove(cursor));
+        if (streams == null)
+            streams = new HashMap<>();
+        var done = Future.fromCompletionStage(closed, Vertx.currentContext());
+        streams.put(subscription, done);
+        done.onComplete(ignored -> streams.remove(subscription));
     }
 
     private Future<Void> drain() {
         ending = true;
-        if (cursors == null || cursors.isEmpty())
+        if (streams == null || streams.isEmpty())
             return Future.succeededFuture();
         // An operator can terminate inside onNext, before cancel reaches the driver.
-        var closed = Future.join(List.copyOf(cursors.values()));
-        List.copyOf(cursors.keySet()).forEach(Flow.Subscription::cancel);
+        var closed = Future.join(List.copyOf(streams.values()));
+        List.copyOf(streams.keySet()).forEach(Flow.Subscription::cancel);
         return closed.mapEmpty();
     }
 

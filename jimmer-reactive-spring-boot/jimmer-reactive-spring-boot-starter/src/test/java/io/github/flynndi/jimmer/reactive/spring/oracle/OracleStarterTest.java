@@ -11,9 +11,14 @@ import org.babyfish.jimmer.sql.model.SysUserTable;
 import org.babyfish.jimmer.sql.model.TreeNode;
 import org.babyfish.jimmer.sql.model.TreeNodeFetcher;
 import org.babyfish.jimmer.sql.model.TreeNodeTable;
+import org.babyfish.jimmer.sql.model.provider.ResolverNode;
+import org.babyfish.jimmer.sql.model.provider.ResolverNodeFetcher;
+import org.babyfish.jimmer.sql.model.provider.ResolverNodeTable;
+import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.r2dbc.connection.R2dbcTransactionManager;
 import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.transaction.reactive.TransactionSynchronizationManager;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import io.github.flynndi.jimmer.reactive.r2dbc.R2dbcDriver;
@@ -76,6 +81,40 @@ class OracleStarterTest {
                 var parents = tx.transactional(seed.then().thenMany(rows)).take(3).map(n -> n.parent().name());
                 assertEquals(List.of("n1", "n1", "n1"), parents.collectList().block(TIMEOUT));
                 assertEquals(List.of(), tx.transactional(rows).collectList().block(TIMEOUT));
+            } finally {
+                db.sql("drop table " + table + " purge").then().block(TIMEOUT);
+            }
+        }
+    }
+
+    @Test
+    void repeatedResolverQueriesShareOneTransactionSynchronization() {
+        try (var context = SpringClientTestSupport.application(Map.of(
+                "spring.r2dbc.url", "r2dbc:" + NativeDatabases.ORACLE_R2DBC,
+                "spring.r2dbc.pool.initial-size", 0, "spring.r2dbc.pool.max-size", 1))) {
+            String table = SpringClientTestSupport.isolatedTable(context, ResolverNode.class);
+            context.registerBean("resolverEntities", EntityManager.class, () -> new EntityManager(ResolverNode.class),
+                    bean -> bean.setPrimary(true));
+            context.registerBean(ResolverNode.Label.class, ResolverNode.Label::new);
+            context.refresh();
+            var db = context.getBean(DatabaseClient.class);
+            var tx = TransactionalOperator.create(context.getBean(R2dbcTransactionManager.class));
+            var node = ResolverNodeTable.$;
+            var rows = context.getBean(ReactorJSqlClient.class).createQuery(node).orderBy(node.id())
+                    .select(node.fetch(ResolverNodeFetcher.$.label())).stream(1);
+            db.sql("create table " + table + "(id number(19) primary key, name varchar2(40), parent_id number(19))")
+                    .then().block(TIMEOUT);
+            try {
+                db.sql("insert into " + table + " select level, 'n' || level, null from dual connect by level <= 64")
+                        .then().block(TIMEOUT);
+                var checked = TransactionSynchronizationManager.forCurrentTransaction().flatMapMany(manager -> {
+                    int before = manager.getSynchronizations().size();
+                    return rows.doOnNext(row -> {
+                        assertEquals("N" + row.id(), row.label());
+                        assertEquals(before + 1, manager.getSynchronizations().size());
+                    });
+                });
+                assertEquals(64L, tx.transactional(checked).count().block(TIMEOUT));
             } finally {
                 db.sql("drop table " + table + " purge").then().block(TIMEOUT);
             }

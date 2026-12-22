@@ -8,7 +8,7 @@
 
 | 路径 | 谁控制读取 | 首期判断 |
 | --- | --- | --- |
-| Quarkus / Mutiny `Multi` → Vert.x PG | Jimmer 在同一连接、同一事务上调用 `Cursor.read(min(尚欠行数, B))`，上次读取结束后再发下一次 | 能直接控制每次读取的行数。Quarkus 等待读取和游标清理结束后再归还连接 |
+| Quarkus / Mutiny `Multi` → Vert.x PG | Jimmer 在同一连接、同一事务上调用 `Cursor.read(min(尚欠行数, B))`，上次读取结束后再发下一次 | 能直接控制每次读取的行数。Quarkus 等待游标清理和最后一批装配结束后再归还连接 |
 | Spring WebFlux / Reactor `Flux` → R2DBC PG | 将需求和取消传给 `Result.map` 的订阅，`Statement.fetchSize(B)` 提示驱动使用分批读取 | 能控制交付与映射。驱动可能提前取得多批，必须单独验证预取边界 |
 
 `B` 为批大小。`request(n)` 表示下游允许再接收 n 个元素。两者都无法限制数据库为了排序、聚合或连接所做的内部工作。应用自己加的 `publishOn`、`flatMap`、`buffer`、HTTP 编码器也会改变上游看到的需求。验收先用手动订阅者测查询，再单测框架边界。
@@ -272,7 +272,7 @@ public Uni<Long> countBooks() {
 | --- | --- |
 | BQ01 | [MutinyTypedRootQuery](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/MutinyTypedRootQuery.java) 直接适配 Flow，在每次订阅时捕获 EventLoop 上下文。沿用 Mutiny 的 `runSubscriptionOn` 转回该上下文处理请求。同一个上下文直接执行。[跨线程测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/transaction/TransactionCancellationTest.java) 在无 Vert.x 上下文的线程请求，原始流与 `map` 均先零借用，再依次读取 2、1 行，取消后无终止信号。 |
 | BQ02 | [TransactionalPoolTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/transaction/TransactionalPoolTest.java) 在安全的 duplicated context 上调用 CDI 方法。首条流式查询和后续更新的事务 ID 一致，第二次读能看到未提交写入。另测成功提交、映射失败回滚、跨库拒绝和两个错误的返回类型。 |
-| BQ03a | [JimmerTransactionalPool](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalPool.java) 在框架持有的物理连接外加一层[事务连接](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalConnection.java)。复用 [VertxCursor](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxCursor.java) 的取消与清理 Stage，只登记正在使用的游标。提交、回滚和连接关闭都要等待清理，仅靠 `beforeCommit` 无法覆盖后两条路径。 |
+| BQ03a | [JimmerTransactionalPool](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalPool.java) 在框架持有的物理连接外加一层[事务连接](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/runtime/JimmerTransactionalConnection.java)。复用 [VertxCursor](../jimmer-reactive-vertx/src/main/java/io/github/flynndi/jimmer/reactive/vertx/VertxCursor.java) 的取消与清理 Stage。需要追加查询时，再通过 `withStreamBatches` 登记核心订阅及其装配完成信号。提交、回滚和连接关闭都要等待清理，仅靠 `beforeCommit` 无法覆盖后两条路径。 |
 | BQ03b | [QuerySubscription](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/QuerySubscription.java) 区分驱动发出的 EOF 和清理结束。框架先关闭游标时，禁止把半份结果当作成功的完整结果。[独立回归](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/impl/QueryStreamLifecycleTest.java) 同时覆盖正常 EOF 和仅清理。 |
 | BQ03c | [取消测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/transaction/TransactionCancellationTest.java) 复用单连接池和独立观察连接。[TrackedPgPool](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/support/TrackedPgPool.java) 记录真实读取、关闭确认、事务结果与释放顺序。复用后核对后端 PID，按原 SQL 检查 `pg_cursors` 和 `pg_prepared_statements` 均无残留。 |
 | BQ04 | 当前开放上面 `Uni<Long>` 的消费方式。直接返回 `Multi` 时 CDI 代理抛出 `ClassCastException`。返回 `Uni<Multi<T>>` 时外层成功提交，之后再订阅会因没有活动事务而失败。 |
@@ -307,7 +307,7 @@ public Uni<Long> countBooks() {
 | 任务 | 测试证据 |
 | --- | --- |
 | BS01 | [连接身份](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/transaction/StrictMutationTest.java) 用同一事务中的 `txid_current()` 和 `pg_backend_pid()` 对照显式连接读取前、中、后的身份。另一工厂、同一工厂的另一条手动事务连接均被拒绝。[订阅隔离](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/client/ReactorQueryTest.java) 继续验证同一个 Flux 在两笔并发事务中各用自己的会话。 |
-| BS02 | [清理时序](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/transaction/SpringConnectionManagerTest.java) 在连接到达前取消，迟到连接只关闭一次，零 SQL。执行中取消和 `Result.map` 失败时，手动挂起 `validate(REMOTE)`。放行前事务仍然有效，放行后先回滚再关闭。 |
+| BS02 | [清理时序](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/transaction/SpringConnectionManagerTest.java) 在连接到达前取消，迟到连接只关闭一次，零 SQL。执行中取消和 `Result.map` 失败时，手动挂起 `validate(REMOTE)`。放行前事务仍然有效，放行后先回滚再关闭。托管连接和显式连接的操作共享当前事务的一个同步器，全部结束后才能归还连接。 |
 | BS03 | [SpringTransactionTest](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/transaction/SpringTransactionTest.java) 通过 Spring 代理调用声明式 `Flux`。首行后暂停申请数据，独立连接仍看不到标记。正常读完九行后标记可见，第三行映射失败时标记回滚。下面两种截断均先等单连接池的原会话可复用，再从独立连接检查写入。 |
 | BS04 | [BookWebFluxTest](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/controller/BookWebFluxTest.java) 复用 Java 示例应用和真实 HTTP 端口。测试专用 NDJSON 接口在事务内先写入标记，按每批 8 行读取。观察连接用 PostgreSQL 事务锁挡住第 9 行，客户端收到前 2 行后断开，服务端收到取消才释放锁。随后同一后端会话可复用，标记已回滚。 |
 
@@ -461,7 +461,9 @@ var rows = sql.createQuery(node).orderBy(node.id()).select(node.fetch(fields)).s
 
 取消后停止交付和后续 SQL，已提交的查询与正在执行的 Resolver 仍须收尾。即使驱动已经报告 EOF，也要等最后一批完成才能结束连接回调。[Quarkus 用例](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/provider/ProviderIntegrationTest.java) 在一个事务内截断后重新订阅，按名称注入的 Resolver 在同一池连接查询，回调在工作线程完成后也会在原 Vert.x 上下文交付。[Spring 用例](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/oracle/OracleStarterTest.java) 在同一事务读取未提交的父对象，在事务外截断 `Flux` 后验证回滚。[Oracle 组合投影](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/oracle/OracleStreamTest.java) 在同一批加载临时字段和父关联。MySQL、MariaDB 另测一对多的空集合和短尾批。
 
-关联加载的 SQL 失败时，异常翻译器保留该语句的 SQL、绑定值和 `LOAD` 用途。装配成功后恢复根查询上下文，后续读取失败仍报告 `QUERY`。见[失败场景](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/impl/QueryStreamFailureTest.java)。
+关联加载的 SQL 失败时，异常翻译器保留该语句的 SQL、绑定值和 `LOAD` 用途。根查询与追加查询同时在途时，等两者收尾后按主异常选择 SQL 和参数。即使追加查询晚于根查询失败，根查询的读取异常仍报告 `QUERY`。见[失败场景](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/impl/QueryStreamFailureTest.java)。
+
+**事务结束时的装配。** [Quarkus 单连接池测试](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/provider/ProviderIntegrationTest.java) 在 Resolver 等待期间取消外层 `Uni`。批大小分别为 1 和 2，单行结果覆盖整批和不足一批的情况。即使游标已经关闭，连接也要等 Resolver 收尾。取消后不再发出追加 SQL 或交付结果。[Spring Oracle 测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/oracle/OracleStarterTest.java) 使用 `stream(1)` 连续装配 64 行，每批通过绑定客户端查询标签。整个事务只新增一个 Jimmer 同步器。
 
 #### BF 回归结果
 
@@ -476,6 +478,8 @@ var rows = sql.createQuery(node).orderBy(node.id()).select(node.fetch(fields)).s
 移除 Vert.x JDBC 桥的 H2 流式分支前，在 JDK 21 下运行 `test integrationTest spotlessCheck checkDatabaseDependencies`，52 个产生 JUnit XML 的任务共 1,436 个用例，零失败、零跳过。包含六种数据库与两个跨库组合。Spring H2 测试验证提前取消后可以在同一事务中重新查询。六个查询入口和两个驱动包的注释已核对打包后的源码，Javadoc 引用检查通过。本轮未运行 Native Image。
 
 移除 Vert.x JDBC 桥的 H2 流式分支后，重跑 Vert.x 单元测试、驱动隔离测试和五库集成测试（567 项）、Quarkus Java 常规测试（21 项）、R2DBC 和 Spring Boot 的 H2 专项（24 项）。共 612 项通过，无失败、无跳过。`spotlessCheck` 通过。
+
+修复事务收尾和流式异常归属后，重跑常规测试、驱动隔离测试、六库及两个跨库组合。首次运行时，SQL Server 模拟容器退出（退出码 139），重建后重跑受影响的两个 Spring 任务通过。按 52 个任务的最终 JUnit XML 统计，1,443 个用例全部通过，无跳过。`spotlessCheck` 和 `checkDatabaseDependencies` 通过。本轮未运行 Native Image。
 
 ## 如何验收
 

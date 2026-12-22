@@ -156,6 +156,29 @@ class SpringConnectionManagerTest implements ConnectionFactory {
         assertEquals(List.of("execute inner", "map inner"), events);
     }
 
+    @Test
+    void cancellationWaitsForBothManagedAndExplicitConnectionWork() {
+        acquired.complete(connection);
+        var managed = new CompletableFuture<Void>();
+        var explicit = new CompletableFuture<Void>();
+        var tx = TransactionalOperator.create(new R2dbcTransactionManager(this));
+        var manager = SpringConnectionManager.forFactory(this);
+        var work = manager.flatMap(first -> {
+            first.execute(db -> managed);
+            return manager.flatMap(second -> {
+                second.execute(new R2dbcReactiveConnection(connection, R2dbcDriver.POSTGRESQL), db -> explicit);
+                assertEquals(1, first.transactionContext().getSynchronizations().size());
+                return Mono.<Void> never();
+            });
+        });
+        var result = tx.transactional(work).contextWrite(Context.of("request", "both")).toFuture();
+        assertTrue(result.cancel(false));
+        managed.complete(null);
+        assertTrue(inTransaction);
+        explicit.complete(null);
+        assertEquals(List.of("acquire both", "beginTransaction", "rollbackTransaction", "close both"), events);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
     void streamRollbackAndReleaseWaitForDriverCleanup(boolean cancel) {

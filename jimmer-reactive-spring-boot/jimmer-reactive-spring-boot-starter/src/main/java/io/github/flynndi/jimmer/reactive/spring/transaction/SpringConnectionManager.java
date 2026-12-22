@@ -148,14 +148,31 @@ public final class SpringConnectionManager implements ReactiveConnectionManager 
     }
 
     private <R> CompletionStage<R> submit(Mono<R> operation) {
-        if (synchronization != null && synchronization.isSynchronizationActive()) {
-            // The core cancels the outer result immediately. Wait for the actual driver work and
-            // DatabaseClient cleanup before Spring rolls back or returns the connection to its pool.
-            var pending = new PendingOperation();
-            synchronization.registerSynchronization(pending);
-            operation = operation.doFinally(signal -> pending.done.complete(null));
+        var pending = pendingOperation();
+        if (pending != null) {
+            pending.start();
+            operation = operation.doFinally(signal -> pending.finish());
         }
         return operation.contextWrite(context).toFuture();
+    }
+
+    // Managers are per subscription. Spring suspends and restores the transaction's
+    // synchronizations together, so REQUIRES_NEW gets an independent counter.
+    private @Nullable PendingOperation pendingOperation() {
+        if (transaction == null || synchronization == null)
+            return null;
+        synchronized (transaction) {
+            var current = transaction.getSynchronizations();
+            if (current == null)
+                return null;
+            for (var entry : current) {
+                if (entry instanceof PendingOperation pending)
+                    return pending;
+            }
+            var pending = new PendingOperation();
+            synchronization.registerSynchronization(pending);
+            return pending;
+        }
     }
 
     private boolean participates(Connection connection) {
@@ -184,7 +201,24 @@ public final class SpringConnectionManager implements ReactiveConnectionManager 
     }
 
     private static final class PendingOperation implements TransactionSynchronization, Ordered {
-        final CompletableFuture<Void> done = new CompletableFuture<>();
+        private int active;
+        private @Nullable CompletableFuture<Void> idle;
+
+        synchronized void start() {
+            if (idle != null)
+                throw new IllegalStateException("The Spring transaction is completing");
+            active++;
+        }
+
+        void finish() {
+            CompletableFuture<Void> waiting;
+            synchronized (this) {
+                waiting = --active == 0 ? idle : null;
+            }
+            // Completing the future can resume Spring's transaction callbacks inline.
+            if (waiting != null)
+                waiting.complete(null);
+        }
 
         @Override
         public int getOrder() {
@@ -192,8 +226,11 @@ public final class SpringConnectionManager implements ReactiveConnectionManager 
         }
 
         @Override
-        public Mono<Void> beforeCompletion() {
-            return Mono.fromFuture(done, true);
+        public synchronized Mono<Void> beforeCompletion() {
+            // Cancellation of an outer result does not finish the driver or DatabaseClient cleanup.
+            if (idle == null)
+                idle = active == 0 ? CompletableFuture.completedFuture(null) : new CompletableFuture<>();
+            return Mono.fromFuture(idle, true);
         }
     }
 }

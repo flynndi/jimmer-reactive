@@ -199,7 +199,7 @@ final class VertxCursor implements Flow.Subscription {
         try {
             var stale = connection.rejection(true);
             if (stale != null)
-                finish(failure != null ? failure : stale);
+                finish(merge(failure, stale));
             else
                 resume(release.get(), (v, error) -> close(merge(failure, error)));
         } catch (Throwable error) {

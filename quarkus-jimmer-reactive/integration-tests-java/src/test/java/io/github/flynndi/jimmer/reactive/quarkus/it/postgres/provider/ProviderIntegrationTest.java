@@ -5,10 +5,13 @@ import static io.github.flynndi.jimmer.reactive.quarkus.it.support.TransactionTe
 import static io.github.flynndi.jimmer.reactive.quarkus.it.support.TransactionTestSupport.safeContext;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import jakarta.enterprise.inject.Produces;
@@ -22,6 +25,8 @@ import org.babyfish.jimmer.sql.meta.UserIdGenerator;
 import org.babyfish.jimmer.sql.runtime.PropScalarProviderFactory;
 import org.babyfish.jimmer.sql.runtime.ScalarProvider;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.ReactiveTransientResolver;
@@ -35,12 +40,14 @@ import io.github.flynndi.jimmer.reactive.quarkus.it.model.GeneratedEntryDraft;
 import io.github.flynndi.jimmer.reactive.quarkus.it.model.GeneratedEntryFetcher;
 import io.github.flynndi.jimmer.reactive.quarkus.it.model.GeneratedEntryProps;
 import io.github.flynndi.jimmer.reactive.quarkus.it.model.GeneratedEntryTable;
+import io.github.flynndi.jimmer.reactive.quarkus.it.postgres.support.TrackedPgPool;
 import io.github.flynndi.jimmer.reactive.quarkus.it.support.TransactionTestSupport;
 import io.github.flynndi.jimmer.reactive.vertx.VertxReactiveConnection;
 import io.quarkus.reactive.datasource.ReactiveDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
+import io.smallrye.mutiny.Uni;
 import io.vertx.core.Vertx;
 import io.vertx.sqlclient.Pool;
 
@@ -68,6 +75,55 @@ class ProviderIntegrationTest {
     MutinyJSqlClient sql;
     @Inject
     TransactionTestSupport.Boundary boundary;
+
+    @Inject
+    Profile.Labels resolver;
+    @Inject
+    TrackedPgPool trace;
+
+    @ParameterizedTest
+    @ValueSource(ints = { 1, 2 })
+    void cancellingTheOuterUniWaitsForTheLastResolverBatch(int batchSize) throws Exception {
+        await(pool.query("create temporary table jr_generated_entry(id bigint primary key, name text not null)")
+                .execute().toCompletionStage());
+        var started = new CompletableFuture<Void>();
+        var resume = new CompletableFuture<Void>();
+        resolver.beforeLookup = () -> {
+            started.complete(null);
+            return resume;
+        };
+        try {
+            await(pool.query("insert into pg_temp.jr_generated_entry values (1,'a')").execute().toCompletionStage());
+            var entry = GeneratedEntryTable.$;
+            var owner = safeContext(vertx);
+            var delivered = new AtomicInteger();
+            var rows = sql.createQuery(entry).select(entry.fetch(GeneratedEntryFetcher.$.label())).stream(batchSize)
+                    .invoke(row -> delivered.incrementAndGet());
+            int closes = trace.closeRequests.get();
+            int statements = trace.statements.size();
+            var result = await(onContext(owner, () -> Uni.createFrom().item(
+                    boundary.run(() -> rows.collect().asList()).subscribeAsCompletionStage())));
+            await(CompletableFuture.anyOf(started, result));
+            assertTrue(started.isDone());
+            await(onContext(owner, () -> {
+                assertTrue(result.cancel(false));
+                return Uni.createFrom().voidItem();
+            }));
+            await(trace.statementClosed);
+            assertEquals(closes, trace.closeRequests.get(), "The resolver still owns the transaction connection");
+            resume.complete(null);
+            // The temporary table belongs to the only pool session. No deferred lookup may reach it.
+            var count = await(pool.query("select count(*) from pg_temp.jr_generated_entry").execute().toCompletionStage());
+            assertEquals(1L, count.iterator().next().getLong(0));
+            assertEquals(closes + 1, trace.closeRequests.get());
+            assertEquals(statements, trace.statements.size());
+            assertEquals(0, delivered.get());
+        } finally {
+            resolver.beforeLookup = () -> CompletableFuture.completedFuture(null);
+            resume.complete(null);
+            await(pool.query("drop table pg_temp.jr_generated_entry").execute().toCompletionStage());
+        }
+    }
 
     @Test
     void namedResolverCanQueryDuringAMultiOnTheOnlyConnection() throws Exception {
@@ -194,11 +250,28 @@ class ProviderIntegrationTest {
         }
 
         @Produces
+        @Singleton
+        TrackedPgPool trace() {
+            return new TrackedPgPool();
+        }
+
+        @Produces
+        @Singleton
         @Named("entryLabel")
-        ReactiveTransientResolver<Long, String> labels() {
-            // A resolver may finish on a worker. Downstream transaction work still needs its owner context.
-            return (ids, bound) -> bound.findByIds(GeneratedEntryFetcher.$.name(), ids).thenApplyAsync(
-                    entries -> entries.stream().collect(Collectors.toMap(GeneratedEntry::id, e -> e.name() + "#" + e.id())));
+        Labels labels() {
+            return new Labels();
+        }
+
+        static final class Labels implements ReactiveTransientResolver<Long, String> {
+            volatile Supplier<CompletionStage<Void>> beforeLookup = () -> CompletableFuture.completedFuture(null);
+
+            @Override
+            public CompletionStage<Map<Long, String>> resolve(Collection<Long> ids, ReactiveJSqlClient bound) {
+                // The resolver can finish on a worker. Delivery still needs the transaction context.
+                return beforeLookup.get().thenCompose(ignored -> bound.findByIds(GeneratedEntryFetcher.$.name(), ids))
+                        .thenApplyAsync(entries -> entries.stream().collect(
+                                Collectors.toMap(GeneratedEntry::id, e -> e.name() + "#" + e.id())));
+            }
         }
 
         @Produces

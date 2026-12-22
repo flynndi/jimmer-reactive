@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Flow;
+import java.util.function.Supplier;
 
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.jspecify.annotations.Nullable;
@@ -34,6 +35,15 @@ public interface ReactiveConnection {
      */
     default @Nullable Executor streamBatchExecutor() {
         return null;
+    }
+
+    /**
+     * Run a stream whose last batch may outlive the cursor. A transaction owner can cancel
+     * the subscription and wait for the returned stage before releasing the connection.
+     */
+    default CompletionStage<Void> withStreamBatches(Flow.Subscription subscription,
+            Supplier<CompletionStage<Void>> read) {
+        return read.get();
     }
 
     /** Execute a command without RETURNING and report its database row count. */

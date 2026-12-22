@@ -222,7 +222,7 @@ Java 的预建查询与 Kotlin DSL 共用 `ReactorJSqlClient.streamWith`。Kotli
 
 对于需要追加查询的 Fetcher 或 Resolver，Oracle 可以在同一个 Spring 事务里暂停根流、按批装配并续读。PostgreSQL R2DBC 会让下一条语句排队到根查询结束。为避免相互等待，当前连接不支持该投影时，订阅并请求数据后会收到 `UnsupportedOperationException`，根 SQL 不会发出。可改用能通过一条 SQL 完成的 JOIN 投影，或调用 `execute()`。见[同连接验收](BACKPRESSURE-TASKS.md#bf-验收记录)。
 
-`fetchSize` 控制驱动的批量提示，不能保证驱动只拉取下游已请求的行数。PostgreSQL 的无参 SQL 可能预取额外消息，Oracle 普通列的取数与取消已通过[单连接池测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/oracle/OracleStarterTest.java)。流式查询沿用 `DatabaseClient.inConnection`。行通过订阅者交付，连接回调等待驱动清理完成。`PendingOperation.beforeCompletion` 让 Spring 等待在途的工作结束，再提交或回滚。等待消费者期间会占用连接。
+`fetchSize` 控制驱动的批量提示，不能保证驱动只拉取下游已请求的行数。PostgreSQL 的无参 SQL 可能预取额外消息，Oracle 普通列的取数与取消已通过[单连接池测试](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/test/java/io/github/flynndi/jimmer/reactive/spring/oracle/OracleStarterTest.java)。流式查询沿用 `DatabaseClient.inConnection`。行通过订阅者交付，连接回调等待驱动清理完成。同一事务的所有订阅共享一个 `PendingOperation`，仅统计在途工作。Resolver 每批通过绑定客户端查询时，已完成的操作不会逐批保留同步器。`beforeCompletion` 等待计数归零，Spring 再提交或回滚。等待消费者期间会占用连接。
 
 事务的范围会影响提前停止时的写入结果。若需求就是三行，优先使用查询的 `limit(3)`。对更长的流，`tx.transactional(rows.take(3))` 正常完成并提交，`tx.transactional(rows).take(3)` 从外部取消事务流并回滚。客户端提前断开时也可能取消事务，已经发送的响应内容无法撤回。详见[事务测试](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/transaction/SpringTransactionTest.java)与[真实 HTTP 断连测试](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/controller/BookWebFluxTest.java)。
 

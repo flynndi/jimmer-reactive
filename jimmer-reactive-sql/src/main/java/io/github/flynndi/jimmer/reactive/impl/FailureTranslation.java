@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.runtime.ReactiveExceptionTranslator;
 
-/** One operation's statements are sequential. Only translate after savepoint recovery and diagnosis. */
+/** Translate once, after the operation has settled, including any recovery or stream cleanup. */
 final class FailureTranslation {
     private final ReactiveJSqlClient client;
     private final ReactiveExceptionTranslator<Exception> translator;
@@ -23,6 +23,10 @@ final class FailureTranslation {
     private @Nullable String sql;
     private ExecutionPurpose purpose;
     private List<Object> variables;
+    private @Nullable LookupFailure lookupFailure;
+
+    private record LookupFailure(Throwable error, ReactiveExceptionTranslator.Args args) {
+    }
 
     FailureTranslation(ReactiveJSqlClient client, ReactiveExceptionTranslator<Exception> translator,
             @Nullable ExecutorContext context) {
@@ -37,27 +41,35 @@ final class FailureTranslation {
         this.variables = variables;
     }
 
-    // After successful lookups, the next read belongs to the open root statement again.
-    // Leave a failed lookup in place so the translator sees its SQL and bindings.
+    // A root read can fail while a lookup is in flight. Only use the lookup's SQL
+    // if its own failure is the one propagated after both operations settle.
     <T> CompletionStage<T> duringStream(Supplier<CompletionStage<T>> work) {
         var rootSql = sql;
         var rootPurpose = purpose;
         var rootVariables = variables;
-        return work.get().thenApply(result -> {
+        return invoke(work).whenComplete((result, error) -> {
+            if (error != null)
+                lookupFailure = new LookupFailure(unwrap(error), args());
             statement(rootSql, rootPurpose, rootVariables);
-            return result;
         });
     }
 
     <T> CompletionStage<T> execute(StatementExecution statements, Supplier<CompletionStage<T>> work) {
-        CompletionStage<T> stage;
-        try {
-            stage = work.get();
-        } catch (RuntimeException failure) {
-            stage = CompletableFuture.failedFuture(failure);
-        }
-        return stage.exceptionallyCompose(error -> CompletableFuture.failedFuture(
+        return invoke(work).exceptionallyCompose(error -> CompletableFuture.failedFuture(
                 statements.cancelled().getAsBoolean() ? error : translate(error)));
+    }
+
+    private static <T> CompletionStage<T> invoke(Supplier<CompletionStage<T>> work) {
+        try {
+            return work.get();
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
+    // Snapshot parameters only on failure, including nullable bind values.
+    private ReactiveExceptionTranslator.Args args() {
+        return new ReactiveExceptionTranslator.Args(client, sql, purpose, context, variables);
     }
 
     static Throwable unwrap(Throwable error) {
@@ -75,9 +87,8 @@ final class FailureTranslation {
         }
         Exception translated;
         try {
-            // Snapshot parameters only on failure, including nullable bind values.
             translated = translator.translate(exception,
-                    new ReactiveExceptionTranslator.Args(client, sql, purpose, context, variables));
+                    lookupFailure != null && lookupFailure.error() == error ? lookupFailure.args() : args());
         } catch (RuntimeException failure) {
             translated = failure;
         }

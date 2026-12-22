@@ -190,6 +190,8 @@ final class QueryRows {
                 subscription.resolveBatches(executor, batch -> translation == null
                         ? resolve(lookups, plan, batch, targets)
                         : translation.duringStream(() -> resolve(lookups, plan, batch, targets)));
+                return statements.connection().withStreamBatches(subscription,
+                        () -> subscription.read(statements, plan, decode));
             }
             return subscription.read(statements, plan, decode);
         };

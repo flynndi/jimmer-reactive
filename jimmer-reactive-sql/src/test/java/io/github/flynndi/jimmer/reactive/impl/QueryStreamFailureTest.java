@@ -64,20 +64,26 @@ class QueryStreamFailureTest extends QueryStreamTestSupport {
         assertEquals(getClass().getName(), args.ctx().getPrimaryElement().getClassName());
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = { true, false })
-    void translatesTheFailingStatementWhenReadingParents(boolean lookupFails) throws Exception {
+    private ManualSubscriber<ResolverNode> requestParent() throws Exception {
         var client = translated(builder(ResolverNode.class));
         var node = ResolverNodeTable.$;
         var fields = ResolverNodeFetcher.$.parent(ResolverNodeFetcher.$.name());
         var nodes = new ManualSubscriber<ResolverNode>();
-        var error = new IllegalStateException("read failed");
-        driver.lookup = lookupFails ? CompletableFuture.failedFuture(error)
-                : CompletableFuture.completedFuture(new ReactiveResultSet(List.of(i -> i == 0 ? 5L : "parent")));
         client.createQuery(node).where(node.id().gt(7L)).select(node.fetch(fields)).stream(1).subscribe(nodes);
         nodes.request(2);
         ReactiveResultSet.Row row = i -> i == 0 ? 8L : 5L;
         driver.rows.onNext(row);
+        assertNotNull(driver.lookupSql);
+        return nodes;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void translatesTheFailingStatementWhenReadingParents(boolean lookupFails) throws Exception {
+        var error = new IllegalStateException("read failed");
+        driver.lookup = lookupFails ? CompletableFuture.failedFuture(error)
+                : CompletableFuture.completedFuture(new ReactiveResultSet(List.of(i -> i == 0 ? 5L : "parent")));
+        var nodes = requestParent();
         if (!lookupFails) {
             assertEquals(1, nodes.itemCount());
             driver.rows.onError(error);
@@ -90,6 +96,31 @@ class QueryStreamFailureTest extends QueryStreamTestSupport {
         assertEquals(lookupFails ? ExecutionPurpose.LOAD : ExecutionPurpose.QUERY, args.purpose());
         assertEquals(List.of(lookupFails ? 5L : 7L), args.variables());
         assertEquals(lookupFails ? driver.lookupSql : driver.sql, args.sql());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void rootFailureWhileReadingParentsKeepsRootSqlAndCleanupError(boolean lookupFails) throws Exception {
+        var lookup = new CompletableFuture<ReactiveResultSet>();
+        driver.lookup = lookup;
+        var nodes = requestParent();
+        var root = new IllegalStateException("root read");
+        var close = new IllegalStateException("close");
+        driver.rows.onError(root);
+        driver.closed.completeExceptionally(close);
+        assertTrue(translations.isEmpty());
+        if (lookupFails)
+            lookup.completeExceptionally(new IllegalStateException("late lookup"));
+        else
+            lookup.complete(new ReactiveResultSet(List.of(i -> i == 0 ? 5L : "parent")));
+        released.complete(null);
+        assertSame(root, nodes.failure().getCause());
+        assertArrayEquals(new Throwable[] { close }, root.getSuppressed());
+        assertEquals(1, translations.size());
+        var args = translations.getFirst();
+        assertEquals(ExecutionPurpose.QUERY, args.purpose());
+        assertEquals(driver.sql, args.sql());
+        assertEquals(List.of(7L), args.variables());
     }
 
     @Test

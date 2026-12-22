@@ -184,6 +184,21 @@ class VertxCursorTest {
     }
 
     @Test
+    void readErrorRetainsLossOfOwnershipDuringCleanup() throws Exception {
+        var work = startRead();
+        var primary = new IllegalStateException("read");
+        read.fail(primary);
+        expect("cursor.close");
+        transaction = newTransaction();
+        cursorClosed.complete();
+        assertSame(primary, failure(work));
+        assertSame(primary, sink.failure());
+        assertEquals(1, primary.getSuppressed().length);
+        assertEquals("The owning Vert.x transaction has ended", primary.getSuppressed()[0].getMessage());
+        assertTrue(calls.isEmpty(), "Must not close the statement in the new transaction");
+    }
+
+    @Test
     void cancelledCloseFailureIsVisibleOnlyOnTheWorkStage() throws Exception {
         var work = startRead();
         sink.cancel();
