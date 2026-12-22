@@ -86,6 +86,10 @@ public final class ManualSubscriber<T> implements Flow.Subscriber<T> {
         return requested;
     }
 
+    public synchronized Throwable failure() {
+        return failure;
+    }
+
     public synchronized int terminals() {
         return terminals;
     }

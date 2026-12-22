@@ -1,6 +1,9 @@
 package io.github.flynndi.jimmer.reactive.runtime;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 
 import org.babyfish.jimmer.sql.di.AopProxyProvider;
 import org.babyfish.jimmer.sql.runtime.ExecutionPurpose;
@@ -20,8 +23,16 @@ public interface ReactiveExceptionTranslator<E extends Exception> {
     @Nullable
     Exception translate(E exception, @Nullable Args args);
 
-    /** The driver SQL and its purpose, with the application call site captured before connection acquisition. */
-    record Args(ReactiveJSqlClient sqlClient, String sql, ExecutionPurpose purpose, @Nullable ExecutorContext ctx) {
+    /** Rendered SQL and the single statement's Jimmer variables before driver binding. Batches omit variables. */
+    record Args(ReactiveJSqlClient sqlClient, String sql, ExecutionPurpose purpose, @Nullable ExecutorContext ctx,
+            List<Object> variables) {
+        public Args {
+            variables = Collections.unmodifiableList(new ArrayList<>(variables));
+        }
+
+        public Args(ReactiveJSqlClient sqlClient, String sql, ExecutionPurpose purpose, @Nullable ExecutorContext ctx) {
+            this(sqlClient, sql, purpose, ctx, List.of());
+        }
     }
 
     static @Nullable ReactiveExceptionTranslator<Exception> of(

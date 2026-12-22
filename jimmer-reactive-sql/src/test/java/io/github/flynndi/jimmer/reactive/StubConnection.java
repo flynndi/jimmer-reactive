@@ -5,7 +5,7 @@ import java.util.concurrent.CompletionStage;
 
 import org.jspecify.annotations.Nullable;
 
-class StubConnection implements ReactiveConnection {
+public class StubConnection implements ReactiveConnection {
 
     ReactiveExecutor onSelect = (connection, sql, args) -> {
         throw new AssertionError("Unexpected SQL: " + sql);

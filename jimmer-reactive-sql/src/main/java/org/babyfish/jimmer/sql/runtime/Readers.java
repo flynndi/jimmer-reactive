@@ -48,7 +48,8 @@ public final class Readers {
         }
     }
 
-    private static Reader<?> createReader(ReactiveJSqlClientImplementor sqlClient, QueryPlan<?> plan) {
+    /** Streaming executions compile the projection once and use a fresh draft context per row. */
+    public static Reader<?> createReader(ReactiveJSqlClientImplementor sqlClient, QueryPlan<?> plan) {
         List<Selection<?>> selections = plan.selections();
         int size = selections.size();
         if (plan.tupleCreator() != null) {

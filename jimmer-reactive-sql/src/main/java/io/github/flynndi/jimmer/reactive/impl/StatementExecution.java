@@ -4,6 +4,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -99,9 +100,18 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
         return select(plan.sql(), plan.variablePositions(), plan.variables(), plan.purpose());
     }
 
+    CompletionStage<Void> stream(QueryPlan<?> plan, int batchSize, Flow.Subscriber<? super ReactiveResultSet.Row> subscriber) {
+        checkCancelled();
+        if (!connection.isTransactionActive()) {
+            throw new IllegalStateException("Streaming queries require an active transaction on the current connection");
+        }
+        return execute(plan.sql(), plan.variablePositions(), plan.variables(), plan.purpose(),
+                sql -> executor.stream(connection, sql, plan.variables(), batchSize, subscriber));
+    }
+
     CompletionStage<List<ReactiveResultSet>> insertBatch(InsertPlan.Template plan, List<List<Object>> rows) {
         checkCancelled();
-        String sql = render(plan.sql(), plan.variablePositions(), rows.getFirst().size(), ExecutionPurpose.MUTATE);
+        String sql = render(plan.sql(), plan.variablePositions(), rows.getFirst().size(), ExecutionPurpose.MUTATE, List.of());
         if (log != null) {
             log.batch(plan.sql(), plan.variablePositions(), rows);
         }
@@ -194,7 +204,7 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
             String sql, List<Integer> positions, List<Object> variables, ExecutionPurpose purpose,
             Function<String, CompletionStage<R>> work) {
         checkCancelled();
-        String rendered = render(sql, positions, variables.size(), purpose);
+        String rendered = render(sql, positions, variables.size(), purpose, variables);
         if (log != null) {
             log.statement(sql, positions, variables);
         }
@@ -205,10 +215,11 @@ record StatementExecution(ReactiveConnection connection, ReactiveExecutor execut
         });
     }
 
-    private String render(String sql, List<Integer> positions, int count, ExecutionPurpose purpose) {
+    private String render(String sql, List<Integer> positions, int count, ExecutionPurpose purpose,
+            List<Object> variables) {
         String rendered = connection.renderSql(sql, positions, count);
         if (translation != null) {
-            translation.statement(rendered, purpose);
+            translation.statement(rendered, purpose, variables);
         }
         return rendered;
     }

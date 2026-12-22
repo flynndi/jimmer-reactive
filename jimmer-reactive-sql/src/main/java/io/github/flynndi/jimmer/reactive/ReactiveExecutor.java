@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
 import org.jspecify.annotations.Nullable;
@@ -14,6 +15,13 @@ public interface ReactiveExecutor {
 
     CompletionStage<ReactiveResultSet> select(
             ReactiveConnection connection, String sql, List<@Nullable Object> args);
+
+    /** Decorators must explicitly support streaming so their execution policy cannot be bypassed. */
+    default CompletionStage<Void> stream(ReactiveConnection connection, String sql, List<@Nullable Object> args,
+            int batchSize, Flow.Subscriber<? super ReactiveResultSet.Row> subscriber) {
+        return CompletableFuture.failedFuture(
+                new UnsupportedOperationException("This executor does not support streaming queries"));
+    }
 
     default CompletionStage<Integer> update(ReactiveConnection connection, String sql, List<@Nullable Object> args) {
         try {
@@ -48,11 +56,26 @@ public interface ReactiveExecutor {
         }
     }
 
-    ReactiveExecutor DEFAULT = (connection, sql, args) -> {
-        try {
-            return Objects.requireNonNull(connection.select(sql, bindings(args)), "select returned no stage");
-        } catch (Throwable failure) {
-            return CompletableFuture.failedFuture(failure);
+    ReactiveExecutor DEFAULT = new ReactiveExecutor() {
+        @Override
+        public CompletionStage<ReactiveResultSet> select(ReactiveConnection connection, String sql,
+                List<@Nullable Object> args) {
+            try {
+                return Objects.requireNonNull(connection.select(sql, bindings(args)), "select returned no stage");
+            } catch (Throwable failure) {
+                return CompletableFuture.failedFuture(failure);
+            }
+        }
+
+        @Override
+        public CompletionStage<Void> stream(ReactiveConnection connection, String sql, List<@Nullable Object> args,
+                int batchSize, Flow.Subscriber<? super ReactiveResultSet.Row> subscriber) {
+            try {
+                return Objects.requireNonNull(connection.stream(sql, bindings(args), batchSize, subscriber),
+                        "stream returned no stage");
+            } catch (Throwable failure) {
+                return CompletableFuture.failedFuture(failure);
+            }
         }
     };
 }

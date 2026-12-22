@@ -2,6 +2,7 @@ package io.github.flynndi.jimmer.reactive.impl;
 
 import java.util.List;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 
 import org.babyfish.jimmer.sql.ast.impl.query.SingleResultMode;
 import org.babyfish.jimmer.sql.ast.impl.query.TypedRootQueryImplementor;
@@ -27,6 +28,10 @@ class ReactiveTypedRootQueryImpl<R> implements ReactiveTypedRootQuery<R> {
     @Override
     public CompletionStage<List<R>> execute() {
         return execution.execute(query);
+    }
+
+    Flow.Publisher<R> stream(int batchSize) {
+        return execution.stream(query, batchSize);
     }
 
     @Override

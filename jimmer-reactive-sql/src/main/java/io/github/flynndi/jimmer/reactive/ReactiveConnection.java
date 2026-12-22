@@ -2,6 +2,7 @@ package io.github.flynndi.jimmer.reactive;
 
 import java.util.List;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 
 import org.babyfish.jimmer.sql.dialect.Dialect;
 import org.jspecify.annotations.Nullable;
@@ -13,6 +14,17 @@ import org.jspecify.annotations.Nullable;
 public interface ReactiveConnection {
 
     CompletionStage<ReactiveResultSet> select(String sql, List<@Nullable Object> args);
+
+    /**
+     * Call onSubscribe once and wait for positive demand before issuing SQL. Signal EOF or a read error
+     * to the subscriber. Complete the returned stage only after driver cleanup, even on cancellation.
+     * A setup or cleanup failure must fail the stage. The caller owns the connection and transaction.
+     */
+    default CompletionStage<Void> stream(String sql, List<@Nullable Object> args, int batchSize,
+            Flow.Subscriber<? super ReactiveResultSet.Row> subscriber) {
+        return java.util.concurrent.CompletableFuture.failedFuture(
+                new UnsupportedOperationException("This connection does not support streaming queries"));
+    }
 
     /** Execute a command without RETURNING and report its database row count. */
     default CompletionStage<Integer> update(String sql, List<@Nullable Object> args) {

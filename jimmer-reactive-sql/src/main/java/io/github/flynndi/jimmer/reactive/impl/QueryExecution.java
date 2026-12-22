@@ -1,8 +1,13 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
@@ -28,6 +33,8 @@ record QueryExecution(
         private volatile @Nullable ReactiveConnection connection;
 
         private volatile BooleanSupplier cancelled;
+        private Set<QuerySubscription<?>> streams;
+        private CompletableFuture<Void> idle;
 
         Binding(ReactiveConnection connection, BooleanSupplier cancelled) {
             this.connection = connection;
@@ -42,9 +49,46 @@ record QueryExecution(
             return current;
         }
 
-        void close() {
-            connection = null;
-            cancelled = () -> true;
+        synchronized void register(QuerySubscription<?> subscription) {
+            get();
+            if (cancelled.getAsBoolean())
+                throw new CancellationException();
+            if (streams == null)
+                streams = new HashSet<>();
+            streams.add(subscription);
+        }
+
+        void unregister(QuerySubscription<?> subscription) {
+            CompletableFuture<Void> waiting;
+            synchronized (this) {
+                streams.remove(subscription);
+                waiting = streams.isEmpty() ? idle : null;
+            }
+            if (waiting != null)
+                waiting.complete(null);
+        }
+
+        void cancelStreams() {
+            List<QuerySubscription<?>> active;
+            synchronized (this) {
+                active = streams == null ? List.of() : List.copyOf(streams);
+            }
+            for (var stream : active)
+                stream.abort(new CancellationException("The connection callback has ended"));
+        }
+
+        // A consumer can finish its stage immediately after cancelling the stream.
+        // Keep the connection until the driver has actually closed.
+        <T> CompletionStage<T> close(CompletionStage<T> result) {
+            synchronized (this) {
+                connection = null;
+                cancelled = () -> true;
+                if (streams == null || streams.isEmpty())
+                    return result;
+                idle = new CompletableFuture<>();
+            }
+            cancelStreams();
+            return idle.thenCompose(ignored -> result);
         }
     }
 
@@ -64,6 +108,34 @@ record QueryExecution(
                     statements -> rows.forRead(canCache(query, statements)).select(statements, plan).thenApply(finish));
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
+        }
+    }
+
+    <R> Flow.Publisher<R> stream(TypedRootQuery<R> query, int batchSize) {
+        if (batchSize <= 0)
+            throw new IllegalArgumentException("Stream batch size must be positive");
+        return subscriber -> Objects.requireNonNull(subscriber, "subscriber").onSubscribe(
+                new QuerySubscription<R>(subscriber, batchSize, subscription -> stream(query, subscription)));
+    }
+
+    private <R> CompletionStage<Void> stream(TypedRootQuery<R> query, QuerySubscription<R> subscription) {
+        var existing = binding != null ? binding.get() : null;
+        if (QueryPlan.isLimitZero(query))
+            return CompletableFuture.completedFuture(null);
+        if (!QueryPlan.isReadOnly(query))
+            throw new UnsupportedOperationException("Streaming requires a read-only query without a row lock");
+        var plan = QueryPlan.prepare(query);
+        var mapper = QueryRows.streamMapper(client, plan);
+        if (binding != null)
+            binding.register(subscription);
+        try {
+            var work = onQueryConnection(existing, query, subscription::isCancelled,
+                    statements -> subscription.read(statements, plan, mapper));
+            return binding == null ? work : work.whenComplete((value, error) -> binding.unregister(subscription));
+        } catch (Throwable failure) {
+            if (binding != null)
+                binding.unregister(subscription);
+            throw failure;
         }
     }
 
@@ -117,32 +189,39 @@ record QueryExecution(
     <R> CompletionStage<R> onMutationConnection(
             @Nullable ReactiveConnection existing, @Nullable ReactiveExceptionTranslator<Exception> translator,
             Function<StatementExecution, CompletionStage<R>> work) {
-        return onConnection(manager, existing, translator,
+        return onConnection(manager, existing, translator, null,
                 statements -> statements.mutate(client, () -> work.apply(statements)));
     }
 
     <R> CompletionStage<R> onConnection(
             @Nullable ReactiveConnection existing, Function<StatementExecution, CompletionStage<R>> work) {
-        return onConnection(manager, existing, client.getExceptionTranslator(), work);
+        return onConnection(manager, existing, client.getExceptionTranslator(), null, work);
     }
 
     <R> CompletionStage<R> onQueryConnection(
             @Nullable ReactiveConnection existing, TypedRootQuery<?> query,
             Function<StatementExecution, CompletionStage<R>> work) {
+        return onQueryConnection(existing, query, null, work);
+    }
+
+    private <R> CompletionStage<R> onQueryConnection(
+            @Nullable ReactiveConnection existing, TypedRootQuery<?> query, @Nullable BooleanSupplier cancelled,
+            Function<StatementExecution, CompletionStage<R>> work) {
         var slave = existing == null ? client.getSlaveConnectionManager() : null;
         var selected = slave != null && QueryPlan.isReadOnly(query) ? slave : manager;
-        return onConnection(selected, existing, client.getExceptionTranslator(), work);
+        return onConnection(selected, existing, client.getExceptionTranslator(), cancelled, work);
     }
 
     private <R> CompletionStage<R> onConnection(
             ReactiveConnectionManager selected,
             @Nullable ReactiveConnection existing, @Nullable ReactiveExceptionTranslator<Exception> translator,
-            Function<StatementExecution, CompletionStage<R>> work) {
+            @Nullable BooleanSupplier streamCancelled, Function<StatementExecution, CompletionStage<R>> work) {
         var context = client.isSqlLoggingEnabled() || translator != null ? ExecutorContext.create(client) : null;
         var log = ReactiveSqlLog.capture(client, context);
         return selected.executeCancellable(existing, (connection, cancelled) -> {
-            BooleanSupplier signal = binding == null ? cancelled
-                    : () -> cancelled.getAsBoolean() || binding.cancelled.getAsBoolean();
+            BooleanSupplier signal = binding == null && streamCancelled == null ? cancelled
+                    : () -> cancelled.getAsBoolean() || binding != null && binding.cancelled.getAsBoolean()
+                            || streamCancelled != null && streamCancelled.getAsBoolean();
             connection.validateDialect(client.getDialect());
             var translation = translator != null ? new FailureTranslation(client, translator, context) : null;
             var statements = new StatementExecution(connection, executor, signal, log, translation);

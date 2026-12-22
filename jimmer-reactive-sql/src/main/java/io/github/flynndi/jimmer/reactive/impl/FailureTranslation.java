@@ -1,5 +1,6 @@
 package io.github.flynndi.jimmer.reactive.impl;
 
+import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -19,7 +20,9 @@ final class FailureTranslation {
     private final ReactiveJSqlClient client;
     private final ReactiveExceptionTranslator<Exception> translator;
     private final @Nullable ExecutorContext context;
-    private ReactiveExceptionTranslator.@Nullable Args args;
+    private @Nullable String sql;
+    private ExecutionPurpose purpose;
+    private List<Object> variables;
 
     FailureTranslation(ReactiveJSqlClient client, ReactiveExceptionTranslator<Exception> translator,
             @Nullable ExecutorContext context) {
@@ -28,8 +31,10 @@ final class FailureTranslation {
         this.context = context;
     }
 
-    void statement(String sql, ExecutionPurpose purpose) {
-        args = new ReactiveExceptionTranslator.Args(client, sql, purpose, context);
+    void statement(String sql, ExecutionPurpose purpose, List<Object> variables) {
+        this.sql = sql;
+        this.purpose = purpose;
+        this.variables = variables;
     }
 
     <T> CompletionStage<T> execute(StatementExecution statements, Supplier<CompletionStage<T>> work) {
@@ -43,17 +48,24 @@ final class FailureTranslation {
                 statements.cancelled().getAsBoolean() ? error : translate(error)));
     }
 
-    private Throwable translate(Throwable error) {
+    static Throwable unwrap(Throwable error) {
         while (error instanceof CompletionException && error.getCause() != null) {
             error = error.getCause();
         }
+        return error;
+    }
+
+    private Throwable translate(Throwable error) {
+        error = unwrap(error);
         // withConnection itself runs no SQL. Its nested commands already handle their own failures.
-        if (args == null || !(error instanceof Exception exception) || error instanceof CancellationException) {
+        if (sql == null || !(error instanceof Exception exception) || error instanceof CancellationException) {
             return error;
         }
         Exception translated;
         try {
-            translated = translator.translate(exception, args);
+            // Snapshot parameters only on failure, including nullable bind values.
+            translated = translator.translate(exception,
+                    new ReactiveExceptionTranslator.Args(client, sql, purpose, context, variables));
         } catch (RuntimeException failure) {
             translated = failure;
         }

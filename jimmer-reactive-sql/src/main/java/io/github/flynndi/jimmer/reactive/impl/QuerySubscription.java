@@ -1,0 +1,235 @@
+package io.github.flynndi.jimmer.reactive.impl;
+
+import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
+import java.util.function.Function;
+
+import org.babyfish.jimmer.sql.ast.impl.query.QueryPlan;
+import org.slf4j.LoggerFactory;
+
+import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+
+/** One downstream subscription, one driver subscription, at most one batch outstanding. */
+final class QuerySubscription<R> implements Flow.Subscription, Flow.Subscriber<ReactiveResultSet.Row> {
+
+    private final Flow.Subscriber<? super R> downstream;
+    private final int batchSize;
+    private final Function<QuerySubscription<R>, CompletionStage<Void>> start;
+
+    private Flow.Subscription upstream;
+    private Function<ReactiveResultSet.Row, R> mapper;
+    private long pending;
+    private int outstanding;
+    private boolean started;
+    private boolean draining;
+    private boolean emitting;
+    private boolean cancelled;
+    private boolean ended;
+    private volatile Throwable failure;
+
+    QuerySubscription(Flow.Subscriber<? super R> downstream, int batchSize,
+            Function<QuerySubscription<R>, CompletionStage<Void>> start) {
+        this.downstream = downstream;
+        this.batchSize = batchSize;
+        this.start = start;
+    }
+
+    @Override
+    public void request(long n) {
+        boolean first;
+        synchronized (this) {
+            if (stopped())
+                return;
+            first = !started;
+            started = true;
+            if (n <= 0) {
+                failure = new IllegalArgumentException("Demand must be positive");
+            } else {
+                pending = n > Long.MAX_VALUE - pending ? Long.MAX_VALUE : pending + n;
+            }
+        }
+        if (!first) {
+            drain();
+        } else if (n <= 0) {
+            finish(null, failure);
+        } else {
+            try {
+                start.apply(this).whenComplete(this::finish);
+            } catch (Throwable error) {
+                finish(null, error);
+            }
+        }
+    }
+
+    @Override
+    public void cancel() {
+        synchronized (this) {
+            cancelled = true;
+        }
+        drain();
+    }
+
+    private synchronized boolean stopped() {
+        return cancelled || failure != null || ended;
+    }
+
+    synchronized boolean isCancelled() {
+        return cancelled;
+    }
+
+    void abort(Throwable error) {
+        synchronized (this) {
+            if (stopped())
+                return;
+            failure = error;
+        }
+        drain();
+    }
+
+    CompletionStage<Void> read(StatementExecution statements, QueryPlan<R> plan,
+            Function<ReactiveResultSet.Row, R> mapper) {
+        if (failure != null)
+            return CompletableFuture.failedFuture(failure);
+        if (isCancelled())
+            return CompletableFuture.completedFuture(null);
+        this.mapper = mapper;
+        return statements.stream(plan, batchSize, this).handle((ignored, error) -> {
+            // A mapper or read failure precedes a possible driver close failure.
+            var primary = failure;
+            if (error != null) {
+                if (primary == null)
+                    throw new CompletionException(error);
+                error = FailureTranslation.unwrap(error);
+                if (error != primary)
+                    primary.addSuppressed(error);
+            }
+            if (primary != null)
+                throw new CompletionException(primary);
+            return null;
+        });
+    }
+
+    @Override
+    public void onSubscribe(Flow.Subscription subscription) {
+        boolean accept;
+        synchronized (this) {
+            accept = upstream == null && !ended;
+            if (accept)
+                upstream = Objects.requireNonNull(subscription);
+        }
+        if (accept)
+            drain();
+        else
+            subscription.cancel();
+    }
+
+    @Override
+    public void onNext(ReactiveResultSet.Row row) {
+        synchronized (this) {
+            if (stopped())
+                return;
+            if (outstanding == 0) {
+                failure = new IllegalStateException("The driver emitted a row without demand");
+            } else {
+                outstanding--;
+                emitting = true;
+            }
+        }
+        try {
+            if (!stopped()) {
+                R value = mapper.apply(row);
+                if (!stopped())
+                    downstream.onNext(value);
+            }
+        } catch (Throwable error) {
+            abort(error);
+        } finally {
+            synchronized (this) {
+                emitting = false;
+            }
+            drain();
+        }
+    }
+
+    // Neither driver nor application code runs under the monitor. A synchronous driver or a
+    // reentrant request from onNext only changes the counters for the active loop.
+    private void drain() {
+        synchronized (this) {
+            if (draining || emitting || upstream == null || ended)
+                return;
+            draining = true;
+        }
+        for (;;) {
+            int count;
+            Flow.Subscription driver;
+            synchronized (this) {
+                driver = upstream;
+                if (ended || emitting) {
+                    draining = false;
+                    return;
+                }
+                if (cancelled || failure != null) {
+                    ended = true;
+                    count = 0;
+                } else if (pending != 0 && outstanding == 0) {
+                    count = (int) Math.min(pending, batchSize);
+                    if (pending != Long.MAX_VALUE)
+                        pending -= count;
+                    outstanding = count;
+                } else {
+                    draining = false;
+                    return;
+                }
+            }
+            if (count == 0) {
+                try {
+                    driver.cancel();
+                } catch (Throwable error) {
+                    // A broken driver still owns cleanup. Never release its lease here.
+                    LoggerFactory.getLogger(ReactiveExecutor.class).warn("Driver cancellation failed", error);
+                }
+                return;
+            }
+            try {
+                driver.request(count);
+            } catch (Throwable error) {
+                abort(error);
+            }
+        }
+    }
+
+    @Override
+    public synchronized void onError(Throwable error) {
+        if (!stopped())
+            failure = error;
+        ended = true;
+    }
+
+    @Override
+    public synchronized void onComplete() {
+        ended = true;
+    }
+
+    // Only the connection manager knows when both driver cleanup and release have finished.
+    private void finish(Void ignored, Throwable error) {
+        boolean silent;
+        synchronized (this) {
+            ended = true;
+            silent = cancelled;
+            error = error == null ? failure : FailureTranslation.unwrap(error);
+        }
+        if (silent) {
+            if (error != null && (!(error instanceof CancellationException) || error.getSuppressed().length != 0))
+                LoggerFactory.getLogger(ReactiveExecutor.class).warn("Cancelled query cleanup failed", error);
+        } else if (error == null) {
+            downstream.onComplete();
+        } else {
+            downstream.onError(error);
+        }
+    }
+}

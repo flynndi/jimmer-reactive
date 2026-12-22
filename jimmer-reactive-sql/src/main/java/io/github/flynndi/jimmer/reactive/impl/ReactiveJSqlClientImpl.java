@@ -9,7 +9,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
@@ -347,24 +349,33 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
             ReactiveConnection connection, Function<ReactiveJSqlClient, CompletionStage<R>> work) {
         Objects.requireNonNull(connection, "connection");
         Objects.requireNonNull(work, "work");
-        return execution.onConnection(connection, statements -> {
-            if (execution.binding() != null) {
+        var active = new AtomicReference<QueryExecution.Binding>();
+        var result = execution.onConnection(connection, statements -> {
+            if (execution.binding() != null)
                 execution.binding().get();
-            }
-            return withBinding(statements.connection(), statements.cancelled(), resolving, work);
+            var scope = new QueryExecution.Binding(statements.connection(), statements.cancelled());
+            active.set(scope);
+            return withBinding(scope, resolving, work);
         });
+        // Cancelling the exposed future does not interrupt the manager's cleanup chain.
+        // Signal a paused stream even when no new row or request will arrive.
+        result.whenComplete((value, error) -> {
+            var scope = active.get();
+            if (error instanceof CancellationException && scope != null)
+                scope.cancelStreams();
+        });
+        return result;
     }
 
     private <R> CompletionStage<R> withBinding(
-            ReactiveConnection connection, BooleanSupplier cancelled, TransientValues.Path path,
+            QueryExecution.Binding scope, TransientValues.Path path,
             Function<ReactiveJSqlClient, CompletionStage<R>> work) {
-        var scope = new QueryExecution.Binding(connection, cancelled);
         try {
             var bound = new ReactiveJSqlClientImpl(this, filterManager, execution.manager(), scope, path);
-            return work.apply(bound).whenComplete((value, error) -> scope.close());
+            var result = work.apply(bound);
+            return result.handle((value, error) -> scope.close(result)).thenCompose(Function.identity());
         } catch (RuntimeException | Error failure) {
-            scope.close();
-            throw failure;
+            return scope.close(CompletableFuture.failedFuture(failure));
         }
     }
 
@@ -376,7 +387,7 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
         var cache = cacheable ? ReactiveCacheLoader.resolver(this, cancelled, field, resolver) : null;
         Function<List<Object>, CompletionStage<Map<Object, Object>>> load = missing -> {
             var path = new TransientValues.Path(resolving, resolver, Set.copyOf(missing));
-            return withBinding(connection, cancelled, path,
+            return withBinding(new QueryExecution.Binding(connection, cancelled), path,
                     bound -> TransientValues.resolve(resolver, missing, bound, cancelled));
         };
         var resolved = cache == null ? load.apply(ids) : cache.load(ids, load);
@@ -386,7 +397,8 @@ final class ReactiveJSqlClientImpl implements ReactiveJSqlClientImplementor {
             if (!prop.isAssociation(TargetLevel.ENTITY)) {
                 return completedFuture(values);
             }
-            return withBinding(connection, cancelled, resolving, bound -> TransientValues.fetch(field, values, bound));
+            return withBinding(new QueryExecution.Binding(connection, cancelled), resolving,
+                    bound -> TransientValues.fetch(field, values, bound));
         });
     }
 

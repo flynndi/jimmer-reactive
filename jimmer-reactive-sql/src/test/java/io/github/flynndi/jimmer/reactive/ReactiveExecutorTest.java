@@ -7,13 +7,42 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 
 import org.babyfish.jimmer.sql.runtime.DbLiteral;
 import org.junit.jupiter.api.Test;
 
+import io.github.flynndi.jimmer.reactive.testing.ManualSubscriber;
+
 class ReactiveExecutorTest {
 
     private final StubConnection connection = new StubConnection();
+
+    @Test
+    void streamingDoesNotBypassTheExecutorOrFallBackToSelect() {
+        var sink = new ManualSubscriber<ReactiveResultSet.Row>();
+        var closed = new CompletableFuture<Void>();
+        var driver = new StubConnection() {
+            @Override
+            public CompletionStage<Void> stream(String sql, List<Object> args, int batchSize,
+                    Flow.Subscriber<? super ReactiveResultSet.Row> subscriber) {
+                assertEquals("select $1, $2", sql);
+                assertEquals(Arrays.asList(7, null), args);
+                assertEquals(8, batchSize);
+                assertSame(sink, subscriber);
+                return closed;
+            }
+        };
+        var args = List.<Object> of(7, new DbLiteral.DbNull(String.class));
+        var sql = "select $1, $2";
+        var executor = ReactiveExecutor.DEFAULT;
+        assertSame(closed, executor.stream(driver, sql, args, 8, sink));
+        assertInstanceOf(UnsupportedOperationException.class,
+                executor.stream(connection, sql, args, 8, sink).toCompletableFuture().exceptionNow());
+        ReactiveExecutor legacy = executor::select;
+        assertInstanceOf(UnsupportedOperationException.class,
+                legacy.stream(driver, sql, args, 8, sink).toCompletableFuture().exceptionNow());
+    }
 
     @Test
     void bindsInOrderOnTheSuppliedConnectionAndWaitsForRows() {

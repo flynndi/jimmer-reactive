@@ -27,6 +27,7 @@ import org.babyfish.jimmer.sql.fetcher.impl.Ids;
 import org.babyfish.jimmer.sql.fetcher.impl.JoinFetchFieldVisitor;
 import org.babyfish.jimmer.sql.fetcher.impl.Shapes;
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor;
+import org.babyfish.jimmer.sql.runtime.Reader;
 import org.babyfish.jimmer.sql.runtime.Readers;
 import org.jspecify.annotations.Nullable;
 
@@ -166,6 +167,23 @@ final class QueryRows {
         });
     }
 
+    static <R> Function<ReactiveResultSet.Row, R> streamMapper(ReactiveJSqlClientImplementor client, QueryPlan<R> plan) {
+        var fetch = AssociationFetch.describe(client, plan.selections());
+        if (fetch != null)
+            throw new UnsupportedOperationException("Streaming requires another query for " + fetch.field().getProp());
+        var targets = FetchTarget.transientFields(client, plan.selections());
+        if (!targets.isEmpty())
+            throw new UnsupportedOperationException("Streaming cannot resolve " + targets.getFirst().field().getProp());
+        var reader = Readers.createReader(client, plan);
+        return row -> {
+            var values = raw(client, reader, new ReactiveResultSet(List.of(row)));
+            R value = finish(plan, values).getFirst();
+            if (value == null)
+                throw new IllegalStateException("Cannot stream a NULL element. Select a tuple or use execute()");
+            return value;
+        };
+    }
+
     static <R> List<R> read(ReactiveJSqlClientImplementor client, QueryPlan<R> plan, ReactiveResultSet result) {
         return finish(plan, raw(client, plan, result));
     }
@@ -204,8 +222,12 @@ final class QueryRows {
     }
 
     static List<?> raw(ReactiveJSqlClientImplementor client, QueryPlan<?> plan, ReactiveResultSet result) {
+        return raw(client, Readers.createReader(client, plan), result);
+    }
+
+    private static List<?> raw(ReactiveJSqlClientImplementor client, Reader<?> reader, ReactiveResultSet result) {
         try {
-            return Readers.readRows(client, plan, MemoryResultSet.open(result, client.getZoneId()));
+            return Readers.readRows(client, reader, MemoryResultSet.open(result, client.getZoneId()));
         } catch (SQLException ex) {
             throw new ExecutionException("Could not read reactive query results", ex);
         }
