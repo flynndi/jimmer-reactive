@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Flow;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /** Terminals shared by configured and merged queries. */
@@ -12,7 +13,7 @@ public interface ReactiveTypedRootQuery<R> {
     CompletionStage<List<R>> execute();
 
     /** Stream using the client's default batch size. See {@link #stream(int)}. */
-    Flow.Publisher<R> stream();
+    Flow.Publisher<@NonNull R> stream();
 
     /**
      * Each subscription executes this read-only query on first demand. Keep the transaction
@@ -21,7 +22,7 @@ public interface ReactiveTypedRootQuery<R> {
      *
      * @param batchSize positive fetch size, independent of the query's row limit
      */
-    Flow.Publisher<R> stream(int batchSize);
+    Flow.Publisher<@NonNull R> stream(int batchSize);
 
     /** Requires exactly one row. */
     CompletionStage<R> fetchOne();

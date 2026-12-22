@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -39,6 +40,7 @@ import io.github.flynndi.jimmer.reactive.ReactiveConnection;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
 import io.github.flynndi.jimmer.reactive.ReactiveTriggers;
 import io.github.flynndi.jimmer.reactive.cache.ReactiveCaches;
+import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 
 /** Each subscription starts a new operation on the underlying data source's client. */
@@ -166,6 +168,10 @@ public final class MutinyJSqlClient {
     public <R> Uni<R> execute(Function<? super ReactiveJSqlClient, ? extends CompletionStage<R>> operation) {
         Objects.requireNonNull(operation, "operation");
         return Uni.createFrom().completionStage(() -> operation.apply(client));
+    }
+
+    <R> Multi<R> stream(Function<ReactiveJSqlClient, Flow.Publisher<R>> operation) {
+        return Multi.createFrom().deferred(() -> MutinyTypedRootQuery.rows(operation.apply(client)));
     }
 
     public <E> Uni<@Nullable E> findById(Class<E> type, Object id) {

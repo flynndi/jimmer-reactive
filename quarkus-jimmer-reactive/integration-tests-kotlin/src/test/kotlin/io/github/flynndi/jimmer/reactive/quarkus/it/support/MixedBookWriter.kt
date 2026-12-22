@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Assertions.*
 
 @Singleton
 open class MixedBookWriter {
+    @Transactional open fun <T> consume(work: () -> Uni<T>): Uni<T> = work()
+
     @Transactional open fun <T> write(sql: ReactiveKSqlClient, work: suspend ReactiveKSqlClient.() -> T): Uni<T> = sql.uni(work)
 
     @Transactional

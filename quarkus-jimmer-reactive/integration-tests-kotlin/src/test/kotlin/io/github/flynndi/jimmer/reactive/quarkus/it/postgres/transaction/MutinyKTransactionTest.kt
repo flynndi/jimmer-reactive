@@ -3,6 +3,8 @@ package io.github.flynndi.jimmer.reactive.quarkus.it.postgres.transaction
 import io.github.flynndi.jimmer.reactive.kt.ReactiveKSqlClient
 import io.github.flynndi.jimmer.reactive.kt.model.Book
 import io.github.flynndi.jimmer.reactive.kt.model.by
+import io.github.flynndi.jimmer.reactive.kt.model.fetchBy
+import io.github.flynndi.jimmer.reactive.kt.model.name
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyJSqlClient
 import io.github.flynndi.jimmer.reactive.quarkus.MutinyKSqlClient
 import io.github.flynndi.jimmer.reactive.quarkus.it.support.MixedBookWriter
@@ -11,6 +13,8 @@ import io.quarkus.reactive.datasource.ReactiveDataSource
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.vertx.core.runtime.context.VertxContextSafetyToggle
 import io.smallrye.common.vertx.VertxContext
+import io.smallrye.mutiny.Multi
+import io.smallrye.mutiny.Uni
 import io.vertx.core.Context
 import io.vertx.core.Vertx
 import io.vertx.sqlclient.Pool
@@ -27,6 +31,7 @@ import kotlinx.coroutines.future.await
 import kotlinx.coroutines.yield
 import org.babyfish.jimmer.kt.new
 import org.babyfish.jimmer.sql.ast.mutation.SaveMode
+import org.babyfish.jimmer.sql.kt.ast.expression.eq
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
@@ -91,6 +96,63 @@ class MutinyKTransactionTest {
     }
 
     private fun names() = pool.query("select name from pg_temp.book").execute().await(timeout).map { it.getString(0) }
+
+    @Test
+    fun streamRebuildsBothSidesOfTheUnionInsideEachUniTransaction() {
+        pool.query("insert into pg_temp.book(name) values ('Jimmer'), ('Kotlin')").execute().await(timeout)
+        var title = "Jimmer"
+        val builds = mutableListOf<String>()
+        val query =
+            kSql.createQuery(Book::class) {
+                assertSame(context, Vertx.currentContext())
+                builds += title
+                where(table.name eq title)
+                select(table.fetchBy { name() })
+            }
+        val rows: Multi<Book> = (query unionAll query).stream(1)
+        assertTrue(builds.isEmpty())
+
+        val first = onContext {
+            writer.consume { rows.select().first(1).collect().asList() }.subscribeAsCompletionStage()
+        }
+        assertEquals(listOf("Jimmer"), first.get(10, TimeUnit.SECONDS).map { it.name })
+        title = "Kotlin"
+        val all = onContext { writer.consume { rows.collect().asList() }.subscribeAsCompletionStage() }
+        assertEquals(listOf("Kotlin", "Kotlin"), all.get(10, TimeUnit.SECONDS).map { it.name })
+        assertEquals(listOf("Jimmer", "Jimmer", "Kotlin", "Kotlin"), builds)
+    }
+
+    @Test
+    fun cancellingTheConsumingUniRollsBackTheStreamedWrite() {
+        val book = new(Book::class).by { name = "pending" }
+        val rows = kSql.createQuery(Book::class) { select(table.name) }.stream()
+        val paused = CompletableFuture<String>()
+        val pending = onContext {
+            writer
+                .consume {
+                    kSql.save(book, SaveMode.INSERT_ONLY).chain { _ ->
+                        rows
+                            .onItem()
+                            .call { name ->
+                                paused.complete(name)
+                                Uni.createFrom().nothing<Void>()
+                            }
+                            .collect()
+                            .asList()
+                    }
+                }
+                .subscribeAsCompletionStage()
+        }
+        try {
+            CompletableFuture.anyOf(paused, pending).get(10, TimeUnit.SECONDS)
+            assertEquals("pending", paused.resultNow())
+            assertFalse(pending.isDone)
+        } finally {
+            onContext { pending.cancel(false) }
+        }
+        assertTrue(pending.isCancelled)
+        assertTrue(names().isEmpty())
+    }
 
     @Test
     fun bothMutinyClientsShareTheDeclarativeTransactionAndRollBackTogether() {

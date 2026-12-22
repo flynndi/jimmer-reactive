@@ -184,9 +184,9 @@ Kotlin 可以使用 Java APT 模型调用 `ReactiveJSqlClient`。使用 KSP 实�
 | 使用方式 | 入口与执行结果 | 当前状态 |
 | --- | --- | --- |
 | Java，或 Kotlin 调用 Java API | `ReactiveJSqlClient`，`execute()` 返回 `CompletionStage<List<R>>`，`stream()` 返回 `Flow.Publisher<R>` | Java APT 与 Kotlin 调用 Java Table 的异步查询已验证 |
-| Quarkus 的 Java DSL | `MutinyJSqlClient`，查询返回 `Uni<List<R>>` | 已提供，可通过 CDI 注入 |
-| Quarkus 的 Kotlin DSL | `MutinyKSqlClient`，查询返回 `Uni<List<R>>` | 按库注入，支持分页、组合查询、实体读写、直接更新与删除、绑定连接 |
-| Kotlin 原生 DSL | `ReactiveKSqlClient`，挂起查询返回 `List<R>`，按 ID 查询返回 `E?`，保存返回 `KSimpleSaveResult<E>` | 支持独立构造和 Quarkus 按库注入，已验证投影、子查询、递归 Fetcher、实体读写和外部事务 |
+| Quarkus 的 Java DSL | `MutinyJSqlClient`，`execute()` 返回 `Uni<List<R>>`，`stream()` 返回 `Multi<R>` | 已提供，可通过 CDI 注入 |
+| Quarkus 的 Kotlin DSL | `MutinyKSqlClient`，`execute()` 返回 `Uni<List<R>>`，`stream()` 返回 `Multi<R & Any>` | 按库注入，支持分页、组合查询、实体读写、直接更新与删除、绑定连接 |
+| Kotlin 原生 DSL | `ReactiveKSqlClient`，挂起查询返回 `List<R>`，`stream()` 返回冷 `Flow<R & Any>`，按 ID 查询返回 `E?`，保存返回 `KSimpleSaveResult<E>` | 支持独立构造和 Quarkus 按库注入，已验证投影、子查询、递归 Fetcher、实体读写和外部事务 |
 
 Kotlin 入口从 `Book::class` 取得 `ImmutableType`，以实体元数据创建根查询。DSL 复用官方 `KNonNullTable`、`KMutableQuery` 和 `subQueries`，将选定的标量或 Fetcher 投影交给与 Java 查询相同的 `QueryExecution`。协程通过 `await()` 等待驱动完成。业务代码按以下方式调用，KSP 生成的属性扩展和官方 `eq` 运算符需导入当前作用域。[DSL](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKMutableRootQuery.kt) · [协程回归](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinCoroutineQueryTest.kt)
 
@@ -211,7 +211,7 @@ suspend fun saveAndRead(
 }
 ```
 
-示例中的事务由提供连接的一方开启和收尾。`withConnection` 将客户端绑定到该连接，直到挂起回调及其作用域内启动的子协程结束。回调接收 `CoroutineScope`，协程依赖由 Kotlin 适配模块提供。回调成功或抛错后，连接都交回调用方继续使用。普通查询自借连接时，取消协程会停止后续关联批次，在途 SQL 完成后才归还连接。流式 `Flow` 的游标生命周期和背压按[独立清单](BACKPRESSURE-TASKS.md)推进。[外部事务测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/postgres/KotlinExternalTransactionTest.kt) · [批次取消测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinFetchCancellationTest.kt)
+示例中的事务由提供连接的一方开启和收尾。`withConnection` 将客户端绑定到该连接，直到挂起回调及其作用域内启动的子协程结束。回调接收 `CoroutineScope`，协程依赖由 Kotlin 适配模块提供。回调成功或抛错后，连接都交回调用方继续使用。普通查询自借连接时，取消协程会停止后续关联批次，在途 SQL 完成后才归还连接。流式查询要在回调内收集。`take` 提前结束或取消收集的子协程时，`withConnection` 会等待游标清理。回调结束后收集此前创建的冷流会失败。见[Kotlin 流式验收](BACKPRESSURE-TASKS.md#bk-验收记录)。[外部事务测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/postgres/KotlinExternalTransactionTest.kt) · [批次取消测试](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinFetchCancellationTest.kt)
 
 #### Kotlin 调用体验的设计约束
 
@@ -255,7 +255,7 @@ class BookService @Inject constructor(private val sql: MutinyKSqlClient) {
 
 **共用查询 DSL。** 查询接收者通过委托实现官方 `KMutableQuery<KNonNullTable<E>>`，已有的 `KMutableQuery<KNonNullTable<Book>>.byName(...)` 扩展函数就能在两种客户端的查询块中复用。`KMutableRootQuery` 带有 `jdbc { … }`，其父接口 `KRootSelectable.select` 返回的查询暴露同步 `execute(Connection)`。因此在 `select` 这一层保留类型化的投影与查询配置，由外层客户端提供各自的终结方法。现有 `executeQuery(Book::class) { select(…) }` 写法继续可用。对直接声明上游可执行查询类型的业务函数，需要调整类型声明。[现有 Kotlin 接收者](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKMutableRootQuery.kt) · [现有分页执行](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveConfigurableRootQueryImpl.java)
 
-**执行与事务。** Kotlin 模块共享查询构造和核心异步执行。协程终结方法挂起等待，Quarkus 扩展在每次 Uni 订阅时启动执行，各次订阅独立应用当前上下文中的过滤器。声明式事务沿用返回 Uni 的 CDI 方法，在安全的 Vert.x duplicated context 上调用。事务拦截器包装返回的 Uni，订阅后由 Quarkus 处理提交、回滚和取消。协程调用方可继续使用 `withConnection` 加入外部事务。Quarkus 4.0.1 的响应式事务拦截器要求方法返回 `Uni`。在事务方法里用 [`sql.uni { … }`](#在-quarkus-注入-kotlin-客户端) 调用挂起函数。[Quarkus 事务约束](#资源策略和限制)
+**执行与事务。** Kotlin 模块共享查询构造和核心异步执行。协程的 `execute()` 挂起等待，`stream()` 在收集时执行。Quarkus 扩展在每次 `Uni` 或 `Multi` 订阅时重建 Kotlin 查询，各次订阅独立应用当前上下文中的过滤器。声明式事务沿用返回 Uni 的 CDI 方法，在安全的 Vert.x duplicated context 上调用。事务拦截器包装返回的 Uni，订阅后由 Quarkus 处理提交、回滚和取消。协程调用方可继续使用 `withConnection` 加入外部事务。Quarkus 4.0.1 的响应式事务拦截器要求方法返回 `Uni`。在事务方法里用 [`sql.uni { … }`](#在-quarkus-注入-kotlin-客户端) 调用挂起函数。[Quarkus 事务约束](#资源策略和限制)
 
 **保存默认值也属于兼容范围。** 无模式的 `save(entity)` 沿用命令默认值。给已有两本书的书店只传其中一本，上游 Kotlin 的 `save(entity, mode)` 默认使用 `AssociatedSaveMode.MERGE`，会保留另一本。`saveCommand(entity, mode).execute()` 默认使用 `REPLACE`，会按解关联策略处理未传入的书。`saveEntities` 和 `saveInputs` 及各自的命令重载沿用这两组默认值。无模式调用沿用 `UPSERT` 与 `REPLACE`，可用尾随 lambda 覆盖。显式传 `mode` 后，配置块与上游的 `KSaveCommandPartialDsl` 一样只开放其他策略，避免在块内重复指定保存或关联模式。两个 Kotlin 客户端都接受 `block = null`。[集合保存实现](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ChildSaves.java)
 
@@ -1098,7 +1098,7 @@ quarkus.jimmer-reactive."inventory".transaction-cache.flush-interval=1s
 
 ### MutinyJSqlClient 的订阅语义
 
-**扩展的设计目标。** Quarkus 用户只注入 `MutinyJSqlClient`，就能用相同的方法名、参数和链式 DSL 完成 `ReactiveJSqlClient` 的全部公开业务操作。构造方法返回可继续组合的查询或命令。单结果操作返回惰性的 `Uni<T>`，Java 根查询的 `stream()` 和 `stream(int)` 返回 `Multi<R>`。在返回 `Uni` 的事务方法里消费流，详见[Quarkus 流式查询验收](BACKPRESSURE-TASKS.md#bq-验收记录)。`withConnection` 的回调接收绑定到该连接的 Mutiny 客户端，并用返回的 `Uni` 表达整段工作的生命周期。
+**扩展的设计目标。** Quarkus 用户只注入 `MutinyJSqlClient`，就能用相同的方法名、参数和链式 DSL 完成 `ReactiveJSqlClient` 的全部公开业务操作。构造方法返回可继续组合的查询或命令。单结果操作返回惰性的 `Uni<T>`，Java 和 Kotlin 的根查询都提供 `stream()` 和指定批大小的重载，返回 `Multi`。在返回 `Uni` 的事务方法里消费流，详见[Quarkus 流式查询验收](BACKPRESSURE-TASKS.md#bq-验收记录)。`withConnection` 的回调接收绑定到该连接的 Mutiny 客户端，并用返回的 `Uni` 表达整段工作的生命周期。
 
 Table、Predicate、Fetcher、子查询、触发器、分页工厂及保存结果沿用原类型，配置沿用核心 Builder 和 Quarkus 的数据源配置。扩展测试逐项核对客户端及其查询、实体和写命令的公开方法，包括投影重载和回调的泛型签名。[Mutiny API 对齐任务](QUARKUS-TASKS.md#mutiny-业务-api-对齐)
 

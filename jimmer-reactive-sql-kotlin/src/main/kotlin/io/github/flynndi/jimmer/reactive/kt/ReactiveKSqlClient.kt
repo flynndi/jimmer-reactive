@@ -9,9 +9,11 @@ import io.github.flynndi.jimmer.reactive.kt.runtime.executeKDelete
 import io.github.flynndi.jimmer.reactive.kt.runtime.executeKUpdate
 import kotlin.reflect.KClass
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.future.future
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import org.babyfish.jimmer.sql.kt.filter.KFilterDsl
 import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor
 
@@ -36,17 +38,19 @@ class ReactiveKSqlClient(javaClient: ReactiveJSqlClient) : ReactiveKEntityOperat
         connection: ReactiveConnection,
         block: suspend CoroutineScope.(ReactiveKSqlClient) -> R,
     ): R = supervisorScope {
-        client
-            .withConnection(connection) { bound ->
+        val result =
+            client.withConnection(connection) { bound ->
                 future { block(ReactiveKSqlClient(bound)) }
             }
-            .await()
+        // The block stays cancellable. Cancelling result would hide pending cursor cleanup from the caller.
+        withContext(NonCancellable) { result.await() }
     }
 
     fun <E : Any, R> createQuery(
         entityType: KClass<E>,
         block: ReactiveKMutableRootQuery<E>.() -> ReactiveKQuerySelection<R>,
-    ): ReactiveKConfigurableRootQuery<R> = ReactiveKConfigurableRootQuery(client.createKQuery(entityType, block))
+    ): ReactiveKConfigurableRootQuery<R> =
+        ReactiveKConfigurableRootQuery(client.createKQuery(entityType, block), client.defaultBatchSize)
 
     suspend fun <E : Any, R> executeQuery(
         entityType: KClass<E>,

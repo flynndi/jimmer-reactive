@@ -7,6 +7,7 @@ import org.babyfish.jimmer.Page
 import org.babyfish.jimmer.Slice
 import org.babyfish.jimmer.sql.ast.query.LockMode
 import org.babyfish.jimmer.sql.ast.query.LockWait
+import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 
 /** Build the whole query, including both sides of a union, for each subscription. */
@@ -17,6 +18,10 @@ internal constructor(
 ) {
 
     fun execute(): Mono<List<R>> = client.execute { build(it).execute() }
+
+    fun stream(): Flux<R & Any> = client.stream { build(it).stream() }
+
+    fun stream(batchSize: Int): Flux<R & Any> = client.stream { build(it).stream(batchSize) }
 
     fun fetchOne(): Mono<R & Any> = client.execute { build(it).fetchOne() }
 

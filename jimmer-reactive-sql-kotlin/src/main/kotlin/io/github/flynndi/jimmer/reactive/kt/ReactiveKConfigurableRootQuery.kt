@@ -1,16 +1,27 @@
 package io.github.flynndi.jimmer.reactive.kt
 
 import io.github.flynndi.jimmer.reactive.ReactiveConfigurableRootQuery
+import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient
 import io.github.flynndi.jimmer.reactive.ReactiveTypedRootQuery
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.jdk9.asFlow
 import org.babyfish.jimmer.Page
 import org.babyfish.jimmer.Slice
 import org.babyfish.jimmer.sql.ast.query.LockMode
 import org.babyfish.jimmer.sql.ast.query.LockWait
 
-open class ReactiveKTypedRootQuery<R> internal constructor(private val query: ReactiveTypedRootQuery<R>) {
+open class ReactiveKTypedRootQuery<R>
+internal constructor(private val query: ReactiveTypedRootQuery<R>, protected val defaultBatchSize: Int) {
 
     suspend fun execute(): List<R> = query.execute().await()
+
+    fun stream(): Flow<R & Any> = stream(defaultBatchSize)
+
+    /** Each collection subscribes anew. Bound prefetch even for very large driver batches. */
+    fun stream(batchSize: Int): Flow<R & Any> =
+        query.stream(batchSize).asFlow().buffer(batchSize.coerceAtMost(ReactiveJSqlClient.Builder.DEFAULT_BATCH_SIZE))
 
     suspend fun fetchOne(): R = query.fetchOne().await()
 
@@ -21,29 +32,31 @@ open class ReactiveKTypedRootQuery<R> internal constructor(private val query: Re
     suspend fun fetchFirstOrNull(): R? = query.fetchFirstOrNull().await()
 
     infix fun union(other: ReactiveKTypedRootQuery<R>): ReactiveKTypedRootQuery<R> =
-        ReactiveKTypedRootQuery(query.union(other.query))
+        ReactiveKTypedRootQuery(query.union(other.query), defaultBatchSize)
 
     infix fun unionAll(other: ReactiveKTypedRootQuery<R>): ReactiveKTypedRootQuery<R> =
-        ReactiveKTypedRootQuery(query.unionAll(other.query))
+        ReactiveKTypedRootQuery(query.unionAll(other.query), defaultBatchSize)
 }
 
-class ReactiveKConfigurableRootQuery<R> internal constructor(private val query: ReactiveConfigurableRootQuery<R>) :
-    ReactiveKTypedRootQuery<R>(query) {
+class ReactiveKConfigurableRootQuery<R>
+internal constructor(private val query: ReactiveConfigurableRootQuery<R>, defaultBatchSize: Int) :
+    ReactiveKTypedRootQuery<R>(query, defaultBatchSize) {
 
-    fun distinct() = ReactiveKConfigurableRootQuery(query.distinct())
+    private fun derive(next: ReactiveConfigurableRootQuery<R>) = ReactiveKConfigurableRootQuery(next, defaultBatchSize)
 
-    fun limit(limit: Int) = ReactiveKConfigurableRootQuery(query.limit(limit))
+    fun distinct() = derive(query.distinct())
 
-    fun limit(limit: Int, offset: Long) = ReactiveKConfigurableRootQuery(query.limit(limit, offset))
+    fun limit(limit: Int) = derive(query.limit(limit))
 
-    fun offset(offset: Long) = ReactiveKConfigurableRootQuery(query.offset(offset))
+    fun limit(limit: Int, offset: Long) = derive(query.limit(limit, offset))
 
-    fun forUpdate(forUpdate: Boolean = true) = ReactiveKConfigurableRootQuery(query.forUpdate(forUpdate))
+    fun offset(offset: Long) = derive(query.offset(offset))
 
-    fun forUpdate(lockMode: LockMode, lockWait: LockWait) = ReactiveKConfigurableRootQuery(query.forUpdate(lockMode, lockWait))
+    fun forUpdate(forUpdate: Boolean = true) = derive(query.forUpdate(forUpdate))
 
-    fun setReverseSortOptimizationEnabled(enabled: Boolean) =
-        ReactiveKConfigurableRootQuery(query.setReverseSortOptimizationEnabled(enabled))
+    fun forUpdate(lockMode: LockMode, lockWait: LockWait) = derive(query.forUpdate(lockMode, lockWait))
+
+    fun setReverseSortOptimizationEnabled(enabled: Boolean) = derive(query.setReverseSortOptimizationEnabled(enabled))
 
     suspend fun exists(): Boolean = query.exists().await()
 

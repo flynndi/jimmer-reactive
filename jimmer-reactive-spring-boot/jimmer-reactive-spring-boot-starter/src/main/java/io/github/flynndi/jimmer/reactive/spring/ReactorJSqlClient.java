@@ -203,8 +203,15 @@ public final class ReactorJSqlClient {
     }
 
     <R> Flux<R> submitMany(Function<ReactiveStatements, Flow.Publisher<R>> operation) {
-        return managers
-                .flatMapMany(manager -> JdkFlowAdapter.flowPublisherToFlux(operation.apply(new ReactiveStatements(manager))));
+        return streamWith(manager -> operation.apply(new ReactiveStatements(manager)));
+    }
+
+    <R> Flux<R> stream(Function<ReactiveJSqlClient, Flow.Publisher<R>> operation) {
+        return streamWith(manager -> operation.apply(client.withConnectionManager(manager)));
+    }
+
+    private <R> Flux<R> streamWith(Function<SpringConnectionManager, Flow.Publisher<R>> operation) {
+        return managers.flatMapMany(manager -> JdkFlowAdapter.flowPublisherToFlux(operation.apply(manager)));
     }
 
     <R> ReactorExecutable<R> prepare(ReactiveExecutable<R> command) {

@@ -34,7 +34,7 @@ public class MutinyTypedRootQuery<R> {
     }
 
     // The first request borrows the connection. Quarkus looks up its transaction on that context.
-    private static <R> Multi<R> rows(Flow.Publisher<R> publisher) {
+    static <R> Multi<R> rows(Flow.Publisher<R> publisher) {
         var rows = Multi.createFrom().publisher(publisher);
         return Multi.createFrom().deferred(() -> {
             var owner = Vertx.currentContext();

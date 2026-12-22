@@ -3,6 +3,7 @@ package io.github.flynndi.jimmer.reactive.quarkus
 import io.github.flynndi.jimmer.reactive.ReactiveConfigurableRootQuery
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient
 import io.github.flynndi.jimmer.reactive.ReactiveTypedRootQuery
+import io.smallrye.mutiny.Multi
 import io.smallrye.mutiny.Uni
 import org.babyfish.jimmer.Page
 import org.babyfish.jimmer.Slice
@@ -17,6 +18,10 @@ internal constructor(
 ) {
 
     fun execute(): Uni<List<R>> = client.execute { build(it).execute() }
+
+    fun stream(): Multi<R & Any> = client.stream { build(it).stream() }
+
+    fun stream(batchSize: Int): Multi<R & Any> = client.stream { build(it).stream(batchSize) }
 
     fun fetchOne(): Uni<R> = client.execute { build(it).fetchOne() }
 

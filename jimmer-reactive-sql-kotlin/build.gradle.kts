@@ -20,6 +20,7 @@ dependencies {
         exclude(group = "org.babyfish.jimmer", module = "jimmer-sql")
     }
     api(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.jdk9)
 
     kspTestFixtures(libs.jimmer.ksp)
     kspTestFixtures(files("src/testFixtures/dto"))

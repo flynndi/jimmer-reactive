@@ -4,6 +4,7 @@ import io.github.flynndi.jimmer.reactive.kt.model.*
 import io.github.flynndi.jimmer.reactive.kt.model.dto.BookSpecification
 import io.github.flynndi.jimmer.reactive.kt.model.dto.BookSummary
 import io.github.flynndi.jimmer.reactive.spring.postgres.support.PostgresKotlinTestSupport
+import java.util.concurrent.atomic.AtomicInteger
 import org.babyfish.jimmer.Page
 import org.babyfish.jimmer.Slice
 import org.babyfish.jimmer.kt.isLoaded
@@ -20,6 +21,7 @@ import org.babyfish.jimmer.sql.runtime.ReactiveJSqlClientImplementor
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 
 internal class ReactorKQueryTest : PostgresKotlinTestSupport() {
@@ -36,6 +38,58 @@ internal class ReactorKQueryTest : PostgresKotlinTestSupport() {
                 )
                 .then()
         )
+    }
+
+    @Test
+    fun concurrentSubscriptionsRebuildTheProjectionInTheirOwnTransaction() {
+        val builds = AtomicInteger()
+        val rows: Flux<Tuple2<Long, String?>> =
+            sql.createQuery(Book::class) {
+                    builds.incrementAndGet()
+                    orderBy(table.id)
+                    select(table.id, table.subtitle)
+                }
+                .stream(1)
+        assertEquals(0, builds.get())
+
+        fun read(id: Long) =
+            tx.execute { status ->
+                    status.setRollbackOnly()
+                    Mono.deferContextual { context ->
+                            db.sql("update book set subtitle = $1 where id = $2")
+                                .bind(0, context.get<String>("title"))
+                                .bind(1, id)
+                                .then()
+                        }
+                        .thenMany(rows)
+                }
+                .collectList()
+
+        val results =
+            await(
+                Mono.zip(
+                    read(1L).contextWrite { it.put("title", "first") },
+                    read(2L).contextWrite { it.put("title", "second") },
+                )
+            )
+        assertEquals(listOf(Tuple2(1L, "first"), Tuple2(2L, "DSL")), results.t1)
+        assertEquals(listOf(Tuple2(1L, null), Tuple2(2L, "second")), results.t2)
+        assertEquals(listOf(Tuple2(1L, null), Tuple2(2L, "DSL")), await(tx.transactional(rows).collectList()))
+        assertEquals(3, builds.get())
+    }
+
+    @Test
+    fun nullableScalarFailsOnANullRowAndDoesNotDropIt() {
+        fun subtitle(id: Long): Flux<String> =
+            sql.createQuery(Book::class) {
+                    where(table.id eq id)
+                    select(table.subtitle)
+                }
+                .stream()
+
+        val failure = assertThrows(IllegalStateException::class.java) { await(tx.transactional(subtitle(1L)).single()) }
+        assertTrue(failure.message.orEmpty().contains("NULL element"))
+        assertEquals("DSL", await(tx.transactional(subtitle(2L)).single()))
     }
 
     @Test

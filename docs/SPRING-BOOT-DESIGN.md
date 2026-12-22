@@ -12,7 +12,7 @@
 
 ## 当前进度
 
-**SP 至 SX 的 Spring 集成已实现。** Spring 应用可以注入 [ReactorJSqlClient](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorJSqlClient.java)。Java 侧支持查询、分页、实体与关联操作、条件写入和 `RETURNING`。单结果方法返回 `Mono`，Java 流式查询返回 `Flux`，订阅时参加当前 Spring 事务。见[预建查询与命令](#预建查询与命令)和[独立消费验证](#独立消费验证)。
+**SP 至 SX 的 Spring 集成已实现。** Spring 应用可以注入 [ReactorJSqlClient](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorJSqlClient.java)。Java 侧支持查询、分页、实体与关联操作、条件写入和 `RETURNING`。单结果方法返回 `Mono`，Java 和 Kotlin 流式查询返回 `Flux`，订阅时参加当前 Spring 事务。见[预建查询与命令](#预建查询与命令)和[独立消费验证](#独立消费验证)。
 
 **配置范围**　SC 已接入[方言、Builder 选项与 Java 扩展点](#jimmer-配置)。RK 已接入 [ReactorKSqlClient](#kotlin-客户端与协程) 和 Kotlin 扩展点。SX 接入了[事件、启动校验和事务缓存](#事件与启动顺序)，并提供[两个独立 WebFlux 应用](#webflux-应用与消费验证)。
 
@@ -45,7 +45,7 @@
 | --- | --- | --- |
 | 数据源 | Quarkus 管理的 Vert.x Pool | 直接注入 Boot 或用户提供的 `ConnectionFactory`，Jimmer 不创建池 |
 | 单连接 | `VertxReactiveConnection` | R2DBC `Connection` 适配同一 [ReactiveConnection](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveConnection.java) |
-| 业务 API | `MutinyJSqlClient`、`MutinyKSqlClient` 返回 `Uni`，Java 流式查询返回 `Multi` | `ReactorJSqlClient`、`ReactorKSqlClient` 返回 `Mono`，Java 流式查询返回 `Flux` |
+| 业务 API | `MutinyJSqlClient`、`MutinyKSqlClient` 返回 `Uni`，流式查询返回 `Multi` | `ReactorJSqlClient`、`ReactorKSqlClient` 返回 `Mono`，流式查询返回 `Flux` |
 | 事务 | `JimmerTransactionalPool`，Vert.x duplicated context 与 Quarkus 拦截器 | Spring `R2dbcTransactionManager`，响应式 `@Transactional` 或 `TransactionalOperator`，按订阅获取 Reactor Context |
 | 装配 | Processor、合成 Bean、`SqlClientBeans` | `@AutoConfiguration`、`AutoConfiguration.imports`、`@ConfigurationProperties`，使用 Spring 的候选 Bean 选择和自动配置退让规则 |
 | 扩展点 | CDI 策略、Provider、事件、事务缓存和校验 | Spring 容器提供对应策略，复用核心事件类型和缓存操作，单独适配生命周期与 AOT |
@@ -126,7 +126,7 @@ class BookQueries(private val sql: ReactorKSqlClient) {
 
 - 查询构造沿用 `MutableQuery`、`Table`、`Predicate`、`Fetcher`、`View` 和子查询。终结方法才订阅执行。每次订阅独立运行，重复订阅写操作会再次写入。禁止隐式 `cache()`、内部提前订阅和默认重试写入。
 - `execute()` 返回 `Mono<List<R>>`。零行发出空列表，列表中保留 SQL NULL。`Page`、`Slice`、保存与删除结果直接包入 `Mono`。现有 [ReactiveResultSet](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveResultSet.java) 在列表查询中物化结果。
-- Java 根查询的 `stream()` 和 `stream(int)` 返回 `Flux<R>`。`submitMany` 复用 `SpringConnectionManager.forFactory`，在每次订阅时绑定执行环境，首次正需求才由 Jimmer 借连接。消费期间须保持同一个 Spring 事务有效。当前仅支持 PostgreSQL 的单条只读查询，详见[Java 查询入口](BACKPRESSURE-TASKS.md#bj-验收记录)与[Spring 事务和断连验收](BACKPRESSURE-TASKS.md#bs-验收记录)。
+- Java 和 Kotlin 根查询都提供 `stream()` 和指定批大小的重载，返回 `Flux`。两者复用 `SpringConnectionManager.forFactory`，在每次订阅时绑定执行环境，首次正需求才由 Jimmer 借连接。消费期间须保持同一个 Spring 事务有效。当前仅支持 PostgreSQL 的单条只读查询，详见[Java 查询入口](BACKPRESSURE-TASKS.md#bj-验收记录)与[Spring 事务和断连验收](BACKPRESSURE-TASKS.md#bs-验收记录)。
 - 先由 [SingleResultMode](../jimmer-reactive-sql/src/main/java/org/babyfish/jimmer/sql/ast/impl/query/SingleResultMode.java) 判断行数，再将结果转为 [Mono](https://projectreactor.io/docs/core/release/api/reactor/core/publisher/Mono.html)。`findById` 未命中返回空完成，`findOneById` 和 `fetchOne` 缺行报 `EmptyResultException`。要求唯一时多行报 `TooManyResultsException`。单行标量的 SQL NULL 转为空完成，`fetchOneOrNull` 无法区分缺行和一行 NULL。需要区分时用列表或投影。`Mono<Void>` 后续步骤用 `then`。
 - [ReactorApiParityTest](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/client/ReactorApiParityTest.java) 和 [MutinyApiParityTest](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/mutiny/MutinyApiParityTest.java) 共用 [ReactiveApiParity](../jimmer-reactive-sql/src/testFixtures/java/io/github/flynndi/jimmer/reactive/testing/ReactiveApiParity.java)。逐一对照核心 17 组业务类型的继承泛型、重载、链式返回值和回调。反射只用于测试。
 - `sql.execute(client -> ...)` 用于已有的 `CompletionStage` 代码。每次订阅都调用一次回调，回调应使用传入的客户端构造操作，返回的 Stage 由外层转换成 `Mono`。普通业务链直接使用 `ReactorJSqlClient`。
@@ -206,6 +206,8 @@ public Flux<Book> books() {
     return sql.createQuery(book).orderBy(book.id()).select(book).stream(64);
 }
 ```
+
+Java 的预建查询与 Kotlin DSL 共用 `ReactorJSqlClient.streamWith`。Kotlin 在每次订阅时用当前事务绑定的客户端重建查询。同一条 `Flux` 可以交给不同事务订阅，各自能读到本事务未提交的修改。Tuple 的列可以为 `null`，根元素为 `null` 时查询失败。见[Kotlin 流式验收](BACKPRESSURE-TASKS.md#bk-验收记录)。
 
 流式查询沿用 `DatabaseClient.inConnection`。行通过订阅者交付，连接回调等待驱动清理完成。`PendingOperation.beforeCompletion` 让 Spring 等待在途的工作结束，再提交或回滚。等待消费者期间会占用连接。
 

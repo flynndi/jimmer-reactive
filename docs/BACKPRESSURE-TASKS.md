@@ -2,7 +2,7 @@
 
 **目标**　用现有 Jimmer 查询写法处理大结果集。下游暂停时，Jimmer 停止申请新行。下游提前结束时，驱动停止后续读取，清理游标，连接交回原所有者。先验收 PostgreSQL 的两条链路，再逐库开放。
 
-**状态**　已完成 BP、BC、BV、BR、BJ、BQ 和 BS。Java 根查询已提供 `stream()` 与 `stream(int)`，支持 PostgreSQL 上的 JDK Flow、Mutiny 和 Reactor。消费期间须保持事务有效。Quarkus 4.0.1 在返回 `Uni` 的事务方法内消费 `Multi`，暂不支持直接返回事务行流。Spring 支持声明式 `@Transactional Flux`，WebFlux 断连已用 PostgreSQL 验证。Kotlin 流式入口由 BK 验收。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
+**状态**　已完成 BP、BC、BV、BR、BJ、BQ、BS 和 BK。Java 和 Kotlin 根查询已提供 `stream()` 与 `stream(int)`，支持 PostgreSQL 上的 JDK Flow、Mutiny 和 Reactor。消费期间须保持事务有效。Quarkus 4.0.1 在返回 `Uni` 的事务方法内消费 `Multi`，暂不支持直接返回事务行流。Spring 支持声明式 `@Transactional Flux`，WebFlux 断连已用 PostgreSQL 验证。Kotlin 支持协程 `Flow`、`Multi` 和 `Flux`。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
 
 ## 一次只要两行，会发生什么
 
@@ -60,9 +60,9 @@ Flux<Book> flux = reactor.createQuery(book).select(book).stream(64);
 | [ReactiveTypedRootQuery](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/ReactiveTypedRootQuery.java) | JDK 21 `java.util.concurrent.Flow.Publisher<R>`。保留现有 `CompletionStage<List<R>>` 终结方法。SQL 模块不引入 Reactor、Mutiny 或驱动类型 |
 | [MutinyTypedRootQuery](../quarkus-jimmer-reactive/runtime/src/main/java/io/github/flynndi/jimmer/reactive/quarkus/MutinyTypedRootQuery.java)、[MutinyKTypedRootQuery](../quarkus-jimmer-reactive/runtime/src/main/kotlin/io/github/flynndi/jimmer/reactive/quarkus/MutinyKConfigurableRootQuery.kt) | `Multi.createFrom().publisher(...)`，直接传递 JDK Flow 的需求和取消。[Mutiny 转换](https://smallrye.io/smallrye-mutiny/latest/guides/converters/) |
 | [ReactorTypedRootQuery](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/java/io/github/flynndi/jimmer/reactive/spring/ReactorTypedRootQuery.java)、[ReactorKTypedRootQuery](../jimmer-reactive-spring-boot/jimmer-reactive-spring-boot-starter/src/main/kotlin/io/github/flynndi/jimmer/reactive/spring/ReactorKConfigurableRootQuery.kt) | 复用 `SpringConnectionManager.forFactory` 中的 `Mono.deferContextual` 按订阅绑定事务，使用 [JdkFlowAdapter](https://projectreactor.io/docs/core/release/api/reactor/adapter/JdkFlowAdapter.html) 桥接。Context 显式传至驱动 |
-| [ReactiveKTypedRootQuery](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKConfigurableRootQuery.kt) | `fun stream(...): kotlinx.coroutines.flow.Flow<R>`，收集时执行。复用协程适配器，明确缓冲大小和取消传播 |
+| [ReactiveKTypedRootQuery](../jimmer-reactive-sql-kotlin/src/main/kotlin/io/github/flynndi/jimmer/reactive/kt/ReactiveKConfigurableRootQuery.kt) | `fun stream(...): kotlinx.coroutines.flow.Flow<R & Any>`，收集时执行。复用协程适配器，明确缓冲大小和取消传播 |
 
-表中 Java 方法已接入，Kotlin 方法为 BK 的目标签名。
+Java 和 Kotlin 的根查询都支持两个重载。Kotlin 的流元素类型为 `R & Any`，表示根元素必须非空，投影内部依然可以有可空列。
 
 **首批范围**　仅允许一条只读 SQL 就能完成的投影。实体、标量、Tuple、DTO、`@IdView`、本表公式、局部嵌入和单条 JOIN Fetch 按实际计划判断。排序、过滤、分页限制、`union` 和 `unionAll` 沿用原 AST。空结果正常完成。根元素为 SQL NULL 时带说明失败，建议改用含可空列的 Tuple 或原 `execute()`，禁止丢行、发出 `null` 或改写为默认值。
 
@@ -224,7 +224,7 @@ BC 通过 [可控驱动替身](../jimmer-reactive-sql/src/test/java/io/github/fl
 | BJ03 | [核心查询](../jimmer-reactive-sql/src/main/java/io/github/flynndi/jimmer/reactive/impl/ReactiveTypedRootQueryImpl.java) 无参时读取客户端的默认批量，显式批量要求正数。[编译测试](../jimmer-reactive-vertx/src/test/java/io/github/flynndi/jimmer/reactive/vertx/ReactiveQueryCompilationTest.java) 接受 `Flow.Publisher<Long>`，拒绝同步 `Stream<Long>` 和 JDBC 连接。[Mutiny](../quarkus-jimmer-reactive/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/client/MutinyQueryTest.java) 在调用方开启的 Vert.x 事务内验证普通与合并查询。 |
 | BJ04 | [投影测试](../jimmer-reactive-sql/src/test/java/io/github/flynndi/jimmer/reactive/impl/QueryStreamProjectionTest.java) 对照列表与流式查询的 SQL、参数和结果，覆盖过滤、排序、分页限制、集合运算、Fetcher、DTO。重复订阅执行两次。列表、单行和非空分页分别执行 1、1、2 条 SQL。[缓存测试](../jimmer-reactive-spring-boot/integration-tests-java/src/test/java/io/github/flynndi/jimmer/reactive/spring/postgres/cache/CacheFactoryTest.java) 首行取消后对象缓存读写均为零，随后普通按 ID 查询仍可填充和命中缓存。 |
 
-核心和 Mutiny 在调用 `stream(int)` 时校验批量。Reactor 在订阅时绑定查询，非法批量通过 `onError` 报告。三条路径均在借连接和执行 SQL 前拒绝非法批量。批大小影响分批读取，结果行数由查询条件和 `limit` 决定。
+Java 核心和 Java Mutiny 在调用 `stream(int)` 时校验批量。Reactor 在订阅时绑定查询，非法批量通过 `onError` 报告。三条路径均在借连接和执行 SQL 前拒绝非法批量。批大小影响分批读取，结果行数由查询条件和 `limit` 决定。
 
 **运行结果**　JDK 21、PostgreSQL 17.12。离线测试 486 项，PostgreSQL 真库测试 535 项，合计 1,021 项，零失败、零跳过。`spotlessCheck` 和 `checkDatabaseDependencies` 通过。首次全量运行发现旧编译用例禁止所有 `stream()` 调用，改为分别验证响应式和阻塞式类型后重跑通过。框架事务的取消顺序与 HTTP 断连仍需 BQ、BS 单独验收。
 
@@ -304,10 +304,35 @@ HTTP 用例通过序列统计 10 万行候选集中的投影求值次数。客�
 
 ### BK · Kotlin 调用体验
 
-- [ ] **BK01 Kotlin 协程**（80–120 行） `ReactiveKTypedRootQuery.stream` 返回冷 `Flow`，不要求调用处先挂起。先检查现有协程依赖，必要时只在 Kotlin 模块通过版本目录引入 `kotlinx-coroutines-jdk9`。验证桥接的默认请求量，限定缓冲，测试慢收集、`take(3)`、取消及异常。
-- [ ] **BK02 Mutiny Kotlin**（60–100 行） `MutinyKTypedRootQuery` 按订阅重建查询，返回 `Multi<R>`。沿用 Kotlin 的 `where`、`select`、Fetcher 和联合查询写法，验证 `Uni` 事务内消费和取消。
-- [ ] **BK03 Reactor Kotlin**（60–100 行） `ReactorKTypedRootQuery` 在当前订阅的客户端上调用 `build(it)`，返回 `Flux`。复用 Java 的事务桥。KSP 模型覆盖投影、可空列、重复订阅和 Context 隔离。
-- [ ] **BK04 外部连接**（70–100 行） 扩展 [KotlinExternalTransactionTest](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/postgres/KotlinExternalTransactionTest.kt)。在 `withConnection` 内收集、提前结束和取消子协程，检查作用域结束顺序。泄漏出去的冷流在作用域结束后订阅应报错。
+- [x] **BK01 Kotlin 协程**（80–120 行） `ReactiveKTypedRootQuery.stream` 返回冷 `Flow`，不要求调用处先挂起。先检查现有协程依赖，必要时只在 Kotlin 模块通过版本目录引入 `kotlinx-coroutines-jdk9`。验证桥接的默认请求量，限定缓冲，测试慢收集、`take(3)`、取消及异常。
+- [x] **BK02 Mutiny Kotlin**（60–100 行） `MutinyKTypedRootQuery` 按订阅重建查询，返回 `Multi<R & Any>`。沿用 Kotlin 的 `where`、`select`、Fetcher 和联合查询写法，验证 `Uni` 事务内消费和取消。
+- [x] **BK03 Reactor Kotlin**（60–100 行） `ReactorKTypedRootQuery` 在当前订阅的客户端上调用 `build(it)`，返回 `Flux`。复用 Java 的事务桥。KSP 模型覆盖投影、可空列、重复订阅和 Context 隔离。
+- [x] **BK04 外部连接**（70–100 行） 扩展 [KotlinExternalTransactionTest](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/postgres/KotlinExternalTransactionTest.kt)。在 `withConnection` 内收集、提前结束和取消子协程，检查作用域结束顺序。泄漏出去的冷流在作用域结束后订阅应报错。
+
+#### BK 验收记录
+
+三种 Kotlin 客户端共用 KSP 模型和投影写法，`stream()` 都无需挂起。下例中的 `bound` 在 `withConnection` 回调内使用，`mutiny` 和 `reactor` 分别在各自框架的事务内消费。
+
+```kotlin
+val ids: Flow<Long> = bound.createQuery(Book::class) { select(table.id) }.stream(2)
+val firstThree = ids.take(3).toList()
+
+val books: Multi<Book> = mutiny.createQuery(Book::class) { select(table.fetchBy { name() }) }.stream(64)
+val titles: Flux<Tuple2<Long, String?>> = reactor.createQuery(Book::class) { select(table.id, table.subtitle) }.stream()
+```
+
+| 任务 | 实现与验收 |
+| --- | --- |
+| BK01a | 仅 Kotlin SQL 模块通过 `implementation` 引入 `kotlinx-coroutines-jdk9`，与现有协程版本对齐。`jdk9` 指 JDK 9 引入的 `java.util.concurrent.Flow` API。`asFlow()` 将 Java 的 `Flow.Publisher` 转为协程冷流。查询构造方式不变，每次收集独立执行。派生和联合查询沿用客户端的默认批大小。 |
+| BK01b | [KotlinStreamTest](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinStreamTest.kt) 记录实际请求。当前环境下直接调用 `asFlow()` 首次请求 64 行。适配后批大小为 2，暂停在首行时只有一次 `request(2)`，`take(3)` 共请求两批并取消。再次收集重新执行。收集器抛错时保留原异常。 |
+| BK02 | [MutinyKTransactionTest](../quarkus-jimmer-reactive/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/quarkus/it/postgres/transaction/MutinyKTransactionTest.kt) 在返回 `Uni` 的事务方法里消费 `Multi`。重复订阅同一个 `unionAll`，每次都在当前 Vert.x 上下文重建两侧的条件和 Fetcher。另一个用例在事务内写入、读到新行后暂停，取消外层 `Uni` 后验证回滚。 |
+| BK03 | [ReactorKQueryTest](../jimmer-reactive-spring-boot/integration-tests-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/spring/postgres/client/ReactorKQueryTest.kt) 在不同 Reactor Context 中并发订阅同一个 `Flux`，每次用当前事务的客户端重建查询。各自只读到本事务的未提交修改，两边回滚后再次订阅读到原值。可空 Tuple 列正常保留，根标量为 NULL 时明确报错。 |
+| BK04a | [KotlinExternalTransactionTest](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/postgres/KotlinExternalTransactionTest.kt) 在 PostgreSQL 事务内收集。子协程暂停时同一连接有 1 个命名游标和 1 条命名预处理语句。取消子协程、退出回调后两者均为 0，连接仍可用，调用方回滚成功。作用域外收集泄漏的流会失败。 |
+| BK04b | [KotlinStreamTest](../jimmer-reactive-sql-kotlin/src/test/kotlin/io/github/flynndi/jimmer/reactive/kt/KotlinStreamTest.kt) 延迟完成驱动清理，分别取消子协程与整个作用域。业务协程及时停止，`withConnection` 用 `NonCancellable` 保护等待清理结果这一步，确保外部调用方能在游标关闭后再处理连接。 |
+
+**预取范围**　对于正批大小 B，协程桥接默认使用 `buffer(min(B, 128))`，上限取自 `ReactiveJSqlClient.Builder.DEFAULT_BATCH_SIZE`。B 仍原样传给驱动。这里限制的是桥接层向发布者申请的行数，驱动预取和下游自行添加的缓冲要分别计算。协程入口在创建流时校验批大小。Kotlin 的 Mutiny 与 Reactor 入口在订阅时构建查询并校验。三者都在借连接前拒绝非正批大小。
+
+**运行结果**　JDK 21、Kotlin 2.4.21、KSP 2.3.16、PostgreSQL 17.12。重跑离线测试 495 项和 PostgreSQL 真库测试 555 项，共 1,050 项，零失败、零跳过。离线结果含 6 组驱动和 Jackson 隔离测试。`spotlessCheck` 和 `checkDatabaseDependencies` 通过。本轮未运行 Native Image 或其他数据库的真库测试。
 
 ### BA · PostgreSQL 发布前验收
 
