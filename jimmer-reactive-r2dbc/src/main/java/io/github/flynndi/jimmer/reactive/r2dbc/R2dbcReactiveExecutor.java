@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 
 import org.babyfish.jimmer.impl.util.Classes;
 import org.babyfish.jimmer.sql.dialect.PostgresDialect;
@@ -29,6 +30,12 @@ public final class R2dbcReactiveExecutor implements ReactiveExecutor {
     @Override
     public CompletionStage<ReactiveResultSet> select(ReactiveConnection connection, String sql, List<@Nullable Object> args) {
         return delegate.select(connection, sql, typed(connection, args));
+    }
+
+    @Override
+    public CompletionStage<Void> stream(ReactiveConnection connection, String sql, List<@Nullable Object> args,
+            int batchSize, Flow.Subscriber<? super ReactiveResultSet.Row> subscriber) {
+        return delegate.stream(connection, sql, typed(connection, args), batchSize, subscriber);
     }
 
     @Override

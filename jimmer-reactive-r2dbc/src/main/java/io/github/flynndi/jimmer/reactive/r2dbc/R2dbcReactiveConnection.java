@@ -3,7 +3,9 @@ package io.github.flynndi.jimmer.reactive.r2dbc;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 import java.util.function.Predicate;
 
 import org.babyfish.jimmer.sql.dialect.Dialect;
@@ -20,6 +22,7 @@ import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.Result;
 import io.r2dbc.spi.Row;
 import io.r2dbc.spi.RowMetadata;
+import io.r2dbc.spi.ValidationDepth;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.util.context.Context;
@@ -121,6 +124,38 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
     }
 
     @Override
+    public CompletionStage<Void> stream(String sql, List<@Nullable Object> args, int batchSize,
+            Flow.Subscriber<? super ReactiveResultSet.Row> subscriber) {
+        if (batchSize <= 0)
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Stream batch size must be positive"));
+        if (!isPostgres())
+            return CompletableFuture.failedFuture(new UnsupportedOperationException(
+                    "Streaming is not enabled for R2DBC " + driver));
+        if (!isTransactionActive())
+            return CompletableFuture.failedFuture(new IllegalStateException(
+                    "Streaming requires an active R2DBC transaction"));
+        var rows = queryRows(sql, args, null, batchSize).contextWrite(context);
+        return new R2dbcRowStream(rows, subscriber, this::afterCancel).subscribe();
+    }
+
+    // R2DBC cancel has no acknowledgement. PostgreSQL queues remote validation behind the
+    // cancelled portal's Close/Sync exchange. The caller still owns rollback and release.
+    private Mono<Void> afterCancel(@Nullable Throwable failure) {
+        // A PostgreSQL ErrorResponse aborts the transaction. Only its owner can recover it.
+        if (failure != null && PostgresErrors.isServerError(failure))
+            return Mono.empty();
+        return Mono.defer(() -> {
+            if (!isTransactionActive())
+                return Mono.empty();
+            return Mono.from(connection.validate(ValidationDepth.REMOTE))
+                    .filter(Boolean.TRUE::equals)
+                    .switchIfEmpty(
+                            Mono.error(() -> new IllegalStateException("PostgreSQL validation failed after cancellation")))
+                    .then();
+        }).contextWrite(context);
+    }
+
+    @Override
     public CompletionStage<List<ReactiveResultSet>> selectBatch(String sql, List<List<@Nullable Object>> batch) {
         if (batch.size() == 1) {
             return select(sql, batch.getFirst()).thenApply(List::of);
@@ -132,18 +167,22 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
     }
 
     private Mono<ReactiveResultSet> rows(String sql, List<@Nullable Object> args, @Nullable String column) {
+        return queryRows(sql, args, column, 0).collectList().map(ReactiveResultSet::new);
+    }
+
+    private Flux<ReactiveResultSet.Row> queryRows(String sql, List<@Nullable Object> args, @Nullable String column,
+            int fetchSize) {
         // Keep SQL quoting in returnGeneratedValues, but compare the physical name reported by Oracle.
         String expected = driver == R2dbcDriver.ORACLE && column != null
                 ? OracleDialect.generatedKeyColumn(column)
                 : null;
-        return execute(sql, args, column)
-                .concatMap(result -> result.map((row, metadata) -> snapshot(row, metadata, expected)), 1)
-                .collectList().map(ReactiveResultSet::new);
+        return execute(sql, args, column, fetchSize)
+                .concatMap(result -> result.map((row, metadata) -> snapshot(row, metadata, expected)), 1);
     }
 
     @Override
     public CompletionStage<Integer> update(String sql, List<@Nullable Object> args) {
-        return execute(sql, args, null)
+        return execute(sql, args, null, 0)
                 .concatMap(Result::getRowsUpdated, 1)
                 .reduce(0, R2dbcReactiveConnection::addCount)
                 .contextWrite(context).toFuture();
@@ -175,9 +214,14 @@ public final class R2dbcReactiveConnection implements ReactiveConnection {
         }).contextWrite(context).toFuture();
     }
 
-    private Flux<? extends Result> execute(String sql, List<@Nullable Object> args, @Nullable String generatedColumn) {
+    private Flux<? extends Result> execute(String sql, List<@Nullable Object> args, @Nullable String generatedColumn,
+            int fetchSize) {
         return Flux.defer(() -> {
+            if (fetchSize > 0 && !isTransactionActive())
+                throw new IllegalStateException("The R2DBC transaction ended before the first request");
             var statement = connection.createStatement(sql);
+            if (fetchSize > 0)
+                statement = statement.fetchSize(fetchSize);
             if (generatedColumn != null)
                 statement = statement.returnGeneratedValues(generatedColumn);
             for (int i = 0; i < args.size(); i++)

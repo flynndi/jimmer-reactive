@@ -7,6 +7,7 @@ import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -32,9 +33,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.github.flynndi.jimmer.reactive.ReactiveConnectionManager;
 import io.github.flynndi.jimmer.reactive.ReactiveExecutor;
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet;
+import io.github.flynndi.jimmer.reactive.testing.ManualSubscriber;
 import io.r2dbc.spi.*;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.util.context.Context;
 
 class R2dbcStatementTest {
 
@@ -46,6 +50,10 @@ class R2dbcStatementTest {
     private String column;
     private String keyName;
     private String statementSql;
+    private boolean autoCommit = true;
+    private int fetchSize;
+    private Context context = Context.empty();
+    private Mono<Boolean> validation = Mono.error(new AssertionError("Unexpected validation"));
 
     private static <T> T proxy(Class<T> type, InvocationHandler handler) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type }, handler));
@@ -54,30 +62,46 @@ class R2dbcStatementTest {
     private R2dbcReactiveConnection connection(R2dbcDriver driver) {
         Connection raw = proxy(Connection.class, (c, method, args) -> {
             if (method.getName().equals("isAutoCommit"))
-                return true;
+                return autoCommit;
+            if (method.getName().equals("validate")) {
+                assertEquals(ValidationDepth.REMOTE, args[0]);
+                return validation;
+            }
             assertEquals("createStatement", method.getName());
             statementSql = (String) args[0];
-            return proxy(Statement.class, (stmt, action, params) -> switch (action.getName()) {
-                case "bind" -> {
-                    indices.add(params[0]);
-                    values.add(params[1]);
-                    yield stmt;
-                }
-                case "returnGeneratedValues" -> {
-                    var names = (String[]) params[0];
-                    assertEquals(1, names.length);
-                    column = names[0];
-                    // The SPI default does nothing, so a successful execute alone cannot prove a key was returned.
-                    yield InvocationHandler.invokeDefault(stmt, action, params);
-                }
-                case "execute" -> {
-                    executions++;
-                    yield Flux.fromIterable(results);
-                }
-                default -> throw new AssertionError(action);
-            });
+            return statement(false);
         });
         return new R2dbcReactiveConnection(raw, driver);
+    }
+
+    private Statement statement(boolean streaming) {
+        return proxy(Statement.class, (stmt, action, params) -> switch (action.getName()) {
+            case "fetchSize" -> {
+                fetchSize = (int) params[0];
+                yield statement(true);
+            }
+            case "bind" -> {
+                indices.add(params[0]);
+                values.add(params[1]);
+                yield stmt;
+            }
+            case "returnGeneratedValues" -> {
+                var names = (String[]) params[0];
+                assertEquals(1, names.length);
+                column = names[0];
+                // The SPI default does nothing, so a successful execute alone cannot prove a key was returned.
+                yield InvocationHandler.invokeDefault(stmt, action, params);
+            }
+            case "execute" -> {
+                executions++;
+                assertEquals(fetchSize > 0, streaming, "Execute on the statement returned by fetchSize");
+                yield Flux.deferContextual(ctx -> {
+                    context = Context.of(ctx);
+                    return Flux.fromIterable(results);
+                });
+            }
+            default -> throw new AssertionError(action);
+        });
     }
 
     @ParameterizedTest
@@ -172,11 +196,11 @@ class R2dbcStatementTest {
                 });
                 RowMetadata metadata = proxy(RowMetadata.class, (o, getter, ignored) -> {
                     assertEquals("getColumnMetadatas", getter.getName());
-                    ColumnMetadata column = keyName == null ? null
-                            : proxy(ColumnMetadata.class, (c, methodName, ignoredArgs) -> {
-                                assertEquals("getName", methodName.getName());
-                                return keyName;
-                            });
+                    var column = proxy(ColumnMetadata.class, (c, getterName, unused) -> switch (getterName.getName()) {
+                        case "getName" -> keyName;
+                        case "getType" -> R2dbcType.BIGINT;
+                        default -> fail(getterName.getName());
+                    });
                     return Collections.nCopies(values.length, column);
                 });
                 var mapped = mapper.apply(row, metadata);
@@ -184,6 +208,92 @@ class R2dbcStatementTest {
                 return Mono.just(mapped);
             });
         });
+    }
+
+    @Test
+    void streamUsesTheFetchedStatementTypedBindingsAndSubscriberContext() throws Exception {
+        autoCommit = false;
+        var db = connection(R2dbcDriver.POSTGRESQL).withContext(Context.of("tenant", "store"), raw -> true);
+        var sink = new ManualSubscriber<ReactiveResultSet.Row>();
+        byte[] bytes = { 1, 2, 3 };
+        results.add(result(bytes));
+        results.add(result());
+        results.add(result(42L));
+        String sql = db.renderSql("select ?, ?", List.of(8, 11), 2);
+        var work = R2dbcReactiveExecutor.INSTANCE.stream(db, sql, List.of(7, new DbLiteral.DbNull(int.class)),
+                8, sink).toCompletableFuture();
+        assertNull(statementSql);
+        sink.request(1);
+        assertFalse(work.isDone());
+        assertEquals("select $1, $2", statementSql);
+        assertEquals(8, fetchSize);
+        assertEquals("store", context.get("tenant"));
+        assertEquals(List.of(0, 1), indices);
+        var parameter = assertInstanceOf(Parameter.class, values.getLast());
+        assertEquals(Integer.class, parameter.getType().getJavaType());
+        assertNull(parameter.getValue());
+        Arrays.fill(bytes, (byte) 0);
+        var first = sink.awaitItems(1, Duration.ZERO).getFirst();
+        assertArrayEquals(new byte[] { 1, 2, 3 }, (byte[]) first.get(0));
+        sink.request(1);
+        assertTrue(work.isDone());
+        assertNull(work.resultNow());
+        assertEquals(42L, sink.awaitItems(2, Duration.ZERO).getLast().get(0));
+        assertEquals(1, executions);
+        assertEquals(3, consumed);
+        assertEquals(1, sink.terminals());
+    }
+
+    @Test
+    void resultFailureWaitsForValidationAndRetainsTheOriginalException() throws Exception {
+        autoCommit = false;
+        var db = connection(R2dbcDriver.POSTGRESQL).withContext(Context.of("tenant", "store"), raw -> true);
+        var sink = new ManualSubscriber<ReactiveResultSet.Row>();
+        var error = new IllegalStateException("mapping");
+        results.add(proxy(Result.class, (r, method, args) -> Flux.error(error)));
+        var checked = new CompletableFuture<Boolean>();
+        validation = Mono.deferContextual(ctx -> {
+            assertEquals("store", ctx.get("tenant"));
+            return Mono.fromFuture(checked);
+        });
+        var work = db.stream("select 1", List.of(), 8, sink).toCompletableFuture();
+        sink.request(1);
+        assertFalse(work.isDone());
+        assertEquals(0, sink.terminals());
+        checked.complete(false);
+        assertSame(error, work.exceptionNow());
+        assertSame(error, sink.failure());
+        assertEquals(1, error.getSuppressed().length);
+        assertTrue(error.getSuppressed()[0].getMessage().contains("validation failed"));
+    }
+
+    @Test
+    void streamRequiresVerifiedTransactionAndPositiveBatchBeforeExecute() throws Exception {
+        var db = connection(R2dbcDriver.POSTGRESQL);
+        var sink = new ManualSubscriber<ReactiveResultSet.Row>();
+        assertInstanceOf(IllegalStateException.class,
+                db.stream("select 1", List.of(), 8, sink).toCompletableFuture().exceptionNow());
+        autoCommit = false;
+        var unverified = db.withContext(Context.empty(), raw -> false);
+        assertInstanceOf(IllegalStateException.class,
+                unverified.stream("select 1", List.of(), 8, sink).toCompletableFuture().exceptionNow());
+        assertInstanceOf(IllegalArgumentException.class,
+                db.stream("select 1", List.of(), 0, sink).toCompletableFuture().exceptionNow());
+        var work = db.stream("select 1", List.of(), 8, sink);
+        autoCommit = true;
+        sink.request(1);
+        assertInstanceOf(IllegalStateException.class, work.toCompletableFuture().exceptionNow());
+        assertEquals(1, sink.terminals());
+        assertNull(statementSql);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = R2dbcDriver.class, mode = EnumSource.Mode.EXCLUDE, names = "POSTGRESQL")
+    void otherDriversCannotFallBackToFullReads(R2dbcDriver driver) {
+        autoCommit = false;
+        var work = connection(driver).stream("select 1", List.of(), 8, new ManualSubscriber<>());
+        assertInstanceOf(UnsupportedOperationException.class, work.toCompletableFuture().exceptionNow());
+        assertNull(statementSql);
     }
 
     @Test

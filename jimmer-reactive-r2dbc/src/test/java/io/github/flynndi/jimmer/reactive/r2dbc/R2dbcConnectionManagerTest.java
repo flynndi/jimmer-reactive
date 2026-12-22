@@ -4,8 +4,11 @@ import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
 
 import org.babyfish.jimmer.sql.dialect.MySqlDialect;
 import org.babyfish.jimmer.sql.dialect.SQLiteDialect;
@@ -15,9 +18,12 @@ import org.babyfish.jimmer.sql.runtime.EntityManager;
 import org.junit.jupiter.api.Test;
 
 import io.github.flynndi.jimmer.reactive.ReactiveJSqlClient;
+import io.github.flynndi.jimmer.reactive.ReactiveResultSet.Row;
+import io.github.flynndi.jimmer.reactive.testing.ManualSubscriber;
 import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.ConnectionFactoryMetadata;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.util.context.Context;
 
@@ -26,6 +32,7 @@ class R2dbcConnectionManagerTest implements ConnectionFactory {
     private String product = "PostgreSQL";
     private int acquired;
     private int released;
+    private final ManualSubscriber<Row> sink = new ManualSubscriber<>();
     private Mono<Void> close = Mono.empty();
     private final Connection connection = (Connection) Proxy.newProxyInstance(
             Connection.class.getClassLoader(), new Class<?>[] { Connection.class }, (proxy, method, args) -> {
@@ -127,5 +134,108 @@ class R2dbcConnectionManagerTest implements ConnectionFactory {
         assertSame(existing, result.toCompletableFuture().resultNow());
         assertEquals(0, acquired);
         assertEquals(0, released);
+    }
+
+    @Test
+    void earlyCancellationAndInvalidDemandNeverSubscribeOrValidate() throws Exception {
+        var rows = Flux.<Row> defer(() -> fail("unexpected SQL"));
+        var validation = Mono.<Void> defer(() -> fail("unexpected remote validation"));
+        var cancelled = new R2dbcRowStream(rows, sink, error -> validation).subscribe();
+        sink.cancel();
+        sink.request(1);
+        assertNull(cancelled.toCompletableFuture().resultNow());
+        assertEquals(0, sink.terminals());
+        var invalid = new R2dbcRowStream(rows, sink, error -> validation).subscribe();
+        sink.request(0);
+        assertInstanceOf(IllegalArgumentException.class, invalid.toCompletableFuture().exceptionNow());
+        assertEquals(1, sink.terminals());
+    }
+
+    @Test
+    void aBrokenOnSubscribeCannotLeaveSqlRunning() {
+        var error = new IllegalStateException("broken subscriber");
+        var subscriber = new Flow.Subscriber<Row>() {
+            @Override
+            public void onSubscribe(Flow.Subscription subscription) {
+                subscription.request(1);
+                throw error;
+            }
+
+            @Override
+            public void onNext(Row row) {
+                fail();
+            }
+
+            @Override
+            public void onComplete() {
+                fail();
+            }
+
+            @Override
+            public void onError(Throwable failure) {
+                fail();
+            }
+        };
+        var executions = new ArrayList<Integer>();
+        var rows = Flux.<Row> never().doOnSubscribe(s -> executions.add(1));
+        var work = new R2dbcRowStream(rows, subscriber, cause -> Mono.empty()).subscribe();
+        assertSame(error, work.toCompletableFuture().exceptionNow());
+        assertTrue(executions.isEmpty());
+    }
+
+    @Test
+    void cancellationDuringSubscribeWaitsForRegistrationAndValidationBeforeRelease() throws Exception {
+        var entered = new CompletableFuture<Void>();
+        var resume = new CompletableFuture<Void>();
+        var validated = new CompletableFuture<Void>();
+        var events = new ArrayList<String>();
+        var rows = Flux.<Row> create(emitter -> {
+            entered.complete(null);
+            resume.orTimeout(5, TimeUnit.SECONDS).join();
+            events.add("execute");
+            emitter.onCancel(() -> events.add("cancel"));
+        });
+        var cleanup = Mono.defer(() -> {
+            events.add("validate");
+            return Mono.fromFuture(validated);
+        });
+        close = Mono.fromRunnable(() -> events.add("release"));
+        var manager = R2dbcReactiveConnection.manager(this);
+        var work = manager.execute(db -> new R2dbcRowStream(rows, sink, error -> cleanup).subscribe()).toCompletableFuture();
+        var first = CompletableFuture.runAsync(() -> {
+            try {
+                sink.request(1);
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+        });
+        entered.get(5, TimeUnit.SECONDS);
+        sink.request(2);
+        sink.cancel();
+        assertTrue(events.isEmpty());
+        assertFalse(work.isDone());
+        resume.complete(null);
+        first.get(5, TimeUnit.SECONDS);
+        assertEquals(List.of("execute", "cancel", "validate"), events);
+        assertFalse(work.isDone());
+        validated.complete(null);
+        work.get(5, TimeUnit.SECONDS);
+        assertEquals(List.of("execute", "cancel", "validate", "release"), events);
+        assertEquals(0, sink.terminals());
+    }
+
+    @Test
+    void cancellationFailureOnlyReachesTheWorkStage() throws Exception {
+        var failure = new IllegalStateException("validate");
+        var requests = new ArrayList<Long>();
+        var rows = Flux.<Row> never().doOnRequest(requests::add);
+        var work = new R2dbcRowStream(rows, sink, error -> Mono.error(failure)).subscribe();
+        sink.request(2);
+        sink.cancel();
+        sink.cancel();
+        sink.request(1);
+        assertEquals(List.of(2L), requests);
+        assertSame(failure, work.toCompletableFuture().exceptionNow());
+        assertEquals(0, sink.terminals());
     }
 }

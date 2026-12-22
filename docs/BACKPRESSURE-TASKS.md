@@ -2,7 +2,7 @@
 
 **目标**　用现有 Jimmer 查询写法处理大结果集。下游暂停时，Jimmer 停止申请新行。下游提前结束时，驱动停止后续读取，清理游标，连接交回原所有者。先验收 PostgreSQL 的两条链路，再逐库开放。
 
-**状态**　已完成 BP 驱动基线、BC 内部查询执行和 BV 的 Vert.x PostgreSQL 游标接入。`stream(int)` 目前只在 SQL 模块包内使用。R2DBC 驱动在 BR 接入，公开业务入口留到 BJ。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
+**状态**　已完成 BP 驱动基线、BC 内部执行和 PostgreSQL 的两条流式驱动路径（BV、BR）。`stream(int)` 目前只在 SQL 模块包内使用，BJ 再接通公开业务入口。现有 `execute()`、分页、保存、缓存和事务契约保持不变。[提前归还连接与池直接执行](QUERY-OPTIMIZATION.md)继续暂缓。打开游标的连接必须留到消费结束。
 
 ## 一次只要两行，会发生什么
 
@@ -172,10 +172,37 @@ BC 通过 [可控驱动替身](../jimmer-reactive-sql/src/test/java/io/github/fl
 
 ### BR · R2DBC PostgreSQL
 
-- [ ] **BR01 绑定与分批**（80–110 行） [R2dbcReactiveExecutor](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveExecutor.java) 保留带类型的 `DbNull`，在 [R2dbcReactiveConnection](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveConnection.java) 复用 `execute` 和 `driver.bind`，仅流式路径使用 `statement.fetchSize(B)` 的返回值。验证类型、占位符和未确认事务时拒绝执行。
-- [ ] **BR02 行发布**（80–120 行） 用 `Result.map` 在行有效期内完成快照，通过 `JdkFlowAdapter` 转接。按序单次消费每个 Result，显式传递 `contextWrite(context)`。行路径去掉 `collectList()` 与 `toFuture()`，验证首行可在末行前交付。
-- [ ] **BR03 取消与可复用性**（90–130 行） 区分向上游发送取消和驱动处理完剩余协议。验证请求停止、已消费 Result 不再订阅、错误可见。用真库验证取消后同事务下一条 SQL、回滚和借出连接的顺序。若 SPI 无关闭回执，必须验证驱动串行处理命令的顺序或采用可验证的收尾机制，`doFinally(CANCEL)` 单独不算证据。
-- [ ] **BR04 真库预取回归**（80–120 行） 用 SPI 重跑 BP04、BP05。有参与无参查询分开验证。首次正需求前求值 0，手动请求 3 时只映射并交付 3 行，预取在 BP05 的范围内。对不能满足边界的模式验证快速失败。
+- [x] **BR01 绑定与分批**（80–110 行） [R2dbcReactiveExecutor](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveExecutor.java) 保留带类型的 `DbNull`，在 [R2dbcReactiveConnection](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveConnection.java) 复用 `execute` 和 `driver.bind`，仅流式路径使用 `statement.fetchSize(B)` 的返回值。验证类型、占位符和未确认事务时拒绝执行。
+- [x] **BR02 行发布**（80–120 行） 用 `Result.map` 在行有效期内完成快照，通过 `JdkFlowAdapter` 转接。按序单次消费每个 Result，显式传递 `contextWrite(context)`。行路径去掉 `collectList()` 与 `toFuture()`，验证首行可在末行前交付。
+- [x] **BR03 取消与可复用性**（90–130 行） 区分向上游发送取消和驱动处理完剩余协议。验证请求停止、已消费 Result 不再订阅、错误可见。用真库验证取消后同事务下一条 SQL、回滚和借出连接的顺序。若 SPI 无关闭回执，必须验证驱动串行处理命令的顺序或采用可验证的收尾机制，`doFinally(CANCEL)` 单独不算证据。
+- [x] **BR04 真库预取回归**（80–120 行） 用 SPI 重跑 BP04、BP05。有参与无参查询分开验证。首次正需求前求值 0，手动请求 3 时只映射并交付 3 行，预取在 BP05 的范围内。对不能满足边界的模式验证快速失败。
+
+#### BR 验收记录
+
+基于 `758c359`，JDK 21、PostgreSQL 17.12、Reactor 3.9.0、r2dbc-postgresql 1.1.3.RELEASE。改动集中在 R2DBC 模块。沿用 BC 的执行 SPI、连接管理和 JDK Flow 契约。没有新增依赖。
+
+| 评审顺序 | 行为和对应测试 |
+| --- | --- |
+| BR01a | [执行器](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveExecutor.java) 保留带类型的 `DbNull`。[连接适配](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcReactiveConnection.java) 复用 `execute` 和 `driver.bind`，仅流式执行使用 `fetchSize` 返回的 Statement。 |
+| BR01b | [语句测试](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcStatementTest.java) 覆盖占位符、带类型的 NULL、驱动选择、批量和事务检查。首次正需求时再次检查 `transactionAllowed && !connection.isAutoCommit()`。R2DBC SPI 不暴露事务身份，调用方须让同一事务覆盖消费和清理。 |
+| BR02a | `queryRows` 用 `concatMap(..., 1)` 顺序消费每个 Result，在 `Result.map` 内复用 `snapshot`。流式路径逐行交付，原列表查询继续汇总。查询和取消后的验证都传回原 Reactor Context。 |
+| BR02b | [R2dbcRowStream](../jimmer-reactive-r2dbc/src/main/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcRowStream.java) 用 `JdkFlowAdapter` 转接，`Operators.addCap` 合并待处理需求。下游订阅回调返回且收到首次正需求后才订阅驱动，整个查询只订阅一次。 |
+| BR03a | [连接管理测试](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/R2dbcConnectionManagerTest.java) 覆盖零需求取消、非法请求、注册期间取消、验证完成后才归还连接。取消后的清理失败交给工作 Stage，已有映射异常时保留原异常并附加清理失败。 |
+| BR03b | [真库连接测试](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/postgres/PostgresConnectionTest.java) 在首行回调内取消，同事务查 `pg_cursors` 确认游标已关闭，再由测试连接管理器回滚并重新借出同一连接。另测行快照和第二批 SQL 除零，校验原始异常与回滚后连接复用。 |
+| BR04 | [预取测试](../jimmer-reactive-r2dbc/src/test/java/io/github/flynndi/jimmer/reactive/r2dbc/postgres/PostgresFetchSizeTest.java) 保留 BP04 原生对照。通过执行 SPI 对真实 `Result.map` 计数，用独立连接观察序列。兼容模式下自动提交在执行前被拒绝，开启事务后有参 B=8 组通过。 |
+
+**取消的代价**　R2DBC 的 `cancel()` 没有完成回执。当前 PostgreSQL 驱动由 `FluxDiscardOnCancel` 消费余下消息，`ExtendedFlowDelegate` 处理暂停后的关闭和同步。利用 `ReactorNettyClient` 按序处理同一连接上的命令，驱动已订阅且事务仍活动时，主动取消或本地映射失败会等待一次 `validate(REMOTE)`（额外一趟 `SELECT 1`）再结束工作 Stage。正常读完、首次需求前取消和已收到 PostgreSQL 服务端错误时省去这次验证。事务的提交、回滚和连接归还仍由原所有者负责。
+
+事务内查询 1 万和 10 万行时两组观测一致。下表是 PostgreSQL 的累计求值数，每组只映射并交付了 3 行。无参查询仍有驱动的 `windowUntil` 预取，测试沿用 BP05 的上界，表中实测值不作为通用保证。
+
+| SQL | 批大小 | 首次请求前 | 请求 2 行后 | 再请求 1 行后 | 取消并复用连接后 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 有参 | 8 | 0 | 8 | 8 | 8 |
+| 有参 | 128 | 0 | 128 | 128 | 128 |
+| 无参 | 8 | 0 | 264 | 264 | 272 |
+| 无参 | 128 | 0 | 384 | 384 | 512 |
+
+**运行结果**　离线测试 362 项，PostgreSQL 真库测试 357 项（Vert.x 270、R2DBC 72、Kotlin 15）。合计 719 项，含 BR 新增的 12 项离线测试和 14 项真库测试，零失败、零跳过。R2DBC 的 `spotlessCheck` 和根项目 `checkDatabaseDependencies` 通过。本轮覆盖到驱动 SPI，公开 Java 查询和 Spring 事务分别由 BJ、BS 验收。
 
 ### BJ · 一次接通 Java 业务入口
 
