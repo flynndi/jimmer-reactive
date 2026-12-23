@@ -21,7 +21,7 @@ Use JDK 21 and the repository's Gradle wrapper. Run commands from the repository
 
 ## GitHub Actions
 
-[CI](../.github/workflows/ci.yml) runs after a push to `main` or a manual **Actions → CI → Run workflow** request. It reports the result on the commit. It does not publish artifacts to Maven Central or block a push.
+[CI](../.github/workflows/ci.yml) runs after a push to `main` or a manual **Actions → CI → Run workflow** request. It reports the result on the commit. It does not block a push. [Publishing a release](#publishing-a-release) requires a separate tag push.
 
 Four jobs run in parallel on separate runners. The JVM job runs local checks, H2 and the packaged Java and Kotlin Quarkus HTTP tests. PostgreSQL, MySQL and MariaDB share a runner for the cross-database tests. SQL Server and Oracle each have a dedicated runner. Gradle runs the suites within each job sequentially to keep shared fixtures isolated. A failing job uploads available test reports for seven days and leaves the other jobs running.
 
@@ -68,3 +68,36 @@ Select one adapter with a qualified task, for example `./gradlew :jimmer-reactiv
 ## Reading the results
 
 Use the selected module's `build/test-results/<task>/TEST-*.xml` or `build/reports/tests/<task>/index.html`. Ignore reports from tasks outside the run. Distinguish executed, up-to-date and skipped tests. After a retry, identify the failed tasks and use their final reports only once. Report JVM runs, native compilation and native execution separately.
+
+## Publishing a release
+
+[Release](../.github/workflows/release.yml) starts on a version tag push. Only the owner of `flynndi/jimmer-reactive` can publish or re-run a publication. GitHub identifies the account that pushes the tag, independently of the Git author or tagger. A branch push, a moved or deleted tag, and a manual CI run cannot publish.
+
+### Configure GitHub once
+
+Add the following [repository secrets](https://github.com/flynndi/jimmer-reactive/settings/secrets/actions) under **Settings → Secrets and variables → Actions**. Use a [Central Portal user token](https://central.sonatype.org/publish/generate-portal-token/) authorized for `io.github.flynndi`. Keep the values out of the repository and workflow logs.
+
+| Secret | Value |
+| --- | --- |
+| `MAVEN_CENTRAL_USERNAME` | Username from the token pair |
+| `MAVEN_CENTRAL_PASSWORD` | Password from the same token pair |
+| `SIGNING_KEY` | Complete ASCII-armored OpenPGP private signing key, including the header, footer and line breaks |
+| `SIGNING_PASSWORD` | Passphrase if the signing key is encrypted |
+| `SIGNING_KEY_ID` | Optional signing key ID, for example to select a signing subkey |
+
+GitHub supplies the token for release notes. Only the GitHub Release job gets `contents: write`. The owner check applies to this workflow. Review access to repository secrets before granting anyone permission to push other workflows.
+
+### Publish one version
+
+1. Set `VERSION` in [gradle.properties](../gradle.properties), update both README examples and push the release commit to `main`. Wait for [CI](../.github/workflows/ci.yml) to pass on that exact commit.
+2. From the tested commit on `main`, push **one** tag. For `VERSION=0.2.0-preview` both `0.2.0-preview` and `v0.2.0-preview` are valid. Snapshot versions are rejected.
+
+```sh
+version=$(sed -n 's/^VERSION=//p' gradle.properties)
+git tag -a "$version" -m "Release $version"
+git push --no-follow-tags origin "refs/tags/$version:refs/tags/$version"
+```
+
+3. Monitor [Release runs](https://github.com/flynndi/jimmer-reactive/actions/workflows/release.yml). The tag must resolve to a first-parent commit on `main`. The workflow waits for the existing `main` push checks, signs all seven libraries in one `publishAndReleaseToMavenCentral` invocation, then creates a GitHub Release with generated notes after Central confirms publication. A version with a suffix such as `-preview` becomes a GitHub pre-release.
+
+If only the GitHub Release job fails, choose **Re-run failed jobs**. If the Central job times out, check the [Central Portal](https://central.sonatype.com/publishing/deployments) before retrying. A published Maven version cannot be replaced.

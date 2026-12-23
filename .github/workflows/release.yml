@@ -1,0 +1,136 @@
+name: Release
+
+on:
+  push:
+    tags: ['[0-9]*', 'v[0-9]*']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: release-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to Maven Central
+    # Check the original pusher and whoever starts a re-run, including a single failed job.
+    if: &owner_tag >-
+      github.repository == 'flynndi/jimmer-reactive' &&
+      github.actor_id == github.repository_owner_id &&
+      github.triggering_actor == github.repository_owner &&
+      github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      tag_id: ${{ steps.tag.outputs.tag_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the tag and release version on main
+        id: tag
+        shell: bash
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]] ||
+             grep -qi -- '-SNAPSHOT$' <<< "$version" ||
+             [[ $(sed -n 's/^VERSION=//p' gradle.properties) != "$version" ]]; then
+            echo "::error::Use a non-snapshot tag matching VERSION in gradle.properties, optionally prefixed with v."
+            exit 1
+          fi
+          commit=$(git rev-parse HEAD)
+          tag="refs/tags/$GITHUB_REF_NAME"
+          if [[ $(git rev-parse "$tag^{commit}") != "$commit" ]] ||
+             ! git rev-list --first-parent origin/main | grep -Fx "$commit" >/dev/null; then
+            echo "::error::The tag must still point to the triggering commit on the first-parent history of main."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag_id=$(git rev-parse "$tag")" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for the same commit to pass CI on main
+        timeout-minutes: 45
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_ID: ${{ steps.tag.outputs.tag_id }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+          commit=$(git rev-parse HEAD)
+          while true; do
+            result=$(gh api "$runs?branch=main&event=push&head_sha=$commit&per_page=1" \
+              --jq '.workflow_runs[0] | if . == null then "missing" elif .status == "completed" then .conclusion else "pending" end')
+            case "$result" in
+              success) break ;;
+              pending) ;;
+              missing)
+                if (( SECONDS >= 90 )); then
+                  echo "::error::No CI run for this commit on main."
+                  exit 1
+                fi
+                ;;
+              *) echo "::error::CI on main ended with $result."; exit 1 ;;
+            esac
+            sleep 15
+          done
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq .object.sha)
+          if [[ $current != "$TAG_ID" ]]; then
+            echo "::error::The release tag changed."
+            exit 1
+          fi
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Sign and publish all libraries
+        shell: bash
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyId: ${{ secrets.SIGNING_KEY_ID }}
+        run: |
+          : "${ORG_GRADLE_PROJECT_mavenCentralUsername:?Missing MAVEN_CENTRAL_USERNAME}"
+          : "${ORG_GRADLE_PROJECT_mavenCentralPassword:?Missing MAVEN_CENTRAL_PASSWORD}"
+          : "${ORG_GRADLE_PROJECT_signingInMemoryKey:?Missing SIGNING_KEY}"
+          for optional in ORG_GRADLE_PROJECT_signingInMemoryKeyPassword ORG_GRADLE_PROJECT_signingInMemoryKeyId; do
+            if [[ -z ${!optional} ]]; then unset "$optional"; fi
+          done
+          ./gradlew publishAndReleaseToMavenCentral \
+            --no-daemon --no-parallel --max-workers=2 --console=plain
+
+  github-release:
+    name: Create GitHub Release
+    needs: publish
+    if: *owner_tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Generate release notes for the published version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.publish.outputs.version }}
+          TAG_ID: ${{ needs.publish.outputs.tag_id }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq .object.sha)
+          if [[ $current != "$TAG_ID" ]]; then
+            echo "::error::The release tag changed."
+            exit 1
+          fi
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "The GitHub release already exists."
+            exit 0
+          fi
+          args=(--repo "$GITHUB_REPOSITORY" --verify-tag --title "$VERSION" --generate-notes)
+          if [[ $VERSION == *-* ]]; then args+=(--prerelease --latest=false); fi
+          gh release create "$GITHUB_REF_NAME" "${args[@]}"
