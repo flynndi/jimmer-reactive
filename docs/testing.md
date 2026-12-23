@@ -15,9 +15,17 @@ Use JDK 21 and the repository's Gradle wrapper. Run commands from the repository
 | Do all four H2 examples work? | `./gradlew :quarkus-jimmer-reactive:integration-tests-java:test :quarkus-jimmer-reactive:integration-tests-kotlin:test h2Test` |
 | Local regression without external database servers | `./gradlew test h2Test spotlessCheck checkDatabaseDependencies` |
 | All database suites, including cross-database tests | `./gradlew integrationTest` |
-| Full JVM run | `./gradlew test integrationTest spotlessCheck checkDatabaseDependencies --continue` |
+| Full JVM run | `./gradlew test integrationTest spotlessCheck checkDatabaseDependencies :quarkus-jimmer-reactive:integration-tests-java:quarkusIntTest :quarkus-jimmer-reactive:integration-tests-kotlin:quarkusIntTest --no-parallel --continue` |
 
 `test` includes isolated driver tests where configured. It excludes the database packages registered by [DatabaseTests.kt](../buildSrc/src/main/kotlin/DatabaseTests.kt). H2 over the Quarkus example's JDBC bridge runs in ordinary tests. R2DBC H2 runs in `h2Test`. Gradle's `--offline` flag affects dependency resolution only.
+
+## GitHub Actions
+
+[CI](../.github/workflows/ci.yml) runs after a push to `main` or a manual **Actions → CI → Run workflow** request. It reports the result on the commit. It does not publish artifacts to Maven Central or block a push.
+
+Four jobs run in parallel on separate runners. The JVM job runs local checks, H2 and the packaged Java and Kotlin Quarkus HTTP tests. PostgreSQL, MySQL and MariaDB share a runner for the cross-database tests. SQL Server and Oracle each have a dedicated runner. Gradle runs the suites within each job sequentially to keep shared fixtures isolated. A failing job uploads available test reports for seven days and leaves the other jobs running.
+
+Native image builds are separate. See [build and packaging checks](#build-and-packaging-checks).
 
 ## Database prerequisites
 

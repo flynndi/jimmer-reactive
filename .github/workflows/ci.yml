@@ -1,0 +1,131 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: JVM and H2
+            suite: jvm
+            tasks: >-
+              test h2Test spotlessCheck checkDatabaseDependencies
+              :quarkus-jimmer-reactive:integration-tests-java:quarkusIntTest
+              :quarkus-jimmer-reactive:integration-tests-kotlin:quarkusIntTest
+          - name: PostgreSQL, MySQL and MariaDB
+            suite: db
+            tasks: integrationTest -x h2Test -x sqlserverTest -x oracleTest
+          - name: SQL Server
+            suite: mssql
+            tasks: sqlserverTest
+          - name: Oracle
+            suite: oracle
+            tasks: oracleTest
+
+    # An empty image skips the service. The cross-database tests share one runner.
+    services:
+      postgres:
+        image: ${{ matrix.suite == 'db' && 'postgres:17-alpine' || '' }}
+        ports: ['5432:5432']
+        env:
+          POSTGRES_USER: root
+          POSTGRES_DB: test
+          POSTGRES_PASSWORD: '123456'
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U root -d test"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      mysql:
+        image: ${{ matrix.suite == 'db' && 'mysql:8.4' || '' }}
+        ports: ['3306:3306']
+        env:
+          MYSQL_DATABASE: test
+          MYSQL_USER: test
+          MYSQL_PASSWORD: '123456'
+          MYSQL_ROOT_PASSWORD: '123456'
+        options: >-
+          --health-cmd "mysql -h 127.0.0.1 -utest -p123456 test -e 'SELECT 1'"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      mariadb:
+        image: ${{ matrix.suite == 'db' && 'mariadb:11.4' || '' }}
+        ports: ['3307:3306']
+        env:
+          MARIADB_DATABASE: test
+          MARIADB_USER: test
+          MARIADB_PASSWORD: '123456'
+          MARIADB_ROOT_PASSWORD: '123456'
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      mssql:
+        image: ${{ matrix.suite == 'mssql' && 'mcr.microsoft.com/mssql/server:2022-latest' || '' }}
+        ports: ['1433:1433']
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: TestSql2026x
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P TestSql2026x -C -l 3 -b -Q 'SELECT 1'"
+          --health-interval 5s --health-timeout 5s --health-retries 40
+      oracle:
+        image: ${{ matrix.suite == 'oracle' && 'container-registry.oracle.com/database/free:latest-lite' || '' }}
+        ports: ['1521:1521']
+        env:
+          ORACLE_PWD: TmpOracle2026x
+        options: --health-interval 10s --health-timeout 30s --health-retries 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Create the second PostgreSQL database
+        if: matrix.suite == 'db'
+        run: docker exec "${{ job.services.postgres.id }}" createdb -U root inventory
+
+      - name: Create the SQL Server database
+        if: matrix.suite == 'mssql'
+        run: >-
+          docker exec "${{ job.services.mssql.id }}" /opt/mssql-tools18/bin/sqlcmd
+          -S localhost -U sa -P TestSql2026x -C -b -Q 'CREATE DATABASE test'
+
+      - name: Create the Oracle test schema
+        if: matrix.suite == 'oracle'
+        run: |
+          docker exec -i "${{ job.services.oracle.id }}" sqlplus -s / as sysdba <<'SQL'
+          whenever sqlerror exit failure
+          alter session set container=FREEPDB1;
+          create tablespace jr_test datafile '/opt/oracle/oradata/FREE/FREEPDB1/jr_test01.dbf' size 128M;
+          create user test identified by "TestOracle26" default tablespace jr_test quota 128M on jr_test;
+          grant create session, create table, create sequence to test;
+          exit
+          SQL
+
+      - name: Run Gradle tests and checks
+        run: ./gradlew --continue --no-parallel --max-workers=2 --console=plain ${{ matrix.tasks }}
+
+      - name: Upload failing test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-${{ matrix.suite }}
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/*/TEST-*.xml
+          if-no-files-found: ignore
+          retention-days: 7
